@@ -1,0 +1,45 @@
+.page {
+  --developer-bg: #101317;
+  --developer-surface: #161b22;
+  --developer-surface-raised: #1d242c;
+  --developer-border: #303944;
+  --developer-text: #f4f6f8;
+  --developer-muted: #a9b2bd;
+  min-height: 100vh;
+  color: var(--developer-text);
+  background: var(--developer-bg);
+}
+
+.page .main {
+  width: min(1200px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: calc(var(--app-navbar-offset) + 32px) 0 96px;
+}
+
+.page .panel {
+  border: 1px solid var(--developer-border);
+  border-radius: 8px;
+  padding: 22px;
+  background: var(--developer-surface);
+}
+
+.page :global(.ant-btn) {
+  border-radius: 6px;
+}
+
+.page :global(.ant-btn-primary) {
+  border-color: #c93749;
+  background: #c93749;
+}
+
+.page :global(.ant-btn-primary:hover:not(:disabled)) {
+  border-color: #e24758;
+  background: #e24758;
+}
+
+@media (max-width: 640px) {
+  .page .main {
+    width: calc(100% - 28px);
+    padding-top: calc(var(--app-navbar-offset) + 22px);
+  }
+}

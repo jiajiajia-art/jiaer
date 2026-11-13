@@ -1,0 +1,95 @@
+import { api } from './base';
+
+export interface HostedGameSummary {
+  appId: string;
+  title: string;
+  description: string;
+  audienceType: 'male' | 'female' | 'all' | null;
+  isPublished: boolean;
+  reviewStatus: string;
+  publishedVersion: number;
+  activeVersion: string | null;
+  draftVersion: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  packageUploaded?: boolean;
+}
+
+export type HostedAudience = 'male' | 'female' | 'all';
+export interface HostedTextModel { modelId: string; displayName: string }
+
+export interface HostedScene {
+  sceneCode: string;
+  name: string;
+  enabled: boolean;
+  model: string;
+  systemPrompt: string;
+  maxOutputTokens: number;
+}
+
+export interface HostedItem {
+  itemId: string;
+  name: string;
+  enabled: boolean;
+  price: number;
+  quantity: number;
+}
+
+export interface HostedConfig {
+  save: { enabled: boolean };
+  ai: { enabled: boolean; scenes: HostedScene[] };
+  items: { enabled: boolean; definitions: HostedItem[] };
+  recharge: { enabled: boolean };
+}
+
+export interface HostedSettingsDraft {
+  title: string;
+  description?: string;
+  audienceType: HostedAudience | null;
+  tagIds: number[];
+  config: HostedConfig;
+}
+
+export interface HostedGameSettings extends HostedSettingsDraft {
+  appId: string;
+  description: string;
+  revision: string;
+  activeConfig: HostedConfig | null;
+  reviewStatus: string;
+  reviewNotice?: string | null;
+  activeVersion: string | null;
+  draftVersion: string | null;
+  packageUploaded: boolean;
+  integration: {
+    appId: string;
+    protocolVersion: 2;
+    capabilities: Record<string, unknown>;
+    scenes: Omit<HostedScene, 'systemPrompt'>[];
+    items: HostedItem[];
+    playPath: string;
+    testPath: string;
+  };
+}
+
+export interface HostedApiEnvelope<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+  error?: { code: string; message: string; retryable: boolean };
+}
+
+// 现有全局 403 拦截器只接受字符串 error；托管接口使用结构化错误，交由页面解析。
+const hostedResponseStatus = (status: number) => (status >= 200 && status < 300) || status === 403;
+
+const hostedGameApi = {
+  models: (signal?: AbortSignal) => api.get<HostedApiEnvelope<HostedTextModel[]>>('/hosted/models', { signal, validateStatus: hostedResponseStatus }),
+  list: (signal?: AbortSignal, kind: 'advanced' | 'ordinary' = 'advanced', offset = 0) => api.get<HostedApiEnvelope<HostedGameSummary[]>>('/hosted/games', { params: { kind, offset }, signal, validateStatus: hostedResponseStatus }),
+  create: (data: { requestId: string; title: string; audienceType?: HostedAudience; tagIds?: number[] }) =>
+    api.post<HostedApiEnvelope<{ appId: string }>>('/hosted/games', data, { validateStatus: hostedResponseStatus }),
+  settings: (appId: string, signal?: AbortSignal) =>
+    api.get<HostedApiEnvelope<HostedGameSettings>>(`/hosted/games/${encodeURIComponent(appId)}/settings`, { signal, validateStatus: hostedResponseStatus }),
+  saveSettings: (appId: string, data: HostedSettingsDraft & { revision: string }) =>
+    api.put<HostedApiEnvelope<HostedGameSettings>>(`/hosted/games/${encodeURIComponent(appId)}/settings`, data, { validateStatus: hostedResponseStatus }),
+};
+
+export default hostedGameApi;

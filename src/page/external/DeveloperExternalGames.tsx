@@ -21,8 +21,10 @@ import {
   YAxis,
 } from 'recharts';
 import toast from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
 import Navbar from '../../components/Layout/Navbar';
 import MobileBottomNav from '../../components/Layout/MobileBottomNav';
+import DeveloperPageHeader from '../../components/Layout/DeveloperPageHeader';
 import Pagination from '../../components/Pagination';
 import { useAuthStore } from '../../store/useAuthStore';
 import { isAdminRole } from '../../utils/userRoles';
@@ -41,6 +43,7 @@ import {
 } from '../../api/externalSdkApi';
 import { getApiErrorMessage } from '../../utils/error';
 import styles from './DeveloperExternalGames.module.css';
+import workspace from '../DeveloperWorkspace.module.css';
 
 function formatDate(value?: string) {
   if (!value) return '-';
@@ -189,6 +192,7 @@ interface AiTracesState {
 }
 
 export default function DeveloperExternalGames() {
+  const navigate = useNavigate();
   const currentUser = useAuthStore((state) => state.user?.user);
   const [apps, setApps] = useState<ExternalDeveloperApp[]>([]);
   const [name, setName] = useState('');
@@ -629,22 +633,13 @@ export default function DeveloperExternalGames() {
   };
 
   return (
-    <div className={styles.pageRoot}>
+    <div className={`${styles.pageRoot} ${workspace.page}`}>
       <Navbar />
-      <main className={styles.main}>
-        <header className={styles.hero}>
-          <div>
-            <p className={styles.eyebrow}>Developer Mode</p>
-            <h1>我的外部游戏</h1>
-            <p>
-              管理你接入 Funloom 的外部游戏。这里展示应用、绑定、充值、扣钻和 AI 调用相关数据，不放进平台通用数据报表。
-            </p>
-          </div>
-          <button type="button" className={styles.refreshButton} onClick={() => void loadApps()} disabled={loading}>
+      <main className={`${styles.main} ${workspace.main}`}>
+        <DeveloperPageHeader title="我的外部游戏" description="管理接入 Funloom 的外部游戏、玩家绑定、充值、扣钻和 AI 调用数据。" onBack={() => navigate('/developer/hosted-games')} actions={<button type="button" className={styles.refreshButton} onClick={() => void loadApps()} disabled={loading}>
             <MdRefresh />
             刷新
-          </button>
-        </header>
+          </button>} />
 
         <div className={styles.contentGrid}>
           <section className={styles.panel}>

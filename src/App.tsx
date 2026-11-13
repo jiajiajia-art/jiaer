@@ -69,6 +69,10 @@ import PointsDetails from './page/PointsDetails';
 import EarnPoints from './page/EarnPoints';
 import Document from './page/Document';
 import DeveloperExternalGames from './page/external/DeveloperExternalGames';
+import HostedGames from './page/HostedGames';
+import DeveloperOrdinaryGames from './page/DeveloperOrdinaryGames';
+import DeveloperHostedGames from './page/DeveloperHostedGames';
+import HostedGameSettingsPage from './page/hosted/HostedGameSettingsPage';
 import DeveloperCliAuthorize from './page/external/DeveloperCliAuthorize';
 import ExternalOAuthAuthorize from './page/external/ExternalOAuthAuthorize';
 import ExternalRecharge from './page/external/ExternalRecharge';
@@ -201,6 +205,10 @@ function App() {
           <Route path="/create/withdraw-records" element={<WithdrawRecords />} />
           <Route path="/asset/details" element={<AssetDetails />} />
           <Route path="/developer/external-games" element={<DeveloperExternalGames />} />
+          <Route path="/developer/hosted-games" element={<HostedGames />} />
+          <Route path="/developer/ordinary-games" element={<DeveloperOrdinaryGames />} />
+          <Route path="/developer/hosted-games/manage" element={<DeveloperHostedGames />} />
+          <Route path="/developer/hosted-games/:appId" element={<HostedGameSettingsPage />} />
           <Route path="/creator" element={<Navigate to="/create" replace />} />
           <Route path="/creator-benefits" element={<CreatorBenefits />} />
           <Route path="/game-publish-appeals/:fileId" element={<GamePublishAppeal />} />

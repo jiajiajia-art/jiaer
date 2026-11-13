@@ -41,6 +41,8 @@ import {
     resolveGamePublishAppealBlock,
     type GamePublishAppealBlock,
 } from '../utils/gamePublishAppeal';
+import hostedGameApi from '../api/hostedGameApi';
+import { hostedError, hostedSettingsPath, unwrapHosted } from './hosted/hostedSettings';
 const CreateGame: React.FC = () => {
     const { t } = useTranslation();
     const [searchParams] = useSearchParams();
@@ -308,7 +310,7 @@ const CreateGame: React.FC = () => {
     };
 
     /** AI文游 / 非小说：进各引擎编辑页（设定/宿主/影片等）。 */
-    const editGameSettingsOrHost = () => {
+    const editGameSettingsOrHost = async () => {
         if (!gameDetail) {
             return;
         }
@@ -331,7 +333,20 @@ const CreateGame: React.FC = () => {
                 toast.error(t('createGame.missingCustomAppId'));
                 return;
             }
-            navigate(`/customif/create?appId=${encodeURIComponent(appId)}`);
+            setIsContinueLoading(true);
+            try {
+                unwrapHosted((await hostedGameApi.settings(appId)).data);
+                navigate(hostedSettingsPath(appId));
+            } catch (error) {
+                const value = error as { code?: string; response?: { data?: { error?: { code?: string } } } };
+                if ((value?.code || value?.response?.data?.error?.code) === 'NOT_ADVANCED_GAME') {
+                    navigate(`/customif/create?appId=${encodeURIComponent(appId)}`);
+                } else {
+                    toast.error(hostedError(error));
+                }
+            } finally {
+                setIsContinueLoading(false);
+            }
             return;
         }
 
@@ -364,7 +379,7 @@ const CreateGame: React.FC = () => {
             void continueCreatorPlaytest();
             return;
         }
-        editGameSettingsOrHost();
+        void editGameSettingsOrHost();
     };
 
     const handlePriceAdjust = async (price: number | null, specialPrice: number | null) => {

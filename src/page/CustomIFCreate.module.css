@@ -1532,6 +1532,91 @@
   }
 }
 
+.developerPageRoot.developerPageRoot {
+  background: #101317;
+  color: #e9edf2;
+}
+
+.developerPageRoot .developerMainContent {
+  width: min(1200px, calc(100% - 40px));
+  min-height: calc(100vh - var(--app-navbar-offset));
+  padding: calc(var(--app-navbar-offset) + 32px) 0 96px;
+  margin: 0 auto;
+}
+
+.developerPageRoot .main {
+  min-height: 0;
+  padding: 0;
+}
+
+.developerPageRoot .formSection {
+  margin-top: 0;
+  gap: 20px;
+}
+
+.developerPageRoot .pageHeader {
+  min-height: 56px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #303944;
+}
+
+.developerPageRoot .pageTitle,
+.developerPageRoot .formCardTitle {
+  color: #f4f6f8;
+}
+
+.developerPageRoot .formCard {
+  padding: 22px;
+  border: 1px solid #303944;
+  border-radius: 8px;
+  background: #161b22;
+}
+
+.developerPageRoot .formCardDesc,
+.developerPageRoot .hint {
+  color: #a9b2bd;
+}
+
+.developerPageRoot .textInput,
+.developerPageRoot .textarea {
+  border-color: #3c4753;
+  border-radius: 6px;
+  background: #20262e;
+  color: #f0f3f6;
+}
+
+.developerPageRoot .pageTest,
+.developerPageRoot .secondaryBtn {
+  border: 1px solid #3b4652;
+  border-radius: 6px;
+  background: #20262e;
+  color: #e6ebf0;
+}
+
+.developerPageRoot .primaryBtn,
+.developerPageRoot .primaryBtnMeta {
+  border: 1px solid #c93749;
+  border-radius: 6px;
+  background: #c93749;
+}
+
+@media (max-width: 768px) {
+  .developerPageRoot .developerMainContent {
+    width: calc(100% - 28px);
+    min-height: auto;
+    padding: calc(var(--app-navbar-offset) + 22px) 0 96px;
+  }
+
+  .developerPageRoot .formSection {
+    gap: 16px;
+  }
+
+  .developerPageRoot .formCard {
+    padding: 16px;
+    border-radius: 8px;
+  }
+}
+
 @media (max-width: 980px) {
   .assetsUploadLayout {
     grid-template-columns: 1fr;

@@ -1,126 +1,170 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { ASSET_HOST_ADDRESS, HOST_ADDRESS } from '../config';
+import { HOST_ADDRESS } from '../config';
 import { authFetch } from '../api/base';
-import { CustomIFHostBridge } from '../custom/hostBridge';
+import { HostedBridge } from '../custom/hostedBridge';
+import { HostedError, hostedError, isolatedEntryUrl, readHostedResponse, readHostedRuntime } from '../custom/hostedTypes';
+import type { HostedRuntime } from '../custom/hostedTypes';
+import { useAuthStore } from '../store/useAuthStore';
 import { useTrackingStore } from '../store/trackingStore';
 import { useGameDurationTracking } from '../hooks/useGameDurationTracking';
 import { trackingApi } from '../api/statistics/trackingApi';
 import { useDailyTaskStore } from '../store/dailyTaskStore';
-import { isMiniProgramEnv } from '../utils/miniProgram';
+import { useHostedGameActions } from '../custom/useHostedGameActions';
 
-type CreateSessionResp = {
-  sessionId: string;
-  version: string;
+interface HostedSession {
   entryUrl: string;
-  manifestUrl?: string;
-  analyticsSessionId: string;
-  started_at: string;
-};
+  requiresSdk: boolean;
+  runtime: HostedRuntime;
+}
 
 const CustomIF: React.FC = () => {
-  const { t } = useTranslation();
   const { appId } = useParams();
   const [searchParams] = useSearchParams();
   const creatorTest = searchParams.get('testMode') === 'creator';
-  const [error, setError] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
-  const [session, setSession] = useState<CreateSessionResp | null>(null);
-  const [manifest, setManifest] = useState<any>(null);
+  const userId = useAuthStore(state => state.user?.user.userId || '');
+  const [session, setSession] = useState<HostedSession | null>(null);
+  const [entryUrl, setEntryUrl] = useState('');
+  const [error, setError] = useState<HostedError | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [, setReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const bridgeRef = useRef<CustomIFHostBridge | null>(null);
+  const bridgeRef = useRef<HostedBridge | null>(null);
+  const startedAtRef = useRef('');
   const { setStartedAt } = useTrackingStore();
-  const syncDailyTaskPayload = useDailyTaskStore((state) => state.syncFromPayload);
+  const syncDailyTaskPayload = useDailyTaskStore(state => state.syncFromPayload);
   useGameDurationTracking(appId || undefined);
-
-  const toAbsoluteUrl = (raw?: string) => {
-    if (!raw) return '';
-    // absolute
-    if (/^https?:\/\//i.test(raw)) return raw;
-    // backend-served public assets should use HOST_ADDRESS as base
-    // 支持“/public/…”与“public/…”两种返回格式
-    if (raw.startsWith('/public/') || raw.startsWith('public/')) {
-      const path = raw.startsWith('/') ? raw : `/${raw}`;
-      // 功能注释：小程序 web-view 必须同源加载 iframe，避免跳到另一域名触发「不支持打开」
-      const assetBase = isMiniProgramEnv()
-        ? window.location.origin
-        : (ASSET_HOST_ADDRESS || HOST_ADDRESS || window.location.origin);
-      try { return new URL(path, assetBase).href; } catch { return `${assetBase}${path}`; }
-    }
-    // fall back to current origin
-    try { return new URL(raw, window.location.origin).href; } catch { return raw; }
-  };
-
-  const validEntryUrl = useMemo(() => toAbsoluteUrl(session?.entryUrl), [session?.entryUrl]);
+  const actions = useHostedGameActions(session?.runtime || null);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      if (!appId) { setError(t('customIF.missingAppId')); setLoading(false); return; }
-      try {
-        setLoading(true);
-        // 1) create session
-        const resp = await authFetch(`${HOST_ADDRESS}/api/custom/apps/${appId}/session/create`, { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(creatorTest ? { billingMode: 'creator_test' } : {}) });
-        if (!resp.ok) throw new Error(await resp.text());
-        const data = await resp.json() as CreateSessionResp;
-        if (cancelled) return;
-        setSession(data);
-        const startTime = new Date().toISOString();
-        setStartedAt(startTime);
-        trackingApi.reportGameEntry({
-          gameFileId: appId,
-          source: 'game_detail',
-        })
-          .then((entryResponse) => {
-            syncDailyTaskPayload(entryResponse.data.data);
-          })
-          .catch(() => {});
+    const controller = new AbortController();
+    const ownerToken = useAuthStore.getState().user?.token;
+    let created: HostedSession | null = null;
+    setLoading(true);
+    setReady(false);
+    setError(null);
+    setSession(null);
+    setEntryUrl('');
 
-        // 2) load manifest if provided
-        if (data.manifestUrl) {
-          try {
-            const mu = toAbsoluteUrl(data.manifestUrl);
-            const r = await fetch(mu, { credentials: 'include' });
-            if (r.ok) { const m = await r.json(); setManifest(m); }
-          } catch {}
+    if (!userId) {
+      setError(new HostedError('AUTH_REQUIRED', 'Sign in to Funloom before playing this game.'));
+      setLoading(false);
+      return () => controller.abort();
+    }
+    if (!appId) {
+      setError(new HostedError('INVALID_REQUEST', 'The game ID is missing.'));
+      setLoading(false);
+      return () => controller.abort();
+    }
+
+    void (async () => {
+      try {
+        const response = await authFetch(`${HOST_ADDRESS}/api/hosted/games/${encodeURIComponent(appId)}/sessions`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: creatorTest ? 'creator_test' : 'published' }),
+          signal: controller.signal,
+        });
+        const data = await readHostedResponse(response);
+        if (!data || typeof data !== 'object') throw new HostedError('INVALID_RESPONSE', 'Invalid hosted session response.');
+        const raw = data as HostedSession;
+        if (typeof raw.entryUrl !== 'string') throw new HostedError('INVALID_RESPONSE', 'The game resource URL is missing.');
+        const runtime = readHostedRuntime(raw.runtime);
+        if (runtime.gameId !== appId || runtime.mode !== (creatorTest ? 'creator_test' : 'published') || String(runtime.user.id) !== userId) {
+          throw new HostedError('INVALID_RESPONSE', 'The hosted session does not match this game.');
         }
-      } catch (e:any) {
-        setError(String(e?.message || e));
+        const hostUrl = isolatedEntryUrl(raw.entryUrl, window.location.origin, appId, HOST_ADDRESS);
+        created = { entryUrl: hostUrl, requiresSdk: raw.requiresSdk !== false, runtime };
+        if (cancelled) {
+          if (ownerToken) void fetch(`${HOST_ADDRESS}/api/hosted/games/${encodeURIComponent(appId)}/sessions/${encodeURIComponent(runtime.sessionId)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` }, keepalive: true }).catch(() => {});
+          return;
+        }
+        setSession(created);
+        setEntryUrl(hostUrl);
+        startedAtRef.current = new Date().toISOString();
+        setStartedAt(startedAtRef.current);
+        trackingApi.reportGameEntry({ gameFileId: appId, source: 'game_detail' })
+          .then(entryResponse => syncDailyTaskPayload(entryResponse.data.data))
+          .catch(() => {});
+      } catch (cause) {
+        if (!cancelled && !controller.signal.aborted) setError(hostedError(cause));
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-    return () => { cancelled = true; };
-  }, [appId, creatorTest, setStartedAt, syncDailyTaskPayload]);
 
-  useEffect(() => {
-    // attach host bridge when iframe is ready and session exists
-    if (!session || !appId) return;
-    const iframe = iframeRef.current; if (!iframe) return;
-    const b = new CustomIFHostBridge(iframe, { appId, sessionId: session.sessionId, version: session.version, entryUrl: validEntryUrl, manifest: undefined });
-    bridgeRef.current = b;
-    b.attach(manifest || undefined);
-    return () => { b.dispose(); bridgeRef.current = null; };
-  }, [session?.sessionId, session?.version, validEntryUrl, appId, manifest]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      bridgeRef.current?.dispose();
+      bridgeRef.current = null;
+      if (created && ownerToken && appId) {
+        void fetch(`${HOST_ADDRESS}/api/hosted/games/${encodeURIComponent(appId)}/sessions/${encodeURIComponent(created.runtime.sessionId)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` }, keepalive: true }).catch(() => {});
+      }
+    };
+  }, [appId, creatorTest, userId, attempt, setStartedAt, syncDailyTaskPayload]);
 
-  if (loading) return <div style={{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh'}}>{t('common.loading')}</div>;
-  if (error) return <div style={{padding:20,color:'#b91c1c'}}>{t('customIF.errorPrefix')}{error}</div>;
-  if (!session) return <div style={{padding:20}}>{t('customIF.noSession')}</div>;
+  useLayoutEffect(() => {
+    const iframe = iframeRef.current;
+    if (!session || !entryUrl || !iframe) return;
+    let current = true;
+    if (!session.requiresSdk) {
+      iframe.src = entryUrl;
+      return () => {
+        iframe.removeAttribute('src');
+      };
+    }
+    const bridge = new HostedBridge(iframe, {
+      entryUrl,
+      runtime: session.runtime,
+      isCurrent: () => current && useAuthStore.getState().user?.user.userId === userId,
+      authorize: async (signal, method) => {
+        try {
+          const response = await authFetch(`${HOST_ADDRESS}/api/hosted/games/${encodeURIComponent(session.runtime.gameId)}/sessions/${encodeURIComponent(session.runtime.sessionId)}`, { signal });
+          return readHostedRuntime(await readHostedResponse(response));
+        } catch (error) {
+          if (!signal.aborted && current && useAuthStore.getState().user?.user.userId === userId
+              && method?.startsWith('save.') && error instanceof TypeError) return session.runtime;
+          throw error;
+        }
+      },
+      call: actions.execute,
+      onReady: () => setReady(true),
+      onLoading: () => setReady(false),
+      onError: value => { setReady(false); setError(value); },
+    });
+    bridgeRef.current = bridge;
+    bridge.attach();
+    iframe.src = entryUrl;
+    return () => {
+      current = false;
+      bridge.dispose();
+      if (bridgeRef.current === bridge) bridgeRef.current = null;
+      iframe.removeAttribute('src');
+    };
+  }, [session, entryUrl, actions.execute, userId]);
 
-  // Full-window canvas: the embedded UI should occupy the entire viewport.
-  // We intentionally avoid any fixed-size container so the iframe can adapt.
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: '#000' }}>
-      <iframe
-        ref={iframeRef}
-        src={validEntryUrl}
-        title="CustomIF"
-        // 让 iframe 与外层容器尺寸一致
-        style={{ display: 'block', width: '100%', height: '100%', border: 'none', background: '#000' }}
-      />
-    </div>
-  );
+  const retry = () => setAttempt(value => value + 1);
+  if (loading) return <div role="status" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', color: '#fff', background: '#111' }}>Loading game…</div>;
+  if (error) return <main style={{ display: 'grid', placeContent: 'center', gap: 12, minHeight: '100vh', padding: 24, color: '#fff', background: '#111', textAlign: 'center' }}>
+    <p role="alert">{error.message}</p>
+    {error.retryable && <button type="button" onClick={retry}>Retry</button>}
+  </main>;
+  if (!session || String(session.runtime.user.id) !== userId || session.runtime.gameId !== appId
+      || session.runtime.mode !== (creatorTest ? 'creator_test' : 'published')) return <div role="status">Loading game session…</div>;
+
+  return <div style={{ position: 'fixed', inset: 0, background: '#000' }}>
+    <iframe
+      ref={iframeRef}
+      title="Funloom hosted game"
+      sandbox="allow-scripts"
+      referrerPolicy="no-referrer"
+      allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'"
+      style={{ display: 'block', width: '100%', height: '100%', border: 0, background: '#000' }}
+    />
+    {actions.ui}
+  </div>;
 };
 
 export default CustomIF;

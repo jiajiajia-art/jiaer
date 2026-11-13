@@ -12,11 +12,11 @@ import {
   HiOutlineTrash,
   HiOutlineX,
 } from 'react-icons/hi';
-import { IoChevronBack } from 'react-icons/io5';
 import Navbar from '../components/Layout/Navbar';
 import { HOST_ADDRESS } from '../config';
 import { authFetch } from '../api/base';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import DeveloperBackButton from '../components/Layout/DeveloperBackButton';
 import styles from './CustomIFCreate.module.css';
 import UploadProgress from '../components/CreateGame/UploadProgress';
 import toast from 'react-hot-toast';
@@ -57,6 +57,8 @@ const CustomIFCreate: React.FC = () => {
 
   // 方案A：带 appId 进入“编辑模式”
   const appIdFromQuery = searchParams.get('appId') || '';
+  const isHostedMode = searchParams.get('mode') === 'hosted';
+  const isDeveloperMode = isHostedMode || searchParams.get('developer') === '1';
   const isEditMode = useMemo(() => !!appIdFromQuery, [appIdFromQuery]);
 
   useEffect(() => {
@@ -102,7 +104,7 @@ const CustomIFCreate: React.FC = () => {
             .map((id) => Number(id))
             .filter((id) => Number.isInteger(id) && id > 0)
           : [];
-        setSelectedThemeTagIds(existingTagIds.slice(0, 2));
+        setSelectedThemeTagIds(existingTagIds.slice(0, 1));
         setSelectedAudienceType(isValidContentAudience(data?.audience_type) ? data.audience_type : null);
         setAudienceError('');
       } catch (error) {
@@ -144,17 +146,11 @@ const CustomIFCreate: React.FC = () => {
     setSelectedThemeTagIds((prev) => {
       if (prev.includes(tagId)) {
         const next = prev.filter((id) => id !== tagId);
-        if (next.length > 0) {
-          setThemeTagError('');
-        }
+        setThemeTagError('');
         return next;
       }
-      if (prev.length >= 2) {
-        toast.error(t('createGame.themeTagMax2'));
-        return prev;
-      }
       setThemeTagError('');
-      return [...prev, tagId];
+      return [tagId];
     });
   };
 
@@ -363,16 +359,11 @@ const CustomIFCreate: React.FC = () => {
     if (creating) return;
     const metaOnly = !!opts?.metaOnly;
     try {
-      // 实现作品分类与作品标签必填校验
-      if (!isValidContentAudience(selectedAudienceType)) {
-        setAudienceError(t('createGame.contentAudienceRequired'));
-        toast.error(t('createGame.contentAudienceRequired'));
-        return;
-      }
+      // 上传允许分类和标签留空，发布时再校验必填信息。
       setAudienceError('');
-      if (selectedThemeTagIds.length < 1 || selectedThemeTagIds.length > 2) {
-        setThemeTagError(t('createGame.themeTagRequired'));
-        toast.error(t('createGame.themeTagRequiredMax2'));
+      if (selectedThemeTagIds.length > 1) {
+        setThemeTagError(t('customIFCreate.singleTagOnly'));
+        toast.error(t('customIFCreate.singleTagOnly'));
         return;
       }
       setThemeTagError('');
@@ -483,11 +474,12 @@ const CustomIFCreate: React.FC = () => {
         setEntryUrl(entry);
       }
 
-      await gameTagsApi.setGameTagsForGame({
+      const tagsResponse = await gameTagsApi.setGameTagsForGame({
         fileId: String(id),
         tagIds: selectedThemeTagIds,
-        audienceType: selectedAudienceType,
+        audienceType: selectedAudienceType ?? undefined,
       });
+      if (!tagsResponse.data.success) throw new Error(tagsResponse.data.message || t('customIFCreate.metadataSaveFailed'));
 
       setLastUploadOk(true);
       setProgressText(t('customIFCreate.uploadComplete'));
@@ -516,15 +508,10 @@ const CustomIFCreate: React.FC = () => {
   };
 const handleCreate = () => {
     setError('');
-    if (!isValidContentAudience(selectedAudienceType)) {
-      setAudienceError(t('createGame.contentAudienceRequired'));
-      toast.error(t('createGame.contentAudienceRequired'));
-      return;
-    }
     setAudienceError('');
-    if (selectedThemeTagIds.length < 1 || selectedThemeTagIds.length > 2) {
-      setThemeTagError(t('createGame.themeTagRequired'));
-      toast.error(t('createGame.themeTagRequiredMax2'));
+    if (selectedThemeTagIds.length > 1) {
+      setThemeTagError(t('customIFCreate.singleTagOnly'));
+      toast.error(t('customIFCreate.singleTagOnly'));
       return;
     }
     setThemeTagError('');
@@ -561,30 +548,30 @@ const handleCreate = () => {
   }, [isUploading, multiFiles.length, lastUploadOk]);
 
   return (
-    <div className={styles.pageRoot}>
+    <div className={`${styles.pageRoot} ${isDeveloperMode ? styles.developerPageRoot : ''}`}>
       <Navbar />
-      <div className={styles.mainContent}>
+      <div className={`${styles.mainContent} ${isDeveloperMode ? styles.developerMainContent : ''}`}>
         <div className={styles.main}>
           <div className={styles.formSection}>
             {/* 功能注释：对齐 AVG 效果图顶栏——返回 + 居中标题 + 右侧测试，去掉落地页式大标题/长说明 */}
             <header className={styles.pageHeader}>
-              <button
-                type="button"
-                className={styles.pageBack}
-                onClick={() => navigate('/profile')}
-                aria-label={t('customIFCreate.backAria')}
-              >
-                <IoChevronBack className={styles.btnIcon} aria-hidden="true" />
-              </button>
+              <div className={styles.pageBack}>
+                <DeveloperBackButton
+                  label={t('customIFCreate.backAria')}
+                  disabled={creating || isUploading}
+                  onClick={() => navigate(isHostedMode ? '/developer/hosted-games/manage' : '/developer/ordinary-games')}
+                />
+              </div>
               <h1 className={styles.pageTitle}>
                 {isEditMode ? t('customIFCreate.editTitle') : t('customIFCreate.createTitle')}
               </h1>
               <div className={styles.pageHeaderSlot}>
+                {isHostedMode && (appId || appIdFromQuery) && <button type="button" className={styles.pageTest} disabled={creating || isUploading} onClick={() => navigate(`/developer/hosted-games/${encodeURIComponent(appId || appIdFromQuery)}`)}>{t('customIFCreate.capabilitySettings')}</button>}
                 {(isEditMode || lastUploadOk) && (appId || appIdFromQuery) ? (
                   <button
                     type="button"
                     className={styles.pageTest}
-                    onClick={() => navigate(`/customif/${appId || appIdFromQuery}`)}
+                    onClick={() => navigate(`/customif/${appId || appIdFromQuery}?testMode=creator`)}
                   >
                     <span className={styles.btnLabel}>
                       <HiOutlinePlay className={styles.btnIcon} aria-hidden="true" />
@@ -632,21 +619,20 @@ const handleCreate = () => {
               </div>
 
               <div className={styles.fieldBlock}>
-                {/* 功能注释：作品分类在作品标签之前，必选且只能选一项 */}
+                {/* 上传草稿可留空，发布前补齐分类和单个标签。 */}
                 <ContentAudienceField
                   value={selectedAudienceType}
                   onChange={handleAudienceTypeChange}
-                  required
+                  required={false}
                   error={audienceError}
                   disabled={creating || isUploading}
                 />
-                {/* 功能注释：对齐图1——标题+必填星号，说明在下方；标签为描边芯片而非纯文字 */}
+                <p className={styles.themeTagHint}>{t('customIFCreate.optionalMetadataHint')}</p>
                 <div className={styles.themeTagsHead}>
                   <label className={styles.fieldLabel}>
                     {t('createGame.gameTags')}
-                    <span className={styles.requiredMark} aria-hidden="true">*</span>
                   </label>
-                  <span className={styles.themeTagHint}>{t('createGame.min1Max2Tags')}</span>
+                  <span className={styles.themeTagHint}>{t('customIFCreate.optionalSingleTagHint')}</span>
                 </div>
                 <div className={styles.themeTagsPanel}>
                   <div className={styles.themeTagsWrap}>
@@ -658,6 +644,7 @@ const handleCreate = () => {
                           type="button"
                           className={`${styles.themeTagChip} ${active ? styles.themeTagChipActive : ''}`}
                           onClick={() => handleThemeTagToggle(tag.id)}
+                           disabled={creating || isUploading}
                         >
                           {tag.name}
                         </button>
@@ -991,7 +978,7 @@ const handleCreate = () => {
                 {(appId || appIdFromQuery) && lastUploadOk && (
                   <button
                     type="button"
-                    onClick={() => navigate(`/customif/${appId || appIdFromQuery}`)}
+                    onClick={() => navigate(`/customif/${appId || appIdFromQuery}?testMode=creator`)}
                     className={styles.secondaryBtn}
                   >
                     <span className={styles.btnLabel}>
@@ -1018,11 +1005,17 @@ const handleCreate = () => {
         primaryIcon={<HiOutlineX />}
         secondaryIcon={<HiOutlinePlay />}
         cancelIcon={<HiOutlineX />}
-        onPrimary={() => { setIsUploading(false); }}
+        onPrimary={() => {
+          setIsUploading(false);
+          const id = appId || appIdFromQuery;
+          navigate(isDeveloperMode ? (isHostedMode && id
+            ? `/developer/hosted-games/${encodeURIComponent(id)}?step=test`
+            : isHostedMode ? '/developer/hosted-games/manage' : '/developer/ordinary-games') : '/developer/hosted-games');
+        }}
         onSecondary={() => {
           const id = appId || appIdFromQuery;
           setIsUploading(false);
-          if (id) navigate(`/customif/${id}`);
+          if (id) navigate(`/customif/${id}?testMode=creator`);
         }}
         cancelText={t('createGame.cancelUpload')}
       />

@@ -737,3 +737,179 @@
     align-items: flex-start;
   }
 }
+
+/* 开发者模式统一为平台黑底红色强调视觉。 */
+.pageRoot {
+  background: #101317;
+  color: #e9edf2;
+}
+
+.hero h1,
+.panelHeader h2,
+.appName,
+.metaItem strong,
+.linksPanelHeader strong,
+.metricItem strong,
+.accountCell strong,
+.emptyState strong {
+  color: #f4f6f8;
+}
+
+.hero p,
+.panelHeader p,
+.notice,
+.metaItem span,
+.sectionTitleBlock span,
+.chartEmpty,
+.amountCell span,
+.monoCell,
+.previewCell,
+.dataPagination,
+.accountCell span,
+.emptyState span {
+  color: #9ba5af;
+}
+
+.refreshButton,
+.copyButton,
+.miniButton,
+.transferCancelButton,
+.paginationControl button {
+  border-color: #3b4652;
+  background: #20262e;
+  color: #dce3eb;
+}
+
+.refreshButton:hover,
+.copyButton:hover,
+.miniButton:hover,
+.paginationControl button:hover {
+  border-color: #d94b5b;
+  background: #2a2025;
+  color: #fff;
+}
+
+.panel,
+.appCard,
+.linksPanel,
+.metricItem,
+.chartPanel,
+.linkTable,
+.dataTable,
+.emptyState {
+  border-color: #303944;
+  background: #161b22;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .18);
+}
+
+.panelHeader,
+.linkRow,
+.dataRow {
+  border-color: #2b333d;
+}
+
+.field span {
+  color: #c5ced8;
+}
+
+.field input {
+  border-color: #3c4753;
+  background: #20262e;
+  color: #f0f3f6;
+}
+
+.field input:focus {
+  border-color: #e74758;
+  box-shadow: 0 0 0 3px rgba(231, 71, 88, .16);
+}
+
+.createdSecret {
+  border-color: #6e3942;
+  background: #25191d;
+}
+
+.createdSecret p,
+.secretLine span {
+  color: #ff9aa4;
+}
+
+.secretLine code {
+  background: rgba(231, 71, 88, .12);
+  color: #ffd4d8;
+}
+
+.notice {
+  border-color: #394652;
+  background: #1a2129;
+}
+
+.error {
+  border-color: #703b45;
+  background: #2b1b20;
+  color: #ff9aa4;
+}
+
+.statusPill[data-status='active'] {
+  background: #1d3a2d;
+  color: #9fe3b6;
+}
+
+.statusPill[data-status='inactive'] {
+  background: #30252a;
+  color: #c7aeb4;
+}
+
+.dataChip,
+.dataChipButton,
+.transferChipButton {
+  border-color: #3b4652;
+  background: #20262e;
+  color: #dce3eb;
+}
+
+.dataChipButton:hover,
+.transferChipButton:hover {
+  border-color: #d94b5b;
+  background: #2a2025;
+  color: #fff;
+}
+
+.linksPanelHeader,
+.dataTableHead,
+.linkTableHead {
+  background: #1d242c;
+  color: #aeb8c3;
+}
+
+.linkRow,
+.dataRow {
+  color: #c9d1da;
+}
+
+.transferPanel {
+  border-color: #765143;
+  background: #2b211b;
+}
+
+.transferField input,
+.transferField select,
+.transferCancelButton {
+  border-color: #554945;
+  background: #241f1e;
+  color: #f0e5e2;
+}
+
+.transferConfirmButton,
+.primaryButton {
+  background: #c93749;
+}
+
+.transferConfirmButton:hover,
+.primaryButton:hover {
+  background: #e24758;
+}
+
+.paginationControl button[aria-current='page'] {
+  border-color: #e74758;
+  background: #e74758;
+}
