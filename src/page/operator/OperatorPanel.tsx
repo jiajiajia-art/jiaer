@@ -7,7 +7,7 @@ import CreatorIncentiveAdminManager from '../../components/CreatorIncentiveAdmin
 import CreatorBenefitsAdminManager from '../../components/CreatorBenefitsAdminManager';
 import DailyTasksAdminManager from '../../components/DailyTasksAdminManager';
 import MetricTitleTip from '../../components/stats/MetricTitleTip';
-import metricStyles from '../../components/admin/MetricSummary.module.css';
+import metricStyles from '../../components/Admin/MetricSummary.module.css';
 import ListPaginationBar, { buildListPagination, type ListPaginationState } from '../../components/ListPaginationBar';
 import operatorStatsApi, {
   type RecruitmentOverview,
@@ -19,16 +19,16 @@ import OperatorSiteStats from './OperatorSiteStats';
 import WithdrawAdminManager from '../../components/WithdrawAdminManager';
 import { useAuthStore } from '../../store/useAuthStore';
 import { isAdminRole } from '../../utils/userRoles';
-import AdminPublicAvatarManager from '../../components/admin/AdminPublicAvatarManager';
-import AdminLocationLibraryManager from '../../components/admin/AdminLocationLibraryManager';
-import AdminLocationAssetLibraryManager from '../../components/admin/AdminLocationAssetLibraryManager';
-import AdminPlayModManager from '../../components/admin/AdminPlayModManager';
-import ContentReportAdminManager from '../../components/admin/ContentReportAdminManager';
-import ContentAppealAdminManager from '../../components/admin/ContentAppealAdminManager';
-import PublishReviewAdminManager from '../../components/admin/PublishReviewAdminManager';
-import SiteFeedbackAdminManager from '../../components/admin/SiteFeedbackAdminManager';
-import BusinessCoopAdminManager from '../../components/admin/BusinessCoopAdminManager';
-import GameIssueAdminManager from '../../components/admin/GameIssueAdminManager';
+import AdminPublicAvatarManager from '../../components/Admin/AdminPublicAvatarManager';
+import AdminLocationLibraryManager from '../../components/Admin/AdminLocationLibraryManager';
+import AdminLocationAssetLibraryManager from '../../components/Admin/AdminLocationAssetLibraryManager';
+import AdminPlayModManager from '../../components/Admin/AdminPlayModManager';
+import ContentReportAdminManager from '../../components/Admin/ContentReportAdminManager';
+import ContentAppealAdminManager from '../../components/Admin/ContentAppealAdminManager';
+import PublishReviewAdminManager from '../../components/Admin/PublishReviewAdminManager';
+import SiteFeedbackAdminManager from '../../components/Admin/SiteFeedbackAdminManager';
+import BusinessCoopAdminManager from '../../components/Admin/BusinessCoopAdminManager';
+import GameIssueAdminManager from '../../components/Admin/GameIssueAdminManager';
 import adminStyles from '../AdminPanel.module.css';
 import styles from './OperatorPanel.module.css';
 import gamePublishAppealsApi from '../../api/gamePublishAppeals/gamePublishAppealsApi';
