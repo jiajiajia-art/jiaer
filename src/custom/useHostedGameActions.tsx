@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from 'antd';
+import { ArrowRight, Coins, PackageOpen } from 'lucide-react';
 import RechargeModal from '../components/Purchase/RechargeModal';
 import payApi from '../api/pay/payApi';
 import { authFetch } from '../api/base';
@@ -8,6 +9,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { HostedError, hostedError, isRecord, readHostedResponse } from './hostedTypes';
 import type { HostedRuntime } from './hostedTypes';
 import { createHostedSaveCache } from './hostedSaveCache';
+import styles from './HostedExchangeModal.module.css';
 
 interface ExchangePrompt { name: string; units: number; amount: number; currency: string }
 
@@ -77,9 +79,57 @@ export function useHostedGameActions(runtime: HostedRuntime | null) {
     return call(method, payload, requestId, signal);
   }, [call, requestUi, runtime, saveCall]);
   const ui = <>
-    <Modal title="确认兑换" open={!!exchange} okText="确认兑换" cancelText="取消"
-      onOk={() => pendingUi.current?.resolve(true)} onCancel={() => pendingUi.current?.resolve(false)}>
-      {exchange && <p>使用 {exchange.amount} {exchange.currency}，兑换 {exchange.units} 个「{exchange.name}」。</p>}
+    <Modal
+      title={(
+        <div className={styles.modalTitle}>
+          <div className={styles.titleIcon} aria-hidden="true">
+            <Coins size={18} strokeWidth={2.2} />
+          </div>
+          <div>
+            <span className={styles.titleEyebrow}>ITEM EXCHANGE</span>
+            <span className={styles.titleText}>确认兑换</span>
+          </div>
+        </div>
+      )}
+      open={!!exchange}
+      centered
+      width={420}
+      rootClassName={styles.exchangeModal}
+      footer={exchange && (
+        <div className={styles.modalFooter}>
+          <button type="button" className={styles.cancelButton} onClick={() => pendingUi.current?.resolve(false)}>
+            取消
+          </button>
+          <button type="button" className={styles.confirmButton} onClick={() => pendingUi.current?.resolve(true)}>
+            确认兑换
+          </button>
+        </div>
+      )}
+      onCancel={() => pendingUi.current?.resolve(false)}
+    >
+      {exchange && (
+        <div className={styles.exchangeBody}>
+          <div className={styles.exchangeSummary} aria-label={`使用 ${exchange.amount} ${exchange.currency}，兑换 ${exchange.units} 个${exchange.name}`}>
+            <div className={styles.exchangeSide}>
+              <div className={styles.exchangeIcon} aria-hidden="true">
+                <Coins size={20} strokeWidth={2.1} />
+              </div>
+              <span className={styles.exchangeLabel}>消耗</span>
+              <strong>{exchange.amount}</strong>
+              <span className={styles.exchangeUnit}>{exchange.currency}</span>
+            </div>
+            <ArrowRight className={styles.exchangeArrow} size={20} strokeWidth={1.8} aria-hidden="true" />
+            <div className={styles.exchangeSide}>
+              <div className={`${styles.exchangeIcon} ${styles.itemIcon}`} aria-hidden="true">
+                <PackageOpen size={20} strokeWidth={2.1} />
+              </div>
+              <span className={styles.exchangeLabel}>获得</span>
+              <strong>{exchange.units}</strong>
+              <span className={styles.exchangeUnit}>{exchange.name}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </Modal>
     <RechargeModal key={rechargeGeneration.current} isOpen={rechargeOpen} fixedTab="diamonds" constrainToGameViewport
       onClose={() => pendingUi.current?.resolve(true)} onRecharge={async order => {
