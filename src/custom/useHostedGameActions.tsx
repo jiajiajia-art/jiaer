@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from 'antd';
 import { ArrowRight, Coins, PackageOpen } from 'lucide-react';
+import toast from 'react-hot-toast';
 import RechargeModal from '../components/Purchase/RechargeModal';
 import payApi from '../api/pay/payApi';
 import { authFetch } from '../api/base';
@@ -73,7 +74,10 @@ export function useHostedGameActions(runtime: HostedRuntime | null) {
       const accepted = await requestUi(signal, () => setExchange({ name: item.name as string,
         units: Number(payload.quantity) * Number(item.quantity), amount: Math.round(Number(item.price) * 100 * Number(payload.quantity)) / 100,
         currency: runtime?.mode === 'creator_test' ? '织梦豆' : 'KK币' }));
-      if (!accepted) throw new HostedError('EXCHANGE_CANCELED', 'Item exchange was canceled.');
+      if (!accepted) {
+        toast.success('订单已取消', { duration: 3000 });
+        throw new HostedError('EXCHANGE_CANCELED', 'Item exchange was canceled.');
+      }
       return call(method, { ...payload, expectedPrice: item.price, expectedQuantity: item.quantity }, requestId, signal);
     }
     return call(method, payload, requestId, signal);
