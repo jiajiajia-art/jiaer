@@ -61,7 +61,7 @@ export function hostedIntegrationUrl(appId: string, apiBase = HOST_ADDRESS, orig
 }
 
 export function publicIntegration(settings: HostedGameSettings): string {
-  // 仅按白名单导出公开字段，禁止传播提示词或服务端私密配置。
+  // 仅按白名单导出公开字段，提示词由游戏运行时提供。
   const { integration, config } = settings;
   return JSON.stringify({
     appId: settings.appId,

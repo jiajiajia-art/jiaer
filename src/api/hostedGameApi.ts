@@ -23,7 +23,6 @@ export interface HostedScene {
   name: string;
   enabled: boolean;
   model: string;
-  systemPrompt: string;
   maxOutputTokens: number;
 }
 
@@ -64,7 +63,7 @@ export interface HostedGameSettings extends HostedSettingsDraft {
     appId: string;
     protocolVersion: 2;
     capabilities: Record<string, unknown>;
-    scenes: Omit<HostedScene, 'systemPrompt'>[];
+    scenes: HostedScene[];
     items: HostedItem[];
     playPath: string;
     testPath: string;

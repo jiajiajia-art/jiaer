@@ -2465,8 +2465,8 @@
     "identifier_format": "编号格式不正确：不能包含中文、空格或其他符号，请按上方规则填写。",
     "identifier_duplicate": "编号已重复，请填写不同的编号。",
     "itemIdHelp": "游戏代码通过此编号识别道具。保存后更改编号，需要同步修改游戏代码中的对应调用。",
-    "aiSceneDescription": "为游戏中的 AI 功能配置调用场景。",
-    "aiSceneHelp": "场景用于区分游戏中的不同 AI 功能，例如 NPC 对话、任务总结。每个场景都有供游戏代码调用的唯一编号。回复长度由系统按默认值处理，AI 费用按实际调用计费，无需填写 token 上限。",
+    "aiSceneDescription": "为游戏中的不同 AI 调用配置模型和限制。",
+    "aiSceneHelp": "场景用于区分游戏中的不同 AI 功能，例如 NPC 对话、任务总结。游戏代码通过唯一编号调用场景并自行提供 system 消息；平台负责模型路由、输出限制和当前玩家的按量计费。",
     "sceneCodeHelp": "填写稳定、唯一的英文编号，游戏代码会用它请求对应场景。创建后尽量不要更改。",
     "sceneCodePlaceholder": "例如：npc_dialogue",
     "sceneNameLabel": "场景名称",
@@ -2474,11 +2474,8 @@
     "sceneNamePlaceholder": "例如：酒馆老板对话",
     "modelIdLabel": "AI 模型",
     "modelIdHelp": "选择平台已启用且有生效定价的生文模型。可用模型和倍率由平台管理面板统一配置，费用按实际用量结算。",
-    "systemPromptLabel": "系统提示词",
-    "systemPromptHelp": "给 AI 的幕后角色设定和回答规则，用来约束 AI 如何回复；玩家不会直接看到这段内容。",
-    "systemPromptPlaceholder": "例如：你是奇幻游戏中的酒馆老板。请用亲切、简短的语气回答玩家，并始终保持角色身份。",
     "modelIdPlaceholder": "填写平台提供的已定价模型 ID",
-    "aiModelHint": "AI 支持文本调用。模型由平台统一管理；停用的模型无法继续调用，请重新选择可用模型。",
+    "aiModelHint": "AI 支持文本调用。游戏代码负责提示词和调用时机；平台按 sceneCode 选择模型，按当前玩家实际用量计费。停用的模型无法继续调用，请重新选择可用模型。",
     "itemPriceHint": "价格（price）为 0 时，道具仅支持游戏内发放／消费，不开放兑换；开放兑换时，价格必须为正整数 KK。每次支付 price KK 获得 quantity 个道具，例如 price = 1、quantity = N 表示 1 KK 兑换 N 个道具。"
   },
   "hostedCreate": {

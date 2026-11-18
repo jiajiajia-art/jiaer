@@ -101,6 +101,18 @@ const CURRENCY_TYPE_LABEL: Record<PointsActivityItem['currency'], string> = {
     diamonds: 'diamonds',
 };
 
+function normalizeHostedExchangeSubtitle(item: PointsActivityItem): string {
+    const subtitle = String(item.subtitle || '').trim();
+    if (!['hosted_items_exchange', 'hosted_items_test_exchange'].includes(item.activityType)) {
+        return subtitle;
+    }
+
+    // Hide the internal bundle breakdown while preserving the transaction summary.
+    return subtitle
+        .replace(/（\d+ 个\/包 × \d+ 包，\d+(?:\.\d+)? (?:KK币|织梦豆)\/包）$/, '')
+        .trim();
+}
+
 const AssetDetails: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -692,6 +704,7 @@ const AssetDetails: React.FC = () => {
                                                     { time: formatActivityTime(item.expiresAt) },
                                                 )
                                                 : t('assetDetails.validityLimited');
+                                    const displaySubtitle = normalizeHostedExchangeSubtitle(item);
                                     return (
                                         <article key={`${item.currency}-${item.activityType}-${item.id}`} className={styles.item}>
                                             <div className={styles.itemMain}>
@@ -699,7 +712,9 @@ const AssetDetails: React.FC = () => {
                                                     <span className={`${styles.itemTypeBadge} ${item.currency === 'points' ? styles.itemTypeBadgePoints : ''}`}>{t(`assetDetails.${typeLabel}`)}</span>
                                                     <h2 className={styles.itemTitle}>{item.title}</h2>
                                                 </div>
-                                                {item.subtitle ? <p className={styles.itemSubtitle}>{item.subtitle}</p> : null}
+                                                {displaySubtitle ? (
+                                                    <p className={styles.itemSubtitle}>{displaySubtitle}</p>
+                                                ) : null}
                                             </div>
                                             {hasMembershipDiscount ? (
                                                 <div className={styles.itemAmountStack}>

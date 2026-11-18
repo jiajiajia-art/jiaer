@@ -2468,8 +2468,8 @@
     "identifier_format": "Invalid identifier: no Chinese characters, spaces or other symbols. Follow the format above.",
     "identifier_duplicate": "This identifier is already used. Enter a different identifier.",
     "itemIdHelp": "Game code uses this ID to identify the item. Changing a saved ID requires updating the matching calls in your game code.",
-    "aiSceneDescription": "Configure the AI call scenarios used by your game.",
-    "aiSceneHelp": "A scenario separates different AI features, such as NPC dialogue or quest summaries. Each has a unique ID called by your game code. Reply length uses a system default, and AI is billed per call, so you do not need to set a token limit.",
+    "aiSceneDescription": "Configure models and limits for the game's AI calls.",
+    "aiSceneHelp": "A scenario separates different AI features, such as NPC dialogue or quest summaries. Game code calls each stable ID and supplies its own system messages; Funloom controls model routing, output limits, and usage billing for the current player.",
     "sceneCodeHelp": "Enter a unique, stable code using English letters and underscores. Your game uses it to request this scenario. Avoid changing it after setup.",
     "sceneCodePlaceholder": "e.g. npc_dialogue",
     "sceneNameLabel": "Scenario name",
@@ -2477,11 +2477,8 @@
     "sceneNamePlaceholder": "e.g. Tavern keeper dialogue",
     "modelIdLabel": "AI model",
     "modelIdHelp": "Select an enabled text model with effective pricing. Available models and multipliers are managed by the platform. Charges use actual usage.",
-    "systemPromptLabel": "System prompt",
-    "systemPromptHelp": "Private instructions that set the AI's role and response rules. Players do not see this text directly.",
-    "systemPromptPlaceholder": "e.g. You are a friendly tavern keeper in a fantasy game. Reply briefly, warmly, and stay in character.",
     "modelIdPlaceholder": "Enter a platform-provided model ID with configured pricing",
-    "aiModelHint": "AI supports text calls. Models are centrally managed; select another available model if yours is disabled.",
+    "aiModelHint": "AI supports text calls. Game code owns prompts and call timing; Funloom selects the model by sceneCode and bills the current player by actual usage. Select another available model if yours is disabled.",
     "itemPriceHint": "When price is 0, the item can only be granted or consumed in the game; exchange is unavailable. To enable exchange, price must be a positive integer in KK. Each exchange costs price KK and grants quantity items. For example, price = 1 and quantity = N means 1 KK for N items."
   },
   "hostedCreate": {

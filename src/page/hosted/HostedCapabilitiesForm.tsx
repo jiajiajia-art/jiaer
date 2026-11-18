@@ -53,10 +53,9 @@ export default function HostedCapabilitiesForm({ value, onChange, disabled, save
           <label className={styles.field}><span>{t('hostedCapabilities.sceneNameLabel')} <FieldHelp label={t('hostedCapabilities.sceneNameLabel')} help={t('hostedCapabilities.sceneNameHelp')} /></span><Input value={scene.name} placeholder={t('hostedCapabilities.sceneNamePlaceholder')} disabled={disabled} onChange={event => updateScene(index, { name: event.target.value })} /></label>
           <div className={styles.field}><span>{t('hostedCapabilities.modelIdLabel')} <span className={styles.requiredMark} aria-hidden="true">*</span> <FieldHelp label={t('hostedCapabilities.modelIdLabel')} help={t('hostedCapabilities.modelIdHelp')} /></span><HostedModelSelect value={scene.model} disabled={disabled} onChange={model => updateScene(index, { model })} /></div>
         </div>
-        <label className={styles.field}><span>{t('hostedCapabilities.systemPromptLabel')} <FieldHelp label={t('hostedCapabilities.systemPromptLabel')} help={t('hostedCapabilities.systemPromptHelp')} /></span><Input.TextArea value={scene.systemPrompt} placeholder={t('hostedCapabilities.systemPromptPlaceholder')} autoSize={{ minRows: 3, maxRows: 12 }} disabled={disabled} onChange={event => updateScene(index, { systemPrompt: event.target.value })} /></label>
       </fieldset>;
       })}
-      <Button disabled={disabled} icon={<Plus size={14} />} onClick={() => onChange({ ...value, ai: { ...value.ai, scenes: [...value.ai.scenes, { sceneCode: '', name: '', enabled: true, model: '', systemPrompt: '', maxOutputTokens: 1024 }] } })}>添加 AI 场景</Button>
+      <Button disabled={disabled} icon={<Plus size={14} />} onClick={() => onChange({ ...value, ai: { ...value.ai, scenes: [...value.ai.scenes, { sceneCode: '', name: '', enabled: true, model: '', maxOutputTokens: 1024 }] } })}>添加 AI 场景</Button>
       <p className={styles.help}>启用 AI 时至少需要一个已启用场景。模型是否可用由服务端校验；关闭能力会保留已填写的场景。</p>
       <p className={styles.help}>{t('hostedCapabilities.aiModelHint')}</p>
     </section>
