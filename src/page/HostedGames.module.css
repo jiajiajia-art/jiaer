@@ -972,3 +972,359 @@
 @media (max-width: 420px) {
   .metadataTagGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* SDK 开发者页面主题适配：仅覆盖颜色，不改变已确认的布局和交互层级。 */
+.page {
+  --developer-bg: var(--color-bg);
+  --developer-surface: var(--color-surface);
+  --developer-raised: var(--color-surface-2);
+  --developer-border: var(--color-border);
+  --developer-text: var(--color-text);
+  --developer-muted: var(--color-text-secondary);
+  color: var(--developer-text);
+  background: var(--developer-bg);
+}
+
+.page .developerDocsButton,
+.page .modeAction,
+.page .createDialog :global(.ant-btn-default),
+.page .ordinarySection :global(.ant-pagination-item-link) {
+  border-color: var(--developer-border);
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page .developerDocsButton:hover,
+.page .modeAction:hover,
+.page .createDialog :global(.ant-btn-default:hover:not(:disabled)),
+.page .ordinarySection :global(.ant-pagination-item-link:hover) {
+  border-color: var(--color-primary);
+  color: var(--color-primary-fg);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--developer-raised));
+}
+
+.page :global(.ant-table-wrapper .ant-table),
+.page :global(.ant-table-wrapper .ant-table-container) {
+  color: var(--developer-text);
+  background: var(--developer-surface);
+}
+
+.page :global(.ant-table-wrapper .ant-table-thead > tr > th) {
+  border-color: var(--developer-border);
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page :global(.ant-table-wrapper .ant-table-tbody > tr > td),
+.page :global(.ant-table-wrapper .ant-table-placeholder > td) {
+  border-color: var(--developer-border);
+  color: var(--developer-text);
+  background: var(--developer-surface) !important;
+}
+
+.page :global(.ant-table-wrapper .ant-table-tbody > tr:hover > td),
+.page :global(.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td),
+.page :global(.ant-table-wrapper .ant-table-cell-row-hover) {
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--developer-surface)) !important;
+}
+
+.page :global(.ant-table-wrapper .ant-table-thead > tr > th::before) {
+  background: var(--developer-border) !important;
+}
+
+.page :global(.ant-table-wrapper .ant-empty-description) {
+  color: var(--developer-muted);
+}
+
+.page .titleButton {
+  color: var(--color-primary-fg);
+}
+
+.page .ordinarySection :global(.ant-pagination .ant-pagination-item a),
+.page .ordinarySection :global(.ant-pagination .ant-pagination-item-link) {
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page :global(.ant-pagination .ant-pagination-item-active),
+.page :global(.ant-pagination .ant-pagination-item-active > a) {
+  border-color: var(--developer-border) !important;
+  background: var(--developer-surface) !important;
+}
+
+.page :global(.ant-pagination .ant-pagination-item-active > a) {
+  color: var(--developer-text) !important;
+}
+
+.page .developerDocsButton:focus-visible,
+.page .workflowStep:focus-visible,
+.page .ordinarySection :global(.ant-pagination-prev:focus-visible .ant-pagination-item-link),
+.page .ordinarySection :global(.ant-pagination-next:focus-visible .ant-pagination-item-link) {
+  outline-color: var(--color-primary);
+}
+
+.page .eyebrow,
+.page .workflowHeading > span,
+.page .requiredMark,
+.page .modeIcon,
+.page .workflowCurrent > span {
+  color: var(--color-primary-fg);
+}
+
+.page .hero h1,
+.page .header h1,
+.page .modeCardTitle h2,
+.page .card h2,
+.page .workflowHeading h2,
+.page .gameCell strong,
+.page .workflowStatus,
+.page .workflowStatusGrid strong,
+.page .capability strong {
+  color: var(--developer-text);
+}
+
+.page .hero p,
+.page .header p,
+.page .modeCardBody p,
+.page .modeCardBody ul,
+.page .listToolbar,
+.page .sectionHead p,
+.page .help,
+.page .identifierHint,
+.page .optionalHint,
+.page .workflowStatusGrid span,
+.page .workflowNavigation > span,
+.page .appIdLine span,
+.page .capability span {
+  color: var(--developer-muted);
+}
+
+.page .modeCard {
+  border-color: var(--developer-border);
+  background: linear-gradient(160deg, var(--developer-raised), var(--developer-surface) 72%);
+  box-shadow: 0 18px 38px color-mix(in srgb, var(--color-shadow) 20%, transparent);
+}
+
+.page .modeCard::before,
+.page .modeCardFeatured::before,
+.page .modeCardExternal::before {
+  background: var(--color-primary);
+}
+
+.page .modeCardFeatured {
+  border-color: color-mix(in srgb, var(--color-primary) 65%, var(--developer-border));
+  box-shadow: 0 18px 42px color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+.page .modeCard:hover {
+  border-color: var(--color-primary);
+}
+
+.page .modeIcon {
+  border-color: var(--developer-border);
+  background: var(--developer-raised);
+}
+
+.page .modeBadge {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--developer-border));
+  color: var(--color-primary-fg);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+
+.page .modeActionPrimary,
+.page .modeActionPrimary:hover {
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+}
+
+.page .modeCardBody li::before {
+  color: var(--color-primary);
+}
+
+.page .header,
+.page .workflowSection > .workflowHeading,
+.page .appIdLine,
+.page .activeConfig {
+  border-color: var(--developer-border);
+}
+
+.page .card,
+.page .createDialog :global(.ant-modal-container) {
+  border-color: var(--developer-border);
+  background: var(--developer-surface);
+  color: var(--developer-text);
+}
+
+.page .createDialog :global(.ant-modal-header),
+.page .createDialog :global(.ant-modal-footer) {
+  border-color: var(--developer-border);
+  background: var(--developer-surface);
+}
+
+.page .createDialog :global(.ant-modal-title),
+.page .createDialog :global(.ant-modal-confirm-title),
+.page .createDialog :global(.ant-modal-confirm-content) {
+  color: var(--developer-text);
+}
+
+.page .createDialog :global(.ant-modal-close) {
+  color: var(--developer-muted);
+}
+
+.page .createDialog :global(.ant-modal-close:hover) {
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page .createDialog :global(.ant-modal-body) label,
+.page .createDialog :global(.ant-modal-body) .field,
+.page .createDialog :global(.ant-modal-body) .field > span {
+  color: var(--developer-muted);
+}
+
+.page .createDialog :global(.ant-input),
+.page .createDialog :global(.ant-input-outlined),
+.page .createDialog :global(.ant-input-affix-wrapper),
+.page.settingsPage :global(.ant-input),
+.page.settingsPage :global(.ant-input-affix-wrapper),
+.page.settingsPage :global(.ant-input-number),
+.page.settingsPage :global(.ant-input-number-affix-wrapper),
+.page.settingsPage :global(.ant-input-number-input),
+.page.settingsPage :global(.ant-input-number-handler-wrap),
+.page .darkDescriptionEditor :global([contenteditable="true"]),
+.page .darkDescriptionEditor :global(textarea[aria-label]) {
+  border-color: var(--developer-border) !important;
+  color: var(--developer-text) !important;
+  background: var(--developer-raised) !important;
+}
+
+.page .createDialog :global(.ant-input::placeholder),
+.page.settingsPage :global(input::placeholder),
+.page.settingsPage :global(textarea::placeholder) {
+  color: var(--color-text-muted) !important;
+}
+
+.page .createDialog :global(.ant-input:focus),
+.page .createDialog :global(.ant-input-focused),
+.page .createDialog :global(.ant-input-outlined:focus-within),
+.page .createDialog :global(.ant-input-affix-wrapper-focused),
+.page.settingsPage :global(.ant-input:focus),
+.page.settingsPage :global(.ant-input-affix-wrapper-focused),
+.page.settingsPage :global(.ant-input-number-focused),
+.page .darkDescriptionEditor :global([contenteditable="true"]:focus),
+.page .darkDescriptionEditor :global(textarea[aria-label]:focus) {
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 18%, transparent) !important;
+}
+
+.page .createDialog :global(.ant-btn-primary),
+.page .createDialog :global(.ant-btn-primary:hover:not(:disabled)),
+.page .settingsActions :global(.ant-btn-primary),
+.page .settingsActions :global(.ant-btn-primary:hover:not(:disabled)),
+.page .workflowNavigation :global(.ant-btn-primary),
+.page .workflowNavigation :global(.ant-btn-primary:hover:not(:disabled)) {
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+}
+
+.page .createDialog :global(.ant-btn-primary:hover:not(:disabled)),
+.page .settingsActions :global(.ant-btn-primary:hover:not(:disabled)),
+.page .workflowNavigation :global(.ant-btn-primary:hover:not(:disabled)) {
+  background: var(--color-primary-light);
+}
+
+.page .createDialog :global(.ant-alert) {
+  border-color: var(--developer-border);
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page .workflowStep {
+  color: var(--color-text-muted);
+}
+
+.page .workflowCurrent {
+  border-color: var(--color-primary) !important;
+  color: var(--developer-text) !important;
+}
+
+.page .workflowComplete {
+  color: var(--developer-muted) !important;
+}
+
+.page .workflowCheck {
+  color: var(--color-success);
+}
+
+.page.settingsPage :global(.ant-input:disabled),
+.page.settingsPage :global(.ant-input-affix-wrapper-disabled),
+.page.settingsPage :global(.ant-input-number-disabled),
+.page .actions :global(.ant-btn:disabled),
+.page .actions :global(.ant-btn.ant-btn-disabled) {
+  border-color: var(--developer-border) !important;
+  color: var(--color-text-muted) !important;
+  background: var(--developer-raised) !important;
+}
+
+.page .rowCard,
+.page .capability {
+  border-color: var(--developer-border);
+}
+
+.page .rowCard legend,
+.page .fieldHelp {
+  color: var(--developer-muted);
+}
+
+.page .fieldHelp:hover,
+.page .fieldHelp:focus-visible {
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page .fieldHelp:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.page .tagSelected,
+.page .metadataTagSelected {
+  border-color: var(--color-success);
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 14%, transparent);
+}
+
+.page .metadataTagChoice {
+  border-color: var(--developer-border);
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page .metadataTagChoice:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary-fg);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--developer-raised));
+}
+
+.page .tagChoice {
+  border-color: var(--developer-border);
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page .tagChoice:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary-fg);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--developer-raised));
+}
+
+.page .saveBar {
+  border-color: var(--developer-border);
+  color: var(--developer-text);
+  background: var(--developer-raised);
+}
+
+.page .saveBar > span {
+  color: var(--developer-text);
+}

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlinePlay } from 'react-icons/hi';
 import Navbar from '../components/Layout/Navbar';
+import DeveloperThemeProvider from '../components/Layout/DeveloperThemeProvider';
 import { HOST_ADDRESS } from '../config';
 import { authFetch } from '../api/base';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -163,7 +164,7 @@ const CustomIFCreate: React.FC = () => {
     if (!response.data.success) throw new Error(response.data.message || t('customIFCreate.metadataSaveFailed'));
   };
 
-  return (
+  const page = (
     <div className={`${styles.pageRoot} ${isDeveloperMode ? styles.developerPageRoot : ''}`}>
       <Navbar />
       <div className={`${styles.mainContent} ${isDeveloperMode ? styles.developerMainContent : ''}`}>
@@ -262,6 +263,7 @@ const CustomIFCreate: React.FC = () => {
       </div>
     </div>
   );
+  return isDeveloperMode ? <DeveloperThemeProvider>{page}</DeveloperThemeProvider> : page;
 };
 
 export default CustomIFCreate;

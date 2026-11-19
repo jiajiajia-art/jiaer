@@ -25,6 +25,7 @@ import { useNavigate } from 'react-router-dom';
 import Navbar from '../../components/Layout/Navbar';
 import MobileBottomNav from '../../components/Layout/MobileBottomNav';
 import DeveloperPageHeader from '../../components/Layout/DeveloperPageHeader';
+import DeveloperThemeProvider from '../../components/Layout/DeveloperThemeProvider';
 import Pagination from '../../components/Pagination';
 import { useAuthStore } from '../../store/useAuthStore';
 import { isAdminRole } from '../../utils/userRoles';
@@ -632,7 +633,7 @@ export default function DeveloperExternalGames() {
     );
   };
 
-  return (
+  return <DeveloperThemeProvider>
     <div className={`${styles.pageRoot} ${workspace.page}`}>
       <Navbar />
       <main className={`${styles.main} ${workspace.main}`}>
@@ -1043,5 +1044,5 @@ export default function DeveloperExternalGames() {
       </main>
       <MobileBottomNav />
     </div>
-  );
+  </DeveloperThemeProvider>;
 }

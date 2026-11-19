@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Modal, Spin, Tag, message } from 'antd';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Navbar from '../../components/Layout/Navbar';
+import DeveloperThemeProvider from '../../components/Layout/DeveloperThemeProvider';
 import MobileBottomNav from '../../components/Layout/MobileBottomNav';
 import DeveloperPageHeader from '../../components/Layout/DeveloperPageHeader';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -507,6 +508,6 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
 export default function HostedGameSettingsPage() {
   const { appId = '' } = useParams();
   const accountId = useAuthStore(state => state.isAuthenticated ? state.user?.user.id : undefined);
-  if (!accountId) return <div className={`${styles.page} ${workspace.page}`}><Navbar /><main className={`${styles.main} ${workspace.main}`}><Alert type="info" title="请先登录后管理游戏" /></main></div>;
-  return <SettingsEditor key={`${accountId}:${appId}`} accountId={accountId} appId={appId} />;
+  if (!accountId) return <DeveloperThemeProvider><div className={`${styles.page} ${workspace.page}`}><Navbar /><main className={`${styles.main} ${workspace.main}`}><Alert type="info" title="请先登录后管理游戏" /></main></div></DeveloperThemeProvider>;
+  return <DeveloperThemeProvider><SettingsEditor key={`${accountId}:${appId}`} accountId={accountId} appId={appId} /></DeveloperThemeProvider>;
 }

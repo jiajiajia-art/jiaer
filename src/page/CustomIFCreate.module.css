@@ -1719,6 +1719,149 @@
   padding-bottom: 0;
 }
 
+/* 开发者模式主题适配；普通创作页和 StGame 复用区不受影响。 */
+.developerPageRoot.developerPageRoot {
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.developerPageRoot .pageHeader {
+  border-bottom-color: var(--color-border);
+}
+
+.developerPageRoot .pageTitle,
+.developerPageRoot .formCardTitle {
+  color: var(--color-text);
+}
+
+.developerPageRoot .formCard {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+
+.developerPageRoot .formCardDesc,
+.developerPageRoot .hint {
+  color: var(--color-text-secondary);
+}
+
+.developerPageRoot .textInput,
+.developerPageRoot .textarea {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.developerPageRoot .textInput:focus,
+.developerPageRoot .textarea:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.developerPageRoot .pageTest,
+.developerPageRoot .secondaryBtn {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.developerPageRoot .pageTest:hover,
+.developerPageRoot .secondaryBtn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-2));
+  color: var(--color-primary-fg);
+}
+
+.developerPageRoot .primaryBtn,
+.developerPageRoot .primaryBtnMeta {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.developerPageRoot .primaryBtn:hover:not(:disabled),
+.developerPageRoot .primaryBtnMeta:hover:not(:disabled) {
+  background: var(--color-primary-light);
+}
+
+.developerPageRoot .segBtn.segBtnActive,
+.developerPageRoot .segBtn.segBtnActive:hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.developerPageRoot .dropZoneLarge,
+.developerPageRoot .uploadCard,
+.developerPageRoot .cloudAssetsCard,
+.developerPageRoot .cloudUiFilesCard,
+.developerPageRoot .fileList,
+.developerPageRoot .cloudUiFilesList,
+.developerPageRoot .assetTreePanel {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.developerPageRoot .cloudUiFilesList {
+  background: var(--color-surface-2);
+}
+
+.developerPageRoot .dropZoneLarge:hover,
+.developerPageRoot .uploadCard:hover {
+  border-color: var(--color-primary);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.developerPageRoot .dropZoneLarge.drag,
+.developerPageRoot .uploadCardActive {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+}
+
+.developerPageRoot .dropIconWrapper,
+.developerPageRoot .cardIcon {
+  background: var(--color-surface-2);
+  color: var(--color-primary-fg);
+}
+
+.developerPageRoot .dropHeading,
+.developerPageRoot .cardTitle,
+.developerPageRoot .cloudUiFilesTitle,
+.developerPageRoot .assetTreeTitle {
+  color: var(--color-text);
+}
+
+.developerPageRoot .dropHint,
+.developerPageRoot .cardDesc,
+.developerPageRoot .cloudUiDownloadHint,
+.developerPageRoot .cloudUiFilesMeta,
+.developerPageRoot .cloudUiFilesState,
+.developerPageRoot .cloudUiFileSize,
+.developerPageRoot .filePath,
+.developerPageRoot .fileSize,
+.developerPageRoot .assetTreeSubTitle {
+  color: var(--color-text-secondary);
+}
+
+.developerPageRoot .cloudUiFilePath {
+  color: var(--color-text);
+}
+
+.developerPageRoot .error {
+  border-color: var(--color-primary-light);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary-fg);
+}
+
+.developerPageRoot .cloudUiFilesError {
+  color: var(--color-danger);
+}
+
+.developerPageRoot .confirmCard {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
 @media (max-width: 768px) {
   .developerPageRoot .developerMainContent {
     width: calc(100% - 28px);

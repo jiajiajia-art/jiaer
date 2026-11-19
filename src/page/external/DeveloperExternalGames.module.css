@@ -913,3 +913,184 @@
   border-color: #e74758;
   background: #e74758;
 }
+
+/* 删除旧的固定深色覆盖对主题令牌的遮挡。 */
+.pageRoot {
+  color: var(--color-text);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-surface) 96%, transparent), color-mix(in srgb, var(--color-surface) 98%, transparent)),
+    var(--color-bg);
+}
+
+.pageRoot .panel,
+.pageRoot .appCard,
+.pageRoot .linksPanel,
+.pageRoot .metricItem,
+.pageRoot .chartPanel,
+.pageRoot .linkTable,
+.pageRoot .dataTable,
+.pageRoot .emptyState {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  box-shadow: 0 18px 42px color-mix(in srgb, var(--color-shadow) 18%, transparent);
+}
+
+.pageRoot .panelHeader,
+.pageRoot .linkRow,
+.pageRoot .dataRow {
+  border-color: var(--color-border);
+}
+
+.pageRoot .hero h1,
+.pageRoot .panelHeader h2,
+.pageRoot .appName,
+.pageRoot .metaItem strong,
+.pageRoot .linksPanelHeader strong,
+.pageRoot .metricItem strong,
+.pageRoot .accountCell strong,
+.pageRoot .emptyState strong {
+  color: var(--color-text);
+}
+
+.pageRoot .panelHeader h2,
+.pageRoot .appName,
+.pageRoot .linksPanelHeader strong,
+.pageRoot .metricItem strong,
+.pageRoot .accountCell strong,
+.pageRoot .emptyState strong {
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .hero p,
+.pageRoot .panelHeader p,
+.pageRoot .notice,
+.pageRoot .metaItem span,
+.pageRoot .sectionTitleBlock span,
+.pageRoot .chartEmpty,
+.pageRoot .amountCell span,
+.pageRoot .monoCell,
+.pageRoot .previewCell,
+.pageRoot .dataPagination,
+.pageRoot .accountCell span,
+.pageRoot .emptyState span {
+  color: var(--color-text-secondary);
+}
+
+.pageRoot .refreshButton,
+.pageRoot .copyButton,
+.pageRoot .miniButton,
+.pageRoot .transferCancelButton,
+.pageRoot .paginationControl button,
+.pageRoot .dataChip,
+.pageRoot .dataChipButton,
+.pageRoot .transferChipButton {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.pageRoot .refreshButton:hover,
+.pageRoot .copyButton:hover,
+.pageRoot .miniButton:hover,
+.pageRoot .paginationControl button:hover,
+.pageRoot .dataChipButton:hover,
+.pageRoot .transferChipButton:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-2));
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .primaryButton,
+.pageRoot .transferConfirmButton,
+.pageRoot .primaryButton:hover,
+.pageRoot .transferConfirmButton:hover,
+.pageRoot .paginationControl button[aria-current='page'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.pageRoot .primaryButton:hover,
+.pageRoot .transferConfirmButton:hover {
+  background: var(--color-primary-light);
+}
+
+.pageRoot .field span,
+.pageRoot .secretLine span {
+  color: var(--color-text-secondary);
+}
+
+.pageRoot .field input,
+.pageRoot .transferField input,
+.pageRoot .transferField select,
+.pageRoot .transferCancelButton {
+  border-color: var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.pageRoot .field input:focus,
+.pageRoot .transferField input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.pageRoot .createdSecret {
+  border-color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 8%, var(--color-surface));
+}
+
+.pageRoot .createdSecret p {
+  color: var(--color-success);
+}
+
+.pageRoot .secretLine code {
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .notice {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+}
+
+.pageRoot .error {
+  border-color: var(--color-primary-light);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .statusPill[data-status='active'] {
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
+  color: var(--color-success);
+}
+
+.pageRoot .statusPill[data-status='inactive'] {
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+}
+
+.pageRoot .dataTableHead,
+.pageRoot .linkTableHead,
+.pageRoot .linksPanelHeader {
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+}
+
+.pageRoot .linkRow,
+.pageRoot .dataRow {
+  color: var(--color-text-secondary);
+}
+
+.pageRoot .transferPanel {
+  border-color: var(--color-highlight);
+  background: color-mix(in srgb, var(--color-highlight) 10%, var(--color-surface));
+}
+
+.pageRoot .negativeAmount {
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .statusText {
+  color: var(--color-info);
+}
