@@ -15,9 +15,18 @@ export function initialHostedWorkflowStep(value: string | null): HostedWorkflowS
     : 'basic';
 }
 
-export function canAdvanceHostedStep(step: HostedWorkflowStep, state: { dirty: boolean; packageUploaded: boolean }) {
+export function isHostedTestCompleted(state: {
+  packageUploaded: boolean;
+  draftVersion: string | null;
+  testCompletion?: { version: string } | null;
+}) {
+  return state.packageUploaded && !!state.draftVersion && state.testCompletion?.version === state.draftVersion;
+}
+
+export function canAdvanceHostedStep(step: HostedWorkflowStep, state: { dirty: boolean; packageUploaded: boolean; testCompleted?: boolean }) {
   if (step === 'basic' || step === 'capabilities') return !state.dirty;
-  if (step === 'package' || step === 'test') return state.packageUploaded;
+  if (step === 'package') return state.packageUploaded;
+  if (step === 'test') return state.packageUploaded && !!state.testCompleted;
   return false;
 }
 
@@ -33,6 +42,7 @@ export function hostedWorkflowCompletion(state: {
   basicInfoSaved: boolean;
   capabilitiesSaved: boolean;
   packageUploaded: boolean;
+  testCompleted?: boolean;
   reviewStatus: string;
   published: boolean;
 }): HostedWorkflowCompletion {
@@ -43,11 +53,11 @@ export function hostedWorkflowCompletion(state: {
     basic,
     capabilities,
     package: gamePackage,
-    test: false,
-    publish: gamePackage && (state.published || ['pending_review', 'update_pending_review', 'approved'].includes(state.reviewStatus)),
+    test: gamePackage && !!state.testCompleted,
+    publish: gamePackage && !!state.testCompleted && (state.published || ['pending_review', 'update_pending_review', 'approved'].includes(state.reviewStatus)),
   };
 }
 
 export function canJumpToHostedWorkflowStep(current: HostedWorkflowStep, target: HostedWorkflowStep, completed: HostedWorkflowCompletion) {
-  return current !== target && completed[target];
+  return current !== target && (target === 'publish' ? completed.test : completed[target]);
 }

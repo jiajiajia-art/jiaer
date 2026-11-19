@@ -11,8 +11,8 @@ import { unzipCustomZipBytes } from '../src/lib/unzipCustomZip.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('CustomIFCreate_禁止jsdelivr加载fflate', () => {
-  const src = readFileSync(join(root, 'src/page/CustomIFCreate.tsx'), 'utf8');
+test('CustomUiUploadPanel_禁止jsdelivr加载fflate', () => {
+  const src = readFileSync(join(root, 'src/components/CustomUiUploadPanel.tsx'), 'utf8');
   assert.doesNotMatch(src, /cdn\.jsdelivr\.net/);
   assert.doesNotMatch(src, /ensureZipLib/);
   assert.doesNotMatch(src, /window as any\)\.fflate/);

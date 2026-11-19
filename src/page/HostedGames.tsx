@@ -1,8 +1,10 @@
 import { Alert } from 'antd';
-import { ArrowRight, Gamepad2, Sparkles, Upload } from 'lucide-react';
+import { ArrowRight, BookOpen, Gamepad2, Sparkles, Upload } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Layout/Navbar';
 import MobileBottomNav from '../components/Layout/MobileBottomNav';
+import DeveloperBackButton from '../components/Layout/DeveloperBackButton';
 import { useAuthStore } from '../store/useAuthStore';
 import styles from './HostedGames.module.css';
 
@@ -14,11 +16,18 @@ export default function HostedGames() {
     <main className={styles.main}>
       {accountId ? <>
         <header className={styles.hero}>
-          <div>
-            <p className={styles.eyebrow}>DEVELOPER MODE</p>
-            <h1>开发者模式</h1>
-            <p>根据游戏的运行方式选择接入类型。三种模式互相独立，上传位置、平台能力和运行地址也不同。</p>
+          <div className={styles.heroHeading}>
+            <DeveloperBackButton label="返回创建类型" onClick={() => navigate('/create/new')} />
+            <div className={styles.heroCopy}>
+              <p className={styles.eyebrow}>CUSTOM MODE</p>
+              <h1>自定义模式</h1>
+              <p>根据游戏的运行方式选择接入类型。三种模式互相独立，上传位置、平台能力和运行地址也不同。</p>
+            </div>
           </div>
+          <button type="button" className={styles.developerDocsButton} onClick={() => toast('开发者文档即将开放')}>
+            <BookOpen size={17} aria-hidden="true" />
+            <span>开发者文档</span>
+          </button>
         </header>
         <section className={styles.modeGrid} aria-label="游戏接入模式">
           <article className={`${styles.modeCard} ${styles.modeCardPlain}`}>
@@ -54,7 +63,7 @@ export default function HostedGames() {
             <button type="button" className={styles.modeAction} onClick={() => navigate('/developer/external-games')}>管理外部自定义游戏 <ArrowRight size={16} aria-hidden="true" /></button>
           </article>
         </section>
-      </> : <Alert type="info" title="请先登录后进入开发者模式" />}
+      </> : <Alert type="info" title="请先登录后进入自定义模式" />}
     </main>
     <MobileBottomNav />
   </div>;

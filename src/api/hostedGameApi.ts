@@ -59,6 +59,7 @@ export interface HostedGameSettings extends HostedSettingsDraft {
   activeVersion: string | null;
   draftVersion: string | null;
   packageUploaded: boolean;
+  testCompletion: { version: string; completedAt: string } | null;
   integration: {
     appId: string;
     protocolVersion: 2;
@@ -87,6 +88,8 @@ const hostedGameApi = {
     api.post<HostedApiEnvelope<{ appId: string }>>('/hosted/games', data, { validateStatus: hostedResponseStatus }),
   settings: (appId: string, signal?: AbortSignal) =>
     api.get<HostedApiEnvelope<HostedGameSettings>>(`/hosted/games/${encodeURIComponent(appId)}/settings`, { signal, validateStatus: hostedResponseStatus }),
+  completeTest: (appId: string, version: string) =>
+    api.post<HostedApiEnvelope<NonNullable<HostedGameSettings['testCompletion']>>>(`/hosted/games/${encodeURIComponent(appId)}/test-completion`, { version }, { validateStatus: hostedResponseStatus }),
   saveSettings: (appId: string, data: HostedSettingsDraft & { revision: string }) =>
     api.put<HostedApiEnvelope<HostedGameSettings>>(`/hosted/games/${encodeURIComponent(appId)}/settings`, data, { validateStatus: hostedResponseStatus }),
 };

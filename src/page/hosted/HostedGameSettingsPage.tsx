@@ -12,7 +12,9 @@ import HostedMetadataFields from './HostedMetadataFields';
 import HostedCapabilitiesForm from './HostedCapabilitiesForm';
 import HostedCopyButton from './HostedCopyButton';
 import HostedGameActions from './HostedGameActions';
-import { hostedError, isHostedConflict, reviewText, settingsDraft, unwrapHosted, validateHostedDraft } from './hostedSettings';
+import CustomUiUploadPanel from '../../components/CustomUiUploadPanel';
+import uploadStyles from '../CustomIFCreate.module.css';
+import { hostedError, isHostedConflict, settingsDraft, unwrapHosted, validateHostedDraft } from './hostedSettings';
 import { useHostedLeaveGuard } from './useHostedLeaveGuard';
 import { isPublishPendingReview } from '../../lib/publishReview';
 import { Check } from 'lucide-react';
@@ -20,7 +22,7 @@ import styles from '../HostedGames.module.css';
 import workspace from '../DeveloperWorkspace.module.css';
 import { hostedConfigChanges } from './hostedConfigChanges';
 import { mergeHostedItemSave, mergeHostedSceneSave } from './hostedSceneSave';
-import { canAdvanceHostedStep, canJumpToHostedWorkflowStep, hostedWorkflowCompletion, hostedWorkflowNavigation, hostedWorkflowSteps, initialHostedWorkflowStep, type HostedWorkflowStep } from './hostedWorkflow';
+import { canAdvanceHostedStep, canJumpToHostedWorkflowStep, hostedWorkflowCompletion, hostedWorkflowNavigation, hostedWorkflowSteps, initialHostedWorkflowStep, isHostedTestCompleted, type HostedWorkflowStep } from './hostedWorkflow';
 
 function SettingsEditor({ appId, accountId }: { appId: string; accountId: number }) {
   const navigate = useNavigate();
@@ -41,26 +43,42 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
   const [retry, setRetry] = useState(0);
   const [published, setPublished] = useState(false);
   const [publicationError, setPublicationError] = useState('');
-  const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [publishFormBusy, setPublishFormBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [pendingUpload, setPendingUpload] = useState(false);
+  const [uploadRefreshError, setUploadRefreshError] = useState('');
+  const [confirmingTest, setConfirmingTest] = useState(false);
+  const [packageStateUncertain, setPackageStateUncertain] = useState(false);
   const [modal, contextHolder] = Modal.useModal();
   const alive = useRef(true);
   const saveLock = useRef(false);
+  const testLock = useRef(false);
+  const publishLock = useRef(false);
   const allowMobileClick = useRef(false);
   const dirty = !!settings && !!draft && JSON.stringify(draft) !== JSON.stringify(settingsDraft(settings));
-  const operationInProgress = saving || savingSceneIndex !== null || savingItemIndex !== null || publishing;
-  const beforeLeave = useHostedLeaveGuard(dirty, operationInProgress);
-  const actionsDisabled = operationInProgress || dirty || conflict;
+  const operationInProgress = saving || savingSceneIndex !== null || savingItemIndex !== null || publishing || uploadBusy || confirmingTest || publishFormBusy;
+  const reviewPending = !!settings && ['pending_review', 'update_pending_review'].includes(settings.reviewStatus);
+  const testCompleted = !!settings && !packageStateUncertain && !uploadRefreshError && isHostedTestCompleted(settings);
+  const beforeLeave = useHostedLeaveGuard(dirty || pendingUpload, operationInProgress);
+  const actionsDisabled = operationInProgress || dirty || conflict || !!uploadRefreshError || packageStateUncertain;
+
+  useEffect(() => {
+    if (settings && step === 'publish' && !testCompleted) {
+      setStep('test');
+      setSearchParams({ step: 'test' }, { replace: true });
+    }
+  }, [settings, step, testCompleted, setSearchParams]);
 
   useEffect(() => {
     const controller = new AbortController();
     alive.current = true;
-    setLoading(true); setLoadError(''); setPublished(false); setPublicationError('');
+    setLoading(true); setLoadError(''); setPublished(false); setPublicationError(''); setUploadRefreshError('');
     const current = () => !controller.signal.aborted && useAuthStore.getState().user?.user.id === accountId;
     hostedGameApi.settings(appId, controller.signal).then(response => {
       const data = unwrapHosted(response.data);
       if (data.appId !== appId) throw new Error('作品标识不匹配，请刷新');
-      if (current()) { setSettings(data); setDraft(settingsDraft(data)); setSavedConfig(settingsDraft(data).config); setItemOrigins(data.config.items.definitions.map((_, index) => index)); setConflict(false); setSaveError(''); setValidation([]); }
+      if (current()) { setSettings(data); setDraft(settingsDraft(data)); setSavedConfig(settingsDraft(data).config); setItemOrigins(data.config.items.definitions.map((_, index) => index)); setConflict(false); setSaveError(''); setValidation([]); setPackageStateUncertain(false); }
     }).catch(error => { if (current()) setLoadError(hostedError(error)); }).finally(() => { if (current()) setLoading(false); });
     hostedGameApi.list(controller.signal).then(response => {
       const games = unwrapHosted(response.data);
@@ -68,6 +86,28 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
     }).catch(error => { if (current()) setPublicationError(hostedError(error)); });
     return () => { alive.current = false; controller.abort(); };
   }, [appId, accountId, retry]);
+
+  const refreshUploadedSettings = async () => {
+    const current = () => alive.current && useAuthStore.getState().user?.user.id === accountId;
+    try {
+      const data = unwrapHosted((await hostedGameApi.settings(appId)).data);
+      if (data.appId !== appId) throw new Error('作品标识不匹配，请刷新');
+      if (!current()) return;
+      const nextDraft = settingsDraft(data);
+      setSettings(data);
+      setDraft(nextDraft);
+      setSavedConfig(nextDraft.config);
+      setItemOrigins(data.config.items.definitions.map((_, index) => index));
+      setConflict(false);
+      setUploadRefreshError('');
+      setPackageStateUncertain(false);
+      setSaveError('');
+      setValidation([]);
+    } catch (error) {
+      if (!current()) return;
+      setUploadRefreshError(hostedError(error));
+    }
+  };
 
   const saveScene = async (index: number) => {
     if (!settings || !draft || !savedConfig || saveLock.current || savingSceneIndex !== null || savingItemIndex !== null || conflict) return;
@@ -186,12 +226,81 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
       if (current()) setSaving(false);
     }
   };
+  const completeTest = async () => {
+    if (!settings?.draftVersion || actionsDisabled || testCompleted || testLock.current) return;
+    const version = settings.draftVersion;
+    const current = () => alive.current && useAuthStore.getState().user?.user.id === accountId;
+    testLock.current = true;
+    setConfirmingTest(true);
+    setSaveError('');
+    try {
+      const completion = unwrapHosted((await hostedGameApi.completeTest(appId, version)).data);
+      if (completion.version !== version) throw new Error('游戏包版本不匹配，请重新加载后重试');
+      if (!current()) return;
+      setSettings(previous => previous?.draftVersion === version ? { ...previous, testCompletion: completion } : previous);
+      message.success('当前版本已确认测试完成，可以进入发布上线');
+    } catch (error) {
+      if (!current()) return;
+      setSaveError(hostedError(error));
+      message.error(hostedError(error));
+      if (isHostedConflict(error)) await refreshUploadedSettings();
+    } finally {
+      testLock.current = false;
+      if (current()) setConfirmingTest(false);
+    }
+  };
+  const savePublishDraft = async (payload: PublishSubmitPayload) => {
+    if (!settings || !draft || saving || conflict || saveLock.current) throw new Error('当前无法保存，请重新加载后重试');
+    const candidate = {
+      ...settingsDraft(settings),
+      title: settings.title.trim(),
+      description: payload.description,
+      audienceType: payload.audienceType ?? settings.audienceType,
+      tagIds: payload.tagIds,
+      revision: settings.revision,
+    };
+    const errors = validateHostedDraft(candidate);
+    setValidation(errors);
+    setSaveError('');
+    if (errors.length) throw new Error(errors[0]);
+
+    const current = () => alive.current && useAuthStore.getState().user?.user.id === accountId;
+    saveLock.current = true;
+    setSaving(true);
+    try {
+      const data = unwrapHosted((await hostedGameApi.saveSettings(appId, candidate)).data);
+      if (data.appId !== appId) throw new Error('保存响应的作品标识不匹配，请重新加载确认');
+      if (current()) {
+        setSettings(data);
+        setDraft(settingsDraft(data));
+        setSavedConfig(settingsDraft(data).config);
+        setItemOrigins(data.config.items.definitions.map((_, index) => index));
+        setConflict(false);
+        setValidation([]);
+      }
+    } catch (error) {
+      if (!current()) return;
+      if (isHostedConflict(error)) setConflict(true);
+      setSaveError(hostedError(error));
+      throw error;
+    } finally {
+      saveLock.current = false;
+      if (current()) setSaving(false);
+    }
+  };
   const publish = async (payload: PublishSubmitPayload) => {
-    if (!settings || !settings.packageUploaded || publishing) {
+    if (!settings || !settings.packageUploaded || publishing || reviewPending || publishLock.current) {
       if (!settings?.packageUploaded) message.error('请先上传游戏包，再提交发布审核');
       return;
     }
+    if (!testCompleted) {
+      message.error('请先确认当前游戏包测试完成，再提交发布审核');
+      return;
+    }
+    publishLock.current = true;
+    let submitted = false;
     setPublishing(true);
+    const current = () => alive.current && useAuthStore.getState().user?.user.id === accountId;
     try {
       const response = await GameAction.publishGame({
         fileId: appId,
@@ -201,19 +310,24 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
         notifyFavoritedUsers: payload.notifyFavoritedUsers,
         audienceType: payload.audienceType,
       });
+      if (!current()) return;
       if (!response.data.success) {
         message.error(response.data.message || '提交发布审核失败');
         return;
       }
-      setPublishModalOpen(false);
+      submitted = true;
       message.success(response.data.message?.trim() || (isPublishPendingReview(response.data)
         ? '已提交审核，通过后才会公开'
         : '发布成功'));
-      setRetry(value => value + 1);
+      if (isPublishPendingReview(response.data)) {
+        setSettings(previous => previous ? { ...previous, reviewStatus: previous.activeVersion ? 'update_pending_review' : 'pending_review' } : previous);
+      }
+      beforeLeave(() => navigate('/developer/hosted-games/manage'), true);
     } catch (error) {
-      message.error(hostedError(error));
+      if (current()) message.error(hostedError(error));
     } finally {
-      setPublishing(false);
+      if (!submitted) publishLock.current = false;
+      if (current()) setPublishing(false);
     }
   };
   const addItem = () => {
@@ -226,8 +340,8 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
   };
 
   const reload = () => {
-    if (saving || savingSceneIndex !== null || savingItemIndex !== null) return;
-    if (!dirty) { setRetry(value => value + 1); return; }
+    if (operationInProgress) return;
+    if (!dirty && !pendingUpload) { setRetry(value => value + 1); return; }
     modal.confirm({ title: '放弃本页修改并重新加载？', content: '服务器最新草稿将替换本页编辑。请先记下需要保留的内容；不会覆盖服务器上的修改。', okText: '放弃修改并加载', cancelText: '保留本页编辑', onOk: () => setRetry(value => value + 1) });
   };
   const stepIndex = hostedWorkflowSteps.findIndex(item => item.key === step);
@@ -247,31 +361,38 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
     basicInfoSaved,
     capabilitiesSaved,
     packageUploaded: !!settings?.packageUploaded,
+    testCompleted,
     reviewStatus: settings?.reviewStatus || '',
     published: online,
   });
   const changeStep = (next: HostedWorkflowStep) => {
+    if (next === 'publish' && (!testCompleted || actionsDisabled)) return;
+    setPendingUpload(false);
     setStep(next);
     setSearchParams({ step: next }, { replace: true });
   };
   const advance = () => {
-    if (!settings || !canAdvanceHostedStep(step, { dirty, packageUploaded: settings.packageUploaded })) {
-      message.warning(dirty ? '请先保存当前修改，再继续下一步' : '请先上传游戏包，再继续下一步');
+    if (operationInProgress || packageStateUncertain || uploadRefreshError) return;
+    if (!settings || !canAdvanceHostedStep(step, { dirty, packageUploaded: settings.packageUploaded, testCompleted })) {
+      message.warning(dirty ? '请先保存当前修改，再继续下一步' : step === 'test' && settings?.packageUploaded ? '请先确认当前版本测试完成，再继续下一步' : '请先上传游戏包，再继续下一步');
       return;
     }
     const next = hostedWorkflowSteps[stepIndex + 1];
-    if (next) changeStep(next.key);
+    if (next) beforeLeave(() => changeStep(next.key));
   };
   const goBack = () => {
+    if (operationInProgress) return;
     const previous = hostedWorkflowSteps[stepIndex - 1];
-    if (previous) changeStep(previous.key);
+    if (previous) beforeLeave(() => changeStep(previous.key));
   };
   return <div className={`${styles.page} ${workspace.page} ${styles.settingsPage}`}>
     {contextHolder}
     <Navbar beforeLeaveAction={beforeLeave} />
     <main className={`${styles.main} ${workspace.main}`}>
-      <DeveloperPageHeader title={settings?.title || '游戏功能设置'} description="配置游戏信息与接入能力。保存草稿后，可上传游戏包并测试；正式上线需完成发布审核。" onBack={() => beforeLeave(() => navigate('/developer/hosted-games/manage'))} actions={<><HostedCopyButton text={appId} /><Button disabled={saving || savingSceneIndex !== null || savingItemIndex !== null || loading} onClick={reload}>重新加载</Button></>} />
+      <DeveloperPageHeader title={settings?.title || '游戏功能设置'} description="配置游戏信息与接入能力。保存草稿后，可上传游戏包并测试；正式上线需完成发布审核。" onBack={() => beforeLeave(() => navigate('/developer/hosted-games/manage'))} actions={<><HostedCopyButton text={appId} /><Button disabled={operationInProgress || loading} onClick={reload}>重新加载</Button></>} />
       {loading ? <div className={styles.loading}><Spin /></div> : loadError ? <Alert type="error" showIcon title="功能设置加载失败" description={loadError} action={<Button onClick={reload}>重试</Button>} /> : settings && draft && <div className={styles.sections}>
+        {uploadRefreshError && <Alert type="warning" showIcon title="游戏包已上传，草稿状态刷新失败" description={uploadRefreshError} action={<Button onClick={reload}>重新加载</Button>} />}
+        {packageStateUncertain && !uploadBusy && !uploadRefreshError && <Alert type="warning" showIcon title="请确认云端游戏包状态" description="上传已取消或未完成，云端版本可能已变化。请重新加载后再测试或发布，也可以重试上传。" action={<Button onClick={reload}>重新加载</Button>} />}
         {conflict && <Alert type="warning" showIcon title="草稿已在其他页面更新，本页编辑已保留" description="为避免覆盖他人的修改，已停止保存。可以继续查看并记录本页内容，再明确放弃本页修改并加载服务器最新版本。" action={<Button onClick={reload}>加载最新版本</Button>} />}
         {saveError && <Alert type="error" showIcon title="保存未完成" description={saveError} />}
         {validation.length > 0 && <Alert type="error" showIcon title="请修正以下内容" description={<ul>{validation.map(error => <li key={error}>{error}</li>)}</ul>} />}
@@ -316,38 +437,65 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
           <div className={styles.workflowHeading}><span>03</span><h2>游戏包管理</h2></div>
           <p className={styles.workflowStatus}>{settings.packageUploaded ? `已上传游戏包，草稿版本 ${settings.draftVersion || '待识别'}` : '尚未上传游戏包'}</p>
           <p className={styles.help}>先保存基本信息和功能配置，再上传或更新用于测试与发布的游戏包。</p>
-          <div className={styles.workflowAction}><HostedGameActions settings={settings} step="package" disabled={actionsDisabled} beforeLeave={beforeLeave} /></div>
-        </section>}
-
-        {step === 'test' && <section className={styles.card}>
-          <div className={styles.workflowHeading}><span>04</span><h2>开始测试</h2></div>
-          <p className={styles.workflowStatus}>{settings.packageUploaded ? '游戏包已就绪，可以启动创作者测试。' : '请先完成游戏包上传。'}</p>
-          <p className={styles.help}>创作者测试使用草稿配置，不会自动发布上线。</p>
-          <div className={styles.workflowAction}><HostedGameActions settings={settings} step="test" disabled={actionsDisabled} beforeLeave={beforeLeave} /></div>
-        </section>}
-
-        {step === 'publish' && <section className={styles.card}>
-          <div className={styles.workflowHeading}><span>05</span><h2>发布上线</h2></div>
-          <div className={styles.workflowStatusGrid}>
-            <div><span>审核状态</span><strong>{reviewText(settings.reviewStatus)}</strong></div>
-            <div><span>线上状态</span><strong>{publicationError ? '暂无法确认' : online ? '已发布' : '未发布'}</strong></div>
+          <div className={`${uploadStyles.pageRoot} ${uploadStyles.developerPageRoot} ${uploadStyles.embeddedUpload}`}>
+            <CustomUiUploadPanel
+              appId={appId}
+              title={settings.title}
+              description={settings.description}
+              isEditMode
+              allowMetadataOnly={false}
+              includeMetadata={false}
+              disabled={dirty || conflict || !!uploadRefreshError || saving || publishing}
+              showTestButton={false}
+              showProgressNavigation={false}
+              onBusyChange={setUploadBusy}
+              onPendingChange={setPendingUpload}
+              onUploadStart={() => setPackageStateUncertain(true)}
+              onUploadSuccess={refreshUploadedSettings}
+            />
           </div>
+        </section>}
+
+        {step === 'test' && <section className={`${styles.card} ${styles.workflowTestCard}`}>
+          <div>
+            <div className={styles.workflowHeading}><span>04</span><h2>开始测试</h2></div>
+            <p className={styles.workflowStatus}>{settings.packageUploaded ? '游戏包已就绪，可以启动创作者测试。' : '请先完成游戏包上传。'}</p>
+            <p className={styles.help}>创作者测试使用草稿配置，不会自动发布上线。</p>
+            {settings.packageUploaded && <p className={styles.help} role="status">{testCompleted ? `当前版本 ${settings.draftVersion} 已确认测试完成。` : '完成当前版本测试后，请点击“测试完成”；上传新版本后需重新确认。'}</p>}
+          </div>
+          <div className={styles.workflowTestActions}>
+            <HostedGameActions settings={settings} disabled={actionsDisabled} beforeLeave={beforeLeave} />
+            <Button type="primary" loading={confirmingTest} disabled={actionsDisabled || !settings.packageUploaded || !settings.draftVersion || testCompleted} onClick={() => void completeTest()}>{testCompleted ? '已完成测试' : '测试完成'}</Button>
+          </div>
+        </section>}
+
+        {step === 'publish' && testCompleted && <section className={styles.card}>
+          <div className={styles.workflowHeading}><span>05</span><h2>发布上线</h2></div>
           {['rejected', 'update_rejected'].includes(settings.reviewStatus) && <Alert type="warning" showIcon title="审核未通过" description={settings.reviewNotice || '审核反馈暂不可用，请查看站内消息中的审核通知。'} />}
           {publicationError && <Alert type="warning" showIcon title="线上状态读取失败" description={publicationError} />}
-          <p className={styles.help}>{settings.packageUploaded ? '提交发布资料并完成审核后，作品才会正式公开。' : '完成游戏包上传后即可填写发布资料。'}</p>
-          <div className={styles.workflowAction}><HostedGameActions settings={settings} step="publish" disabled={actionsDisabled} beforeLeave={beforeLeave} onPublish={() => setPublishModalOpen(true)} /></div>
-          <PublishSettingsModal isOpen={publishModalOpen} onClose={() => setPublishModalOpen(false)} onPublish={publish} fileId={appId} publishing={publishing} onCoverUploaded={() => setRetry(value => value + 1)} onSaved={() => setRetry(value => value + 1)} />
+          <PublishSettingsModal
+            isOpen
+            inline
+            onClose={() => undefined}
+            onPublish={publish}
+            onSaveDraft={savePublishDraft}
+            fileId={appId}
+            publishing={publishing}
+            reviewPending={reviewPending}
+            onBusyChange={setPublishFormBusy}
+            onCoverUploaded={() => void refreshUploadedSettings()}
+          />
         </section>}
 
         <div className={styles.workflowNavigation}>
           {navigation.showPrevious && <Button type="primary" disabled={operationInProgress} onClick={goBack}>上一步</Button>}
           <span>{stepIndex + 1} / {hostedWorkflowSteps.length}</span>
-          {navigation.showNext && <Button type="primary" disabled={operationInProgress || conflict || (step === 'package' || step === 'test') && !settings.packageUploaded || (step === 'basic' || step === 'capabilities') && dirty} onClick={advance}>下一步</Button>}
+          {navigation.showNext && <Button type="primary" disabled={operationInProgress || conflict || !!uploadRefreshError || packageStateUncertain || !canAdvanceHostedStep(step, { dirty, packageUploaded: settings.packageUploaded, testCompleted })} onClick={advance}>下一步</Button>}
         </div>
       </div>}
     </main>
     <div onClickCapture={event => {
-      if (allowMobileClick.current || (!dirty && !operationInProgress)) return;
+      if (allowMobileClick.current || (!dirty && !pendingUpload && !operationInProgress)) return;
       const target = (event.target as HTMLElement).closest<HTMLElement>('button, a');
       if (!target) return;
       event.preventDefault(); event.stopPropagation();

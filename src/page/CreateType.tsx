@@ -274,7 +274,7 @@ const CreateType: React.FC = () => {
       navigate('/gameSettingsEditor');
     } else if (type === 'custom') {
       clearState();
-      navigate('/customif/create');
+      navigate('/developer/hosted-games');
     } else if (type === 'st' || type === 'avg') {
       // 功能注释：进编辑器前只 create-empty 一次并带上 appId；后续保存只更新，禁止每次保存再 create
       clearState();

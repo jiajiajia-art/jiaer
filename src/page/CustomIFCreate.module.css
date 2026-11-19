@@ -515,6 +515,109 @@
   background: #A8283C;
 }
 
+.cloudUiFilesCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: #121212;
+}
+
+.cloudUiFilesHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cloudUiFilesHeader > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cloudUiDownload {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  max-width: 100%;
+}
+
+.cloudUiDownloadActions {
+  display: flex;
+  gap: 8px;
+}
+
+.cloudUiDownloadHint {
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 12px;
+}
+
+.cloudUiFilesTitle {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.cloudUiFilesMeta {
+  margin: 4px 0 0;
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.cloudUiFilesList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: #0e0e0e;
+}
+
+.cloudUiFileRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  padding: 4px 0;
+}
+
+.cloudUiFilePath {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+}
+
+.cloudUiFileSize {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.48);
+  font-size: 12px;
+}
+
+.cloudUiFilesState,
+.cloudUiFilesError {
+  padding: 10px 2px 2px;
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cloudUiFilesError {
+  color: #ff8a93;
+}
+
 
 /* 功能注释：富文本工具条暗色；勿盖拖高手柄（data-rich-editor-resize）背景与图标 */
 .richEditorDark button:not([data-rich-editor-resize]) {
@@ -1598,6 +1701,22 @@
   border: 1px solid #c93749;
   border-radius: 6px;
   background: #c93749;
+}
+
+.pageRoot.developerPageRoot.embeddedUpload {
+  min-height: 0;
+  margin: 0;
+  background: transparent;
+}
+
+.embeddedUpload .formCard {
+  padding: 16px 0;
+  border: 0;
+  background: transparent;
+}
+
+.embeddedUpload .formFooter {
+  padding-bottom: 0;
 }
 
 @media (max-width: 768px) {

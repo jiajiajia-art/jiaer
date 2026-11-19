@@ -740,6 +740,10 @@
 }
 
 .coverAiBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     flex-shrink: 0;
     border: none;
     background: #A8283C;
@@ -1370,6 +1374,13 @@
     border-top-color: #fff;
     border-radius: 50%;
     animation: coverSpin 0.8s linear infinite;
+}
+
+.coverAiBtn .coverGeneratingSpinner {
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+    border-width: 2px;
 }
 
 @keyframes coverSpin {

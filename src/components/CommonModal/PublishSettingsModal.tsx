@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect, useMemo } from 'react';
+import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
@@ -50,28 +50,44 @@ interface PublishSettingsModalProps {
     isOpen: boolean;
     onClose: () => void;
     onPublish: (payload: PublishSubmitPayload) => Promise<void> | void;
+    onSaveDraft?: (payload: PublishSubmitPayload) => Promise<void> | void;
     fileId?: string;
     coverUrl?: string;
     portraitCoverUrl?: string;
     onCoverUploaded?: () => void;
+    onBusyChange?: (busy: boolean) => void;
     onSaved?: () => void;
     publishing?: boolean;
+    reviewPending?: boolean;
     mode?: PublishModalMode;
     isNovel?: boolean;
+    inline?: boolean;
+}
+
+function publishDraftSnapshot(payload: Pick<PublishSubmitPayload, 'description' | 'tagIds' | 'audienceType'>) {
+    return JSON.stringify({
+        description: normalizeDescriptionForSave(payload.description),
+        tagIds: [...payload.tagIds].sort((a, b) => a - b),
+        audienceType: payload.audienceType || null,
+    });
 }
 
 const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
     isOpen,
     onClose,
     onPublish,
+    onSaveDraft,
     fileId,
     coverUrl,
     portraitCoverUrl,
     onCoverUploaded,
+    onBusyChange,
     onSaved,
     publishing = false,
+    reviewPending = false,
     mode = 'publish',
     isNovel = false,
+    inline = false,
 }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -121,12 +137,23 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
     const [audienceError, setAudienceError] = useState<string>('');
     const displayThemeTags = useLocalizedThemeTags(availableThemeTags);
     const [saving, setSaving] = useState<boolean>(false);
+    const [savedDraftSnapshot, setSavedDraftSnapshot] = useState<string | null>(null);
+    const [coverBusy, setCoverBusy] = useState(false);
+    const actionLock = useRef(false);
     const [generatingDescription, setGeneratingDescription] = useState<boolean>(false);
     const [versionNotes, setVersionNotes] = useState<string>('');
     // 功能注释：已上架作品更新时先问要不要写日志；不写则传 null，避免空日志刷收藏通知
     const [isUpdateSubmission, setIsUpdateSubmission] = useState(false);
     const [updateLogChoice, setUpdateLogChoice] = useState<'with' | 'without' | null>(null);
     const [notifyFavoritedUsers, setNotifyFavoritedUsers] = useState<boolean>(false);
+    const busyChangeRef = useRef(onBusyChange);
+    busyChangeRef.current = onBusyChange;
+
+    useEffect(() => {
+        busyChangeRef.current?.(saving || generatingDescription || coverBusy);
+    }, [saving, generatingDescription, coverBusy]);
+
+    useEffect(() => () => { busyChangeRef.current?.(false); }, []);
 
     useEffect(() => {
         if (!isOpen) {
@@ -140,10 +167,13 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
 
     useEffect(() => {
         if (!isOpen || !fileId) return;
+        let cancelled = false;
+        setSavedDraftSnapshot(null);
 
         const fetchGameDetail = async () => {
             try {
                 const response = await getGameDataApi.getGameDetail({ fileId });
+                if (cancelled) return;
                 if (response.data.success && response.data.data) {
                     const detail = response.data.data;
                     const rawTitle = detail.title || '';
@@ -164,19 +194,28 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                     const tagIds = Array.isArray(detail.theme_tag_ids)
                         ? detail.theme_tag_ids.filter((id) => Number.isFinite(Number(id)))
                         : [];
-                    setSelectedThemeTagIds(tagIds.map((id) => Number(id)));
-                    setSelectedAudienceType(isValidContentAudience(detail.audience_type) ? detail.audience_type : null);
+                    const nextTagIds = tagIds.map((id) => Number(id));
+                    const nextAudience = isValidContentAudience(detail.audience_type) ? detail.audience_type : null;
+                    setSelectedThemeTagIds(nextTagIds);
+                    setSelectedAudienceType(nextAudience);
+                    setSavedDraftSnapshot(publishDraftSnapshot({
+                        description: detail.description || '',
+                        tagIds: nextTagIds,
+                        audienceType: nextAudience || undefined,
+                    }));
                     setAudienceError('');
                     const moderation = String(detail.moderationStatus || detail.moderation_status || 'none');
                     setIsTakenDown(moderation === 'taken_down');
                 }
             } catch (error) {
                 console.error('Failed to fetch publish details:', error);
+                if (!cancelled && inline) toast.error(t('common.publishSettings.fetchDetailFailed'));
             }
         };
 
         void fetchGameDetail();
-    }, [isOpen, fileId, isNovel, isNovelEditMode]);
+        return () => { cancelled = true; };
+    }, [isOpen, fileId, isNovel, isNovelEditMode, inline]);
 
     useEffect(() => {
         if (!isOpen || !showThemeTags) return;
@@ -370,10 +409,45 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
         await persistThemeTags();
     };
 
+    const buildPublishPayload = (): PublishSubmitPayload => ({
+        description: normalizeDescriptionForSave(description),
+        tagIds: selectedThemeTagIds,
+        versionNotes: isUpdateSubmission
+            ? (updateLogChoice === 'with' ? versionNotes.trim() : null)
+            : versionNotes.trim(),
+        notifyFavoritedUsers,
+        audienceType: selectedAudienceType || undefined,
+    });
+    const draftSaved = savedDraftSnapshot !== null
+        && savedDraftSnapshot === publishDraftSnapshot(buildPublishPayload());
+
+    const handleSaveDraft = async (event?: React.MouseEvent<HTMLButtonElement>) => {
+        event?.preventDefault();
+        event?.stopPropagation();
+        if (!onSaveDraft || publishing || saving || generatingDescription || coverBusy || draftSaved || actionLock.current) {
+            return;
+        }
+
+        const payload = buildPublishPayload();
+        actionLock.current = true;
+        try {
+            setSaving(true);
+            await onSaveDraft(payload);
+            setSavedDraftSnapshot(publishDraftSnapshot(payload));
+            toast.success(t('common.publishSettings.saveSuccess'));
+        } catch (error) {
+            console.error('保存发布资料失败:', error);
+            toast.error(t('common.publishSettings.saveFailed'));
+        } finally {
+            actionLock.current = false;
+            setSaving(false);
+        }
+    };
+
     const handleSubmit = async (event?: React.MouseEvent<HTMLButtonElement>) => {
         event?.preventDefault();
         event?.stopPropagation();
-        if (publishing || saving) {
+        if (publishing || saving || generatingDescription || coverBusy || reviewPending || actionLock.current) {
             return;
         }
 
@@ -397,6 +471,7 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
         }
 
         if (isNovelEditMode) {
+            actionLock.current = true;
             try {
                 setSaving(true);
                 await persistNovelMetaAndTags();
@@ -409,12 +484,14 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                 console.error('保存小说元信息失败:', error);
                 toast.error(t('common.publishSettings.saveFailed'));
             } finally {
+                actionLock.current = false;
                 setSaving(false);
             }
             return;
         }
 
-        const trimmed = normalizeDescriptionForSave(description);
+        const payload = buildPublishPayload();
+        actionLock.current = true;
         try {
             setSaving(true);
             if (isNovel) {
@@ -423,23 +500,14 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                 // 非小说：弹窗选题材后先写入，再走发布（后端查 game_tag_map）
                 await persistThemeTags();
             }
+            await onPublish(payload);
         } catch (error) {
             console.error('保存发布题材失败:', error);
             toast.error(t('common.publishSettings.saveFailed'));
+        } finally {
+            actionLock.current = false;
             setSaving(false);
-            return;
         }
-        setSaving(false);
-
-        await onPublish({
-            description: trimmed,
-            tagIds: selectedThemeTagIds,
-            versionNotes: isUpdateSubmission
-                ? (updateLogChoice === 'with' ? versionNotes.trim() : null)
-                : versionNotes.trim(),
-            notifyFavoritedUsers,
-            audienceType: selectedAudienceType || undefined,
-        });
     };
 
     const modalTitle = useMemo(() => {
@@ -467,18 +535,20 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
     const showTitleField = isNovelEditMode || (mode === 'publish' && isNovel);
 
     return (
-        <div className={`${styles.modal} ${styles.modalShow}`}>
-            <div className={styles.publishModalContent}>
+        <div className={inline ? styles.inlineRoot : `${styles.modal} ${styles.modalShow}`}>
+            <div className={inline ? styles.inlineContent : styles.publishModalContent}>
                 <div className={styles.modalHead}>
                     <h2 className={styles.modalTitle}>{modalTitle}</h2>
-                    <button
-                        type="button"
-                        className={styles.closeBtn}
-                        onClick={onClose}
-                        aria-label={t('common.close')}
-                    >
-                        ×
-                    </button>
+                    {!inline && (
+                        <button
+                            type="button"
+                            className={styles.closeBtn}
+                            onClick={onClose}
+                            aria-label={t('common.close')}
+                        >
+                            ×
+                        </button>
+                    )}
                 </div>
 
                 <div className={styles.formScroll}>
@@ -502,6 +572,8 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                             coverUrl={landscapePreview || undefined}
                             portraitCoverUrl={portraitPreview || undefined}
                             workTitle={title}
+                            disabled={publishing || saving}
+                            onBusyChange={setCoverBusy}
                             onCoverUploaded={(info) => {
                                 if (info?.orientation === 'portrait') {
                                     setPortraitPreview(info.coverUrl);
@@ -685,10 +757,10 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                     <button
                         type="button"
                         className={styles.cancelBtn}
-                        onClick={onClose}
-                        disabled={publishing || saving}
+                        onClick={inline ? handleSaveDraft : onClose}
+                        disabled={publishing || saving || generatingDescription || coverBusy || (inline && (!onSaveDraft || draftSaved))}
                     >
-                        {t('common.cancel')}
+                        {inline ? t(draftSaved ? 'common.publishSettings.saved' : 'common.save') : t('common.cancel')}
                     </button>
                     <button
                         type="button"
@@ -698,10 +770,12 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                             publishing
                             || saving
                             || generatingDescription
+                            || coverBusy
+                            || reviewPending
                             || (!isNovelEditMode && (isCreatorFrozen || isPublishBanned || isTakenDown))
                         }
                     >
-                        {submitLabel}
+                        {reviewPending ? t('common.publishSettings.pendingReview') : submitLabel}
                     </button>
                 </div>
             </div>

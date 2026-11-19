@@ -12,10 +12,51 @@
 
 .hero {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
   margin-bottom: 24px;
+}
+
+.heroHeading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.heroCopy {
+  min-width: 0;
+}
+
+.developerDocsButton {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  border: 1px solid #46515e;
+  border-radius: 6px;
+  padding: 0 13px;
+  color: #e9edf2;
+  background: #20262e;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.developerDocsButton:hover {
+  border-color: #d94c5c;
+  color: #fff;
+  background: #2a2025;
+}
+
+.developerDocsButton:focus-visible {
+  outline: 2px solid #e74758;
+  outline-offset: 2px;
 }
 
 .eyebrow {
@@ -448,6 +489,9 @@
 .workflowStatusGrid span { color: #9ba5af; font-size: 13px; }
 .workflowStatusGrid strong { color: #e9edf2; }
 .workflowAction { display: flex; justify-content: flex-start; margin-top: 16px; }
+.workflowTestCard { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 22px; }
+.workflowTestCard > div:first-child { min-width: 0; flex: 1 1 360px; }
+.workflowTestActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 14px; margin-left: auto; }
 .workflowProgress {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -742,6 +786,8 @@
   .modeGrid { grid-template-columns: 1fr; }
   .modeCard { min-height: auto; }
   .hero h1 { font-size: 26px; }
+  .hero { flex-direction: column; gap: 14px; }
+  .developerDocsButton { margin-left: 52px; }
   .ordinarySection { padding: 16px; }
   .twoColumns { grid-template-columns: 1fr; }
   .statusGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

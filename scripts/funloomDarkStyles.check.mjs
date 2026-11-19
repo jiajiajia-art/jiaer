@@ -303,6 +303,7 @@ test('FooterArea_应对齐全站暗色壳避免底部白条', () => {
 test('CustomIFCreate_编辑页应对齐世界观暗色卡表单', () => {
   const css = read('src/page/CustomIFCreate.module.css');
   const tsx = read('src/page/CustomIFCreate.tsx');
+  const upload = read('src/components/CustomUiUploadPanel.tsx');
   const zh = read('src/i18n/locales/zh.json');
   assert.match(css, /\.pageRoot\s*\{[^}]*background:\s*#000000/);
   assert.match(css, /\.pageRoot\s*\{[^}]*max-width:\s*none/);
@@ -332,7 +333,7 @@ test('CustomIFCreate_编辑页应对齐世界观暗色卡表单', () => {
   assert.match(css, /\.themeTagsWrap\s*\{[\s\S]*?repeat\(6,/);
   assert.match(css, /@media \(max-width:\s*768px\)[\s\S]*?\.themeTagsWrap\s*\{[\s\S]*?repeat\(4,/);
   assert.match(tsx, /styles\.themeTagsHead/);
-  assert.match(tsx, /styles\.requiredMark/);
+  assert.match(tsx, /required=\{false\}/);
   assert.match(css, /\.pageRoot \.clearPill\s*\{[\s\S]*?background:\s*#8E2135/);
   /* 功能注释：创建/测试双按钮通栏 14px 卡片，禁止细长胶囊 */
   assert.match(css, /\.pageRoot \.actions\s*\{[\s\S]*?flex-direction:\s*column/);
@@ -353,16 +354,15 @@ test('CustomIFCreate_编辑页应对齐世界观暗色卡表单', () => {
   assert.doesNotMatch(tsx, /styles\.pageSubtitle/);
   assert.match(tsx, /className=\{styles\.richEditorDark\}/);
   assert.match(tsx, /customIFCreate\.basicInfoTitle/);
-  /* 功能注释：上传区去掉「上传内容」标题/说明/「上传」标签，从类型切换直接开始 */
-  assert.doesNotMatch(tsx, /customIFCreate\.uploadSectionTitle/);
-  assert.doesNotMatch(tsx, /customIFCreate\.uploadSectionDesc/);
-  assert.doesNotMatch(tsx, /customIFCreate\.uploadLabel/);
-  assert.match(tsx, /customIFCreate\.clearAll/);
+  assert.match(tsx, /<CustomUiUploadPanel/);
+  assert.match(upload, /customIFCreate\.uploadSectionTitle/);
+  assert.match(upload, /customIFCreate\.cloudFilesTitle/);
+  assert.doesNotMatch(upload, /customIFCreate\.manifestLabel/);
   assert.doesNotMatch(tsx, /FooterArea/);
   assert.match(zh, /"basicInfoTitle":\s*"基础信息"/);
   assert.match(zh, /"headerTest":\s*"测试"/);
   assert.match(zh, /"backAria":\s*"返回创作中心"/);
-  assert.match(zh, /"customIFCreate"[\s\S]*?"clearAll":\s*"一键清空"/);
+  assert.match(zh, /"uploadSectionTitle":\s*"上传文件"/);
 });
 
 test('Rankings_排行榜应对齐暗色酒红榜单卡', () => {

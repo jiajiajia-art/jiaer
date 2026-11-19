@@ -1,11 +1,15 @@
 /* 功能注释：发布设置对齐 funloom 墨黑账本 — #1A1A1A 面、#1C1C1E 输入、酒红主按钮，禁止白卡粉描边 */
 
-.modal {
+.modal,
+.inlineRoot {
     --pub-ink: #000000;
     --pub-surface: #1A1A1A;
     --pub-input: #1C1C1E;
     --pub-accent: #8E2135;
     --pub-accent-hot: #A8283C;
+}
+
+.modal {
     display: none;
     position: fixed;
     top: 0;
@@ -25,6 +29,48 @@
 .modalShow {
     display: flex;
     animation: fadeIn 0.28s ease-out;
+}
+
+.inlineRoot {
+    width: 100%;
+}
+
+.inlineContent {
+    width: 100%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    color: #ffffff;
+}
+
+.inlineContent .formScroll {
+    overflow: visible;
+}
+
+.inlineContent .footerBar {
+    margin: 0;
+    padding-left: 0;
+    padding-right: 0;
+    background: transparent;
+}
+
+.inlineContent .footerBar > button {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    max-width: 280px;
+    height: 48px;
+    box-sizing: border-box;
+    padding: 0 16px;
+    font-size: 16px;
+}
+
+.inlineContent .footerBar > button:disabled {
+    border: 1px solid #46515e;
+    background: #252c35;
+    color: #a9b2bd;
+    opacity: 1;
 }
 
 @keyframes fadeIn {
