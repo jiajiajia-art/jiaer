@@ -4,7 +4,7 @@ import { copyTextToClipboard as copyTextWithFallback } from '../utils/clipboard'
 import { useAuthStore } from "../store/useAuthStore";
 import { useGameStore } from "../store/gameStore";
 import { RiLogoutCircleRLine } from "react-icons/ri";
-import { MdSettings, MdTimeline, MdPerson, MdOutlineAssessment, MdFlag, MdDns, MdContentCopy, MdAutoStories } from "react-icons/md";
+import { MdSettings, MdTimeline, MdPerson, MdOutlineAssessment, MdFlag, MdDns, MdContentCopy, MdAutoStories, MdArrowBack } from "react-icons/md";
 import {
   buildOpeningRoutesFromWorldKeyEvents,
   buildSilentDefaultGameStartConfig,
@@ -129,6 +129,7 @@ import { streamAttributePanels } from "../api/galgame/attributePanelsStream";
 import { runSessionAutoStartOnce } from "../lib/galgame/sessionStartInflight";
 import { ensurePlayUiHydratedOnce, resetPlayUiHydrationGate } from "../lib/galgame/playUiHydrationGate";
 import RechargeModal from "../components/Purchase/RechargeModal";
+import AiRouteFab from "../components/AiRoute/AiRouteFab";
 import payApi from "../api/pay/payApi";
 import type { PayOrderRequest } from "../api/pay/pay.type";
 import { auth } from "../api/account/authApi";
@@ -1725,17 +1726,24 @@ const Galgame = () => {
             });
     }, [controller.setInsufficientDiamondsVisible, updateUser]);
 
+    // 功能注释：AI 线路悬浮球在加载中也挂上（回放不调用 AI 则不显示），避免进局后半天才出现或一直看不到
+    const aiRouteFab = !controller.isReplay ? <AiRouteFab /> : null;
+
     if (controller.isLoading) {
         return (
-            <FullPageLoading
-                rootClassName={styles.pageRoot}
-                contentClassName={styles.mainContent}
-            />
+            <>
+                {aiRouteFab}
+                <FullPageLoading
+                    rootClassName={styles.pageRoot}
+                    contentClassName={styles.mainContent}
+                />
+            </>
         );
     }
 
     return (
         <>
+            {aiRouteFab}
             <div className={styles.pageRoot}>
                 <div
                     className={`${styles.mainContent} ${characterAnimation === 'injury' ? styles.worldInjury : ''}${controller.isTextMode ? ` ${styles.mainContentTextMode}` : ''}`}
@@ -1766,26 +1774,47 @@ const Galgame = () => {
                     )}
                     <div id="custom-ui-root" className={styles.customUIRoot}></div>
                     <div className={styles.topBar}>
-                        {hasMusic && (
-                            <div
-                                className={`${styles.musicButton} ${!isMusicPlaying && !isMusicLoading ? styles.musicButtonMuted : ''}`}
-                                onClick={handleMusicToggle}
+                        <div className={styles.topBarLeft}>
+                            <button
+                                type="button"
+                                className={styles.topBackButton}
+                                onClick={() => {
+                                    logVisualButtonClick('play_back');
+                                    if (controller.isReplay) {
+                                        controller.handleExitGame();
+                                        return;
+                                    }
+                                    navigateBackSafe();
+                                }}
+                                aria-label={t('galgame.back')}
+                                title={t('galgame.back')}
                             >
-                                <div className={styles.musicButtonInner}>
-                                    {isMusicLoading ? (
-                                        <div className={styles.musicLoading}></div>
-                                    ) : !isMusicPlaying ? (
-                                        <>
+                                <span className={styles.topBackButtonInner}>
+                                    <MdArrowBack aria-hidden />
+                                    <span>{t('galgame.back')}</span>
+                                </span>
+                            </button>
+                            {hasMusic && (
+                                <div
+                                    className={`${styles.musicButton} ${!isMusicPlaying && !isMusicLoading ? styles.musicButtonMuted : ''}`}
+                                    onClick={handleMusicToggle}
+                                >
+                                    <div className={styles.musicButtonInner}>
+                                        {isMusicLoading ? (
+                                            <div className={styles.musicLoading}></div>
+                                        ) : !isMusicPlaying ? (
+                                            <>
+                                                <img src={`${import.meta.env.BASE_URL}data/assets/bgm.png`} alt="BGM" />
+                                                <div className={styles.muteSlash}></div>
+                                            </>
+                                        ) : (
                                             <img src={`${import.meta.env.BASE_URL}data/assets/bgm.png`} alt="BGM" />
-                                            <div className={styles.muteSlash}></div>
-                                        </>
-                                    ) : (
-                                        <img src={`${import.meta.env.BASE_URL}data/assets/bgm.png`} alt="BGM" />
-                                    )}
-                                    <span>{t('galgame.music')}</span>
+                                        )}
+                                        <span>{t('galgame.music')}</span>
+                                    </div>
                                 </div>
-                            </div>
-                        )}
+                            )}
+                        </div>
                         <div className={`${styles.topHeader} ${controller.isTextMode ? styles.topHeaderTextMode : ''}`}>
                             <span className={styles.topHeaderLocationIcon} aria-hidden="true">
                                 <CiLocationOn />
@@ -1842,7 +1871,7 @@ const Galgame = () => {
                             <span
                                 className={`${styles.contextMemoryProgress} ${controller.stepHandlers.isCompressingContext ? styles.contextMemoryProgressActive : ''}`}
                                 style={{
-                                    background: `conic-gradient(rgba(255, 255, 255, 0.92) ${Math.min(contextMemoryPercent, 100) * 3.6}deg, rgba(255, 255, 255, 0.24) 0deg)`
+                                    background: `conic-gradient(color-mix(in srgb, var(--color-surface) 92%, transparent) ${Math.min(contextMemoryPercent, 100) * 3.6}deg, color-mix(in srgb, var(--color-text) 24%, transparent) 0deg)`
                                 }}
                             />
                             {controller.stepHandlers.isCompressingContext && (

@@ -19,6 +19,9 @@ import { createDiamondReceipt, createMembershipReceipt, saveRechargeReceiptToSto
 import type { RechargeReceipt } from '../../lib/rechargeReceipt';
 import {
     calcDiamondsForPayMethod,
+    formatPayAmount,
+    normalizeOverseasRate,
+    toOverseasPrice,
     getPayMethodCurrencySymbol,
     getPayMethodMinAmount,
     isAmountReadyToPay,
@@ -46,6 +49,7 @@ interface DiamondPlan {
     firstBonusDiamonds: number;
     firstTotalDiamonds: number;
     firstChargeEligible: boolean;
+    overseasMultiplier?: number;
 }
 
 interface PendingPayment {
@@ -117,6 +121,7 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
             firstBonusDiamonds: plan.firstBonusDiamonds,
             firstTotalDiamonds: plan.firstTotalDiamonds,
             firstChargeEligible: plan.firstChargeEligible,
+            overseasMultiplier: plan.overseasMultiplier,
         }));
     }, [memberProfile?.kkRechargePlans]);
     const [isLoading, setIsLoading] = useState(false);
@@ -143,6 +148,12 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
     const [selectedPayMethod, setSelectedPayMethod] = useState<DefaultPayMethod>('wechat');
     const payMinAmount = getPayMethodMinAmount(selectedPayMethod);
     const currencySymbol = getPayMethodCurrencySymbol(selectedPayMethod);
+    const isOverseas = selectedPayMethod === 'overseas';
+    const overseasRate = normalizeOverseasRate(memberProfile?.overseasPricing?.rate);
+    /** 功能注释：人民币标价 → 当前支付方式的实付价（海外按后台倍率换算） */
+    const toPayPrice = (cny: number, multiplier?: number) =>
+        isOverseas ? toOverseasPrice(cny, multiplier && multiplier > 0 ? multiplier : overseasRate) : cny;
+    const fmt = (amount: number) => `${currencySymbol}${formatPayAmount(amount, selectedPayMethod)}`;
 
     const inFlightRef = useRef(false);
     const isComposingRef = useRef(false);
@@ -354,12 +365,13 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                 orderType: 'subscription',
                 planId: selectedPlan.planId,
             };
+            const payMethod = isMiniProgramEnv() ? 'wechat' : selectedPayMethod;
 
             setPendingPayment({
                 orderData,
-                payMethod: isMiniProgramEnv() ? 'wechat' : selectedPayMethod,
+                payMethod,
                 kind: 'membership',
-                amount: selectedPlan.price,
+                amount: payMethod === 'overseas' ? toOverseasPrice(selectedPlan.price, overseasRate) : selectedPlan.price,
                 membershipPlan: selectedPlan,
             });
             return;
@@ -419,12 +431,13 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
             : undefined;
         const estimatedDiamonds = diamondPlan
             ? (diamondPlan.firstChargeEligible ? diamondPlan.firstTotalDiamonds : diamondPlan.baseDiamonds)
-            : calcDiamondsForPayMethod(amount, selectedPayMethod, false);
+            : calcDiamondsForPayMethod(amount, selectedPayMethod, false, overseasRate);
         setPendingPayment({
             orderData,
             payMethod: isMiniProgramEnv() ? 'wechat' : selectedPayMethod,
             kind: 'diamonds',
-            amount,
+            // 固定档位按 planId 下单，展示金额按支付方式换算；自定义金额本身即实付币种
+            amount: diamondPlan ? toPayPrice(diamondPlan.amount, diamondPlan.overseasMultiplier) : amount,
             diamondPlan,
             estimatedDiamonds,
         });
@@ -707,45 +720,55 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
             ? (selectedDiamondPlan.firstChargeEligible
                 ? selectedDiamondPlan.firstTotalDiamonds
                 : selectedDiamondPlan.baseDiamonds)
-            : calcDiamondsForPayMethod(currentAmount, selectedPayMethod, false);
+            : calcDiamondsForPayMethod(currentAmount, selectedPayMethod, false, overseasRate);
+    const payAmount = currentAmount == null
+        ? 0
+        : selectedDiamondPlan ? toPayPrice(selectedDiamondPlan.amount, selectedDiamondPlan.overseasMultiplier) : currentAmount;
+    const membershipPayAmount = selectedMembershipPlan ? toPayPrice(selectedMembershipPlan.price) : 0;
     const canSubmit = rechargeTab === 'membership'
         ? Boolean(selectedMembershipPlan)
         : isAmountReadyToPay(currentAmount, selectedPayMethod);
-    const currencyName = selectedPayMethod === 'overseas' ? '美元' : '人民币';
 
     const diamondsTabContent = (
         <>
             <div className={styles.fixedAmounts}>
-                <h3 className={styles.sectionHeading}>选择充值档位</h3>
+                {isOverseas && (
+                    <div className={styles.sectionHeadRow}>
+                        <span className={styles.currencyBadge}>USD 美元结算</span>
+                    </div>
+                )}
                 <div className={styles.amountsGrid}>
                     {rechargePlans.map((plan) => {
                         const planDiamonds = plan.firstChargeEligible ? plan.firstTotalDiamonds : plan.baseDiamonds;
+                        const isFirst = plan.firstChargeEligible;
                         const isActive = selectedFirstChargePlanId === plan.planId;
                         return (
                             <button
                                 key={plan.planId}
                                 type="button"
-                                className={`${styles.amountBtn} ${isActive ? styles.amountBtnActive : ''}`}
+                                aria-pressed={isActive}
+                                className={`${styles.amountBtn} ${styles.tile} ${isFirst ? styles.tileFirst : ''} ${isActive ? `${styles.amountBtnActive} ${styles.tileActive}` : ''}`}
                                 onClick={() => handleFixedAmountClick(plan)}
                             >
-                                <div className={styles.amountTopSection}>
-                                    <div className={styles.amountMainPoints}>
-                                        <span>{plan.baseDiamonds} KK币</span>
-                                    </div>
-                                    <div className={styles.amountPriceMeta}>
-                                        {t('rechargeModal.priceShort', { amount: plan.amount, symbol: currencySymbol })}
-                                    </div>
-                                    <div className={styles.firstChargeMeta}>
-                                        {plan.firstChargeEligible
-                                            ? <>首充得 <strong>{planDiamonds}</strong></>
-                                            : <>本次获得 <strong>{plan.baseDiamonds}</strong></>}
-                                    </div>
-                                </div>
+                                {isFirst && <span className={styles.tileRibbon}>首充</span>}
+                                <span className={styles.tileCoins}>
+                                    <b>{plan.baseDiamonds} KK币</b>
+                                </span>
+                                {/* 首充 / 非首充共用同一标签位，卡片高度一致 */}
+                                <span className={`${styles.tileBonus} ${isFirst ? styles.tileBonusFirst : ''}`}>
+                                    {isFirst
+                                        ? <>首充得 <strong>{planDiamonds}</strong></>
+                                        : <>本次获得 <strong>{plan.baseDiamonds}</strong></>}
+                                </span>
+                                <span className={styles.tilePrice}>
+                                    {fmt(toPayPrice(plan.amount, plan.overseasMultiplier))}
+                                    {isOverseas && <small>≈¥{plan.amount}</small>}
+                                </span>
                             </button>
                         );
                     })}
-                    <div className={`${styles.customAmount} ${styles.customAmountTile} ${amountError ? styles.inputError : ''}`}>
-                        <div className={styles.customLabel}>{t('rechargeModal.customAmount')}</div>
+                    <div className={`${styles.customAmount} ${styles.customAmountTile} ${styles.tileCustom} ${amountError ? styles.inputError : ''}`}>
+                        <div className={styles.customLabel}>自定义</div>
                         <div className={styles.customInputWrapper}>
                             <span className={styles.currencySymbol}>{currencySymbol}</span>
                             <input
@@ -763,97 +786,64 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                                 maxLength={10}
                                 ref={amountInputRef}
                             />
-                            <span className={styles.currencyUnit}>{currencyName}</span>
                         </div>
                     </div>
                 </div>
             </div>
 
             <div className={styles.customAmount}>
-                <div className={styles.customAmountPanel}>
-                    <div className={styles.customReceiveHint}>
-                        <span>预计获得</span>
-                        <strong>{currentAmount != null ? `${estimatedDiamonds} KK币` : '— KK币'}</strong>
-                    </div>
-                </div>
                 {amountError && (
                     <div className={styles.amountHint}>
                         <span className={styles.errorText}>{amountError}</span>
                     </div>
                 )}
-                <p className={styles.customAmountNotice}>自定义金额按当前支付方式换算，不参与固定档位首充加赠。</p>
+                <p className={styles.customAmountNotice}>
+                    {isOverseas
+                        ? `自定义按 ×${overseasRate} 换算，不参与首充加赠`
+                        : '1 元 = 10 KK币 · 自定义不参与首充加赠'}
+                </p>
             </div>
         </>
     );
 
     const membershipTabContent = (
-        <>
-            <h3 className={styles.sectionHeading}>选择会员卡</h3>
-            <div className={styles.plansList}>
-                {MEMBERSHIP_PLANS.map((plan, index) => (
-                    <button
-                        key={plan.planId}
-                        type="button"
-                        className={`${styles.planItem} ${selectedPlanIndex === index ? styles.planItemActive : ''}`}
-                        onClick={() => setSelectedPlanIndex(index)}
-                    >
-                        <span className={styles.planItemHeader}>
-                            <span className={styles.planItemName}>{plan.name}</span>
-                            <span className={styles.planItemPrice}>
-                                {t('rechargeModal.currencySymbol')}{plan.price}
+        <div className={styles.membershipStack}>
+            <div className={styles.membershipBlock}>
+                <div className={styles.plansList}>
+                    {MEMBERSHIP_PLANS.map((plan, index) => (
+                        <button
+                            key={plan.planId}
+                            type="button"
+                            className={`${styles.planItem} ${selectedPlanIndex === index ? styles.planItemActive : ''}`}
+                            onClick={() => setSelectedPlanIndex(index)}
+                        >
+                            <span className={styles.planItemHeader}>
+                                <span className={styles.planItemName}>{plan.name}</span>
+                                <span className={styles.planItemPrice}>
+                                    {fmt(toPayPrice(plan.price))}
+                                </span>
                             </span>
-                        </span>
-                        <span className={styles.planRewardSummary}>
-                            {plan.durationLabel}累计 {plan.totalReward.toLocaleString()} 永久 KK币
-                        </span>
-                        <span className={styles.planDiscount}>游玩 AI 文游 85 折</span>
-                    </button>
-                ))}
+                            <span className={styles.planRewardSummary}>
+                                {plan.durationLabel} · {plan.totalReward.toLocaleString()} KK币
+                            </span>
+                        </button>
+                    ))}
+                </div>
             </div>
 
-            <section className={styles.membershipBenefitsCard} aria-labelledby="membership-benefits-title">
-                <header className={styles.membershipBenefitsHeader}>
-                    <strong id="membership-benefits-title">会员权益</strong>
-                    <span>有效期内生效</span>
-                </header>
-                <div className={styles.membershipBenefitRow}>
-                    <span className={styles.membershipBenefitIcon} aria-hidden="true">币</span>
-                    <span className={styles.membershipBenefitText}>
-                        <strong>每日领币</strong>
-                        <small>
-                            {selectedMembershipPlan
-                                ? `每日 ${selectedMembershipPlan.dailyReward} 永久KK币，最后一天 ${selectedMembershipPlan.finalDayReward} 币`
-                                : '登录签到领取对应会员卡永久KK币'}
-                        </small>
-                    </span>
-                    <span className={styles.membershipBenefitCheck} aria-hidden="true">✓</span>
-                </div>
-                <div className={styles.membershipBenefitRow}>
-                    <span className={styles.membershipBenefitIcon} aria-hidden="true">85</span>
-                    <span className={styles.membershipBenefitText}>
-                        <strong>游玩 AI 85 折</strong>
-                        <small>仅适用于正式发布的 AI 文游游玩扣费</small>
-                    </span>
-                    <span className={styles.membershipBenefitCheck} aria-hidden="true">✓</span>
-                </div>
-                <div className={styles.membershipBenefitRow}>
-                    <span className={styles.membershipBenefitIcon} aria-hidden="true">双</span>
-                    <span className={styles.membershipBenefitText}>
-                        <strong>两档独立生效</strong>
-                        <small>周卡、月卡可同时持有并分别领取奖励</small>
-                    </span>
-                    <span className={styles.membershipBenefitCheck} aria-hidden="true">✓</span>
-                </div>
-                <div className={styles.membershipBenefitRow}>
-                    <span className={styles.membershipBenefitIcon} aria-hidden="true">续</span>
-                    <span className={styles.membershipBenefitText}>
-                        <strong>同档购买顺延</strong>
-                        <small>重复购买同档会员卡会直接延长有效期</small>
-                    </span>
-                    <span className={styles.membershipBenefitCheck} aria-hidden="true">✓</span>
-                </div>
-            </section>
-        </>
+            <div className={styles.membershipPerkStrip} aria-label="会员权益">
+                <span>
+                    {selectedMembershipPlan
+                        ? `每日 ${selectedMembershipPlan.dailyReward} 币`
+                        : '每日领币'}
+                </span>
+                <span>AI 文游 85 折</span>
+                <span>同档顺延</span>
+            </div>
+            <p className={styles.membershipFootNote}>
+                需每日签到领取；周卡/月卡可同时持有，未签到可补签后领取。
+            </p>
+        </div>
     );
 
     const formContent = (
@@ -863,19 +853,18 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                     className={`${styles.modalContent} ${styles.modalContentWide} ${styles.rechargeCenter}${constrainToGameViewport ? ` ${styles.modalContentGameViewport}` : ''}`}
                     onClick={(e) => e.stopPropagation()}
                 >
-                    <button type="button" className={styles.closeBtn} onClick={handleClose} aria-label={t('common.close')}>
-                        <span className={styles.closeIcon} aria-hidden="true" />
-                    </button>
                     <button type="button" className={styles.dismissBtn} onClick={handleClose} aria-label={t('common.close')}>
                         <span className={styles.dismissIcon} aria-hidden="true" />
                     </button>
 
-                    <h2 className={styles.title}>充值中心</h2>
-
-                    <div className={styles.regionSummary}>
-                        <span>当前支付地区</span>
-                        <strong>{currentPaymentRegion}</strong>
-                    </div>
+                    <header className={styles.rechargeHeader}>
+                        <h2 className={styles.title}>充值中心</h2>
+                        <p className={styles.regionMeta}>
+                            {currentPaymentRegion}
+                            <span aria-hidden="true">·</span>
+                            虚拟商品不支持退款
+                        </p>
+                    </header>
 
                     <div className={styles.rechargeTabs} role="tablist" aria-label="充值类型">
                         <button
@@ -888,7 +877,7 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                                 if (getCurrentAmount() == null) handleFixedAmountClick(rechargePlans[0]);
                             }}
                         >
-                            KK币充值
+                            <span>KK币</span>
                         </button>
                         <button
                             type="button"
@@ -900,15 +889,14 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                                 if (selectedPlanIndex < 0) setSelectedPlanIndex(0);
                             }}
                         >
-                            会员卡
+                            <span>会员卡</span>
                         </button>
                     </div>
 
                     <form className={styles.form} onSubmit={handleSubmit}>
                         {rechargeTab === 'diamonds' ? diamondsTabContent : membershipTabContent}
 
-                        <section className={styles.paymentSection} aria-labelledby="payment-method-heading">
-                            <h3 id="payment-method-heading" className={styles.sectionHeading}>支付方式</h3>
+                        <section className={styles.paymentSection} aria-label={t('rechargeModal.choosePayMethod')}>
                             <div className={styles.payMethodToggle} role="group" aria-label={t('rechargeModal.choosePayMethod')}
                                 style={isMiniProgramEnv() ? { gridTemplateColumns: '1fr' } : undefined}>
                                 {((isMiniProgramEnv() ? ['wechat'] : ['wechat', 'alipay', 'overseas']) as DefaultPayMethod[]).map((method) => (
@@ -939,15 +927,16 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                             </div>
                         </section>
 
+                        {/* 功能注释：订单摘要便于用户核对金额/到账；与支付按钮文案互补 */}
                         <section className={styles.orderSummary} aria-label="订单摘要">
                             {rechargeTab === 'membership' ? (
                                 <>
                                     <div><span>选择商品</span><strong>{selectedMembershipPlan?.name ?? '未选择'}</strong></div>
-                                    <div><span>支付金额</span><strong>¥{selectedMembershipPlan?.price ?? 0}</strong></div>
+                                    <div><span>支付金额</span><strong>{fmt(membershipPayAmount)}</strong></div>
                                 </>
                             ) : (
                                 <>
-                                    <div><span>支付金额</span><strong>{currencySymbol}{currentAmount ?? 0}</strong></div>
+                                    <div><span>支付金额</span><strong>{fmt(payAmount)}</strong></div>
                                     <div><span>本次获得</span><strong>{estimatedDiamonds} KK币</strong></div>
                                 </>
                             )}
@@ -961,8 +950,8 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                             {isLoading || alipay.creating
                                 ? t('rechargeModal.processing')
                                 : rechargeTab === 'membership'
-                                    ? `支付 ¥${selectedMembershipPlan?.price ?? 0}，开通${selectedMembershipPlan?.name ?? '会员卡'}`
-                                    : `支付 ${currencySymbol}${currentAmount ?? 0}，获得 ${estimatedDiamonds} KK币`}
+                                    ? `支付 ${fmt(membershipPayAmount)} · 开通${selectedMembershipPlan?.name ?? '会员卡'}`
+                                    : `支付 ${fmt(payAmount)} · 获得 ${estimatedDiamonds} KK币`}
                         </button>
 
                         {alipay.error && alipay.error !== 'cancelPending' && <p role="alert" className={styles.errorText}>
@@ -975,21 +964,6 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                                 {t('rechargeModal.alipayCancelRetry')}
                             </button>
                         </div>}
-
-                        {rechargeTab === 'membership' ? (
-                            <section className={styles.membershipRulesCard} aria-labelledby="membership-rules-title">
-                                <strong id="membership-rules-title">领取规则</strong>
-                                <ul>
-                                    <li>会员币需每日登录并完成签到后领取，到账后永久有效。</li>
-                                    <li>周卡每日 77 币、最后一天 78 币，7 天累计 540 币。</li>
-                                    <li>月卡每日 66 币、最后一天 86 币，30 天累计 2,000 币。</li>
-                                    <li>周卡与月卡同时有效时分别领取；同档重复购买直接延长有效期。</li>
-                                    <li>当日未签到不自动发放，可补签后领取对应日期奖励。</li>
-                                </ul>
-                            </section>
-                        ) : (
-                            <p className={styles.paymentNotice}>充值KK币永久有效，虚拟商品支付后不支持退款。</p>
-                        )}
                     </form>
                 </div>
             </div>
@@ -1006,6 +980,25 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                         <h2 id="payment-confirmation-title">
                             {pendingPayment.kind === 'membership' ? '确认开通会员卡' : '确认充值'}
                         </h2>
+                        {pendingPayment.kind === 'diamonds' ? (() => {
+                            const plan = pendingPayment.diamondPlan;
+                            const isFirstCharge = Boolean(plan?.firstChargeEligible);
+                            // 首充 / 非首充 / 自定义金额共用同一结构，只切换标签内容，弹窗高度保持一致
+                            const chipText = isFirstCharge
+                                ? <>含首充赠送 <strong>+{plan!.firstBonusDiamonds}</strong> KK币</>
+                                : plan ? '首充赠送已领取，本档按原价到账' : '自定义金额不参与首充赠送';
+                            return (
+                                <div className={`${styles.confirmHero} ${isFirstCharge ? styles.confirmHeroFirst : ''}`}>
+                                    <span className={styles.confirmHeroLabel}>本次获得</span>
+                                    <span className={styles.confirmHeroValue}>
+                                        {pendingPayment.estimatedDiamonds ?? 0}<small>KK币</small>
+                                    </span>
+                                    <span className={`${styles.confirmHeroChip} ${isFirstCharge ? styles.confirmHeroChipFirst : ''}`}>
+                                        {chipText}
+                                    </span>
+                                </div>
+                            );
+                        })() : null}
                         <div className={styles.confirmationRows}>
                             <div>
                                 <span>支付方式</span>
@@ -1014,8 +1007,8 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                             <div>
                                 <span>支付金额</span>
                                 <strong>
-                                    {pendingPayment.kind === 'membership' ? '¥' : getPayMethodCurrencySymbol(pendingPayment.payMethod)}
-                                    {pendingPayment.amount}
+                                    {getPayMethodCurrencySymbol(pendingPayment.payMethod)}
+                                    {formatPayAmount(pendingPayment.amount, pendingPayment.payMethod)}
                                 </strong>
                             </div>
                             {pendingPayment.kind === 'membership' ? (
@@ -1024,16 +1017,10 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                                     <div><span>领取方式</span><strong>每日登录签到领取</strong></div>
                                 </>
                             ) : (
-                                <>
-                                    <div>
-                                        <span>基础到账</span>
-                                        <strong>{pendingPayment.diamondPlan?.baseDiamonds ?? pendingPayment.estimatedDiamonds ?? 0} KK币</strong>
-                                    </div>
-                                    {pendingPayment.diamondPlan?.firstChargeEligible ? (
-                                        <div><span>首充赠送</span><strong>+{pendingPayment.diamondPlan.firstBonusDiamonds} KK币</strong></div>
-                                    ) : null}
-                                    <div><span>实际获得</span><strong>{pendingPayment.estimatedDiamonds ?? 0} KK币</strong></div>
-                                </>
+                                <div>
+                                    <span>基础到账</span>
+                                    <strong>{pendingPayment.diamondPlan?.baseDiamonds ?? pendingPayment.estimatedDiamonds ?? 0} KK币</strong>
+                                </div>
                             )}
                         </div>
                         <div className={styles.confirmationActions}>

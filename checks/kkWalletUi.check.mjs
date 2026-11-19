@@ -22,6 +22,9 @@ test('account types expose wallet, membership, recharge, and activity metadata',
   assert.match(source, /kkBalance\?: KkBalance/);
   assert.match(source, /membership\?: MembershipState/);
   assert.match(source, /kkRechargePlans\?: KkRechargePlan\[\]/);
+  assert.match(source, /overseasMultiplier\?:/);
+  assert.match(source, /export interface OverseasPricing/);
+  assert.match(source, /overseasPricing\?: OverseasPricing/);
   assert.match(source, /kkFilter\?: KkActivityFilter/);
   assert.match(source, /KkValidityFilter = 'all' \| 'permanent' \| 'limited'/);
   assert.match(source, /KkAssetCategoryFilter = 'all' \| 'recharge' \| 'gift'/);
@@ -36,28 +39,28 @@ test('account types expose wallet, membership, recharge, and activity metadata',
 test('profile overview shows total KK coins and included limited coins', () => {
   const source = readSource('src/page/Create.tsx');
   const styles = readSource('src/page/Create.module.css');
-  assert.match(source, /含.*限时币/);
+  assert.match(source, /create\.kkBalanceWithLimited/);
   assert.match(source, /kkBalance/);
   assert.match(source, /formatKk/);
-  assert.match(source, /primaryStatValueHint/);
-  assert.match(source, /primaryStatLabel[^]*KK币/);
+  assert.match(source, /primaryStatLabel/);
   assert.doesNotMatch(source, /KK币：.*币/);
-  assert.match(styles, /\.primaryStatValueHint/);
+  assert.match(styles, /\.primaryStatLabel/);
 });
 
 test('asset details expose wallet breakdown and KK activity filters', () => {
   const source = readSource('src/page/AssetDetails.tsx');
   const styles = readSource('src/page/AssetDetails.module.css');
-  assert.match(source, /永久币/);
-  assert.match(source, /限时币/);
-  assert.match(source, /充值币/);
-  assert.match(source, /赠币/);
-  assert.match(source, /已过期/);
-  assert.match(source, /按有效期/);
-  assert.match(source, /按来源/);
-  assert.match(source, /流水类型/);
+  assert.match(source, /labelKey: 'kkPermanent'/);
+  assert.match(source, /labelKey: 'kkLimited'/);
+  assert.match(source, /labelKey: 'kkRecharge'/);
+  assert.match(source, /labelKey: 'kkGift'/);
+  assert.match(source, /labelKey: 'eventExpired'/);
+  assert.match(source, /assetDetails\.kkBreakdownTitle/);
+  assert.match(source, /assetDetails\.kkValidity/);
+  assert.match(source, /assetDetails\.kkSource/);
+  assert.match(source, /assetDetails\.kkEventType/);
   assert.match(source, /aria-pressed/);
-  assert.match(source, /一键清除/);
+  assert.match(source, /assetDetails\.clearAll/);
   assert.match(source, /kkValidity/);
   assert.match(source, /kkAssetCategory/);
   assert.match(source, /kkEventType/);
@@ -66,9 +69,11 @@ test('asset details expose wallet breakdown and KK activity filters', () => {
   assert.doesNotMatch(source, /onClick=\{\(\) => selectCurrencyTab\('diamonds'\)\}/);
   assert.match(source, /currencyTab === 'diamonds' \? \(\s*<section className=\{styles\.kkBreakdownSection\}/s);
   assert.ok(
-    source.indexOf('aria-label="KK币余额构成"') > source.indexOf('<section className={styles.toolbar}>'),
+    source.indexOf('assetDetails.kkBreakdownAria') > source.indexOf('<section className={styles.toolbar}>'),
     'KK币构成应放在币种页签与筛选栏之后',
   );
+  assert.match(source, /kkBreakdownGrid/);
+  assert.doesNotMatch(source, /kkBreakdownGroups/);
   assert.doesNotMatch(styles, /\.balanceCardButton/);
   assert.match(styles, /\.kkBreakdownSection/);
   assert.match(styles, /\.toolbar\s*\{[^}]*flex-wrap:\s*nowrap/s);
@@ -95,7 +100,7 @@ test('discounted KK play activity shows struck original price and actual charged
   assert.match(types, /discountPercent\?: number/);
   assert.match(source, /item\.originalAmount/);
   assert.match(source, /item\.discountPercent/);
-  assert.match(source, /会员\{item\.discountPercent\}折/);
+  assert.match(source, /assetDetails\.memberDiscount/);
   assert.match(source, /itemOriginalAmount/);
   assert.match(source, /itemActualAmount/);
   assert.match(styles, /\.itemOriginalAmount\s*\{[^}]*text-decoration:\s*line-through/s);
@@ -134,7 +139,7 @@ test('profile VIP badge opens separate week and month status modal', () => {
   const modalStyles = readSource('src/components/Profile/VipStatusModal.module.css');
 
   assert.match(source, /hasActiveVip/);
-  assert.match(source, /className=\{styles\.creatorVipBadge\}/);
+  assert.match(source, /className=\{`?\$?\{?styles\.creatorVipBadge\}/);
   assert.match(source, />\s*VIP\s*</);
   assert.match(source, /<VipStatusModal/);
   assert.match(source, /setIsMembershipRechargeModalOpen\(true\)/);
@@ -144,9 +149,10 @@ test('profile VIP badge opens separate week and month status modal', () => {
   assert.match(modal, /生效时间/);
   assert.match(modal, /到期时间/);
   assert.match(modal, /剩余时长/);
-  assert.match(modal, /购买\/续费会员卡/);
+  // 会员弹窗改为周卡 / 月卡页签 + 「续费X / 立即开通X」按钮
+  assert.match(modal, /续费\$\{selectedPlan\.name\}|立即开通\$\{selectedPlan\.name\}/);
   assert.match(modal, /正式发布的 AI 文游/);
-  assert.match(modalStyles, /\.planGrid\s*\{[^}]*grid-template-columns:\s*repeat\(2,/s);
+  assert.match(modal, /className=\{styles\.planTabs\}/);
 });
 
 test('asset dropdowns share the filter row right edge with responsive widths', () => {
@@ -202,8 +208,9 @@ test('recharge and membership UI only exposes the new plans and benefits', () =>
     source.indexOf('styles.membershipSubmitBtn') < source.indexOf('className={styles.membershipRulesCard}'),
     '领取规则应位于会员支付按钮之后',
   );
-  assert.match(source, /plan\.baseDiamonds\}\s*KK币/);
-  assert.match(source, /首充得\s*<strong>\{planDiamonds\}/);
+  // 功能注释：档位卡用 tileCoins 展示基础币；首充角标 + tileBonus「首充得」
+  assert.match(source, /plan\.baseDiamonds[\s\S]{0,40}KK币/);
+  assert.match(source, /tileRibbon[\s\S]{0,20}首充|tileBonus[\s\S]{0,120}firstBonusDiamonds|首充得/);
   assert.doesNotMatch(source, /setAmountText\(String\((?:defaultPlan|plan)\.amount\)\)/);
   assert.doesNotMatch(source, /const matchedPlan = rechargePlans/);
   assert.match(styles, /\.plansList\s*\{[^}]*grid-template-columns:\s*repeat\(2,/s);
@@ -261,7 +268,8 @@ test('membership admin separates records, key generation, and key usage with com
   const styles = readSource('src/components/SubscriptionAdminManager.module.css');
   const api = readSource('src/api/subscriptionKeys/subscriptionKeysApi.ts');
 
-  assert.match(source, /会员状态记录/);
+  // 会员状态记录拆到 MembershipRecordsPanel
+  assert.match(records, /会员状态记录/);
   assert.match(source, /会员兑换卡密钥生成/);
   assert.match(source, /会员兑换卡使用记录/);
   assert.match(source, /直接发放给用户（Kuran号）/);

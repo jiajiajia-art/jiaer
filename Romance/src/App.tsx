@@ -211,7 +211,7 @@ function Root() {
     ensurePlayModCreateQuery();
   }, [playModCreateOpen]);
 
-  const closeWorldGen = () => {
+  const closeWorldGen = (keepMounted = false) => {
     // 功能注释：挂了平台 draftId 的作品保留本机会话，书架按 ID 续编可先命中本地；无 draftId 的临时向导仍清掉
     let keepByDraft = false;
     try {
@@ -221,7 +221,8 @@ function Root() {
     }
     if (!keepByDraft) clearWorldGenSession();
     clearWorldGenQuery();
-    setWorldGenOpen(false);
+    // 功能注释：离开去平台页时不卸向导，否则跳转前会先渲染 PlayScreens，闪现游戏本体
+    if (!keepMounted) setWorldGenOpen(false);
   };
 
   // 功能注释：向导「上一步」直接回平台创作类型页；不用 history.back()，编辑器预览等无历史场景会落到本地游戏页
@@ -232,9 +233,9 @@ function Root() {
     location.replace(`${base}/create/new`);
   };
 
-  const closePlayModCreate = () => {
+  const closePlayModCreate = (keepMounted = false) => {
     clearPlayModCreateQuery();
-    setPlayModCreateOpen(false);
+    if (!keepMounted) setPlayModCreateOpen(false);
   };
 
   // 模组界面风格：进入某世界时套用一次（记录已套用的世界+配置，玩家之后自改不再覆盖）
@@ -262,7 +263,9 @@ function Root() {
           "font-song", "font-hei", "font-round", "font-elegant", "font-brush", "font-hand", "font-cursive", "font-pixel",
           "nav-icon-c", "nav-label-c", "nav-has-img", "ico-c", "ico-sw",
         );
-        root.classList.add("font-hei");
+        // 功能注释：创作壳卸掉局内皮肤配色，但字体必须跟「设置」一致（含自定义字体文件）
+        root.classList.add(`font-${look.font ?? "song"}`);
+        ensureGameFontsLoaded();
         delete root.dataset.bubble;
         delete root.dataset.avatar;
         delete root.dataset.aframe;
@@ -272,7 +275,10 @@ function Root() {
         delete root.dataset.navanim;
         delete root.dataset.ibtn;
         delete root.dataset.ibtnfill;
-        applyFreeStyle(undefined, undefined, undefined);
+        const fontOnly = look.free?.font?.url && look.free.font.name
+          ? { on: true as const, font: look.free.font }
+          : undefined;
+        applyFreeStyle(fontOnly, undefined, undefined);
         applyLookCss("");
         for (const k of ["--nav-c", "--nav-icon", "--nav-label", "--nav-img", "--ico-c", "--btn-c", "--ico-sw", "--ico-scale", "--scene-dim", "--scene-blur"]) {
           root.style.removeProperty(k);
@@ -364,7 +370,7 @@ function Root() {
         >
           <PlayModCreateShell
             onClose={() => {
-              closePlayModCreate();
+              closePlayModCreate(true);
               leaveToPlatformCreate();
             }}
           />
@@ -379,7 +385,7 @@ function Root() {
         >
           <WorldGenWizard
             onBack={() => {
-              closeWorldGen();
+              closeWorldGen(true);
               leaveToPlatformCreate();
             }}
             onComplete={() => {

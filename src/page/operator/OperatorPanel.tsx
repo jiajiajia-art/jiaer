@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import AdminShell from '../../components/admin-shell/AdminShell';
+import AdminSectionTabs from '../../components/admin-shell/AdminSectionTabs';
 import PromotionAdminManager from '../../components/PromotionAdminManager';
 import CreatorIncentiveAdminManager from '../../components/CreatorIncentiveAdminManager';
 import CreatorBenefitsAdminManager from '../../components/CreatorBenefitsAdminManager';
@@ -22,6 +23,8 @@ import { isAdminRole } from '../../utils/userRoles';
 import AdminPublicAvatarManager from '../../components/Admin/AdminPublicAvatarManager';
 import AdminLocationLibraryManager from '../../components/Admin/AdminLocationLibraryManager';
 import AdminLocationAssetLibraryManager from '../../components/Admin/AdminLocationAssetLibraryManager';
+import AdminArtStyleManager from '../../components/Admin/AdminArtStyleManager';
+import AdminAudioLibraryManager from '../../components/Admin/AdminAudioLibraryManager';
 import AdminPlayModManager from '../../components/Admin/AdminPlayModManager';
 import ContentReportAdminManager from '../../components/Admin/ContentReportAdminManager';
 import ContentAppealAdminManager from '../../components/Admin/ContentAppealAdminManager';
@@ -48,6 +51,8 @@ type OperatorTab =
   | 'avatars'
   | 'locations'
   | 'locationAssets'
+  | 'audioLibrary'
+  | 'artStyles'
   | 'components'
   | 'aiModelCenter'
   | 'platformBenefits'
@@ -76,6 +81,8 @@ const resolveOperatorTab = (pathname: string): OperatorTab => {
   if (pathname.startsWith('/operator/withdraw')) return 'withdraw';
   if (pathname.startsWith('/operator/avatars')) return 'avatars';
   if (pathname.startsWith('/operator/location-assets')) return 'locationAssets';
+  if (pathname.startsWith('/operator/audio-library')) return 'audioLibrary';
+  if (pathname.startsWith('/operator/art-styles')) return 'artStyles';
   if (pathname.startsWith('/operator/locations')) return 'locations';
   if (pathname.startsWith('/operator/components') || pathname.startsWith('/operator/play-mods')) return 'components';
   if (pathname.startsWith('/operator/ai-model-center')) return 'aiModelCenter';
@@ -247,6 +254,7 @@ const OperatorPanel: React.FC = () => {
       <div className={adminStyles.pageBody}>
         <div className={adminStyles.workspace}>
           <section className={adminStyles.contentArea}>
+            <AdminSectionTabs badges={{ promotions: promotionPendingReviewCount, platformWorks: appealPendingCount }} />
             {isLoading ? <div className={styles.emptyState}>{t('creatorStats.loading')}</div> : null}
             {activeTab === 'stats' ? <OperatorSiteStats /> : null}
             {!isLoading && activeTab === 'reports' ? <OperatorReports /> : null}
@@ -254,6 +262,8 @@ const OperatorPanel: React.FC = () => {
             {activeTab === 'avatars' ? <AdminPublicAvatarManager /> : null}
             {activeTab === 'locations' ? <AdminLocationLibraryManager /> : null}
             {activeTab === 'locationAssets' ? <AdminLocationAssetLibraryManager /> : null}
+            {activeTab === 'audioLibrary' ? <AdminAudioLibraryManager /> : null}
+            {activeTab === 'artStyles' ? <AdminArtStyleManager /> : null}
             {activeTab === 'components' ? <AdminPlayModManager /> : null}
             {!isLoading && activeTab === 'promotions' ? (
               <PromotionAdminManager onRefreshCounts={refreshPromotionPendingReviewCount} />

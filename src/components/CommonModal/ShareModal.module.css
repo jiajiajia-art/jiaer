@@ -5,14 +5,14 @@
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.62);
+    background: color-mix(in srgb, var(--color-shadow) 62%, transparent);
     animation: fadeIn 0.2s ease-out;
 }
 
 .sheet {
     width: 100%;
     max-width: 520px;
-    background: #1c1c1e;
+    background: var(--color-surface);
     border-radius: 16px 16px 0 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     animation: rise 0.24s ease-out;
@@ -34,7 +34,7 @@
     border: none;
     border-radius: 8px;
     background: transparent;
-    color: #ffffff;
+    color: var(--color-text);
     cursor: pointer;
 }
 
@@ -48,18 +48,19 @@
 }
 
 .close:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: color-mix(in srgb, var(--color-text) 8%, transparent);
 }
 
 .close:focus-visible {
-    outline: 2px solid #ffffff;
+    outline: 2px solid var(--color-text);
     outline-offset: 2px;
 }
 
 .actions {
     display: flex;
     align-items: flex-start;
-    padding: 22px 8px 18px;
+    padding: 14px 10px 12px;
+    gap: 4px;
 }
 
 .action {
@@ -69,32 +70,32 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     padding: 0;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.88);
+    color: color-mix(in srgb, var(--color-text) 88%, transparent);
     cursor: pointer;
 }
 
 .tile {
-    width: 56px;
-    height: 56px;
-    border-radius: 12px;
-    background: #2c2c2e;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--color-surface-2);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #f2f2f2;
+    color: var(--color-text);
 }
 
 .action:hover .tile,
 .action:focus-visible .tile {
-    background: #3a3a3c;
+    background: var(--color-surface-2);
 }
 
 .action:focus-visible {
-    outline: 2px solid #6ea8ff;
+    outline: 2px solid var(--color-info);
     outline-offset: 2px;
     border-radius: 8px;
 }
@@ -104,38 +105,32 @@
 }
 
 .label {
-    font-size: 12px;
+    font-size: 11px;
     line-height: 1.3;
     text-align: center;
-    color: rgba(255, 255, 255, 0.72);
-}
-
-.reportIcon {
-    width: 26px;
-    height: 26px;
-    display: block;
+    color: var(--color-text-secondary);
 }
 
 .cancel {
     appearance: none;
     width: 100%;
     margin: 0;
-    padding: 16px 16px 18px;
+    padding: 12px 14px 14px;
     border: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-    background: #1c1c1e;
-    color: #ffffff;
-    font-size: 17px;
+    border-top: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 15px;
     font-weight: 500;
     cursor: pointer;
 }
 
 .cancel:hover {
-    background: #242426;
+    background: var(--color-surface-2);
 }
 
 .cancel:focus-visible {
-    outline: 2px solid #ffffff;
+    outline: 2px solid var(--color-text);
     outline-offset: -4px;
 }
 
@@ -167,11 +162,16 @@
         align-items: center;
         min-height: 56px;
         padding: 0 12px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        border-bottom: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
     }
 
     .actions {
-        padding: 18px 8px 22px;
+        padding: 14px 10px 16px;
+    }
+
+    .tile {
+        width: 44px;
+        height: 44px;
     }
 
     .cancel {
@@ -196,3 +196,14 @@
         animation: none;
     }
 }
+
+/* ================= 统一弹窗风格 ================= */
+.sheet {
+    border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+    border-radius: 18px;
+    background: var(--color-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 24px 64px color-mix(in srgb, var(--color-shadow) 50%, transparent);
+}
+.sheet::before { display: none; }

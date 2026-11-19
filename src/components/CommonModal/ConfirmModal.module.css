@@ -4,7 +4,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
+    background: color-mix(in srgb, var(--color-shadow) 70%, transparent);
     backdrop-filter: blur(5px);
     display: flex;
     align-items: center;
@@ -45,10 +45,10 @@
 .deleteModal {
     width: 760px;
     min-height: 374px;
-    background: #ffffff;
+    background: var(--color-surface);
     border-radius: 12px;
     overflow: hidden;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 20px color-mix(in srgb, var(--color-shadow) 10%, transparent);
     min-width: 400px;
     display: flex;
     flex-direction: column;
@@ -56,7 +56,7 @@
 
 /* 红色顶部区域 */
 .modalHeader {
-    background: linear-gradient(135deg, #FB4655 0%, #e63946 100%);
+    background: linear-gradient(135deg, var(--color-primary-light) 0%, var(--color-primary) 100%);
     padding: 6px 32px;
     min-height: 60px;
     display: flex;
@@ -79,13 +79,14 @@
 .icon {
     width: 32px;
     height: 32px;
-    filter: brightness(0) invert(1);
+    filter: var(--icon-invert-filter);
 }
 
 .title {
-    font-size: 28px;
-    font-weight: 600;
-    color: #ffffff;
+    font-size: var(--modal-fs-title);
+    font-weight: var(--modal-fw-title);
+    line-height: var(--modal-lh-title);
+    color: var(--color-text);
     margin: 0;
 }
 
@@ -98,7 +99,7 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    background: #ffffff;
+    background: var(--color-surface);
 }
 
 .messageWrapper {
@@ -108,12 +109,12 @@
 }
 
 .message {
-    font-size: 24px;
-    color: var(--primary);
+    font-size: var(--modal-fs-body);
+    color: var(--color-text-secondary);
     margin: 0;
     text-align: center;
-    line-height: 1.6;
-    font-weight: 500;
+    line-height: var(--modal-lh-body);
+    font-weight: var(--modal-fw-body);
     /* 实现 弹窗文案换行显示 */
     white-space: pre-line;
 }
@@ -139,8 +140,8 @@
 .cancelButton {
     width: 260px;
     height: 60px;
-    font-size: 18px;
-    font-weight: 500;
+    font-size: var(--modal-fs-button);
+    font-weight: var(--modal-fw-button);
     cursor: pointer;
     transition: all 0.3s ease;
     border: none;
@@ -148,8 +149,8 @@
 }
 
 .confirmButton {
-    background: #ffffff;
-    color: #FB4655;
+    background: var(--color-surface);
+    color: var(--color-primary-fg);
     background-image: url('/data/assets/create/确认删除框.png');
     background-size: 100% 100%;
     background-position: center;
@@ -157,7 +158,7 @@
 }
 
 .confirmButton:hover {
-    color: #ffffff;
+    color: var(--color-on-media);
     background-image: url('/data/assets/create/我再想想框.png');
 }
 
@@ -166,7 +167,7 @@
 }
 
 .cancelButton {
-    color: #ffffff;
+    color: var(--color-on-media);
     background-image: url('/data/assets/create/我再想想框.png');
     background-size: 100% 100%;
     background-position: center;
@@ -193,7 +194,7 @@
 .closeButton img {
     width: 60px;
     height: 60px;
-    filter: brightness(0) invert(1);
+    filter: var(--icon-invert-filter);
 }
 
 .closeButton:active {
@@ -242,7 +243,7 @@
     }
 
     .title {
-        font-size: 20px;
+        font-size: var(--modal-fs-title);
     }
 
     .modalBody {
@@ -256,8 +257,8 @@
     }
 
     .message {
-        font-size: 16px;
-        line-height: 1.5;
+        font-size: var(--modal-fs-body);
+        line-height: var(--modal-lh-body);
     }
 
     .buttonGroup {
@@ -270,7 +271,7 @@
     .cancelButton {
         width: 100%;
         height: 50px;
-        font-size: 16px;
+        font-size: var(--modal-fs-button);
     }
 
     .closeButton {
@@ -296,7 +297,7 @@
     }
 
     .title {
-        font-size: 18px;
+        font-size: var(--modal-fs-title);
     }
 
     .icon {
@@ -309,7 +310,7 @@
     }
 
     .message {
-        font-size: 15px;
+        font-size: var(--modal-fs-body);
     }
 
     .buttonGroup {
@@ -319,29 +320,30 @@
     .confirmButton,
     .cancelButton {
         height: 48px;
-        font-size: 15px;
+        font-size: var(--modal-fs-button);
     }
 }
 
 /* ========== dark tone：对齐兑换弹窗 / 个人中心墨黑酒红 ========== */
 .darkModal {
-    --confirm-accent: #A8283C;
-    --confirm-accent-hover: #C23A50;
-    --confirm-accent-deep: #8E2135;
-    --confirm-muted: rgba(255, 255, 255, 0.55);
-    width: min(322px, calc(100vw - 20px));
-    max-width: 322px;
+    --confirm-accent: var(--color-primary);
+    --confirm-accent-hover: var(--color-primary);
+    --confirm-accent-deep: var(--color-primary-bold);
+    --confirm-muted: color-mix(in srgb, var(--color-on-media) 55%, transparent);
+    width: var(--modal-shell-width-sm);
+    max-width: var(--modal-shell-width-sm);
     min-width: 0;
     min-height: 0;
-    border-radius: 10px;
+    border-radius: var(--modal-shell-radius);
+    box-sizing: border-box;
     background:
-        linear-gradient(0deg, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.15)),
-        linear-gradient(180deg, #343434 0%, rgba(52, 52, 52, 0.72) 100%);
+        linear-gradient(0deg, color-mix(in srgb, var(--color-text) 15%, transparent), color-mix(in srgb, var(--color-text) 15%, transparent)),
+        linear-gradient(180deg, var(--color-surface-2) 0%, color-mix(in srgb, var(--color-surface) 72%, transparent) 100%);
     border: 0.68px solid transparent;
     backdrop-filter: blur(47px);
     -webkit-backdrop-filter: blur(47px);
     box-shadow: none;
-    color: #ffffff;
+    color: var(--color-text);
     padding: 20px 18px 18px;
     overflow: hidden;
     position: relative;
@@ -355,13 +357,13 @@
     padding: 0.68px;
     background: linear-gradient(
         135deg,
-        rgba(255, 255, 255, 0.55) 0%,
-        rgba(255, 255, 255, 0.18) 60%,
-        rgba(255, 255, 255, 0) 90%
+        color-mix(in srgb, var(--color-surface) 55%, transparent) 0%,
+        color-mix(in srgb, var(--color-text) 18%, transparent) 60%,
+        transparent 90%
     );
     -webkit-mask:
-        linear-gradient(#fff 0 0) content-box,
-        linear-gradient(#fff 0 0);
+        linear-gradient(var(--color-surface) 0 0) content-box,
+        linear-gradient(var(--color-surface) 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
     pointer-events: none;
@@ -382,11 +384,11 @@
 .darkTitle {
     margin: 4px 0 0;
     padding: 0 40px;
-    font-size: 16px;
-    font-weight: 500;
-    color: #ffffff;
+    font-size: var(--modal-fs-title);
+    font-weight: var(--modal-fw-title);
+    color: var(--color-text);
     letter-spacing: 0;
-    line-height: normal;
+    line-height: var(--modal-lh-title);
     text-align: center;
 }
 
@@ -399,7 +401,7 @@
     border: none;
     border-radius: 50%;
     background: transparent;
-    color: #ffffff;
+    color: var(--color-text);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -418,8 +420,8 @@
     display: block;
     width: 10px;
     height: 10px;
-    border-left: 2px solid #ffffff;
-    border-bottom: 2px solid #ffffff;
+    border-left: 2px solid var(--color-text);
+    border-bottom: 2px solid var(--color-text);
     transform: rotate(45deg);
     margin-left: 4px;
 }
@@ -441,21 +443,21 @@
 }
 
 .darkMessage {
-    font-size: 13px;
-    font-weight: 400;
+    font-size: var(--modal-fs-body);
+    font-weight: var(--modal-fw-body);
     color: var(--confirm-muted);
-    line-height: 1.55;
+    line-height: var(--modal-lh-body);
     text-align: left;
 }
 
 .amountHighlight {
     font-weight: 800;
-    color: #ffffff;
+    color: var(--color-text);
     letter-spacing: -0.01em;
 }
 
 .darkMessage .amountHighlight {
-    color: #ffffff;
+    color: var(--color-text);
 }
 
 .darkButtonGroup {
@@ -472,48 +474,48 @@
     height: auto;
     min-height: 44px;
     border-radius: 999px;
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--modal-fs-button);
+    font-weight: var(--modal-fw-button);
     background-image: none;
 }
 
 .darkConfirmButton {
     background: var(--confirm-accent);
-    color: #ffffff;
+    color: var(--color-on-primary);
 }
 
 .darkConfirmButton:hover {
     background: var(--confirm-accent-hover);
-    color: #ffffff;
+    color: var(--color-on-primary);
     background-image: none;
 }
 
 .darkCancelButton {
-    background: rgba(255, 255, 255, 0.06);
-    color: rgba(255, 255, 255, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: color-mix(in srgb, var(--color-text) 6%, transparent);
+    color: color-mix(in srgb, var(--color-text) 85%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
 }
 
 .darkCancelButton:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
+    background: color-mix(in srgb, var(--color-text) 10%, transparent);
+    color: var(--color-text);
 }
 
 @media (max-width: 768px) {
     .darkModal {
-        width: min(322px, calc(100vw - 20px));
-        max-width: 322px;
+        width: var(--modal-shell-width-sm);
+        max-width: var(--modal-shell-width-sm);
         min-width: 0;
-        padding: 18px 16px 16px;
-        border-radius: 10px;
+        padding: var(--modal-shell-padding);
+        border-radius: var(--modal-shell-radius);
     }
 
     .darkTitle {
-        font-size: 16px;
+        font-size: var(--modal-fs-title);
     }
 
     .darkMessage {
-        font-size: 13px;
+        font-size: var(--modal-fs-body);
     }
 
     .darkButtonGroup {
@@ -524,28 +526,29 @@
     .darkCancelButton {
         width: 100%;
         min-height: 44px;
-        font-size: 14px;
+        font-size: var(--modal-fs-button);
     }
 }
 
 /* 功能注释：磨砂深色单按钮提示，默认确认框不走这套 */
 .glassModal {
-    --notice-accent: #ff7a93;
-    --notice-accent-deep: #a8283c;
-    width: min(400px, calc(100vw - 32px));
-    max-width: 400px;
+    --notice-accent: var(--color-primary-light);
+    --notice-accent-deep: var(--color-primary);
+    width: var(--modal-shell-width);
+    max-width: var(--modal-shell-width);
     min-width: 0;
     min-height: 0;
     height: auto;
-    border-radius: 14px;
+    border-radius: var(--modal-shell-radius);
+    box-sizing: border-box;
     border: 0.68px solid transparent;
     background:
-        linear-gradient(0deg, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.15)),
-        linear-gradient(180deg, #343434 0%, rgba(52, 52, 52, 0.78) 100%);
+        linear-gradient(0deg, color-mix(in srgb, var(--color-text) 15%, transparent), color-mix(in srgb, var(--color-text) 15%, transparent)),
+        linear-gradient(180deg, var(--color-surface-2) 0%, color-mix(in srgb, var(--color-surface) 78%, transparent) 100%);
     backdrop-filter: blur(47px);
     -webkit-backdrop-filter: blur(47px);
     box-shadow: none;
-    color: #ffffff;
+    color: var(--color-text);
     position: relative;
     isolation: isolate;
     overflow: hidden;
@@ -559,13 +562,13 @@
     padding: 0.68px;
     background: linear-gradient(
         135deg,
-        rgba(255, 255, 255, 0.55) 0%,
-        rgba(255, 255, 255, 0.18) 60%,
-        rgba(255, 255, 255, 0) 90%
+        color-mix(in srgb, var(--color-surface) 55%, transparent) 0%,
+        color-mix(in srgb, var(--color-text) 18%, transparent) 60%,
+        transparent 90%
     );
     -webkit-mask:
-        linear-gradient(#fff 0 0) content-box,
-        linear-gradient(#fff 0 0);
+        linear-gradient(var(--color-surface) 0 0) content-box,
+        linear-gradient(var(--color-surface) 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
     pointer-events: none;
@@ -581,7 +584,7 @@
     height: 32px;
     border: none;
     background: transparent;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--color-text-secondary);
     font-size: 22px;
     line-height: 1;
     cursor: pointer;
@@ -589,7 +592,7 @@
 }
 
 .glassClose:hover {
-    color: #ffffff;
+    color: var(--color-text);
 }
 
 .glassHeader {
@@ -606,18 +609,18 @@
     height: 1px;
     background: linear-gradient(
         90deg,
-        rgba(255, 255, 255, 0.16),
-        rgba(255, 255, 255, 0.04),
+        color-mix(in srgb, var(--color-text) 16%, transparent),
+        color-mix(in srgb, var(--color-text) 4%, transparent),
         transparent
     );
 }
 
 .glassTitle {
     margin: 0;
-    color: #ffffff;
-    font-size: 18px;
-    font-weight: 700;
-    line-height: 1.35;
+    color: var(--color-text);
+    font-size: var(--modal-fs-title);
+    font-weight: var(--modal-fw-title);
+    line-height: var(--modal-lh-title);
     text-align: left;
 }
 
@@ -631,10 +634,10 @@
 
 .glassMessage {
     margin: 0;
-    color: rgba(255, 255, 255, 0.55);
-    font-size: 14px;
-    font-weight: 400;
-    line-height: 1.7;
+    color: var(--color-text-secondary);
+    font-size: var(--modal-fs-body);
+    font-weight: var(--modal-fw-body);
+    line-height: var(--modal-lh-body);
     text-align: left;
     white-space: pre-line;
 }
@@ -652,31 +655,31 @@
     border-radius: 999px;
     background: var(--notice-accent-deep);
     background-image: none;
-    color: #ffffff;
-    font-size: 14px;
-    font-weight: 700;
+    color: var(--color-on-primary);
+    font-size: var(--modal-fs-button);
+    font-weight: var(--modal-fw-button);
     cursor: pointer;
 }
 
 .glassConfirm:hover {
-    background: #8e2135;
+    background: var(--color-primary-bold);
     background-image: none;
-    color: #ffffff;
+    color: var(--color-on-primary);
 }
 
 .glassClose:focus-visible,
 .glassConfirm:focus-visible {
-    outline: 2px solid rgba(255, 59, 97, 0.45);
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
     outline-offset: 2px;
 }
 
 @media (max-width: 768px) {
     .glassModal {
-        width: min(400px, calc(100vw - 32px));
-        max-width: 400px;
+        width: var(--modal-shell-width);
+        max-width: var(--modal-shell-width);
         min-width: 0;
         min-height: 0;
-        border-radius: 14px;
+        border-radius: var(--modal-shell-radius);
     }
 }
 
@@ -688,10 +691,10 @@
     min-height: 0;
     height: auto;
     border-radius: 18px;
-    border: 1px solid rgba(222, 191, 166, 0.55);
-    background: rgba(255, 250, 245, 0.98);
-    box-shadow: 0 18px 40px rgba(181, 135, 92, 0.18);
-    color: #2e241d;
+    border: 1px solid color-mix(in srgb, var(--color-highlight) 55%, transparent);
+    background: color-mix(in srgb, var(--color-surface) 98%, transparent);
+    box-shadow: 0 18px 40px color-mix(in srgb, var(--color-highlight) 18%, transparent);
+    color: var(--color-text);
     position: relative;
     overflow: hidden;
 }
@@ -705,7 +708,7 @@
     height: 32px;
     border: none;
     background: transparent;
-    color: #7c593f;
+    color: var(--color-highlight);
     font-size: 22px;
     line-height: 1;
     cursor: pointer;
@@ -713,7 +716,7 @@
 }
 
 .adminClose:hover {
-    color: #2e241d;
+    color: var(--color-text);
 }
 
 .adminHeader {
@@ -722,10 +725,10 @@
 
 .adminTitle {
     margin: 0;
-    color: #2e241d;
-    font-size: 18px;
-    font-weight: 700;
-    line-height: 1.35;
+    color: var(--color-text);
+    font-size: var(--modal-fs-title);
+    font-weight: var(--modal-fw-title);
+    line-height: var(--modal-lh-title);
     text-align: left;
 }
 
@@ -735,10 +738,10 @@
 
 .adminMessage {
     margin: 0;
-    color: #705b4b;
-    font-size: 14px;
-    font-weight: 400;
-    line-height: 1.7;
+    color: var(--color-text-secondary);
+    font-size: var(--modal-fs-body);
+    font-weight: var(--modal-fw-body);
+    line-height: var(--modal-lh-body);
     text-align: left;
     white-space: pre-line;
 }
@@ -756,39 +759,39 @@
     min-width: 88px;
     padding: 0 18px;
     border-radius: 999px;
-    font-size: 13px;
-    font-weight: 700;
+    font-size: var(--modal-fs-button-sm);
+    font-weight: var(--modal-fw-button);
     cursor: pointer;
     background-image: none;
 }
 
 .adminCancel {
-    border: 1px solid rgba(181, 135, 92, 0.55);
-    background: rgba(255, 253, 250, 0.96);
-    color: #5e3f2a;
+    border: 1px solid color-mix(in srgb, var(--color-highlight) 55%, transparent);
+    background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+    color: var(--color-highlight);
 }
 
 .adminCancel:hover {
-    background: rgba(181, 135, 92, 0.12);
-    color: #2e241d;
+    background: color-mix(in srgb, var(--color-highlight) 12%, transparent);
+    color: var(--color-text);
 }
 
 .adminConfirm {
     border: none;
-    background: #a5602f;
-    color: #ffffff;
+    background: color-mix(in srgb, var(--color-highlight) 68%, var(--color-shadow));
+    color: var(--color-on-primary);
 }
 
 .adminConfirm:hover {
-    background: #8e4f24;
-    color: #ffffff;
+    background: color-mix(in srgb, var(--color-highlight) 68%, var(--color-shadow));
+    color: var(--color-on-primary);
     background-image: none;
 }
 
 .adminClose:focus-visible,
 .adminCancel:focus-visible,
 .adminConfirm:focus-visible {
-    outline: 2px solid rgba(165, 96, 47, 0.45);
+    outline: 2px solid color-mix(in srgb, var(--color-highlight) 45%, transparent);
     outline-offset: 2px;
 }
 
@@ -807,4 +810,57 @@
     .adminConfirm {
         width: 100%;
     }
+}
+
+/* ========== 统一卡片（default / dark / glass） ========== */
+.modalOverlay { padding: 20px; box-sizing: border-box; }
+.card {
+    position: relative;
+    width: var(--modal-shell-width);
+    max-width: var(--modal-shell-width);
+    padding: var(--modal-shell-padding);
+    border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+    border-radius: var(--modal-shell-radius);
+    box-sizing: border-box;
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: 0 24px 64px color-mix(in srgb, var(--color-shadow) 50%, transparent);
+}
+.cardClose {
+    position: absolute; top: 14px; right: 14px;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: color-mix(in srgb, var(--color-text) 6%, transparent); color: var(--color-text-secondary);
+    font-size: 18px; line-height: 1; cursor: pointer;
+}
+.cardClose:hover { background: color-mix(in srgb, var(--color-text) 12%, transparent); color: var(--color-text); }
+.cardTitle {
+    margin: 0 0 10px;
+    padding-right: 36px;
+    font-size: var(--modal-fs-title);
+    font-weight: var(--modal-fw-title);
+    line-height: var(--modal-lh-title);
+}
+.cardMessage {
+    color: var(--color-text-secondary);
+    font-size: var(--modal-fs-body);
+    line-height: var(--modal-lh-body);
+    white-space: pre-line;
+    word-break: break-word;
+}
+.cardMessage .amountHighlight { color: var(--color-text); font-weight: 800; }
+.cardActions { display: flex; gap: 10px; margin-top: 20px; }
+.cardConfirm, .cardCancel {
+    flex: 1; height: 44px; border-radius: 12px;
+    font-size: var(--modal-fs-button);
+    font-weight: var(--modal-fw-button);
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+}
+.cardConfirm { background: var(--color-primary); color: var(--color-on-primary); }
+.cardConfirm:hover { background: var(--color-primary-bold); color: var(--color-on-primary); }
+.cardCancel { background: color-mix(in srgb, var(--color-text) 7%, transparent); color: color-mix(in srgb, var(--color-text) 85%, transparent); }
+.cardCancel:hover { background: color-mix(in srgb, var(--color-text) 12%, transparent); }
+.cardConfirm:active, .cardCancel:active { transform: scale(0.98); }
+.cardConfirm:focus-visible, .cardCancel:focus-visible, .cardClose:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 60%, transparent); outline-offset: 2px;
 }

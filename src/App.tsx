@@ -103,7 +103,7 @@ function App() {
     void initializeAuth();
   }, [initializeAuth]);
 
-  // 功能注释：每次进站按 IP 强制语言与支付区域（覆盖本地语言偏好）
+  // 功能注释：进站按 IP 决定支付区域；语言只在用户还没亲手选过时跟随 IP
   useEffect(() => {
     void hydrateFromIp();
   }, [hydrateFromIp]);
@@ -126,16 +126,16 @@ function App() {
             duration: 2600,
             className: 'funloom-toast funloom-toast-success',
             iconTheme: {
-              primary: '#2f9d6a',
-              secondary: '#ffffff',
+              primary: 'var(--color-success)',
+              secondary: 'var(--color-on-primary)',
             },
           },
           error: {
             duration: 6500,
             className: 'funloom-toast funloom-toast-error',
             iconTheme: {
-              primary: '#fb4655',
-              secondary: '#fff5f5',
+              primary: 'var(--color-primary-light)',
+              secondary: 'var(--color-on-primary)',
             },
           },
           blank: {
@@ -144,8 +144,8 @@ function App() {
           loading: {
             className: 'funloom-toast funloom-toast-loading',
             iconTheme: {
-              primary: '#c9a27a',
-              secondary: '#fff8f0',
+              primary: 'var(--color-highlight)',
+              secondary: 'var(--color-on-primary)',
             },
           },
           style: {
@@ -179,7 +179,7 @@ function App() {
         <Route
           path="/activity/funloom-lottery-20260731"
           element={(
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center', color: '#fff' }}>加载中…</div>}>
+            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text)' }}>加载中…</div>}>
               <FunloomLotteryPage />
             </Suspense>
           )}
@@ -188,7 +188,7 @@ function App() {
         <Route
           path="/romance/*"
           element={(
-            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center', color: '#fff' }}>加载中…</div>}>
+            <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text)' }}>加载中…</div>}>
               <RomanceHost />
             </Suspense>
           )}
@@ -237,9 +237,11 @@ function App() {
           <Route path="/operator/avatars" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/locations" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/location-assets" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/audio-library" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/art-styles" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/components" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/play-mods" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
-          <Route path="/operator/ai-model-center" element={<Navigate to="/operator/ai-model-center/models" replace />} />
+          <Route path="/operator/ai-model-center" element={<Navigate to="/operator/ai-model-center/usage" replace />} />
           <Route path="/operator/ai-model-center/models" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/ai-model-center/usage" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/platform-benefits" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
@@ -305,7 +307,7 @@ function App() {
           <Route path="/admin/image-gen" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/text-llm" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/ai-model-pricing" element={<AdminRoute><AdminPanel /></AdminRoute>} />
-          <Route path="/admin/ai-model-center" element={<AdminRoute><Navigate to="/admin/ai-model-center/models" replace /></AdminRoute>} />
+          <Route path="/admin/ai-model-center" element={<AdminRoute><Navigate to="/admin/ai-model-center/usage" replace /></AdminRoute>} />
           <Route path="/admin/ai-model-center/models" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/ai-model-center/usage" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/ai-model-center/runtime" element={<AdminRoute><AdminPanel /></AdminRoute>} />
@@ -315,6 +317,7 @@ function App() {
           <Route path="/admin/themes/featured" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/lottery" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/avatars" element={<AdminRoute><AdminPanel /></AdminRoute>} />
+          <Route path="/admin/art-styles" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/components" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/play-mods" element={<AdminRoute><AdminPanel /></AdminRoute>} />
           <Route path="/admin/comments" element={<AdminRoute><CommentAdminPage /></AdminRoute>} />
@@ -331,6 +334,9 @@ function App() {
           <Route path="/st/create" element={<StGameCreate />} />
           <Route path="/st/:appId" element={<StGame />} />
         </Route>
+        {/* 兼容误写路径，避免无匹配路由整页白屏 */}
+        <Route path="/earn-points" element={<Navigate to="/points/earn" replace />} />
+        <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
       <ScrollToTop />
       <UploadProgressModal />

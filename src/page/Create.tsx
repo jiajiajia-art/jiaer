@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { IoChevronDown, IoEyeOutline } from 'react-icons/io5';
 import { MdContentCopy, MdOutlineEdit, MdOutlineTaskAlt } from 'react-icons/md';
+import CheckInModal from '../components/CheckInModal';
 import ExchangeModal from '../components/Purchase/ExchangeModal';
 import ConfirmModal from '../components/CommonModal/ConfirmModal';
 import confirmModalStyles from '../components/CommonModal/ConfirmModal.module.css';
@@ -20,7 +20,6 @@ import ProfilePreferenceModal from '../components/ProfilePreferenceModal';
 import { useAuthStore } from '../store/useAuthStore';
 import { useProfileIdentityEdit } from '../hooks/useProfileIdentityEdit';
 import statisticsApi from '../api/statistics/statisticsApi';
-import creatorStatsApi, { type StatsOverview } from '../api/stats/creatorStatsApi';
 import payApi from '../api/pay/payApi';
 import type { PayOrderRequest } from '../api/pay/pay.type';
 import { auth } from '../api/account/authApi';
@@ -40,14 +39,6 @@ import type { RechargeReceipt } from '../lib/rechargeReceipt';
 import accountSocialApi from '../api/account/accountSocialApi';
 
 type CreatorStatsIncentiveType = 'none' | 'incentive' | 'game_incentive' | 'code_incentive' | 'all_incentive';
-
-const formatPlayDuration = (seconds: number) => {
-    const safe = Math.max(0, Number(seconds) || 0);
-    const hours = Math.floor(safe / 3600);
-    const minutes = Math.floor((safe % 3600) / 60);
-    if (hours > 0) return `${hours}h ${minutes}m`;
-    return `${minutes}m`;
-};
 
 const Create: React.FC = () => {
     const { t } = useTranslation();
@@ -75,19 +66,18 @@ const Create: React.FC = () => {
         invitePendingIncome: 0,
         incentiveType: 'none' as CreatorStatsIncentiveType,
     });
-    const [creatorStats, setCreatorStats] = useState<StatsOverview | null>(null);
     const [isRechargeModalOpen, setIsRechargeModalOpen] = useState(false);
     const [returnedRechargeReceipt, setReturnedRechargeReceipt] = useState<{ outTradeNo: string; receipt: RechargeReceipt } | null>(null);
     const [isMembershipRechargeModalOpen, setIsMembershipRechargeModalOpen] = useState(false);
     const [isVipStatusModalOpen, setIsVipStatusModalOpen] = useState(false);
     const [streakDays, setStreakDays] = useState(0);
-    const [isStatsExpanded, setIsStatsExpanded] = useState(false);
     const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false);
     const [isSettleModalOpen, setIsSettleModalOpen] = useState(false);
     const [isSettleDiamondsModalOpen, setIsSettleDiamondsModalOpen] = useState(false);
     const [isSettling, setIsSettling] = useState(false);
     const [isEarningsModalOpen, setIsEarningsModalOpen] = useState(false);
     const [isProfilePreferenceOpen, setIsProfilePreferenceOpen] = useState(false);
+    const [showCheckInModal, setShowCheckInModal] = useState(false);
     const [followingCount, setFollowingCount] = useState(0);
     const [followersCount, setFollowersCount] = useState(0);
     const overseasPayReturnHandledRef = useRef(false);
@@ -135,21 +125,6 @@ const Create: React.FC = () => {
         }
     };
 
-    const getCreatorOverviewStats = async () => {
-        if (!user?.user?.id) {
-            return;
-        }
-
-        try {
-            const response = await creatorStatsApi.getOverview();
-            if (response.data.success) {
-                setCreatorStats(response.data.data);
-            }
-        } catch (error) {
-            console.error('获取创作者统计错误:', error);
-        }
-    };
-
     const getUserInfo = async () => {
         try {
             const response = await auth.getUserInfo();
@@ -182,7 +157,6 @@ const Create: React.FC = () => {
 
     useEffect(() => {
         getGameTotalStats();
-        getCreatorOverviewStats();
         getUserInfo();
         getSignInStreak();
     }, [user?.user?.id]);
@@ -273,14 +247,6 @@ const Create: React.FC = () => {
         })();
     }, [location.pathname, location.search, navigate, t]);
 
-    const handlePreviewHomepage = () => {
-        if (!userCode) {
-            toast.error(t('create.previewHomepageNoCode'));
-            return;
-        }
-        navigate(`/account/${encodeURIComponent(userCode)}`);
-    };
-
     const handleOpenSocialList = (tab: 'following' | 'followers') => {
         if (!userCode) {
             toast.error(t('create.previewHomepageNoCode'));
@@ -346,7 +312,7 @@ const Create: React.FC = () => {
                         ? t('create.settleSuccessDiamonds', { amount: diamondsAmount })
                         : t('create.settleSuccessZero');
             toast.success(successMsg);
-            await Promise.all([getGameTotalStats(), getCreatorOverviewStats(), getUserInfo()]);
+            await Promise.all([getGameTotalStats(), getUserInfo()]);
             setIsSettleModalOpen(false);
         } catch (error: unknown) {
             toast.error(getApiErrorMessage(error, t('create.settleFailed')));
@@ -415,15 +381,6 @@ const Create: React.FC = () => {
                                 <div className={styles.creatorHeroInfo}>
                                     <div className={styles.creatorHeroNameRow}>
                                         <div className={styles.creatorHeroNameGroup}>
-                                            <h2 className={styles.creatorHeroName}>{userName}</h2>
-                                            <button
-                                                type="button"
-                                                className={styles.creatorEditNameBtn}
-                                                onClick={openEditNickname}
-                                                aria-label={t('profile.editNickname')}
-                                            >
-                                                <MdOutlineEdit aria-hidden="true" />
-                                            </button>
                                             {genderSymbol && (
                                                 <button
                                                     type="button"
@@ -435,12 +392,29 @@ const Create: React.FC = () => {
                                                     {genderSymbol}
                                                 </button>
                                             )}
+                                            <h2 className={styles.creatorHeroName}>{userName}</h2>
+                                            <button
+                                                type="button"
+                                                className={styles.creatorEditNameBtn}
+                                                onClick={openEditNickname}
+                                                aria-label={t('profile.editNickname')}
+                                            >
+                                                <MdOutlineEdit aria-hidden="true" />
+                                            </button>
+                                            {/* 功能注释：VIP / 推广标与昵称同一行垂直居中，避免掉到 ID 行错位 */}
+                                            <button
+                                                type="button"
+                                                className={`${styles.creatorVipBadge} ${!isVipActive ? styles.creatorVipBadgeInactive : ''}`}
+                                                onClick={() => setIsVipStatusModalOpen(true)}
+                                                aria-label={t('profile.vipStatus.openAria')}
+                                                title={t('profile.vipStatus.openAria')}
+                                            >
+                                                VIP
+                                            </button>
+                                            {isPromotionPartner && (
+                                                <span className={styles.creatorRoleBadge}>推广者</span>
+                                            )}
                                         </div>
-                                        {streakDays > 0 && (
-                                            <span className={styles.creatorStreakBadge}>
-                                                {t('create.streakBadge', { days: streakDays })}
-                                            </span>
-                                        )}
                                     </div>
                                     <div className={styles.creatorHeroMetaRow}>
                                         <div className={styles.creatorHeroIdGroup}>
@@ -457,20 +431,6 @@ const Create: React.FC = () => {
                                                 >
                                                     <MdContentCopy aria-hidden="true" />
                                                 </button>
-                                            )}
-                                        </div>
-                                        <div className={styles.creatorHeroBadgeRow}>
-                                            <button
-                                                type="button"
-                                                className={`${styles.creatorVipBadge} ${!isVipActive ? styles.creatorVipBadgeInactive : ''}`}
-                                                onClick={() => setIsVipStatusModalOpen(true)}
-                                                aria-label="查看VIP会员状态与福利"
-                                                title="查看VIP会员状态与福利"
-                                            >
-                                                VIP
-                                            </button>
-                                            {isPromotionPartner && (
-                                                <span className={styles.creatorRoleBadge}>推广者</span>
                                             )}
                                         </div>
                                     </div>
@@ -511,15 +471,6 @@ const Create: React.FC = () => {
                                                 <span className={styles.creatorSocialValue}>{followersCount}</span>
                                             </button>
                                         </div>
-                                        <button
-                                            type="button"
-                                            className={styles.creatorPreviewHomeBtn}
-                                            onClick={handlePreviewHomepage}
-                                            aria-label={t('create.previewHomepage')}
-                                        >
-                                            <IoEyeOutline className={styles.creatorPreviewHomeIcon} aria-hidden="true" />
-                                            <span>{t('create.previewHomepage')}</span>
-                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -542,7 +493,7 @@ const Create: React.FC = () => {
                                             {formatKk(user?.user?.kkBalance?.total ?? user?.user?.diamonds ?? 0)}
                                         </div>
                                         <div className={styles.primaryStatLabel}>
-                                            KK币（含{formatKk(user?.user?.kkBalance?.limited ?? 0)}限时KK币）
+                                            {t('create.kkBalanceWithLimited', { amount: formatKk(user?.user?.kkBalance?.limited ?? 0) })}
                                         </div>
                                     </div>
                                     <div
@@ -564,77 +515,25 @@ const Create: React.FC = () => {
                                         <div className={styles.primaryStatValue}>{stats.totalCreated}</div>
                                         <div className={styles.primaryStatLabel}>{t('create.totalCreated')}</div>
                                     </div>
-                                    <div className={styles.primaryStatItem}>
-                                        <div className={styles.primaryStatValue}>{creatorStats?.likeCount ?? 0}</div>
-                                        <div className={styles.primaryStatLabel}>{t('creatorStats.totalLikes')}</div>
+                                    {/* 功能注释：必须用 div 而非 button——default 主题会给 button[class*=primary] 刷酒红渐变，和另外三列对不上 */}
+                                    <div
+                                        className={`${styles.primaryStatItem} ${styles.primaryStatItemClickable}`}
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => setShowCheckInModal(true)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === 'Enter' || event.key === ' ') {
+                                                event.preventDefault();
+                                                setShowCheckInModal(true);
+                                            }
+                                        }}
+                                        aria-label={t('create.streakBadge', { days: streakDays })}
+                                    >
+                                        <div className={styles.primaryStatValue}>{streakDays}</div>
+                                        <div className={styles.primaryStatLabel}>{t('create.streakLabel')}</div>
                                     </div>
                                 </div>
-
-                                {!isStatsExpanded && (
-                                    <button
-                                        type="button"
-                                        className={styles.statsExpandToggle}
-                                        onClick={() => setIsStatsExpanded(true)}
-                                        aria-expanded={false}
-                                    >
-                                        <span>{t('create.expandMoreStats')}</span>
-                                        <IoChevronDown className={styles.statsExpandIcon} />
-                                    </button>
-                                )}
-
-                                {isStatsExpanded && (
-                                    <div className={styles.expandedStatsBar}>
-                                        <div className={styles.expandedStatItem}>
-                                            <div className={styles.primaryStatValue}>{stats.totalViews}</div>
-                                            <div className={styles.primaryStatLabel}>{t('create.totalViews')}</div>
-                                        </div>
-                                        <div className={styles.expandedStatItem}>
-                                            <div className={styles.primaryStatValue}>{stats.totalClicks}</div>
-                                            <div className={styles.primaryStatLabel}>{t('create.totalVisitors')}</div>
-                                        </div>
-                                        <div className={styles.expandedStatItem}>
-                                            <div className={styles.primaryStatValue}>{creatorStats?.playCount ?? 0}</div>
-                                            <div className={styles.primaryStatLabel}>{t('creatorStats.playCount')}</div>
-                                        </div>
-                                        <div className={styles.expandedStatItem}>
-                                            <div className={styles.primaryStatValue}>{creatorStats?.playRounds ?? 0}</div>
-                                            <div className={styles.primaryStatLabel}>{t('creatorStats.playRounds')}</div>
-                                        </div>
-                                        <div className={styles.expandedStatItem}>
-                                            <div className={styles.primaryStatValue}>
-                                                {formatPlayDuration(creatorStats?.playDurationSeconds ?? 0)}
-                                            </div>
-                                            <div className={styles.primaryStatLabel}>{t('creatorStats.playDuration')}</div>
-                                        </div>
-                                        <div className={styles.expandedStatItem}>
-                                            <div className={styles.primaryStatValue}>{creatorStats?.shareCount ?? 0}</div>
-                                            <div className={styles.primaryStatLabel}>{t('creatorStats.shareCount')}</div>
-                                        </div>
-                                        <div className={styles.expandedStatItem}>
-                                            <div className={styles.primaryStatValue}>{creatorStats?.commentCount ?? 0}</div>
-                                            <div className={styles.primaryStatLabel}>{t('creatorStats.commentCount')}</div>
-                                        </div>
-                                        <div className={styles.expandedStatItem}>
-                                            <div className={styles.primaryStatValue}>{creatorStats?.spendPoints ?? 0}</div>
-                                            <div className={styles.primaryStatLabel}>{t('creatorStats.spendPoints')}</div>
-                                        </div>
-                                    </div>
-                                )}
                             </div>
-
-                            {isStatsExpanded && (
-                                <button
-                                    type="button"
-                                    className={`${styles.statsExpandToggle} ${styles.statsExpandToggleFooter}`}
-                                    onClick={() => setIsStatsExpanded(false)}
-                                    aria-expanded={true}
-                                >
-                                    <span>{t('create.collapseMoreStats')}</span>
-                                    <IoChevronDown
-                                        className={`${styles.statsExpandIcon} ${styles.statsExpandIconOpen}`}
-                                    />
-                                </button>
-                            )}
                         </div>
 
                         <div className={styles.accountPanel}>
@@ -689,6 +588,15 @@ const Create: React.FC = () => {
                 </div>
             <FooterArea />
         </AppPageShell>
+
+            <CheckInModal
+                isOpen={showCheckInModal}
+                onClose={() => {
+                    setShowCheckInModal(false);
+                    void getSignInStreak();
+                    void getUserInfo();
+                }}
+            />
 
             <VipStatusModal
                 isOpen={isVipStatusModalOpen}

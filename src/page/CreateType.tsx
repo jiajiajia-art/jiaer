@@ -3,12 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { IconType } from 'react-icons';
 import { FaDesktop } from 'react-icons/fa';
-import { HiOutlinePuzzle, HiOutlineSpeakerphone, HiOutlineUserGroup } from 'react-icons/hi';
+import { HiOutlinePuzzle, HiOutlineSpeakerphone, HiUserGroup } from 'react-icons/hi';
 import {
   MdAutoStories,
   MdOutlineMovie,
   MdSportsEsports,
-  MdOutlineAutoAwesome,
+  MdAutoAwesome,
   MdOutlineApps,
 } from 'react-icons/md';
 import { IoChevronForward } from 'react-icons/io5';
@@ -214,6 +214,13 @@ const CreateType: React.FC = () => {
       }
       navigate(`/romance/?createWorld=1&draftId=${encodeURIComponent(fileId)}`);
     } catch (error: unknown) {
+      // 功能注释：cn-test 等环境若未部署 drafts/romance，仍允许进向导做本地回归；平台书架落库会受限
+      const status = Number((error as { response?: { status?: number } })?.response?.status || 0);
+      if (status === 404 || status === 501 || status === 502 || status === 503) {
+        toast('当前环境暂无平台草稿接口，已进入本机创作向导（可测编辑器；保存到书架可能不可用）');
+        navigate('/romance/?createWorld=1');
+        return;
+      }
       toast.error(getApiErrorMessage(error, '创建草稿失败'));
     }
   };
@@ -377,7 +384,7 @@ const CreateType: React.FC = () => {
               badge="new"
               badgeText={t('createGame.new')}
               hint={t('createGame.romanceHint')}
-              icon={MdOutlineAutoAwesome}
+              icon={MdAutoAwesome}
               thumbClass={styles.createTypeOptionThumbRomance}
               disabled={createBlocked || draftLimitReached}
               onClick={() => {
@@ -390,7 +397,7 @@ const CreateType: React.FC = () => {
               badge="new"
               badgeText={t('createGame.new')}
               hint={optionHint}
-              icon={HiOutlineUserGroup}
+              icon={HiUserGroup}
               thumbClass={styles.createTypeOptionThumbAvg}
               disabled={createBlocked}
               onClick={() => void handleSelectGameType('avg')}
@@ -453,7 +460,7 @@ const CreateType: React.FC = () => {
               <TypeOptionRow
                 title="游戏世界"
                 hint="填写设定，AI 搭建世界，再进编辑器细调。"
-                icon={MdOutlineAutoAwesome}
+                icon={MdAutoAwesome}
                 thumbClass={styles.createTypeOptionThumbRomance}
                 onClick={() => {
                   void startRomanceWorldDraft();
@@ -478,24 +485,7 @@ const CreateType: React.FC = () => {
                   navigate('/romance/?createPlayMod=1');
                 }}
               />
-              {/* 功能注释：C2.3 我的玩法 Mod 稳定入口；只看本人记录，未激活创作者同样拦截 */}
-              <TypeOptionRow
-                title="我的玩法 Mod"
-                badge={creatorActivated === false ? 'locked' : undefined}
-                badgeText={creatorActivated === false ? '锁定' : undefined}
-                hint="查看自己的草稿、私有测试和已上架玩法包，继续编辑或上传 .kkmod 玩法包。"
-                icon={HiOutlinePuzzle}
-                thumbClass={styles.createTypeOptionThumbCustom}
-                onClick={() => {
-                  if (creatorActivated === false) {
-                    openCreatorLockedGate();
-                    return;
-                  }
-                  if (creatorActivated == null) return;
-                  setRomanceSubOpen(false);
-                  navigate('/create/play-mods');
-                }}
-              />
+              {/* 功能注释：「我的玩法 Mod」与「玩法 Mod」重复，已从创作入口移除 */}
               <TypeOptionRow
                 title="手机应用"
                 badge={creatorActivated === false ? 'locked' : undefined}

@@ -38,10 +38,12 @@ test("PlatformLocationAssetPicker_只选图不改结构", () => {
 
 test("ModEditorPanel_地点页不再有势力整块", () => {
   const panel = readFileSync(join(romance, "components/ModEditorPanel.tsx"), "utf8");
-  assert.doesNotMatch(panel, /title="势力"/);
+  // 功能注释：势力放在「① 基础」建角下方、人物线路之前
+  assert.match(panel, /<Section g="base" title="势力"/);
+  assert.doesNotMatch(panel, /<Section g="role" title="势力"/);
+  assert.ok(panel.indexOf('title="建角"') < panel.indexOf('title="势力"') && panel.indexOf('title="势力"') < panel.indexOf('title="人物线路"'), '势力须在建角之后、人物线路之前');
   assert.doesNotMatch(panel, /最多可选/);
   assert.doesNotMatch(panel, /＋ 新增势力/);
-  assert.doesNotMatch(panel, /① 基础 → 势力/);
 });
 
 test("locationAssetLibrary_api与运营入口", () => {

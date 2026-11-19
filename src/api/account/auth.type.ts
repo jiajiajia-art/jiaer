@@ -43,6 +43,15 @@ export interface KkRechargePlan {
   firstTotalDiamonds: number;
   firstChargeEligible: boolean;
   label: string;
+  /** 功能注释：该档位海外支付倍率；缺省则回退到用户 overseasPricing.rate */
+  overseasMultiplier?: number;
+}
+
+/** 功能注释：用户侧海外定价（海外价 = 人民币价 × 倍率） */
+export interface OverseasPricing {
+  currency?: 'USD';
+  /** 默认倍率（档位未单独配置时使用） */
+  rate?: number;
 }
 
 export interface MembershipKkReward {
@@ -116,8 +125,9 @@ export interface MembershipSignInStatus {
   canClaim: boolean;
   makeupCardCount: number;
   todayReward: SignInRewardBreakdown;
-  week: SignInWeekStatus;
-  month: SignInMonthStatus;
+  /** 功能注释：部分环境/旧接口可能不带 week/month，前端必须可选链，避免嵌入签到白屏 */
+  week?: SignInWeekStatus;
+  month?: SignInMonthStatus;
   streakDay: number;
   nextStreakDay: number;
   planId: MembershipPlanId | null;
@@ -195,6 +205,8 @@ export interface User {
   diamonds?: number;
   kkBalance?: KkBalance;
   kkRechargePlans?: KkRechargePlan[];
+  /** 功能注释：海外支付全局倍率；档位未带 overseasMultiplier 时用此值 */
+  overseasPricing?: OverseasPricing | null;
   membership?: MembershipState;
   inviteCode: string;
   inviteStats?: InviteStats;

@@ -3,7 +3,7 @@
   position: fixed;
   inset: 0;
   z-index: 3400;
-  background: rgba(0, 0, 0, 0.72);
+  background: color-mix(in srgb, var(--color-shadow) 72%, transparent);
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
@@ -15,9 +15,9 @@
 .panel {
   width: min(100%, 480px);
   max-height: min(90vh, 720px);
-  background: #1a1a1a;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
   border-radius: 16px;
   display: flex;
   flex-direction: column;
@@ -29,34 +29,53 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
 }
 
 .title {
   margin: 0;
+  min-width: 0;
+  flex: 1;
+  font-family: 'Sarasa Gothic Rounded', 'Source Han Rounded SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 8px;
 }
 
 .close {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
   border: none;
+  border-radius: 999px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--color-text-secondary);
   font-size: 22px;
+  line-height: 1;
   cursor: pointer;
 }
 
+.close:hover {
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+  color: var(--color-text);
+}
+
 .body {
-  padding: 14px 18px;
+  padding: 16px 18px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .label {
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+  color: var(--color-text-secondary);
 }
 
 .textarea,
@@ -65,11 +84,12 @@
   width: 100%;
   box-sizing: border-box;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #1c1c1e;
-  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
+  background: var(--color-surface);
+  color: var(--color-text);
   padding: 10px 12px;
   font-size: 14px;
+  font-family: inherit;
 }
 
 .textarea {
@@ -77,11 +97,19 @@
   resize: vertical;
 }
 
+.textarea:focus,
+.input:focus,
+.select:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
 .footer {
   display: flex;
   gap: 10px;
-  padding: 12px 18px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 12px 18px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
 }
 
 .btn,
@@ -92,12 +120,13 @@
   padding: 11px 14px;
   font-size: 14px;
   font-weight: 650;
+  font-family: inherit;
   cursor: pointer;
 }
 
 .btn {
-  background: #a8283c;
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .btn:disabled {
@@ -106,38 +135,176 @@
 }
 
 .btnGhost {
-  background: #2c2c2e;
-  color: #fff;
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.btnGhost:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ===== 评分弹窗：星级区 / 字数叠在输入框内 ===== */
+.ratingPanel {
+  width: min(100%, 420px);
+}
+
+.ratingBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 6px;
 }
 
 .stars {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
-.starHit {
+.starSlot {
   position: relative;
-  width: 36px;
-  height: 36px;
-  border: none;
-  background: transparent;
-  padding: 0;
-  cursor: pointer;
-  color: rgba(255, 255, 255, 0.28);
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
 }
 
-.starHitFilled {
-  color: #a8283c;
+.starIcon {
+  position: relative;
+  display: block;
+  width: 32px;
+  height: 32px;
+  pointer-events: none;
 }
 
+.starEmpty {
+  display: block;
+  width: 32px;
+  height: 32px;
+  color: color-mix(in srgb, var(--color-text) 26%, transparent);
+}
+
+.starFill,
 .starHalf {
   position: absolute;
   left: 0;
   top: 0;
-  width: 50%;
-  height: 100%;
+  height: 32px;
   overflow: hidden;
-  color: #a8283c;
+  color: var(--color-primary);
+  line-height: 0;
+}
+
+.starFill {
+  width: 32px;
+}
+
+.starHalf {
+  /* 只露出左半实心星，内部 SVG 仍按整星 32px 从左贴齐 */
+  width: 16px;
+}
+
+.starFill svg,
+.starHalf svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+  max-width: none;
+  flex-shrink: 0;
+}
+
+.starHalfHit,
+.starFullHit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.starHalfHit {
+  left: 0;
+}
+
+.starFullHit {
+  right: 0;
+}
+
+.scoreLine {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-primary);
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.textareaWrap {
+  position: relative;
+}
+
+.ratingTextarea {
+  /* 盖过通用 .textarea 的 100px，短评框保持两行紧凑高度 */
+  min-height: 4.25rem !important;
+  height: 4.25rem;
+  max-height: 4.25rem;
+  padding: 0.65rem 0.75rem 1.35rem;
+  resize: none;
+  line-height: 1.45;
+  background: var(--color-surface-2);
+  border-color: color-mix(in srgb, var(--color-text) 10%, transparent);
+  border-radius: 12px;
+}
+
+.ratingTextarea:focus {
+  background: var(--color-surface);
+}
+
+.charCount {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.ratingNotes {
+  margin-top: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-surface-2);
+  border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.ratingNotesTitle {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text);
+  line-height: 1.3;
+}
+
+.ratingNotesList {
+  margin: 0;
+  padding: 0 0 0 1.1em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ratingNotesList li::marker {
+  color: var(--color-primary);
 }
 
 .logList {
@@ -149,7 +316,7 @@
 .logItem time {
   display: block;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--color-text-muted);
   margin-bottom: 4px;
 }
 
@@ -157,7 +324,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.55;
-  color: rgba(255, 255, 255, 0.88);
+  color: color-mix(in srgb, var(--color-text) 88%, transparent);
   white-space: pre-wrap;
 }
 
@@ -173,7 +340,7 @@
   height: 68px;
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
 }
 
 .thumb img {
@@ -190,8 +357,8 @@
   height: 20px;
   border: none;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  background: color-mix(in srgb, var(--color-shadow) 65%, transparent);
+  color: var(--color-on-media);
   cursor: pointer;
 }
 
@@ -199,9 +366,9 @@
   width: 68px;
   height: 68px;
   border-radius: 10px;
-  border: 1px dashed rgba(255, 255, 255, 0.28);
+  border: 1px dashed color-mix(in srgb, var(--color-text) 28%, transparent);
   background: transparent;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--color-text-secondary);
   font-size: 22px;
   cursor: pointer;
 }
@@ -210,18 +377,12 @@
   display: none;
 }
 
-.charCount {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.4);
-  text-align: right;
-}
-
 /* 功能注释：故障反馈弹窗——效果图深色卡片、红叹号标题、通栏红提交钮 */
 .issuePanel {
   width: min(100%, 420px);
   max-width: 1000px;
-  background: #1c1c1e;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
   border-radius: 16px;
   padding: 0;
 }
@@ -240,8 +401,8 @@
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 999px;
-  background: #E91E63;
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   font-size: 1rem;
   font-weight: 800;
   line-height: 1;
@@ -252,7 +413,7 @@
   margin: 0;
   font-size: 1.05rem;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--color-text);
   line-height: 1.3;
 }
 
@@ -267,29 +428,29 @@
   margin: 0.35rem 0 0;
   font-size: 0.8125rem;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--color-text-secondary);
 }
 
 .issueRequired {
-  color: #E91E63;
+  color: var(--color-primary);
 }
 
 .issueTextarea {
   min-height: 7.5rem;
-  background: #141416;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
   border-radius: 10px;
 }
 
 .issueInput {
-  background: #141416;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
   border-radius: 10px;
 }
 
 .issueTextarea::placeholder,
 .issueInput::placeholder {
-  color: rgba(255, 255, 255, 0.38);
+  color: var(--color-text-muted);
 }
 
 .issueFooter {
@@ -304,8 +465,8 @@
   border: none;
   border-radius: 12px;
   padding: 0.85rem 1rem;
-  background: #E91E63;
-  color: #ffffff;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   font-size: 0.9375rem;
   font-weight: 700;
   cursor: pointer;
@@ -317,5 +478,29 @@
 }
 
 .issueSubmitBtn:hover:not(:disabled) {
-  background: #FF2D6F;
+  background: var(--color-primary);
+}
+
+/* ================= 统一弹窗风格 ================= */
+.panel {
+    border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+    border-radius: 18px;
+    background: var(--color-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 24px 64px color-mix(in srgb, var(--color-shadow) 50%, transparent);
+    color: var(--color-text);
+}
+.issueEmbedded .issueBody,
+.issueEmbedded .issueFooter {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.issueEmbedded .issueBody {
+  padding-top: 0.15rem;
+}
+
+.issueEmbedded .issueFooter {
+  padding-bottom: 0.25rem;
 }
