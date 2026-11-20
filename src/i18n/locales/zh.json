@@ -6265,6 +6265,7 @@
     "worksEmpty": "暂无作品收益记录",
     "workColumn": "作品",
     "detailColumn": "收益明细（税前）",
+    "workUnpublished": "已下架",
     "chargedKk": "总消费 {{amount}} KK币",
     "qualifiedKk": "参与分成 {{amount}} KK币",
     "cumulativeEarning": "累计收益",

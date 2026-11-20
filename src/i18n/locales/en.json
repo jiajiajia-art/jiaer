@@ -6300,6 +6300,7 @@
     "worksEmpty": "No work earnings yet",
     "workColumn": "Work",
     "detailColumn": "Earnings (pre-tax)",
+    "workUnpublished": "Unpublished",
     "chargedKk": "Spent {{amount}} KK",
     "qualifiedKk": "Shared {{amount}} KK",
     "cumulativeEarning": "Total",

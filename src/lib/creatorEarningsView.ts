@@ -1,5 +1,6 @@
 export type CreatorWithdrawAction = 'profile' | 'status' | 'withdraw' | 'exchange';
 export type CreatorTrendSeries = 'editor' | 'custom' | 'sdk';
+export const CREATOR_WORK_PAGE_SIZE = 5;
 
 export function resolveCreatorWithdrawAction(input: {
     profileComplete: boolean;
@@ -30,17 +31,42 @@ export function maskBankAccount(value: string | null | undefined, bankName = '�
 
 export function mergeCreatorWorkEarnings<
     TAccount extends { fileId: string },
-    TWork extends { file_id?: string | null; title?: string | null },
->(accounts: TAccount[], works: TWork[]): Array<TAccount & { title: string }> {
+    TWork extends { file_id?: string | null; title?: string | null; is_public?: number | string | null },
+>(accounts: TAccount[], works: TWork[]): Array<TAccount & { title: string; isPublished: boolean }> {
     const titleById = new Map(
         works
             .filter((work) => work.file_id)
             .map((work) => [String(work.file_id), String(work.title || '').trim()]),
     );
+    const publishedById = new Map(
+        works
+            .filter((work) => work.file_id)
+            .map((work) => [String(work.file_id), work.is_public === undefined ? true : Number(work.is_public) === 1]),
+    );
     return accounts.map((account) => ({
         ...account,
         title: titleById.get(account.fileId) || '未命名作品',
+        isPublished: publishedById.get(account.fileId) ?? true,
     }));
+}
+
+export function getCreatorWorkPage<T>(
+    items: T[],
+    requestedPage: number,
+    pageSize = CREATOR_WORK_PAGE_SIZE,
+): { page: number; totalPages: number; items: T[] } {
+    const safePageSize = Math.max(1, Math.floor(pageSize));
+    const totalPages = Math.max(1, Math.ceil(items.length / safePageSize));
+    const page = Math.min(Math.max(1, Math.floor(requestedPage) || 1), totalPages);
+    const start = (page - 1) * safePageSize;
+    return { page, totalPages, items: items.slice(start, start + safePageSize) };
+}
+
+export function getCreatorWorkAvailableYuan(work: {
+    availableYuan: string;
+    isPublished: boolean;
+}): string {
+    return work.isPublished ? work.availableYuan : '0.00';
 }
 
 export function visibleTrendSeries(rows: Array<{

@@ -1254,6 +1254,10 @@
   color: var(--developer-muted) !important;
 }
 
+.page .workflowComplete:not(:disabled):hover {
+  color: var(--developer-text) !important;
+}
+
 .page .workflowCheck {
   color: var(--color-success);
 }
