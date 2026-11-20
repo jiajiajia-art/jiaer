@@ -911,6 +911,11 @@
     "withdrawRecordsEmpty": "暂无提现记录",
     "withdrawRecordsColTime": "申请时间",
     "myWorksTab": "我的作品 ({{count}})",
+    "worksCategory": {
+      "all": "全部",
+      "draft": "草稿"
+    },
+    "worksCategoryEmpty": "该分类下暂无作品",
     "kkBalanceWithLimited": "KK币（含{{amount}}限时KK币）",
     "promotionIncentiveLoading": "正在加载推广激励…"
   },

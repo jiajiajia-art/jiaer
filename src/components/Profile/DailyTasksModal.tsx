@@ -378,12 +378,17 @@ const DailyTasksModal: React.FC<DailyTasksModalProps> = ({ isOpen, onClose }) =>
                                                     type="button"
                                                     className={styles.dailyTaskSecondaryBtn}
                                                     onClick={() => {
+                                                        // 功能注释：P-02——「玩 3 款」去作品库挑作品（原先回首页像没反应）；
+                                                        // 指定作品只在拿到确定 fileId 时进详情页，猜不出 id 就按作品名搜索，避免详情页加载失败被踢回首页
                                                         if (task.code === 'play_3_unique' || task.code === 'play_three_games') {
-                                                            navigate('/');
+                                                            navigate('/library');
                                                             return;
                                                         }
-                                                        const targetGameFileId = task.gameFileId || task.key.replace(/^(play_specific_game_\d+_|config_\d+_)/, '');
-                                                        navigate(`/game/${targetGameFileId}?source=history`);
+                                                        const keyMatch = /^(?:play_specific_game_\d+_|config_\d+_)(.+)$/.exec(task.key);
+                                                        const targetGameFileId = task.gameFileId || keyMatch?.[1];
+                                                        if (targetGameFileId) navigate(`/game/${encodeURIComponent(targetGameFileId)}?source=history`);
+                                                        else if (task.gameTitle) navigate(`/search?q=${encodeURIComponent(task.gameTitle)}`);
+                                                        else navigate('/library');
                                                     }}
                                                 >
                                                     {getTaskActionText(task, t)}

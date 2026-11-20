@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useGame } from "../../store/gameCtx";
 import { gameTimeLabel } from "../../game/phone";
 import { dayDateLabel, weekdayName, clockLabel } from "../../game/logic";
-import { DEFAULT_WALLPAPER, resolveEffectiveHomeWallpaper, customWallpaperCss, CUSTOM_WALLPAPER_ID, type Wallpaper, type WallpaperKind } from "./wallpapers";
+import { DEFAULT_WALLPAPER, wallpaperById, resolveEffectiveHomeWallpaper, customWallpaperCss, CUSTOM_WALLPAPER_ID, type Wallpaper, type WallpaperKind } from "./wallpapers";
 import { worldCoverImageUrl } from "../Cover";
 import { worldPhoneHomeWallpaper } from "../../mods/registry";
 import { IconChevron, IconGear, IconSun, IconMusic, IconClock, IconUser } from "./icons";

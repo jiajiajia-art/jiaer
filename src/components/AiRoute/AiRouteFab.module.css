@@ -151,3 +151,20 @@
     animation: none;
   }
 }
+
+/* 功能注释：游戏页内的消耗明细浮层（不切路由，避免卸载游戏页丢档） */
+.ledgerOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--color-bg, #120f17);
+  color: var(--color-text, #f4eef6);
+}
+
+.ledgerLoading {
+  padding: 3rem 1rem;
+  text-align: center;
+  opacity: 0.7;
+}

@@ -4,10 +4,12 @@
  * - 悬浮球可拖动；松手贴左 / 右边；拖到屏幕边缘收成半隐藏小标签，点一下弹回。位置记在本机。
  * - 后端暂无可选线路时仍显示（标「平台默认」），弹窗里说明暂无可切换线路；入口不再消失。
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './AiRouteFab.module.css';
 import AiRouteSheet from './AiRouteSheet';
+
+const AssetDetails = lazy(() => import('../../page/AssetDetails'));
 import { useAuthStore } from '../../store/useAuthStore';
 import {
   fetchAiRouteOptions,
@@ -45,6 +47,7 @@ const AiRouteFab: React.FC<{ label?: string }> = ({ label = 'AI 线路' }) => {
   const [routes, setRoutes] = useState<AiRouteOption[]>([]);
   const [selectedId, setSelectedId] = useState(getSelectedAiRouteId);
   const [open, setOpen] = useState(false);
+  const [ledgerOpen, setLedgerOpen] = useState(false);
   const [pos, setPos] = useState<FabPos>(readPos);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const startRef = useRef<{ px: number; py: number; moved: boolean } | null>(null);
@@ -55,6 +58,13 @@ const AiRouteFab: React.FC<{ label?: string }> = ({ label = 'AI 线路' }) => {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => subscribeAiRoute(() => setSelectedId(getSelectedAiRouteId())), []);
+
+  useEffect(() => {
+    if (!ledgerOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setLedgerOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ledgerOpen]);
 
   // 功能注释：曾拖到贴边收起时，进局先展开一截，避免玩家以为悬浮球丢了
   useEffect(() => {
@@ -168,7 +178,15 @@ const AiRouteFab: React.FC<{ label?: string }> = ({ label = 'AI 线路' }) => {
           selectedId={selectedId}
           onClose={() => setOpen(false)}
           onReload={() => load(true)}
+          onOpenAssetDetails={() => setLedgerOpen(true)}
         />
+      )}
+      {ledgerOpen && (
+        <div className={styles.ledgerOverlay} role="dialog" aria-modal="true" aria-label="消耗明细">
+          <Suspense fallback={<div className={styles.ledgerLoading}>加载中…</div>}>
+            <AssetDetails embedded onClose={() => setLedgerOpen(false)} />
+          </Suspense>
+        </div>
       )}
     </>,
     document.body,

@@ -133,16 +133,25 @@ export function buildRomancePlatformDraftContent(input: {
 export function resolveRomanceDraftCoverUrl(
   mod: Pick<Mod, "cover" | "content"> | null | undefined,
 ): string {
-  const direct = String(mod?.cover || "").trim();
+  // 功能注释：封面字段可能是字符串，也可能是 AI 生成的 { url / src / image } 对象（G-02：有封面仍报缺封面 / 把 [object Object] 当封面）
+  const pick = (v: unknown): string => {
+    if (typeof v === "string") return v.trim();
+    if (v && typeof v === "object") {
+      const o = v as { url?: unknown; src?: unknown; image?: unknown };
+      for (const x of [o.url, o.src, o.image]) if (typeof x === "string" && x.trim()) return x.trim();
+    }
+    return "";
+  };
+  const direct = pick(mod?.cover);
   if (direct) return direct;
   const cover = mod?.content?.cover;
   if (!cover || typeof cover !== "object") return "";
-  const image = String((cover as { image?: string }).image || "").trim();
+  const image = pick((cover as { image?: unknown }).image);
   if (image) return image;
   const cgs = (cover as { cgs?: unknown }).cgs;
   if (Array.isArray(cgs)) {
     for (const item of cgs) {
-      const url = String(item || "").trim();
+      const url = pick(item);
       if (url) return url;
     }
   }

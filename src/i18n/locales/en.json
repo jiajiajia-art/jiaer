@@ -912,6 +912,11 @@
     "withdrawRecordsEmpty": "No withdrawal records yet",
     "withdrawRecordsColTime": "Applied at",
     "myWorksTab": "My works ({{count}})",
+    "worksCategory": {
+      "all": "All",
+      "draft": "Drafts"
+    },
+    "worksCategoryEmpty": "No works in this category",
     "kkBalanceWithLimited": "KK coins (incl. {{amount}} limited)",
     "promotionIncentiveLoading": "Loading promotion rewards…"
   },

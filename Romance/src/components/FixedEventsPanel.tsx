@@ -175,6 +175,23 @@ function AttrPicker({ kind, attrKey, opts, attrs, onPick }: {
 }
 
 const selCls = "rounded-lg border border-line bg-paper-2 px-2 py-1 text-[12.5px] text-ink";
+/** 功能注释：计数器名候选（datalist）；编辑器统一渲染一份，条件 / 效果输入框共用，避免名字写错对不上 */
+export const COUNTER_LIST_ID = "author-counter-names";
+export function collectCounterNames(...sources: unknown[]): string[] {
+  const out = new Set<string>(["高压天数"]);
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) { x.forEach(walk); return; }
+    if (!x || typeof x !== "object") return;
+    const o = x as Record<string, unknown>;
+    if (o.kind === "flag" && typeof o.key === "string" && o.key.trim() && !o.key.startsWith("chain:")) out.add(o.key.trim());
+    for (const v of Object.values(o)) if (v && typeof v === "object") walk(v);
+  };
+  sources.forEach(walk);
+  return [...out];
+}
+export function CounterNamesList({ names }: { names: string[] }) {
+  return <datalist id={COUNTER_LIST_ID}>{names.map((n) => <option key={n} value={n} />)}</datalist>;
+}
 const numCls = "w-16 rounded-lg border border-line bg-paper-2 px-2 py-1 text-[12.5px] tabular-nums text-ink";
 
 /* value/onChange 传入时为「模组编辑器」模式：编辑模组预设剧本（开新局写入），不碰当前存档。
@@ -1049,7 +1066,7 @@ export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, q
       )}
       {c.kind === "flag" && (
         <>
-          <input className={`${numCls} !w-28`} placeholder="变量名，如 连续加班" value={c.key} maxLength={24} onChange={(e) => onChange({ ...c, key: e.target.value.trim() })} />
+          <input className={`${numCls} !w-28`} list={COUNTER_LIST_ID} placeholder="计数器名，如 高压天数" value={c.key} maxLength={24} onChange={(e) => onChange({ ...c, key: e.target.value.trim() })} />
           <select className={selCls} value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value as CmpOp })}>
             {CMP_OPS.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
           </select>
@@ -1168,7 +1185,7 @@ export function EffectRow({ ef, onChange, onDelete }: { ef: FixedEffect; onChang
       )}
       {ef.kind === "flag" && (
         <>
-          <input className={`${numCls} !w-28`} placeholder="变量名" value={ef.key} maxLength={24} onChange={(e) => onChange({ ...ef, key: e.target.value.trim() })} />
+          <input className={`${numCls} !w-28`} list={COUNTER_LIST_ID} placeholder="计数器名，如 高压天数" value={ef.key} maxLength={24} onChange={(e) => onChange({ ...ef, key: e.target.value.trim() })} />
           <select className={selCls} value={ef.set ? "set" : "add"} onChange={(e) => onChange({ ...ef, set: e.target.value === "set" || undefined })}>
             <option value="add">增减</option>
             <option value="set">设为</option>

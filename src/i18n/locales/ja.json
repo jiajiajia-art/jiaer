@@ -1476,6 +1476,11 @@
     "withdrawRecordsEmpty": "出金履歴はまだありません",
     "withdrawRecordsColTime": "申請日時",
     "myWorksTab": "マイ作品 ({{count}})",
+    "worksCategory": {
+      "all": "すべて",
+      "draft": "下書き"
+    },
+    "worksCategoryEmpty": "この分類の作品はありません",
     "kkBalanceWithLimited": "KKコイン（期間限定 {{amount}} を含む）",
     "promotionIncentiveLoading": "プロモーション報酬を読み込み中…"
   },

@@ -55,9 +55,11 @@ interface Props {
   selectedId: string;
   onClose: () => void;
   onReload: () => void;
+  /** 功能注释：在当前页以浮层打开消耗明细（游戏页不能切路由，否则会话丢失） */
+  onOpenAssetDetails?: () => void;
 }
 
-const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload }) => {
+const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload, onOpenAssetDetails }) => {
   const navigate = useNavigate();
   const { user, updateUser } = useAuthStore();
   const active = resolveActiveRoute(routes, selectedId);
@@ -145,10 +147,10 @@ const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload }
     }).catch(() => undefined);
   };
 
-  /** 功能注释：跳转账户流水页看织梦豆 / KK 币消耗明细（与个人中心入口一致） */
+  /** 功能注释：看织梦豆 / KK 币消耗明细。游戏页由宿主以浮层打开，不切路由（切路由会卸载游戏页，作者预览 / 建角状态丢失：P-14、P-12） */
   const openAssetDetails = () => {
     close();
-    window.setTimeout(() => navigate('/asset/details'), 180);
+    window.setTimeout(() => (onOpenAssetDetails ? onOpenAssetDetails() : navigate('/asset/details')), 180);
   };
 
   return (
