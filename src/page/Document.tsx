@@ -6,7 +6,7 @@ import { IoChevronBack, IoChevronDown, IoChevronForward, IoChevronUp, IoClose, I
 import { MdCheck, MdContentCopy } from 'react-icons/md';
 import { LuClock3 } from 'react-icons/lu';
 import documentApi from '../api/document/documentApi';
-import type { DocumentItem, GuideGroup } from '../api/document/document.type';
+import type { DocumentItem, DocumentScene, GuideGroup } from '../api/document/document.type';
 import styles from './Document.module.css';
 import PDFTemplateModal from '../components/GameSettingEditor/PDFTemplateModal';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -228,6 +228,7 @@ const Document: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const urlSlug = searchParams.get('slug');
+    const scene: DocumentScene = searchParams.get('scene') === 'hosted-games' ? 'hosted-games' : 'create';
     const [isLoading, setIsLoading] = useState(true);
     const [copied, setCopied] = useState(false);
     const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
@@ -248,17 +249,13 @@ const Document: React.FC = () => {
     const mobileGuideSelectRef = useRef<HTMLDivElement | null>(null);
 
     const navigateToSlug = useCallback((slug: string) => {
-        navigate(`/document?slug=${encodeURIComponent(slug)}`);
+        navigate(`/document?scene=${scene}&slug=${encodeURIComponent(slug)}`);
         setMobileSidebarOpen(false);
-    }, [navigate]);
+    }, [navigate, scene]);
 
     const handleBack = useCallback(() => {
-        if (window.history.length > 1) {
-            navigate(-1);
-            return;
-        }
-        navigate('/home');
-    }, [navigate]);
+        navigate(scene === 'hosted-games' ? '/developer/hosted-games' : '/create/new');
+    }, [navigate, scene]);
 
     useEffect(() => {
         if (!activeGuide || docState.guides.length === 0) return;
@@ -285,16 +282,14 @@ const Document: React.FC = () => {
 
         const loadDocumentList = async () => {
             try {
-                const response = await documentApi.getDocumentList();
+                const response = await documentApi.getDocumentList(scene);
                 if (isCancelled) return;
 
                 const data = response.data?.data;
                 const documents = data?.documents || [];
                 const guides = data?.guides || [];
                 setDocState((prev) => ({ ...prev, list: documents, guides }));
-                if (guides.length > 0 && !activeGuide) {
-                    setActiveGuide(guides[0].guide);
-                }
+                setActiveGuide(guides[0]?.guide || '');
             } catch (error) {
                 console.warn('Failed to load document list:', error);
             }
@@ -305,7 +300,7 @@ const Document: React.FC = () => {
         return () => {
             isCancelled = true;
         };
-    }, []);
+    }, [scene]);
 
     useEffect(() => {
         let isCancelled = false;
@@ -315,7 +310,7 @@ const Document: React.FC = () => {
             const slug = urlSlug || 'intro';
 
             try {
-                const response = await documentApi.getDocument(slug);
+                const response = await documentApi.getDocument(slug, scene);
                 if (isCancelled) return;
 
                 const data = response.data?.data;
@@ -358,7 +353,7 @@ const Document: React.FC = () => {
         return () => {
             isCancelled = true;
         };
-    }, [urlSlug]);
+    }, [scene, urlSlug]);
 
     useEffect(() => {
         if (!docState.guide || !docState.guides.length) return;

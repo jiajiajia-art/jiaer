@@ -50,6 +50,10 @@ import type {
 } from '../api/announcement/announcement.type';
 import type { AdminGameTagRecord, FeaturedGameTag } from '../api/gameTags/gameTagsApi.type';
 import {
+    DOCUMENT_SCENE_OPTIONS,
+    type DocumentScene,
+} from '../api/document/document.type';
+import {
     ANNOUNCEMENT_QUICK_PAGE_OPTIONS,
     insertAnnouncementLinkAtSelection,
     normalizeAnnouncementLinkDraft,
@@ -330,14 +334,15 @@ const AdminPanel: React.FC = () => {
     const [pendingPromotionRewardCount, setPendingPromotionRewardCount] = useState(0);
 
     // 文档管理相关状态
-    const [documentList, setDocumentList] = useState<Array<{ slug: string; title: string; guide: string; category: string; order: number; updatedAt?: string }>>([]);
+    const [documentScene, setDocumentScene] = useState<DocumentScene>('create');
+    const [documentList, setDocumentList] = useState<Array<{ slug: string; title: string; scene: DocumentScene; guide: string; category: string; order: number; updatedAt?: string }>>([]);
     const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
     const [showDocumentModal, setShowDocumentModal] = useState(false);
     // 正在编辑的文档 slug，null 表示新增模式
     const [documentEditingSlug, setDocumentEditingSlug] = useState<string | null>(null);
     // 上传表单状态（文件上传方式）
     const [uploadFile, setUploadFile] = useState<File | null>(null);
-    const [documentForm, setDocumentForm] = useState({ title: '', guide: '', category: '', slug: '', order: 0 });
+    const [documentForm, setDocumentForm] = useState({ title: '', scene: 'create' as DocumentScene, guide: '', category: '', slug: '', order: 0 });
     // 编辑模式下的 Markdown 内容
     const [documentMarkdown, setDocumentMarkdown] = useState('');
     const [isSavingDocument, setIsSavingDocument] = useState(false);
@@ -350,6 +355,7 @@ const AdminPanel: React.FC = () => {
     const [selectedDocumentDetail, setSelectedDocumentDetail] = useState<{
         slug: string;
         title: string;
+        scene: DocumentScene;
         guide: string;
         category: string;
         order: number;
@@ -358,12 +364,12 @@ const AdminPanel: React.FC = () => {
     } | null>(null);
 
     // 指南和分类排序状态
-    const [guideOrder, setGuideOrder] = useState<{ guide: string; order: number }[]>([]);
-    const [categoryOrder, setCategoryOrder] = useState<{ guide: string; category: string; order: number }[]>([]);
+    const [guideOrder, setGuideOrder] = useState<{ scene: DocumentScene; guide: string; order: number }[]>([]);
+    const [categoryOrder, setCategoryOrder] = useState<{ scene: DocumentScene; guide: string; category: string; order: number }[]>([]);
     const [isSavingOrder, setIsSavingOrder] = useState(false);
     // 临时排序状态（拖拽过程中的预览状态）
-    const [tempGuideOrder, setTempGuideOrder] = useState<{ guide: string; order: number }[]>([]);
-    const [tempCategoryOrder, setTempCategoryOrder] = useState<{ guide: string; category: string; order: number }[]>([]);
+    const [tempGuideOrder, setTempGuideOrder] = useState<{ scene: DocumentScene; guide: string; order: number }[]>([]);
+    const [tempCategoryOrder, setTempCategoryOrder] = useState<{ scene: DocumentScene; guide: string; category: string; order: number }[]>([]);
     // 是否有未保存的更改（仅比较顺序，不比较 order 值）
     const hasOrderChanges = useMemo(() => {
         const tempOrder = tempGuideOrder.map((g) => g.guide);
@@ -594,15 +600,16 @@ const AdminPanel: React.FC = () => {
     };
 
     // 选择文档
-    const handleSelectDocument = useCallback(async (slug: string) => {
+    const handleSelectDocument = useCallback(async (slug: string, scene: DocumentScene = documentScene) => {
         setSelectedDocumentSlug(slug);
         try {
-            const response = await documentApi.getDocument(slug);
+            const response = await documentApi.getDocument(slug, scene);
             const data = response.data?.data;
             if (data) {
                 setSelectedDocumentDetail({
                     slug: data.slug,
                     title: data.title,
+                    scene: data.scene,
                     guide: data.guide,
                     category: data.category,
                     order: data.order,
@@ -613,35 +620,45 @@ const AdminPanel: React.FC = () => {
         } catch {
             toast.error('加载文档详情失败');
         }
-    }, []);
+    }, [documentScene]);
 
     // 加载文档列表
     const loadDocumentList = useCallback(async () => {
         try {
             setIsLoadingDocuments(true);
-            const response = await documentApi.getDocumentList();
+            const response = await documentApi.getDocumentList(documentScene);
             const data = response.data?.data;
             setDocumentList(data?.documents || []);
 
             // 保存指南和分类排序数据
             // 如果 API 返回空，则从 documents 数据自动生成
             const docs = data?.documents || [];
-            const newGuideOrder = data?.guideOrder?.length
-                ? data.guideOrder
+            const scopedGuideOrder = (data?.guideOrder || [])
+                .filter((item) => !item.scene || item.scene === documentScene)
+                .map((item) => ({ ...item, scene: item.scene || documentScene }));
+            const newGuideOrder = scopedGuideOrder.length
+                ? scopedGuideOrder
                 : Array.from(new Set(docs.map((d) => d.guide || 'default'))).map((guide, index) => ({
+                      scene: documentScene,
                       guide,
                       order: index,
                   }));
 
-            const existingCategoryOrder = data?.categoryOrder || [];
+            const existingCategoryOrder = (data?.categoryOrder || [])
+                .filter((item) => !item.scene || item.scene === documentScene)
+                .map((item) => ({
+                    ...item,
+                    scene: item.scene || documentScene,
+                }));
             const newCategoryOrder = existingCategoryOrder.length
                 ? existingCategoryOrder
-                : docs.reduce<{ guide: string; category: string; order: number }[]>((acc, doc) => {
+                : docs.reduce<{ scene: DocumentScene; guide: string; category: string; order: number }[]>((acc, doc) => {
                       const guide = doc.guide || 'default';
                       const category = doc.category || 'uncategorized';
                       if (!acc.find((c) => c.guide === guide && c.category === category)) {
                           const existingForGuide = acc.filter((c) => c.guide === guide);
                           acc.push({
+                              scene: documentScene,
                               guide,
                               category,
                               order: existingForGuide.length,
@@ -665,7 +682,7 @@ const AdminPanel: React.FC = () => {
                     setExpandedCategories(new Set([firstCategory.category]));
                     if (firstCategory.documents.length > 0) {
                         const firstDoc = firstCategory.documents[0];
-                        void handleSelectDocument(firstDoc.slug);
+                        void handleSelectDocument(firstDoc.slug, documentScene);
                     }
                 }
             }
@@ -674,14 +691,14 @@ const AdminPanel: React.FC = () => {
         } finally {
             setIsLoadingDocuments(false);
         }
-    }, [handleSelectDocument]);
+    }, [documentScene, handleSelectDocument]);
 
     // 关闭文档弹窗
     const closeDocumentModal = () => {
         setShowDocumentModal(false);
         setDocumentEditingSlug(null);
         setUploadFile(null);
-        setDocumentForm({ title: '', guide: '', category: '', slug: '', order: 0 });
+        setDocumentForm({ title: '', scene: documentScene, guide: '', category: '', slug: '', order: 0 });
         setDocumentMarkdown('');
         setDocumentFormError('');
     };
@@ -694,11 +711,12 @@ const AdminPanel: React.FC = () => {
         setDocumentFormError('');
 
         try {
-            const response = await documentApi.getDocument(slug);
+            const response = await documentApi.getDocument(slug, documentScene);
             const data = response.data?.data;
             if (data) {
                 setDocumentForm({
                     title: data.title || '',
+                    scene: data.scene || documentScene,
                     guide: data.guide || '',
                     category: data.category || '',
                     slug: data.slug || '',
@@ -710,7 +728,7 @@ const AdminPanel: React.FC = () => {
             toast.error('加载文档详情失败');
             closeDocumentModal();
         }
-    }, []);
+    }, [documentScene]);
 
     // 保存文档（新增/编辑）
     const handleSaveDocument = useCallback(async () => {
@@ -725,6 +743,7 @@ const AdminPanel: React.FC = () => {
                 setDocumentFormError('');
                 await documentApi.updateDocument(documentEditingSlug, {
                     title: documentForm.title.trim(),
+                    scene: documentForm.scene,
                     markdown: documentMarkdown,
                     guide: documentForm.guide.trim() || undefined,
                     category: documentForm.category.trim() || undefined,
@@ -772,6 +791,7 @@ const AdminPanel: React.FC = () => {
             // 构建 FormData
             const formData = new FormData();
             formData.append('file', uploadFile);
+            formData.append('scene', documentForm.scene);
             if (documentForm.title.trim()) {
                 formData.append('title', documentForm.title.trim());
             }
@@ -1796,13 +1816,34 @@ const AdminPanel: React.FC = () => {
 
                         {activeTab === 'documents' && (
                             <div className={styles.panelStack}>
+                                <div className={styles.documentSceneSwitcher} role="tablist" aria-label="文档场景">
+                                    {DOCUMENT_SCENE_OPTIONS.map((option) => (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={documentScene === option.value}
+                                            className={`${styles.documentSceneButton} ${documentScene === option.value ? styles.documentSceneButtonActive : ''}`}
+                                            onClick={() => {
+                                                if (documentScene === option.value) return;
+                                                setDocumentScene(option.value);
+                                                setSelectedDocumentSlug(null);
+                                                setSelectedDocumentDetail(null);
+                                                setExpandedGuides(new Set());
+                                                setExpandedCategories(new Set());
+                                            }}
+                                        >
+                                            {option.label}
+                                        </button>
+                                    ))}
+                                </div>
                                     <button
                                         type="button"
                                         className={styles.primaryGhostButton}
                                         onClick={() => {
                                             setShowDocumentModal(true);
                                             setUploadFile(null);
-                                            setDocumentForm({ title: '', guide: '', category: '', slug: '', order: 0 });
+                                        setDocumentForm({ title: '', scene: documentScene, guide: '', category: '', slug: '', order: 0 });
                                         }}
                                     >
                                         新增文档
@@ -1935,7 +1976,11 @@ const AdminPanel: React.FC = () => {
                                             <article className={styles.documentPreviewCard}>
                                                 <header className={styles.documentPreviewHeader}>
                                                     <div className={styles.documentPreviewInfo}>
-                                                        <div className={styles.documentPreviewMeta}>
+                                                    <div className={styles.documentPreviewMeta}>
+                                                        <span className={styles.documentPreviewMetaItem}>
+                                                            <span className={styles.documentMetaLabel}>场景</span>
+                                                            <span className={styles.documentMetaValue}>{selectedDocumentDetail.scene}</span>
+                                                        </span>
                                                             <span className={styles.documentPreviewMetaItem}>
                                                                 <span className={styles.documentMetaLabel}>指南</span>
                                                                 <span className={styles.documentMetaValue}>{selectedDocumentDetail.guide || 'default'}</span>
@@ -2002,6 +2047,18 @@ const AdminPanel: React.FC = () => {
                                         </button>
                                     </div>
                                     <div className={`${styles.linkInsertForm} ${styles.documentModalBody}`}>
+                                        <label className={styles.fieldLabel}>
+                                            文档场景
+                                            <select
+                                                className={styles.textInput}
+                                                value={documentForm.scene}
+                                                onChange={(e) => setDocumentForm((prev) => ({ ...prev, scene: e.target.value as DocumentScene }))}
+                                            >
+                                                {DOCUMENT_SCENE_OPTIONS.map((option) => (
+                                                    <option key={option.value} value={option.value}>{option.label}</option>
+                                                ))}
+                                            </select>
+                                        </label>
                                         {documentEditingSlug ? (
                                             // 编辑模式：直接编辑 Markdown
                                             <>

@@ -1,6 +1,5 @@
 import { Alert } from 'antd';
 import { ArrowRight, BookOpen, Gamepad2, Sparkles, Upload } from 'lucide-react';
-import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Layout/Navbar';
 import MobileBottomNav from '../components/Layout/MobileBottomNav';
@@ -26,7 +25,7 @@ export default function HostedGames() {
                 <p>根据游戏的运行方式选择接入类型。三种模式互相独立，上传位置、平台能力和运行地址也不同。</p>
               </div>
             </div>
-            <button type="button" className={styles.developerDocsButton} onClick={() => toast('开发者文档即将开放')}>
+            <button type="button" className={styles.developerDocsButton} onClick={() => navigate('/document?scene=hosted-games')}>
               <BookOpen size={17} aria-hidden="true" />
               <span>开发者文档</span>
             </button>

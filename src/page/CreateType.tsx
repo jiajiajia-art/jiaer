@@ -354,7 +354,7 @@ const CreateType: React.FC = () => {
               <button
                 type="button"
                 className={pageStyles.helpBtn}
-                onClick={() => navigate('/document')}
+                onClick={() => navigate('/document?scene=create')}
                 aria-label={t('createGame.howToStart')}
                 title={t('createGame.howToStart')}
               >
