@@ -103,7 +103,7 @@ const STEPS = [
   { label: "剧本基调与世界书", ask: "先帮我写一段完整剧本基调（包含世界设定与叙事口吻），再补几条常驻世界书。" },
   { label: "地图地点", ask: "根据世界观设计 6~10 个地点（rooms，含出口连通）和开局地点。" },
   { label: "NPC", ask: "设计 6~8 个性格鲜明、彼此有关系的 NPC，分布在各个地点。" },
-  { label: "属性 / 建角", ask: "先按世界观设计 2~6 个自定义属性（customAttrs，含说明、范围、初始值与分档），再设计建角页：人物线路 creation.paths 与对应 identities、家庭背景、外形风格，加成写到自定义属性上。" },
+  { label: "属性 / 建角", ask: "先按世界观设计 2~6 个自定义属性（customAttrs，含说明、范围、初始值与分档），再设计建角页：填写默认建角字段 creation.builtin 和作品所需的自定义字段 creation.fields。" },
   { label: "事件与世界书", ask: "补充 6 个以上固定事件 / 条件邂逅，以及关键词触发的世界书条目。" },
   { label: "结局", ask: "设计 4~6 个差异明显的结局（endings）。" },
 ];
@@ -162,7 +162,7 @@ ${draftContext(draft)}
 回复规则：
 1. 先用中文简短说明本轮改动了哪些玩法、还想追问什么（不超过 150 字）。
 2. 然后输出一个 \`\`\`json 代码块：{"manifest":{"name":"","description":"","id":"小写英文id"},"content":{...本轮新增或修改的字段}}。数组条目必须带 id；删除条目用 content 外的 "remove":{"字段名":["id"]}。
-3. 只追问不改动时可不输出代码块。数值平衡以各属性自己的 min~max 为准；名气数百、口碑 0~100。`;
+3. 首轮优先做一个可试玩的循环，写清触发条件、玩家操作、结算效果和后续机会。先定义新增属性，再在同一轮提交引用它的规则。只在缺失信息会改变核心机制时追问，追问时不提交补丁。数值以各属性自己的 min~max 为准。`;
 
 const SYS = (draft: Mod) => `你是文字模拟游戏编辑器的模组设计师，帮助创作者用对话做「世界观模组」。
 模组是纯 JSON 数据，引擎读取它来替换题材。结构参考模板（字段均可省略）：
@@ -205,6 +205,16 @@ function mergeContent(base: ModContent, patch: Record<string, unknown>): ModCont
 
 type Patch = { manifest?: Partial<Mod>; content?: Record<string, unknown>; remove?: Record<string, string[]> };
 
+function checkedPatch(value: unknown): Patch | "bad" {
+  const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  if (!record(value) || !["manifest", "content", "remove"].some((key) => key in value)) return "bad";
+  if (["manifest", "content", "remove"].some((key) => key in value && !record(value[key]))) return "bad";
+  if (record(value.remove) && Object.values(value.remove).some((ids) => !Array.isArray(ids) || ids.some((id) => typeof id !== "string"))) return "bad";
+  const manifest = value.manifest;
+  if (record(manifest) && ["id", "name", "description"].some((key) => key in manifest && typeof manifest[key] !== "string")) return "bad";
+  return value as Patch;
+}
+
 /* 工具调用：模型直接以结构化参数提交模组补丁 */
 const PATCH_TOOL: ToolDef = {
   name: "apply_mod_patch",
@@ -222,8 +232,9 @@ const TOOL_RULE = "\n\n若接口支持工具调用：请改为调用 apply_mod_p
 
 function patchFromText(raw: string): Patch | "bad" | null {
   const m = raw.match(/```(?:json)?\s*([\s\S]*?)```/) ?? raw.match(/```(?:json)?\s*([\s\S]*)$/);
-  if (!m) return null;
-  try { const p = parseJson(m[1].trim()); return p && typeof p === "object" ? p : "bad"; } catch { return "bad"; }
+  const candidate = m?.[1].trim() ?? raw.trim();
+  if (!m && !candidate.startsWith("{")) return null;
+  try { return checkedPatch(parseJson(candidate)); } catch { return "bad"; }
 }
 
 function applyPatch(draft: Mod, p: Patch | "bad" | null, baseContent?: Content): Mod | "bad" | null {
@@ -235,7 +246,16 @@ function applyPatch(draft: Mod, p: Patch | "bad" | null, baseContent?: Content):
   if ((p.content && "phoneAppsCfg" in p.content || p.remove?.phoneAppsCfg) && draft.content.phoneAppsCfg == null) {
     draft = { ...draft, content: { ...draft.content, phoneAppsCfg: installedPlatformAppIds(undefined).map((id) => ({ id })) } };
   }
-  const patchContent = p.content ? materializeOverrides(p.content, draft.content as Content, baseContent) : undefined;
+  const incoming = p.content ? { ...p.content } : undefined;
+  if (incoming?.creation && typeof incoming.creation === "object" && !Array.isArray(incoming.creation)) {
+    const creation = { ...incoming.creation };
+    delete creation.paths;
+    delete creation.pathTitle;
+    delete creation.pathIntro;
+    delete creation.pathPicker;
+    incoming.creation = creation;
+  }
+  const patchContent = incoming ? materializeOverrides(incoming, draft.content as Content, baseContent) : undefined;
   let content = patchContent ? mergeContent(draft.content, patchContent) : draft.content;
   if (p.remove) {
     const c: Record<string, unknown> = { ...content };
@@ -259,7 +279,7 @@ const nOf = (v: unknown) => (Array.isArray(v) ? v.length : v && typeof v === "ob
 function tally(m: Mod): [string, number][] {
   const c = m.content;
   return [
-    ["世界观", c.prompt ? 1 : 0], ["地点", nOf(c.rooms)], ["人物", nOf(c.npcs)], ["人物线路", nOf(c.creation?.paths)],
+    ["世界观", c.prompt ? 1 : 0], ["地点", nOf(c.rooms)], ["人物", nOf(c.npcs)],
     ["事件", nOf(c.events) + nOf(c.fixedEvents) + nOf(c.encounters)], ["世界书", nOf(c.worldBook)], ["结局", nOf(c.endings)], ["平衡", nOf(c.tuning) + nOf(c.stats)],
   ];
 }
@@ -324,6 +344,8 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
     ? (mods.find((x) => x.id === depId)?.name ?? depId)
     : (baseMod?.name ?? "空白叠加底");
   const authorWorlds = mods.filter((x) => x.kind === "world" && !x.builtin && x.id !== "ent");
+  /** 功能注释：玩法创作优先列出已开启创意工坊的世界 */
+  const workshopWorlds = authorWorlds.filter((x) => x.content?.workshop?.enabled);
   // 功能注释：玩法 Mod 可引用底层世界已定义的属性
   const baseAttrs: unknown[] = play ? [baseMod?.content?.customAttrs] : [];
   const baseContent = play ? (baseMod?.content as Content | undefined) : undefined;
@@ -376,7 +398,9 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
     if (!t || busy) return;
     const cfg = loadConfig();
     if (!isConfigured(cfg)) { setErr("需要先在菜单「AI 配置」里接入模型。"); return; }
-    const hist = [...turns, { role: "user", text: t } as Turn];
+    const hist = lastFailed === t && turns.at(-1)?.failed && turns.at(-2)?.text === t
+      ? turns.slice(0, -1)
+      : [...turns, { role: "user", text: t } as Turn];
     const t0 = Date.now();
     setTurns(hist); setInput(""); setBusy(true); setErr(""); setLastFailed(null); setStarted(t0);
     try {
@@ -385,7 +409,7 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
       let r = await completeWithTools(cfg, msgs, [PATCH_TOOL]);
       const pick = (x: typeof r): Patch | "bad" | null => {
         const c = x.calls.find((k) => k.name === PATCH_TOOL.name);
-        if (c) return c.args && typeof c.args === "object" ? (c.args as Patch) : "bad";
+        if (c) return checkedPatch(c.args);
         return patchFromText(x.text);
       };
       let patch = pick(r);
@@ -411,7 +435,7 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
       }
       const warn = audit && !auditOk(audit) ? `\n\n属性检查：\n${describeAudit(audit)}` : "";
       const raw = (r.text.trim() || (patch && patch !== "bad" ? "已按要求修改草稿。" : "")) + warn;
-      let patched = applyPatch(draft, patch, baseContent);
+      let patched = play && audit && !auditOk(audit) ? "bad" as const : applyPatch(draft, patch, baseContent);
       // 功能注释：玩法包只扩展玩法——剥掉世界本体字段并告知作者；改到底层世界已有条目的标记 override
       let guardNote = "";
       if (play && patched && patched !== "bad") {
@@ -421,7 +445,9 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
       }
       // 玩法 Mod 始终保持叠加包 + 追加合并，避免 AI 改掉 kind
       const next = patched && patched !== "bad" && (target ? { ...patched, kind: target.mod.kind, id: target.mod.id } : play ? { ...patched, kind: "addon" as const, slotMerge: "merge" as const } : patched) || patched;
-      const ok = next && next !== "bad" ? healWorkshopDraft(next) : null;
+      const healed = next && next !== "bad" ? healWorkshopDraft(next) : null;
+      const ok = healed && JSON.stringify(healed) !== JSON.stringify(draft) ? healed : null;
+      if (next === "bad") setLastFailed(t);
       if (ok) {
         setDraft(ok);
         if (livePreview || embedInShell) pushLivePreview(ok);
@@ -431,13 +457,15 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
       const diff = ok ? (play ? playDiff(draft, ok) : diffOf(draft, ok)) : undefined;
       setTurns([...hist, {
         role: "assistant",
-        text: visible(raw + guardNote) || (ok ? "已按要求写入玩法草稿。" : "这轮没有可用补丁。"),
+        text: next === "bad" ? `这轮修改未写入草稿。${warn || "补丁格式无效，可以重试。"}`
+          : !ok && patch ? `这轮没有可应用的修改。${guardNote}`
+          : visible(raw + guardNote) || (ok ? "已按要求写入草稿。" : "这轮没有可应用的修改。"),
         patch: !!ok,
         diff,
         bad: next === "bad",
         files,
         ms: Date.now() - t0,
-        failed: !ok,
+        failed: next === "bad",
         changes: filesToChanges(files, diff),
       }]);
     } catch (e) {
@@ -474,6 +502,19 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
     let healed = healWorkshopDraft({ ...draft, builtin: undefined });
     // 功能注释：旧草稿可能残留世界本体字段；玩法包保存时一并剥掉
     if (play) healed = { ...healed, content: stripForbiddenPlayFields(healed.content).content };
+    // 功能注释：平台入口创作玩法须绑定已开启创意工坊的世界
+    if (play && embedInShell) {
+      const baseId = healed.dependencies?.[0];
+      if (!baseId) {
+        setErr("请先选择已开启创意工坊的世界");
+        return;
+      }
+      const base = mods.find((x) => x.id === baseId);
+      if (!base?.content?.workshop?.enabled) {
+        setErr(`「${base?.name || baseId}」尚未开启创意工坊。请先到该作品编辑器勾选后再保存。`);
+        return;
+      }
+    }
     const r = importModJson(JSON.stringify(healed));
     if (!r.ok) { setErr(r.errors.join("；")); return; }
     if (!target) removeGlobal(LS_OF[mode]);
@@ -492,7 +533,7 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
   const playQuick = playQuickFromSteps();
   const worldSelect = play ? (
     <label className="wg-play-field text-[11.5px] text-ink-soft">
-      <span className="shrink-0">用在哪个世界</span>
+      <span className="shrink-0">{embedInShell ? "世界" : "用在哪个世界"}</span>
       <select
         className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2 py-1 text-[12px] text-ink outline-none focus:border-jade"
         value={depId}
@@ -502,12 +543,21 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
           setDraft({ ...draft, dependencies: v ? [v] : [] });
         }}
       >
-        <option value="">先不绑世界（空白底）</option>
-        {authorWorlds.length === 0 ? (
+        <option value="">{embedInShell ? "选择工坊世界" : "先不绑世界（空白底）"}</option>
+        {workshopWorlds.length === 0 && authorWorlds.length === 0 ? (
           <option value="" disabled>还没有已保存的世界</option>
-        ) : (
-          authorWorlds.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)
-        )}
+        ) : null}
+        {workshopWorlds.length === 0 && authorWorlds.length > 0 ? (
+          <option value="" disabled>暂无开启创意工坊的世界——请先到编辑器勾选</option>
+        ) : null}
+        {workshopWorlds.map((x) => (
+          <option key={x.id} value={x.id}>{x.name}</option>
+        ))}
+        {!embedInShell
+          ? authorWorlds.filter((x) => !x.content?.workshop?.enabled).map((x) => (
+            <option key={x.id} value={x.id}>{x.name}（未开工坊）</option>
+          ))
+          : null}
       </select>
     </label>
   ) : null;
@@ -533,23 +583,7 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
           <div className="wg-play-bar-actions">
             <button type="button" className={`${btn} !border-transparent bg-jade !text-white`} disabled={problems.length > 0 || busy} onClick={save}>{target && !target.isNew ? "保存修改" : "保存玩法"}</button>
             <button type="button" className={btn} disabled={!history.length || busy} onClick={undo}>撤销{history.length ? ` ${history.length}` : ""}</button>
-            {!!turns.length && !busy ? (
-              <button type="button" className={btn} onClick={() => setTurns([])}>新对话</button>
-            ) : null}
-            {!target ? (
-              <button type="button" className={btn} disabled={busy} onClick={async () => { if (await confirm("清空草稿和对话，重新开始？", { ok: "重新开始" })) { setDraft(blank(mode, defaultPlayBase)); setTurns([]); } }}>清空草稿</button>
-            ) : null}
           </div>
-        </div>
-        <div className="wg-play-meta">
-          <p className="wg-play-meta-line">
-            <span className="font-semibold text-ink">{draft.name || "未命名玩法"}</span>
-            <span className="mx-1.5 text-ink-soft/50">·</span>
-            {playTally(draft).map(([k, v]) => `${k} ${v}`).join(" · ")}
-            <span className="mx-1.5 text-ink-soft/50">·</span>
-            SDK {PLAY_MOD_SDK_VERSION}
-          </p>
-          <AiModelBillingBadge mode="personal" />
         </div>
         {problems.length > 0 ? <p className="px-0.5 text-[11px] text-danger">待修正：{problems.slice(0, 3).join("；")}</p> : null}
         {!ai ? (
@@ -571,6 +605,7 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
                       : `用平常说话加玩法；绑在「${baseName}」上，不改人物和地点`}
                 </p>
               </div>
+              <div className="shrink-0"><AiModelBillingBadge mode="personal" /></div>
             </div>
             <ChatThread
               className="min-h-0 flex-1 rounded-2xl border border-line bg-paper/40 px-2"
@@ -643,9 +678,16 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
               <span className="flex-1" />
               <button type="button" className={btn} disabled={busy} onClick={() => pushLivePreview(draft)}>刷新预览</button>
             </div>
+            <p className="wg-play-meta-line">
+              <span className="font-semibold text-ink">{draft.name || "未命名玩法"}</span>
+              <span className="mx-1.5 text-ink-soft/50">·</span>
+              {playTally(draft).map(([k, v]) => `${k} ${v}`).join(" · ")}
+              <span className="mx-1.5 text-ink-soft/50">·</span>
+              SDK {PLAY_MOD_SDK_VERSION}
+            </p>
             {sideTab === "preview" ? (
               <div className="wg-draft-card rounded-2xl border border-line p-2.5">
-                <ModPreviewPanel modContent={draft.content as Content} baseContent={baseContent} onPlaytest={playtest} playtestIssues={playtestIssues} />
+                <ModPreviewPanel modContent={draft.content as Content} baseContent={baseContent} />
               </div>
             ) : (
               <ModAssetsPanel

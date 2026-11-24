@@ -18,7 +18,7 @@ import {
 } from "../lib/platformAvatarLibrary";
 import type { AvatarSlot } from "../lib/types";
 import AiImageGen, { type AiImageGenPhase } from "./AiImageGen";
-import { NPC_AVATAR_GEN_SIZE } from "../lib/editorImagePrompts";
+import { buildNpcAvatarPromptParts, NPC_AVATAR_GEN_SIZE } from "../lib/editorImagePrompts";
 
 /* 游玩端头像选择：本地上传 / 创作者头像库 / 系统头像库 / AI 生图；点头像即使用；系统库支持风格包/标签筛选 */
 type Tab = "creator" | "system" | "gen";
@@ -53,12 +53,14 @@ function tabIsLoosePool(pool: AvatarSource): boolean {
   return pool.source === "mine" || !PLATFORM_AVATAR_GROUPS.some((g) => g.name === pool.name);
 }
 
-export default function AvatarLibraryPicker({ name, current, onPick, onUpload, onClose, slot, taken }: {
+export default function AvatarLibraryPicker({ name, current, onPick, onUpload, onClose, slot, taken, appearance }: {
   name: string; current?: string; onPick: (url: string) => void; onUpload: () => void; onClose: () => void;
+  appearance?: Parameters<typeof buildNpcAvatarPromptParts>[0];
   slot?: AvatarSlot | null;
   /** 本剧已经用过的头像键（u:地址 / id:条目）。当前这个人自己的不传进来 */
   taken?: ReadonlySet<string>;
 }) {
+  const avatarPrompt = buildNpcAvatarPromptParts(appearance ?? {});
   const [rev, bump] = useState(0);
   const [systemLoading, setSystemLoading] = useState(false);
   const [systemError, setSystemError] = useState("");
@@ -134,8 +136,8 @@ export default function AvatarLibraryPicker({ name, current, onPick, onUpload, o
     return [{ id: "", label: "全部时代" }, ...list];
   }, [system]);
   const tabs: { k: Tab; l: string; n?: number }[] = [
-    { k: "creator", l: "创作者头像库", n: creator.reduce((a, p) => a + (p.images?.length ?? 0), 0) },
-    { k: "system", l: "系统头像库", n: system.reduce((a, p) => a + (p.images?.length ?? 0), 0) },
+    { k: "creator", l: "创作者头像", n: creator.reduce((a, p) => a + (p.images?.length ?? 0), 0) },
+    { k: "system", l: "系统头像", n: system.reduce((a, p) => a + (p.images?.length ?? 0), 0) },
     { k: "gen", l: "生图" },
   ];
 
@@ -147,34 +149,29 @@ export default function AvatarLibraryPicker({ name, current, onPick, onUpload, o
       title={tab === "gen" ? (genPhase === "done" ? `「${name}」头像 · 生成结果` : `AI 生成「${name}」头像`) : `选择${name}的头像`}
       onClose={onClose}
       locked={genBusy}
-      panelClassName={tab === "gen" ? "max-w-[28rem]" : undefined}
+      panelClassName="ui-dialog-compact"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1 rounded-2xl bg-[#f6f1ef] p-1 ring-1 ring-black/5">
+      <div className="grid min-w-0 grid-cols-2 gap-1 rounded-2xl border border-line bg-paper-2 p-1 min-[420px]:grid-cols-[1.35fr_1.2fr_0.65fr_1fr]">
           {tabs.map((t) => (
             <button
               key={t.k}
               type="button"
+              aria-pressed={tab === t.k}
               disabled={genBusy && t.k !== "gen"}
               onClick={() => { setTab(t.k); setPoolPick(""); if (t.k !== "gen") setGenPhase("edit"); }}
-              className={`rounded-xl px-3 py-1.5 text-[12px] font-bold transition disabled:opacity-40 ${
+              className={`min-w-0 min-h-10 whitespace-normal break-words rounded-xl px-1.5 py-1.5 text-[12px] font-bold leading-snug transition disabled:opacity-40 ${
                 tab === t.k
-                  ? "bg-white text-[color:var(--jade)] shadow-[0_1px_3px_rgba(40,20,30,0.12)] ring-1 ring-[color:var(--jade)]/25"
-                  : "text-ink-soft hover:bg-white/70 hover:text-ink"
+                  ? "bg-jade/10 text-ink ring-1 ring-inset ring-jade/50"
+                  : "text-ink-soft hover:bg-paper hover:text-ink"
               }`}
             >
               {t.l}{t.n != null ? <span className="ml-1 font-semibold opacity-60">{t.n}</span> : null}
             </button>
           ))}
-        </div>
-        {tab !== "gen" && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" onClick={onUpload}
-              className="rounded-full border border-line bg-white px-3 py-1.5 text-[12px] font-semibold text-ink transition hover:border-[color:var(--jade)] hover:text-[color:var(--jade)]"
-              title="支持裁切与预览，非 1:1 须裁切后使用"
-            >本地上传</button>
-          </div>
-        )}
+          <button type="button" onClick={onUpload} disabled={genBusy}
+            className="min-h-10 min-w-0 rounded-xl px-1.5 py-1.5 text-[12px] font-bold leading-snug text-ink-soft transition hover:bg-paper hover:text-ink disabled:opacity-40"
+            title="支持裁切与预览，非 1:1 须裁切后使用"
+          >本地上传</button>
       </div>
       {tab === "creator" && poolNames.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="选择头像池">
@@ -210,7 +207,9 @@ export default function AvatarLibraryPicker({ name, current, onPick, onUpload, o
             bare
             size={NPC_AVATAR_GEN_SIZE}
             placeholder="描述头像：性别、年龄感、发型、面容、衣着、表情……"
-            initialPrompt=""
+            initialParts={avatarPrompt.subject ? avatarPrompt : buildNpcAvatarPromptParts({
+              appearancePrompt: "面容清晰，表情自然",
+            })}
             initialRefs={current ? [current] : undefined}
             autoRun={false}
             autoApply={false}
@@ -291,7 +290,7 @@ export default function AvatarLibraryPicker({ name, current, onPick, onUpload, o
               当前标签下没有头像，试试换一组筛选。
             </p>
           ) : (
-            <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
+            <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(72px,100%),1fr))] gap-2 sm:grid-cols-6">
               {filteredPools.flatMap((p) =>
                 (Array.isArray(p.images) ? p.images : []).filter((url) => {
                   if (!taken?.size) return true;

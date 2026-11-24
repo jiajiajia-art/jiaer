@@ -9,7 +9,7 @@ const STRING_FIELD_KEYS = new Set([
   "id", "name", "label", "title", "desc", "bio", "role", "gender", "relation",
   "content", "brief", "detail", "src", "prompt", "memory", "event", "note",
   "subject", "body", "text", "hint", "icon", "version", "author", "description",
-  "startDate", "startRoom", "weather", "platformAutoplay", "phoneHomeWallpaper", "phoneCommSkin",
+  "startDate", "datePrefix", "startRoom", "weather", "platformAutoplay", "phoneHomeWallpaper", "phoneCommSkin",
   "pickTitle", "currency", "freeLabel", "perksLabel", "unlockHint", "group",
   "replyPrompt", "badge", "city", "placeholder", "tag", "blurb", "about",
   "genre", "type", "avatarVariant", "avatar", "summary", "html", "page", "image", "video",
@@ -38,7 +38,7 @@ const ARRAY_FIELD_KEYS = new Set([
   "worldBook", "income", "gameRules", "storylines", "sidelines", "lookRules", "playModInstalls",
   "worldRules", "navTabs", "phoneAppsCfg", "bgm", "audio", "audioRefs", "platformAudioRefs", "musicOrder", "cgs",
   "factions", "locations", "styles", "identities", "backgrounds", "directions",
-  "zodiacs", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "trainings", "sideJobs", "bills", "customAttrs",
+  "zodiacs", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "trainings", "sideJobs", "customAttrs",
   "paths", "fields", "choices", "keywords", "tags", "paragraphs", "nodes",
   "modes", "apps", "acts", "shop", "works", "roam", "options", "conds", "effects",
   "members", "chars", "regions", "lore", "choose", "fixed",
@@ -143,6 +143,18 @@ function deepCoerceContent(value: unknown, keyHint = ""): unknown {
   const src = value as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(src)) {
+    if (keyHint === "gradeDim" && k === "src") {
+      if (v && typeof v === "object" && !Array.isArray(v)) out[k] = deepCoerceContent(v);
+      continue;
+    }
+    if (k === "bills") {
+      if (Array.isArray(v)) {
+        out[k] = { weekly: v.map((row) => deepCoerceContent(row)) };
+      } else if (v && typeof v === "object") {
+        out[k] = deepCoerceContent(v);
+      }
+      continue;
+    }
     if (k === "startMet") {
       const met = normalizeStartMetList(v);
       if (met) out[k] = met;
@@ -213,7 +225,7 @@ function deepCoerceContent(value: unknown, keyHint = ""): unknown {
       const stringLists = new Set(["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom", "stylePacks", "audioRefs", "platformAudioRefs", "musicOrder", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "phoneAppsExtra", "dependencies"]);
       out[k] = stringLists.has(k)
         ? (coerceStringList(arr) ?? [])
-        : arr.map((row) => deepCoerceContent(row));
+        : arr.map((row) => deepCoerceContent(row, k === "gradeDims" ? "gradeDim" : ""));
       continue;
     }
     if (k === "terms" || k === "labels" || k === "familyVoices") {

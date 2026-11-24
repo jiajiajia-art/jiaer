@@ -47,7 +47,7 @@ export default function ArtStylePicker({ value, onChange, disabled }: {
             className={`flex min-w-0 items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
               on
                 ? "border-[color:var(--jade)] bg-[color:var(--jade)]/10 ring-1 ring-[color:var(--jade)]/35"
-                : "border-line bg-white hover:border-[color:var(--jade)]/45"
+                : "border-line bg-paper hover:border-[color:var(--jade)]/45"
             }`}
           >
             <Sample p={p} className="h-6 w-6 shrink-0 rounded-full" />

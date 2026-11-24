@@ -7,6 +7,7 @@ import { IconClose, IconSpark } from "../lib/icons";
 import ContractDoc from "./ContractDoc";
 import { worldItemById as itemById } from "../mods/registry";
 import { findCustomItem } from "../game/mapedits";
+import { wallet } from "../game/wallet";
 
 const ACTION_LABEL = { use: "使用", gift: "赠送", discard: "丢弃" };
 
@@ -124,20 +125,27 @@ export default function Backpack({ onClose, onAction, embedded = false }: { onCl
         return (
           <div className="ui-overlay z-[60]" onClick={() => setOpenItem(null)}>
             <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={it.name} className="ui-sheet ui-dialog ui-dialog-game animate-pop">
-              <div className="flex items-center gap-3 px-5 pb-2 pt-5">
-                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-black/[0.04] text-[24px]">{it.icon || <IconSpark size={24} />}</span>
-                <div className="min-w-0 flex-1"><p className="truncate text-[16px] font-bold text-ink">{it.name}</p>{it.price ? <p className="text-[12px] text-gold">价值 ¥{it.price}</p> : null}</div>
+              <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-coral/20 bg-gradient-to-br from-coral/15 to-gold/10 text-[22px] text-coral">{it.icon || <IconSpark size={22} />}</span>
+                <div className="min-w-0 flex-1 self-center">
+                  <h3 className="break-words font-serif text-[18px] font-bold leading-tight text-ink">{it.name}</h3>
+                  <p className="mt-1 text-[12px] text-ink-soft">
+                    持有 {counts.get(openItem) ?? 0} 件{it.price ? ` · 价值 ${wallet.fmt(it.price)}` : ""}
+                  </p>
+                </div>
                 <button onClick={() => setOpenItem(null)} aria-label="关闭" className="ui-icon-btn"><IconClose /></button>
               </div>
-              <div className="ui-dialog-body px-5 pb-5">
-                <p className="mt-1 whitespace-pre-line text-[14px] leading-[1.6] text-ink/85">{it.desc}</p>
+              <div className="ui-dialog-body px-4 pb-4 pt-3 sm:px-5">
+                {it.desc && <p className="whitespace-pre-wrap break-words rounded-xl border border-line bg-paper-2 px-3 py-2.5 text-[14px] leading-relaxed text-ink/90">{it.desc}</p>}
                 {feedback && <p role="alert" className="mt-2 text-[12px] text-coral">{feedback}</p>}
-                {!isOrphan(it) && <div className="mt-4 grid grid-cols-3 gap-2">
+                {!isOrphan(it) && <div className="mt-3 grid grid-cols-3 gap-2">
                   {(["use", "gift", "discard"] as const).map((kind) => (
-                    <button key={kind} type="button" disabled={busy} onClick={() => startAction(kind, openItem)} className="ui-btn ui-btn-soft ui-btn-lg">{ACTION_LABEL[kind]}</button>
+                    <button key={kind} type="button" disabled={busy} onClick={() => startAction(kind, openItem)}
+                      className={`min-h-10 rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-45 ${kind === "use" ? "border-coral/30 bg-coral/10 text-coral enabled:hover:bg-coral/20" : "border-line bg-paper text-ink enabled:hover:bg-paper-2"}`}>
+                      {ACTION_LABEL[kind]}
+                    </button>
                   ))}
                 </div>}
-                <button onClick={() => setOpenItem(null)} className="ui-btn ui-btn-ghost ui-btn-block mt-2">收好</button>
               </div>
             </div>
           </div>

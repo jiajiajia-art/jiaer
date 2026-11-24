@@ -32,6 +32,6 @@ test('美化页_音乐落在①基础不再挂⑤美化', () => {
   assert.doesNotMatch(lookFromSkin, /ModBgmEditor/);
   assert.match(panel, /音乐是世界本体，落在①基础/);
   assert.match(panel, /ModBgmEditor/);
-  assert.match(panel, /可上传、贴链接，或从素材库 \/ 平台曲库选用/);
+  assert.match(panel, /上传音乐，或从素材库与平台曲库选用/);
   assert.doesNotMatch(panel, /g="look" title="音乐"/);
 });

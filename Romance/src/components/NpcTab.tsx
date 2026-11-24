@@ -3,25 +3,23 @@ import { LIVE_PERSON_BY_ID as PERSON_BY_ID_FAC } from "../mods/registry";
 import { liveTerm as T } from "../mods/live";
 import { ProfileTabs } from "./personFields";
 import { ageLabel, birthdayLabel, ownField } from "../lib/npcIdentity";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useGame } from "../store/gameCtx";
-import { divorceBlocked, weddingBlocked, weddingCost, weddingMinAffinity } from "../game/logic";
-import { wallet } from "../game/wallet";
 import { bridgeEnabled, bridgeModes, bridgePerDay, type BridgeMode } from "../game/bridge";
-import { divorceMode, maxSpouses } from "../game/worldRules";
 import type { Npc } from "../lib/types";
 import { affinityLevel, Avatar, Chip, Modal, SectionHead } from "./ui";
-import { IconCheck, IconExternal, IconHeart, IconScroll, IconSend, IconUsers } from "../lib/icons";
+import { IconExternal, IconHeart, IconSend, IconUsers } from "../lib/icons";
 import { ActionTile } from "./personFields";
+import Wedding from "./Wedding";
 import { canConfess, relOf } from "../game/relations";
 import { ROMANCE_ARCS, arcView, canRomance, hasPartner, romanceFixedOff, isFamilyNpc } from "../game/logic";
-import { MOVIE_TITLES, COMPANIES, companyMeta, creditsOf, resumeOf, romanticCapOf, type FamilyRef, type ResumeEvent } from "../worlds/star2005/content";
+import { MOVIE_TITLES, COMPANIES, companyMeta, creditsOf, romanticCapOf, type FamilyRef } from "../worlds/star2005/content";
 import { feature, getWorldNpcs, worldPersonById as profileOf } from "../mods/registry";
 import { locOf } from "../game/mud";
 import { contactsCfg, contactsTitle, groupContactsByStage, metricKey, visibleContactMetrics, type ContactIcon as ContactIconKind, type ContactSrc, type ContactStage } from "../game/contacts";
 import ContactIcon from "./ContactIcon";
 import { FAMILY_NPC_IDS } from "../game/family";
-import { CreditsList, WorksChips, ProfileRelations, ProfileGroup, ResumeTimeline, BondMeterRow, ProfileBio, ProfileMemory, affiliationOf, relationRefsOf } from "./personFields";
+import { CreditsList, WorksChips, ProfileRelations, ProfileGroup, BondMeterRow, ProfileBio, ProfileMemory, affiliationOf, relationRefsOf } from "./personFields";
 import IndustryPageHeader from "./IndustryPageHeader";
 import CustomPersonModal from "./CustomPersonModal";
 import PersonProfile from "./PersonProfile";
@@ -59,18 +57,14 @@ function Section({ title, code, children }: { title: string; code?: string; chil
 
 /* 极简人物行：头像 + 名字 / 阶段词 + 一行身份 · 所属；右侧是作者在人物上方配的卡片数值（条数不限、可隐藏） */
 export type CardMetric = { key: string; icon: ContactIconKind; value: number; tone?: string };
-function PersonCard({ onClick, name, avatar, chip, sub, metrics, dead, dating, mystery }: {
-  onClick: () => void; name: string; avatar?: string; chip: ReactNode; sub: string; metrics: CardMetric[]; dead?: boolean; dating?: boolean; mystery?: boolean;
+function PersonCard({ onClick, name, avatar, chip, sub, metrics, dead, dating }: {
+  onClick: () => void; name: string; avatar?: string; chip: ReactNode; sub: string; metrics: CardMetric[]; dead?: boolean; dating?: boolean;
 }) {
   return (
     <button onClick={onClick} className="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-paper-2 active:bg-paper-2">
       <div className={`relative shrink-0 ${dead ? "opacity-50 grayscale" : ""}`}>
-        {mystery ? (
-          <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-[10px] border border-dashed border-line bg-paper-2 text-[18px] font-black text-ink-soft/55" aria-hidden>?</span>
-        ) : (
-          <Avatar src={avatar} name={name} size={40} editable={false} />
-        )}
-        {dating && !mystery && (
+        <Avatar src={avatar} name={name} size={40} editable={false} />
+        {dating && (
           <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-coral text-white ring-2 ring-paper-2">
             <IconHeart width={9} height={9} />
           </span>
@@ -78,12 +72,12 @@ function PersonCard({ onClick, name, avatar, chip, sub, metrics, dead, dating, m
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <p className={`truncate text-[14px] font-bold ${mystery ? "tracking-[0.2em] text-ink-soft" : "text-ink"}`}>{name}</p>
+          <p className="truncate text-[14px] font-bold text-ink">{name}</p>
           {chip}
         </div>
         <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">{sub}</p>
       </div>
-      {!mystery && metrics.map((m) => (
+      {metrics.map((m) => (
         <span key={m.key} className="flex shrink-0 items-center gap-1 text-[12px] font-semibold tabular-nums"
           style={{ color: m.value < 0 ? "var(--danger)" : TONE_VAR[m.tone ?? "jade"] ?? "var(--ink-soft)" }}>
           <ContactIcon kind={m.icon} />{m.value}
@@ -118,77 +112,6 @@ export function openPerson(id: string) {
   pendingPerson = id;
   window.dispatchEvent(new CustomEvent("star:openperson", { detail: id }));
   window.dispatchEvent(new CustomEvent("star:navtab", { detail: "npc" }));
-}
-
-/* 婚礼入口：已交往 → 举办婚礼；已婚 → 夫妻标记 */
-function Wedding({ pid, name }: { pid: string; name: string }) {
-  const { game, busy, simWedding, simDivorce } = useGame();
-  const [ask, setAsk] = useState(false);
-  if (!game) return null;
-  const s = game.sim;
-  if (s.spouses?.includes(pid)) {
-    const no = divorceBlocked(s, pid);
-    const forbid = divorceMode() === "forbid";
-    return (
-      <div className="space-y-2">
-        <p className="rounded-xl border border-coral/40 bg-coral/10 py-2.5 text-center text-[13.5px] font-bold text-coral">你与{name}已结为夫妻</p>
-        {!forbid && (ask ? (
-          <div className="flex gap-2">
-            <button onClick={() => { setAsk(false); simDivorce(pid); }} disabled={busy || !!no} className="flex-1 rounded-xl border border-danger/50 py-2 text-[12.5px] font-bold text-danger disabled:opacity-50">确认离婚</button>
-            <button onClick={() => setAsk(false)} className="flex-1 rounded-xl border border-line py-2 text-[12.5px] text-ink-soft">再想想</button>
-          </div>
-        ) : (
-          <button onClick={() => setAsk(true)} disabled={busy || !!no} className="w-full text-center text-[11.5px] text-ink-soft transition hover:text-danger disabled:cursor-not-allowed disabled:hover:text-ink-soft">
-            {no || (divorceMode() === "unilateral" ? "提出离婚（单方可离 · 伤感情）" : "协议离婚（对方已同意）")}
-          </button>
-        ))}
-      </div>
-    );
-  }
-  const cost = weddingCost(), minAff = weddingMinAffinity();
-  const funds = wallet.balance(game);
-  const fmt = (n: number) => wallet.fmt(n, game, (x) => `¥${Math.max(0, x).toLocaleString("zh-CN")}`);
-  const why = weddingBlocked(s, pid, s.rel?.[pid] ?? 0, funds, fmt);
-  const max = maxSpouses();
-  const aff = s.rel?.[pid] ?? 0;
-  const checks: [string, boolean][] = max
-    ? [
-        ["已确认恋爱关系", true],
-        [`好感 ≥ ${minAff}（当前 ${aff}）`, aff >= minAff],
-        [max === 1 ? "你目前没有配偶" : `配偶未满 ${max} 位（已有 ${s.spouses?.length ?? 0}）`, (s.spouses?.length ?? 0) < max],
-        [`婚礼费用 ${fmt(cost)}（现有 ${fmt(funds)}）`, funds >= cost],
-      ]
-    : [];
-  // 其余拦截（如同性婚恋禁止）不在清单里，单独提示
-  const extra = why && checks.every(([, ok]) => ok) ? why : "";
-  return (
-    <div className="rounded-2xl border border-coral/25 bg-gradient-to-br from-coral/[0.07] to-gold/[0.05] p-3.5">
-      <div className="mb-2.5 flex items-center gap-2">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-coral/15 text-coral"><IconHeart width={15} height={15} aria-hidden /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13.5px] font-bold text-ink">你与{name}正在交往</span>
-          <span className="block text-[11px] text-ink-soft">{max ? "条件齐了，就可以谈婚论嫁" : "这个世界没有婚姻制度，你们以伴侣相守"}</span>
-        </span>
-      </div>
-      {checks.length > 0 && (
-        <ul className="mb-3 space-y-1">
-          {checks.map(([t, ok]) => (
-            <li key={t} className={`flex items-center gap-2 text-[12px] ${ok ? "text-ink" : "text-ink-soft"}`}>
-              <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full ${ok ? "bg-jade text-white" : "border border-line"}`}>{ok && <IconCheck width={10} height={10} aria-hidden />}</span>
-              {t}
-            </li>
-          ))}
-        </ul>
-      )}
-      {extra && <p className="mb-2 text-[11.5px] text-danger">{extra}</p>}
-      {max > 0 && (
-        <button onClick={() => simWedding(pid)} disabled={busy || !!why}
-          className="w-full rounded-xl bg-gradient-to-r from-[var(--coral)] to-[var(--gold)] py-2.5 text-[13.5px] font-bold text-white shadow-md transition active:scale-[0.99] disabled:cursor-not-allowed disabled:from-transparent disabled:to-transparent disabled:bg-paper disabled:text-ink-soft disabled:shadow-none disabled:ring-1 disabled:ring-line">
-          {why ? "条件未满足" : `举办婚礼 · ${fmt(cost)}`}
-        </button>
-      )}
-    </div>
-  );
 }
 
 /* 表白卡：好感与心动两条进度，达标才可表白；被世界规则拦截时说明原因 */
@@ -316,9 +239,7 @@ export default function NpcTab() {
     window.addEventListener("star:openperson", on);
     return () => window.removeEventListener("star:openperson", on);
   }, []);
-  const [resumeOpen, setResumeOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [mysteryId, setMysteryId] = useState<string | null>(null);
   if (!game) return null;
   const s = game.sim;
   const metSet = new Set(s.metPeople ?? []);
@@ -395,7 +316,7 @@ export default function NpcTab() {
             return target ? (
               <button
                 key={i}
-                onClick={() => { setSel(target.id); setResumeOpen(false); }}
+                onClick={() => setSel(target.id)}
                 className="rounded-sm border border-dashed border-jade/50 px-2 py-0.5 text-[12px] text-jade transition hover:bg-jade/10"
               >
                 {label} <IconExternal size={10} />
@@ -420,7 +341,7 @@ export default function NpcTab() {
     const affil = isFamily ? "家人" : star ? companyMeta(star.companyId).name : affiliationOf(npc.identity);
     const quickFacts = [genderText, ageText, birthdayLabel(npc), affil].filter(Boolean);
 
-    // 功能注释：资料 / 情感 两页签；能力只读作品配置；关系经营固定三卡（私下联系 / 履历 / 表白）
+    // 功能注释：资料 / 情感 两页签；能力只读作品配置；关系经营包含私下联系与表白
     const profileTabsNode = (
       <ProfileTabs tabs={[
         { id: "info", label: "资料", body: <div>
@@ -435,7 +356,7 @@ export default function NpcTab() {
                   {creditsOf(pid).length > 0 ? (
                     <CreditsList
                       credits={creditsOf(pid)}
-                      onOpenPerson={(id) => { if (game.npcs.some((n) => n.id === id)) { setSel(id); setResumeOpen(false); } }}
+                      onOpenPerson={(id) => { if (game.npcs.some((n) => n.id === id)) setSel(id); }}
                     />
                   ) : (
                     <WorksChips works={works} plain={profile?.worksPlain} />
@@ -451,14 +372,13 @@ export default function NpcTab() {
           <ProfileRelations values={{ 现任: spouseRefsNode, 父母: parentsNode, 子女: childRefsNode }} noParents={rels.noParents} />
           {dead ? (
             <div className="space-y-2 pt-2.5">
-              <p className="text-[13px] text-ink-soft">斯人已逝，档案就此封存。你只能在回忆与履历里与 TA 重逢。</p>
+              <p className="text-[13px] text-ink-soft">斯人已逝，档案就此封存。</p>
             </div>
           ) : (
             <div className="space-y-2.5 pt-2.5">
               {arc && romanceOn && <p className="mb-1 text-[11.5px] font-semibold text-gold">固定角色 · 专属情感长线</p>}
-              <div className={`grid grid-cols-1 gap-2 ${relationsPlayOn ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+              <div className={`grid grid-cols-1 gap-2 ${relationsPlayOn ? "sm:grid-cols-2" : ""}`}>
                 <ActionTile icon={IconSend} tone="coral" title={busy ? "生成中…" : "私下联系"} sub="约 TA 单独见面聊聊" onClick={() => simContact(pid, npc.name)} disabled={busy} />
-                <ActionTile icon={IconScroll} title="履历" sub="生平往来" onClick={() => setResumeOpen(true)} />
                 {relationsPlayOn && (
                   <ActionTile
                     icon={IconHeart}
@@ -506,12 +426,12 @@ export default function NpcTab() {
 
     // 功能注释：人物档案放进弹窗，关掉回到人脉列表，不再整页换成「返回人脉」
     detail = (
-      <Modal panelClassName="ui-dialog-game npc-tab" title={npc.name} onClose={() => { setSel(null); setResumeOpen(false); }}>
+      <Modal panelClassName="ui-dialog-game npc-tab" title={npc.name} onClose={() => setSel(null)}>
       <div className="space-y-3">
         <section className={`rounded-[var(--radius-ui-lg)] border border-line bg-paper p-3.5 shadow-[var(--shadow-ui)] ${dead ? "opacity-80" : ""}`}>
           <div className="flex items-start gap-3.5">
             <div className={`shrink-0 ${dead ? "grayscale" : ""}`}>
-              <Avatar src={npc.avatar} name={npc.name} size={72} square excludeAvatars={[...game.npcs.filter((x) => x.id !== npc.id).map((x) => x.avatar), game.player.avatar]} onPick={dead ? undefined : (d) => setNpcAvatar(npc.id, d)} editable={!dead} />
+              <Avatar src={npc.avatar} name={npc.name} size={72} square uploadDirectly onPick={dead ? undefined : (d) => setNpcAvatar(npc.id, d)} editable={!dead} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -574,7 +494,6 @@ export default function NpcTab() {
           {profileTabsNode}
         </div>
       </div>
-        {resumeOpen && <ResumeModal name={npc.name} pid={pid} onClose={() => setResumeOpen(false)} npc={npc} extra={star ? starResume(star) : undefined} />}
       </Modal>
     );
   }
@@ -583,7 +502,7 @@ export default function NpcTab() {
   const known = game.npcs.filter((n) => metSet.has(n.id) && n.id !== heroId);
 
   const cfg = contactsCfg();
-  type Entry = { id: string; name: string; avatar?: string; sub: string; rel: number; vals: (src: ContactSrc) => number | undefined; dead?: boolean; dating?: boolean; mystery?: boolean };
+  type Entry = { id: string; name: string; avatar?: string; sub: string; rel: number; vals: (src: ContactSrc) => number | undefined; dead?: boolean; dating?: boolean };
   const npcEntries: Entry[] = known.map((n) => {
     const prof = profileOf(n.id);
     const org = npcFactionOf(n.id, PERSON_BY_ID_FAC[n.id]?.factionId)?.name || prof?.org?.trim() || affiliationOf(n.identity);
@@ -631,28 +550,16 @@ export default function NpcTab() {
       mysteryIds.add(n.id);
     }
   }
-  const mysteryEntries: Entry[] = [...mysteryIds].map((id) => ({
-    id,
-    name: "？？？",
-    rel: 0,
-    sub: "尚未结识 · 创作者已设定，登场搭话后才会揭开",
-    mystery: true,
-    vals: () => undefined,
-  }));
-
   const Card = ({ e, stage }: { e: Entry; stage?: ContactStage }) => {
-    const metrics: CardMetric[] = e.mystery ? [] : shownMetrics.flatMap((m) => {
+    const metrics: CardMetric[] = shownMetrics.flatMap((m) => {
       const v = e.vals(m.src);
       return v === undefined || Number.isNaN(v) ? [] : [{ key: metricKey(m.src), icon: m.icon, value: Math.round(v), tone: m.tone }];
     });
     return (
       <PersonCard
-        onClick={() => {
-          if (e.mystery) { setMysteryId(e.id); return; }
-          setSel(e.id);
-        }}
-        name={e.name} avatar={e.avatar} dead={e.dead} dating={e.dating} mystery={e.mystery}
-        chip={e.mystery ? <Chip tone="gold">未结识</Chip> : e.dead ? <Chip tone="danger">已故</Chip> : stage ? <Chip tone={stage.tone}>{stage.label}</Chip> : null}
+        onClick={() => setSel(e.id)}
+        name={e.name} avatar={e.avatar} dead={e.dead} dating={e.dating}
+        chip={e.dead ? <Chip tone="danger">已故</Chip> : stage ? <Chip tone={stage.tone}>{stage.label}</Chip> : null}
         sub={e.sub}
         metrics={metrics}
       />
@@ -667,21 +574,14 @@ export default function NpcTab() {
         action={<button onClick={() => setAddOpen(true)} aria-label="添加人物" className="flex h-8 items-center gap-1 rounded-[8px] border border-coral/40 bg-paper/80 px-2.5 text-[12px] font-bold text-coral transition hover:bg-coral/10"><span className="text-[15px] leading-none">＋</span>添加</button>}
       />
       {addOpen && <CustomPersonModal onClose={() => setAddOpen(false)} />}
-      {mysteryId && (
-        <Modal panelClassName="ui-dialog-game npc-tab" title="？？？" onClose={() => setMysteryId(null)}>
-          <PersonProfile pid={mysteryId} known={false} />
-        </Modal>
-      )}
       {detail}
 
       <div className="mx-auto max-w-2xl px-4 pt-3">
 
-        {entries.length === 0 && mysteryEntries.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line bg-paper-2/40 px-4 py-10 text-center">
-            <span className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-[12px] bg-ink-soft/10 text-[22px] font-black text-ink-soft/55">？</span>
-            <p className="text-[14px] font-bold tracking-[0.18em] text-ink-soft">？？？</p>
-            <p className="mt-2 text-[12.5px] leading-relaxed text-ink-soft">还没结识任何人，作品里也还没有可揭开的角色卡。<br />到各处走走、与人搭话，认识的人才会记入{contactsTitle()}。</p>
-          </div>
+        {entries.length === 0 && mysteryIds.size === 0 ? (
+          <p className="rounded-xl border border-dashed border-line bg-paper-2/40 px-4 py-4 text-center text-[12.5px] text-ink-soft">
+            暂未结识任何人
+          </p>
         ) : (
           <div className="space-y-4">
             {grouped.map((g) => (
@@ -692,107 +592,14 @@ export default function NpcTab() {
                 </div>
               </section>
             ))}
-            {mysteryEntries.length > 0 && (
-              <section>
-                <GroupHead
-                  label="尚未结识"
-                  count={mysteryEntries.length}
-                  hint="创作者写过、但你还没当面结识的人。姓名与面目都以？？？遮住，等你去世界里遇见。"
-                />
-                <div className={LIST}>
-                  {mysteryEntries.map((e) => <Card key={e.id} e={e} />)}
-                </div>
-              </section>
+            {mysteryIds.size > 0 && (
+              <div className="rounded-xl border border-line bg-paper-2/40 px-3.5 py-3">
+                <GroupHead label="尚未结识" count={mysteryIds.size} hint="在世界中结识后，人物档案会显示在人脉里。" />
+              </div>
             )}
           </div>
         )}
       </div>
     </div>
-  );
-}
-
-/* ═══════════════ 履历弹窗：静态生平（可筛选）+ 游戏内互动记录 ═══════════════
- * 生平履历取自内容池，只读、确定性——筛选只做前端过滤，不产生任何新事件、不调用 AI。 */
-/* 艺人履历：出道 + 代表作按年份铺开（确定性派生） */
-function starResume(st: { dir: string; companyId: string; debutYear?: number; works?: number[] }): ResumeEvent[] {
-  const debut = st.debutYear ?? 2005;
-  const works = [...new Set((st.works ?? []).map((w) => MOVIE_TITLES[w % MOVIE_TITLES.length]))];
-  return [
-    { year: debut, type: "出道", title: `以${st.dir}身份出道，签约${companyMeta(st.companyId).name}` },
-    ...works.map((t, i) => ({ year: Math.min(2005, debut + i + 1), type: "作品", title: `主演《${t}》` })),
-  ];
-}
-
-function ResumeModal({ name, pid, onClose, npc, extra }: { name: string; pid: string; onClose: () => void; extra?: ResumeEvent[]; npc: { affinityHistory: { turn: number; delta: number; reason: string }[]; interactions: { turn: number; time: string; text: string }[] } }) {
-  const all = [...resumeOf(pid), ...(extra ?? [])];
-  const known = all.filter((e) => !e.hidden); // hidden=后台存在但玩家尚未得知
-  const hiddenCount = all.length - known.length;
-  const [year, setYear] = useState<string>("all");
-  const [month, setMonth] = useState<string>("all");
-  const [type, setType] = useState<string>("all");
-
-  const years = useMemo(() => Array.from(new Set(known.map((e) => e.year))).sort((a, b) => a - b), [known]);
-  const months = useMemo(() => Array.from(new Set(known.filter((e) => e.month != null).map((e) => e.month!))).sort((a, b) => a - b), [known]);
-  const types = useMemo(() => Array.from(new Set(known.map((e) => e.type))), [known]);
-
-  const filtered = useMemo(() => {
-    const list = known.filter(
-      (e) =>
-        (year === "all" || e.year === Number(year)) &&
-        (month === "all" || e.month === Number(month)) &&
-        (type === "all" || e.type === type),
-    );
-    return list.slice().sort((a, b) => a.year - b.year || (a.month ?? 0) - (b.month ?? 0));
-  }, [known, year, month, type]);
-
-  const filtering = year !== "all" || month !== "all" || type !== "all";
-  const selCls = "rounded-sm border border-dashed border-line bg-paper px-2 py-1 text-[12px] text-ink transition hover:border-jade/60";
-
-  return (
-    <Modal panelClassName="ui-dialog-game npc-tab" title={`${name} · 履历与互动`} onClose={onClose}>
-      <ProfileGroup title={`生平履历 · ${filtered.length} 条`}>
-        {all.length === 0 ? <ResumeTimeline items={[]} /> : (
-          <>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <select value={year} onChange={(e) => setYear(e.target.value)} className={selCls} aria-label="按年份筛选">
-                <option value="all">全部年份</option>
-                {years.map((y) => <option key={y} value={y}>{y} 年</option>)}
-              </select>
-              <select value={month} onChange={(e) => setMonth(e.target.value)} className={selCls} aria-label="按月份筛选">
-                <option value="all">全部月份</option>
-                {months.map((m) => <option key={m} value={m}>{m} 月</option>)}
-              </select>
-              <select value={type} onChange={(e) => setType(e.target.value)} className={selCls} aria-label="按类型筛选">
-                <option value="all">全部类型</option>
-                {types.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
-            <ResumeTimeline
-              items={filtered.map((e) => ({ year: `${e.year}${e.month ? `.${e.month}` : ""}`, title: `${e.title}${e.type ? ` · ${e.type}` : ""}`, detail: e.detail }))}
-              empty="该筛选下没有记录。"
-            />
-            {hiddenCount > 0 && !filtering && (
-              <p className="border-t border-dashed border-line/60 py-2 text-[11.5px] text-ink-soft/70">尚未得知 · 还有 {hiddenCount} 段往事，等你与 TA 相知更深后揭晓。</p>
-            )}
-          </>
-        )}
-      </ProfileGroup>
-
-      <ProfileGroup title={`互动记录 · ${npc.interactions.length} 条`}>
-        <ResumeTimeline items={[...npc.interactions].reverse().map((it) => ({ year: it.time, title: it.text }))} empty="尚无互动。" />
-      </ProfileGroup>
-
-      {npc.affinityHistory.length > 0 && (
-        <ProfileGroup title="好感变动">
-          {[...npc.affinityHistory].reverse().map((h, i) => (
-            <div key={i} className="flex items-center gap-2 border-b border-dashed border-line/60 py-2 text-[12.5px] last:border-b-0">
-              <span className={`w-9 shrink-0 font-bold tabular-nums ${h.delta > 0 ? "text-jade" : "text-danger"}`}>{h.delta > 0 ? "+" : ""}{h.delta}</span>
-              <span className="min-w-0 flex-1 truncate text-ink">{h.reason}</span>
-              <span className="shrink-0 text-[11px] tabular-nums text-ink-soft">第 {h.turn} 回合</span>
-            </div>
-          ))}
-        </ProfileGroup>
-      )}
-    </Modal>
   );
 }

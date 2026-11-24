@@ -71,6 +71,7 @@ export type Thread = {
   lastTs: number;
   pinned?: boolean;
   custom?: ThreadCustom;
+  patProfile?: { day: number; suffix: string };
 };
 
 export type CallRecord = {

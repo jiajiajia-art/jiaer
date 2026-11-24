@@ -116,6 +116,7 @@ export function useDraft<T>(id: string, value: T, baseline: string, dirty: boole
   cursorRef.current = cursor;
 
   const pendingWrite = useRef<(() => number | null) | null>(null);
+  const leavingWithDraft = useRef(false);
   const flush = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -166,6 +167,7 @@ export function useDraft<T>(id: string, value: T, baseline: string, dirty: boole
   useEffect(() => {
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => {
+      if (leavingWithDraft.current) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -174,6 +176,9 @@ export function useDraft<T>(id: string, value: T, baseline: string, dirty: boole
   }, [dirty]);
 
   return {
+    prepareToLeave: () => {
+      leavingWithDraft.current = flush() !== null;
+    },
     pending,
     /** 草稿生成后，已保存版本又被别处改过（草稿基于旧版本） */
     stale: !!pending && pending.base !== baseline,

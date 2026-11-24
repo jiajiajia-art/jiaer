@@ -165,8 +165,8 @@ const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload, 
         <span className={styles.grabber} aria-hidden="true" />
         <header className={styles.head}>
           <div>
-            <h2 id="ai-route-sheet-title" className={styles.title}>AI 线路</h2>
-            <p className={styles.subtitle}>决定剧情由哪个模型生成，以及每次怎么扣费</p>
+            <h2 id="ai-route-sheet-title" className={styles.title}>AI 线路 <span className={styles.titleEn}>ROUTE</span></h2>
+            <p className={styles.subtitle}>选择剧情模型与计费方式，切换后从下一次生成开始生效</p>
           </div>
           <button type="button" className={styles.close} onClick={close} aria-label="关闭">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>

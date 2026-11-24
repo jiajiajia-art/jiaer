@@ -256,22 +256,30 @@ test('crossRefs_年龄收成单值_设定唯一年份对齐startDate', async () 
   );
 });
 
-test('crossRefs_线路回填hero与room_没有对应人物的线路被删', async () => {
+test('crossRefs_只回填明确绑定的主角_保留玩家自建线路', async () => {
   const gen = await load('lib/worldGenGenerate.ts');
   const out = gen.sanitizeWorldGenBatchPatch(['npcs', 'rooms'], {
     rooms, startRoom: 'lobby',
     npcs: [npc('n1', '沈晚晴', { home: 'kitchen' })],
   }, { content: baseContent, settingText: '海边旅店。' });
-  assert.deepEqual(out.creation.paths.map((p) => p.id), ['path-heir']);
-  assert.equal(out.creation.paths[0].hero, 'n1');
-  assert.equal(out.creation.paths[0].room, 'kitchen');
+  assert.deepEqual(out.creation.paths.map((p) => p.id), ['path-heir', 'path-ghost']);
+  assert.equal(out.creation.paths[0].hero, undefined);
+  assert.equal(out.creation.paths[0].room, 'lobby');
   const byId = gen.sanitizeWorldGenBatchPatch(['npcs', 'rooms'], {
     rooms, startRoom: 'lobby',
     npcs: [npc('n1', '林夏', { pathId: 'path-ghost', home: 'attic' })],
   }, { content: baseContent, settingText: '海边旅店。' });
-  assert.deepEqual(byId.creation.paths.map((p) => p.id), ['path-ghost']);
-  assert.equal(byId.creation.paths[0].room, 'attic');
+  assert.deepEqual(byId.creation.paths.map((p) => p.id), ['path-heir', 'path-ghost']);
+  assert.equal(byId.creation.paths[1].hero, 'n1');
+  assert.equal(byId.creation.paths[1].room, 'attic');
   assert.equal('pathId' in byId.npcs[0], false);
+  const custom = gen.sanitizeWorldGenBatchPatch(['npcs', 'rooms'], {
+    rooms, startRoom: 'lobby',
+    creation: { paths: [{ id: 'random', name: '随机角色', hero: '' }] },
+    npcs: [npc('n1', '林夏', { pathId: 'random', home: 'attic' })],
+  }, { content: baseContent, settingText: '海边旅店。' });
+  assert.equal(custom.creation.paths[0].hero, '');
+  assert.equal(custom.creation.paths[0].room, 'lobby');
 });
 
 test('crossRefs_主线条件不自动补fame_只认已有属性', async () => {

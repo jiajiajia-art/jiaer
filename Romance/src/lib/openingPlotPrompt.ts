@@ -65,6 +65,7 @@ export type OpeningPromptEvent = { name?: string; prompt: string };
 export type OpeningPlotCtx = {
   location: string;
   routeEvent?: string;
+  route?: { name?: string; about?: string };
   game: Pick<GameState, "player" | "npcs" | "relNet" | "sim">;
   storylines?: Storyline[];
   /** 作品自定义 openingDirective；空则用 DEFAULT */
@@ -100,14 +101,19 @@ export function buildOpeningPlotPrompt(ctx: OpeningPlotCtx): string {
   const cast = openingCastLines(ctx.game);
   const quest = openingMainQuestHint(ctx.storylines, ctx.game.sim?.flags);
   const directive = (ctx.directive ?? "").trim() || DEFAULT_OPENING_DIRECTIVE;
-  const openingPrompts = (ctx.openingPromptEvents ?? []).filter((e) => e.prompt.trim());
+  const routeEvent = ctx.routeEvent?.trim();
+  const routeAbout = ctx.route?.about?.trim();
+  const routeName = ctx.route?.name?.trim();
+  const hasRouteOpening = !!(routeEvent || routeAbout);
+  const openingPrompts = hasRouteOpening ? [] : (ctx.openingPromptEvents ?? []).filter((e) => e.prompt.trim());
 
   const bits: string[] = [];
-  if (ctx.routeEvent?.trim()) bits.push(ctx.routeEvent.trim().endsWith("\n") ? ctx.routeEvent.trim() : `${ctx.routeEvent.trim()}\n`);
+  if (routeName || routeAbout) bits.push(`【当前线路】${[routeName, routeAbout].filter(Boolean).join("\n")}。路线说明可能包含后续剧情，只取当下处境来写第一场。`);
+  if (routeEvent) bits.push(routeEvent);
 
   const placeDesc = (ctx.locationDesc ?? "").trim();
   bits.push(
-    `【开局地点】主角此刻身处「${ctx.location}」${placeDesc ? `。此地是：${placeDesc}` : ""}。序章必须写这里，不得改成别的城市、别的房子或另一套职业日常。world.location 保持为「${ctx.location}」。`,
+    `【开局地点】主角此刻身处「${ctx.location}」${placeDesc ? `。供取材的地点设定：${placeDesc}` : ""}。从正在发生的事切入，把一两个地点细节写进主角的感知或人物动作，禁止另起一段介绍地点或复述设定。world.location 保持为「${ctx.location}」。`,
   );
   if (openingPrompts.length) {
     const lines = openingPrompts.map((e, i) => {
@@ -119,10 +125,10 @@ export function buildOpeningPlotPrompt(ctx: OpeningPlotCtx): string {
     );
   }
   bits.push(
-    "【序章篇幅与文风】沿用文风基底和作品明确指定的文风、视角与篇幅。作品未指定篇幅时，写到玩家看清眼前发生了什么、知道能怎么接就停；一次简短搭话可以只写几句，涉及开局事件时按事件所需展开。让在场人物尽早说出或做出引发互动的事。正文直接进入场景，省略章节标题和时间标题。",
+    "【序章篇幅与文风】沿用已启用的文风预设、游玩视角与篇幅要求。作品未指定篇幅时，写到玩家看清眼前发生了什么、知道能怎么接就停；一次简短搭话可以只写几句，涉及开局事件时按事件所需展开。让在场人物尽早说出或做出引发互动的事。正文直接进入场景，省略章节标题和时间标题。",
   );
   bits.push(
-    "【取材范围】必须遵守作品系统提示词里的时代、地点、人物身份、禁忌，以及它写明的开局第一幕。下面的开局人际、主线与开局提示词也要写进去。不得另编一套无关的日常（例如系统提示词没写的经纪公司、招聘、陌生来电）。未设定父母时，也不得套用「爸妈来电叮嘱」模板。",
+    `【取材范围】必须遵守作品世界观与基础规则中的时代、社会运行方式和禁忌。${hasRouteOpening ? "第一幕以当前线路处境、专属事件和开局地点为准；与当前世界观、主线或指令冲突时，优先采用线路设定。" : "结合当前线路、开局地点、人际、主线与勾选的开局提示词。"}不得另编无关日常。未设定父母时，不得套用「爸妈来电叮嘱」模板。`,
   );
   if (!entertainmentPlayOn()) {
     bits.push(
@@ -140,7 +146,7 @@ export function buildOpeningPlotPrompt(ctx: OpeningPlotCtx): string {
   } else {
     bits.push("【当前主线】作品未配置进行中的主线节点；结尾钩子用当下地点与处境即可，仍不要写父母来电。");
   }
-  const openingMentionsParents = openingPrompts.some((e) => PARENT_REL_RE.test(e.prompt));
+  const openingMentionsParents = [routeEvent, routeAbout, ...openingPrompts.map((e) => e.prompt)].some((text) => text && PARENT_REL_RE.test(text));
   if (!parentsOk && !openingMentionsParents) {
     bits.push(
       "【人际约束】人物卡未填父母职业，开局人际与关系网也未设定父母：严禁出现母亲/父亲/爸妈来电、唠叨、问钱、寄酱菜、劝阻入行等情节，也不得暗示「家里刚打来电话」。",
@@ -148,5 +154,14 @@ export function buildOpeningPlotPrompt(ctx: OpeningPlotCtx): string {
   }
 
   bits.push(directive);
+  const { name, age, gender, description, extra } = ctx.game.player;
+  const characterFields = [
+    { label: "姓名", value: name },
+    { label: "年龄", value: age },
+    { label: "性别", value: gender },
+    { label: "人物描述", value: description },
+    ...(extra ?? []),
+  ].filter(({ value }) => value != null && String(value).trim());
+  bits.push(`【本局玩家建角资料】以下是玩家提交后写入本局的主角资料，包括生日及已填写的自定义字段。\n${characterFields.map(({ label, value }) => `- ${label}：${value}`).join("\n")}\n第一幕以本局资料为准。作品范例、开场白和事件提示里的主角姓名、年龄、性别、身份或关系如与本局资料冲突，按本局资料调整对应内容和称呼。将相关字段自然用在剧情里，避免逐项复述。未填写的字段保持未设定。`);
   return bits.join("\n");
 }

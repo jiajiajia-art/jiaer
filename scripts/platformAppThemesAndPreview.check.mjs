@@ -44,7 +44,7 @@ test('CreatePlatformApp_分栏预览与题材多选接线', () => {
   assert.match(tsx, /styles\.previewPane/);
   assert.match(tsx, /applicableThemeTagIds: number\[\]/);
   assert.match(tsx, /useLocalizedThemeTags/);
-  assert.match(tsx, /validateApplicableThemesForPublish/);
+  assert.match(read('src/components/Bookshelf/ShelfMyMods.tsx'), /validateApplicableThemesForPublish/);
   // 功能注释：预览把 contentText 解析成 spec 再 postMessage，不再把 form.pages 原样塞进预览
   assert.match(tsx, /phoneAppSpecFromText\(form\.contentText/);
   assert.match(tsx, /type: 'kkapp-preview'/);

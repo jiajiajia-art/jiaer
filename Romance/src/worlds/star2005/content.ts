@@ -4,10 +4,13 @@
  * 这里只做「读数据 + 通用比较」，符合「内容在池、规则在引擎、参数不入引擎」的契约。
  */
 import { parse } from "yaml";
-import { slot, liveArray, liveRecord, liveById, memoBy } from "../../mods/live";
+import { slot, liveArray, liveRecord, liveById, memoBy, currentWorldThemeHint } from "../../mods/live";
 import type { GameState as SimState } from "../../game/logic";
 import { computeLooks } from "../../game/looks";
 import { asModArray } from "../../lib/asModArray";
+import { healImageCrisisContent, imageCrisisSeedContent } from "../../lib/imageCrisisSeeds";
+import { classifyThemeTagLabel } from "../../lib/officialThemeApplicability";
+import { DEFAULT_ANCIENT_START_DATE } from "../../lib/worldGenStartDate";
 import raw from "./world.yaml?raw";
 import contractsRaw from "./entertainment-contracts.yaml?raw";
 import projectsRaw from "./projects.yaml?raw";
@@ -489,21 +492,20 @@ export type WorldContent = {
 export const WORLD = parse(raw) as WorldContent;
 
 /* 日历 / 出行参数：模组未声明时沿用引擎默认（即娱乐圈原值） */
-const calendarNow = memoBy(() => slot<CalendarContent>("calendar", () => WORLD.calendar), (c) => c);
 export const CALENDAR: CalendarContent = liveRecord(() => {
   // 功能注释：AI 常只写 calendar.startDate 残缺对象；必须与引擎默认合并，否则 weekdayNames.length 崩预览
-  const raw = calendarNow();
+  const raw = slot<CalendarContent | undefined>("calendar", () => undefined);
   const c: CalendarContent = {
     ...WORLD.calendar,
     ...(raw && typeof raw === "object" ? raw : {}),
   };
   if (!Array.isArray(c.weekdayNames) || !c.weekdayNames.length) c.weekdayNames = WORLD.calendar.weekdayNames;
   const sd = slot<string | undefined>("startDate", () => undefined); // 简写：「2005.01.03」或「2005-01-03」
-  if (sd && typeof sd === "string") return { ...c, startDate: sd.replace(/[./]/g, "-") };
-  if (typeof c.startDate === "string" && c.startDate) {
-    return { ...c, startDate: c.startDate.replace(/[./]/g, "-") };
-  }
-  return { ...c, startDate: WORLD.calendar.startDate };
+  const { themeCode, themeLabel } = currentWorldThemeHint();
+  const ancient = (classifyThemeTagLabel(themeCode ?? "") ?? classifyThemeTagLabel(themeLabel ?? "")) === "ancient";
+  const startDate = [sd, raw?.startDate].find((date) => typeof date === "string" && date.trim())
+    || (ancient ? DEFAULT_ANCIENT_START_DATE : WORLD.calendar.startDate);
+  return { ...c, startDate: startDate.replace(/[./]/g, "-"), startYear: Number(startDate.slice(0, 4)) };
 });
 export const DIR_LABEL = WORLD.directions;
 export const ROOMS = WORLD.rooms;
@@ -603,8 +605,16 @@ export type ImageCrisisContent = {
   };
 };
 export const RAW_IMAGE_CRISIS = parse(imageRaw) as ImageCrisisContent;
-/* 模组槽 imageCrisis：未声明=无人设 / 公开行动 / 危机（参数沿用引擎默认，界面隐藏） */
-const imageNow = () => slot<ImageCrisisContent>("imageCrisis", () => RAW_IMAGE_CRISIS, () => ({ ...RAW_IMAGE_CRISIS, personas: [], publicActs: [], crises: [], responses: [] }));
+/* 模组槽 imageCrisis：未声明时用题材种子底稿（装包即可玩）；声明了但列表被掏空时仍 heal 补种子 */
+const imageNow = (): ImageCrisisContent => {
+  const hint = currentWorldThemeHint();
+  const raw = slot<ImageCrisisContent>(
+    "imageCrisis",
+    () => RAW_IMAGE_CRISIS,
+    () => imageCrisisSeedContent(hint.themeCode, hint.themeLabel),
+  );
+  return healImageCrisisContent(raw, hint.themeCode, hint.themeLabel);
+};
 export const IMAGE_CRISIS: ImageCrisisContent = liveRecord(imageNow);
 export const PERSONAS: PersonaContent[] = liveArray(() => imageNow().personas);
 export const PUBLIC_ACTS: PublicActContent[] = liveArray(() => imageNow().publicActs);

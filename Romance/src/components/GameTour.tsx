@@ -11,7 +11,7 @@ import { loadGlobal, saveGlobal } from "../lib/saveScope"
 
 /* 首次游玩引导：依次高亮世界页上的关键位置，每处一句话讲清用途。
  * 目标元素用 data-tour 标记；当前界面上看不到的步骤自动跳过（如正在看地图时没有场景光点）。
- * 看完或跳过后不再自动出现；菜单「玩法引导」派发 star:tour 事件可随时重看。 */
+ * 看完或跳过后不再自动出现；游戏设置中的「玩法引导」可随时重看。 */
 
 const KEY = "star.tour.world.v1"
 interface Step {
@@ -22,33 +22,33 @@ interface Step {
 const STEPS: Step[] = [
   {
     id: "map",
-    title: "外出",
-    text: "点「外出」打开地图，再点图上的地点就能前往（换地点会扣行动点）；不想走了，点「返回此地」回到当前场景。",
+    title: "先认路：外出",
+    text: "点击「外出」打开地图，再点击地点前往。换地点会消耗行动点，想回到当前地点就点击「返回此地」。",
   },
   {
     id: "loc",
-    title: "你在哪儿",
-    text: "地名条显示所在地点和营业状态。点一下展开这里的场景描述，再点收起。",
+    title: "确认当前位置",
+    text: "这里显示你所在的地点和营业状态。点击地点条可以展开场景描述，再点一次收起。",
   },
   {
     id: "spots",
-    title: "场景里能做的事",
-    text: "图上的光点就是可以做的事：珊瑚色是踩点探索，带 的是剧情事件，其余是活动和物件。一行放不下时左右滑。",
+    title: "发现可做的事",
+    text: "场景里的光点都可以点击。珊瑚色是探索，带标记的是剧情事件，其余是活动或物件。光点太多时左右滑动查看。",
   },
   {
     id: "story",
-    title: "和 AI 一起推剧情",
-    text: "剧情在这里一句一句出现，轻点继续读。读完会出现推荐选项，点一个就往下走；也可以在输入框里自己写行动或台词。",
+    title: "推进剧情",
+    text: "剧情会在这里逐段出现。读完后选择一个推荐行动，或在输入框里自己写行动和台词，再点击发送。",
   },
   {
     id: "ap",
-    title: "行动点",
-    text: "换地点、进剧情事件都会扣点。点数快用完，或者今天的事办完了，就该推进了。",
+    title: "留意行动点",
+    text: "换地点和进行部分事件会消耗行动点。点数不足时无法继续消耗行动，记得安排好当天的行动。",
   },
   {
     id: "advance",
-    title: "日程",
-    text: "打开本周日程，排好要做的事，再推进一天或过完本周。时间往前走，行动点回满。",
+    title: "推进时间",
+    text: "打开「日程」安排计划，然后推进一天或结束本周。时间前进后，行动点会在新的一天恢复。",
   },
 ]
 
@@ -204,6 +204,8 @@ export default function GameTour({ active }: { active: boolean }) {
         style={{ left: cardLeft, width: cardW, ...cardPos }}
       >
         <div className="flex items-center gap-2">
+          <span className="text-[11px] font-bold tracking-[0.12em] text-ink-soft">玩法引导</span>
+          <span className="h-3 w-px bg-line" aria-hidden />
           <span className="font-serif text-[12px] font-black tabular-nums text-coral">
             {i + 1}
             <span className="text-ink-soft/60"> / {list.length}</span>
@@ -229,7 +231,7 @@ export default function GameTour({ active }: { active: boolean }) {
             onClick={finish}
             className="rounded-full px-2 py-1 text-[12px] text-ink-soft transition hover:text-ink"
           >
-            跳过
+            稍后再看
           </button>
           <span className="flex-1" />
           {i > 0 && (

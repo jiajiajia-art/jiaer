@@ -1,9 +1,9 @@
-import { compressImage } from "./freeStyle";
-import { uploadLocationImageFile } from "./platformCreatorAssets";
+import { compressImage, rememberImageAsset } from "./freeStyle";
+import { upsertRomanceCloudAsset, uploadLocationImageFile } from "./platformCreatorAssets";
 import { fileToScenePortraitDataUrl } from "./scenePortrait";
 
 /** 上传图片文件并返回作品字段可引用的云端地址。 */
-export async function saveWorkImage(source: File | string, scenePortrait = false, max?: number): Promise<string> {
+export async function saveWorkImage(source: File | string, scenePortrait = false, max?: number, onLibraryError?: (error: unknown) => void): Promise<string> {
   let file: File;
   if (typeof source === "string") {
     const response = await fetch(source);
@@ -20,5 +20,11 @@ export async function saveWorkImage(source: File | string, scenePortrait = false
     const image = await (await fetch(dataUrl)).blob();
     file = new File([image], "work-image", { type: image.type });
   }
-  return uploadLocationImageFile(file);
+  const url = await uploadLocationImageFile(file);
+  if (onLibraryError) {
+    void upsertRomanceCloudAsset({ url, name: "AI 生图", at: Date.now(), temp: false }).catch((error) => {
+      if (!rememberImageAsset(url, "AI 生图", undefined, false)) onLibraryError(error);
+    });
+  }
+  return url;
 }

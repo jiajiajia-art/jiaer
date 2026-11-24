@@ -169,14 +169,16 @@ export function ObjList({ v, onChange, labels, depth = 0, addLabel = "＋ 新增
             <span className="w-5 shrink-0 text-right text-[10px] tabular-nums text-ink-soft">{i + 1}</span>
             <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">{titleOf(o, i) || <i className="font-normal text-ink-soft">未命名</i>}
               {subOf(o) && <span className="ml-1.5 font-normal text-ink-soft">{subOf(o)}</span>}</span>
-            <span className="flex shrink-0 items-center gap-1" onClick={(e) => e.preventDefault()}>
+          </summary>
+          <div className="space-y-2 border-t border-line/50 px-2 py-2">
+            <div className="flex flex-wrap justify-end gap-1">
               <button type="button" className={btn} disabled={i === 0} onClick={() => move(i, -1)} aria-label="上移">↑</button>
               <button type="button" className={btn} disabled={i === v.length - 1} onClick={() => move(i, 1)} aria-label="下移">↓</button>
               <button type="button" className={btn} onClick={() => dup(i)}>复制</button>
               <button type="button" className={`${btn} hover:!border-danger hover:!text-danger`} onClick={() => onChange(v.filter((_, j) => j !== i))} aria-label="删除">×</button>
-            </span>
-          </summary>
-          <div className="border-t border-line/50 px-2 py-2"><ObjForm v={o} labels={labels} depth={depth + 1} templates={templates} onChange={(n) => setAt(i, n)} /></div>
+            </div>
+            <ObjForm v={o} labels={labels} depth={depth + 1} templates={templates} onChange={(n) => setAt(i, n)} />
+          </div>
         </details>
       ))}
       {q && !shown.length && <p className="text-[11px] text-ink-soft">没有匹配「{q}」的条目。</p>}

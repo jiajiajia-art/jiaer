@@ -159,7 +159,7 @@ export default function CoverAiChat({ d, setCover, author = false, storeKey = "p
         try {
           const image = await generateImage(cfg, r.bgPrompt);
           if (ctl.signal.aborted) return;
-          const url = await saveWorkImage(image);
+          const url = await saveWorkImage(image, false, undefined, () => setErr("背景图已应用，素材库保存失败"));
           if (ctl.signal.aborted) return;
           const id2 = Date.now();
           const ch = commit({ ...dRef.current, image: url, cgMode: "fixed" }, id2, ["image", "cgMode"]);

@@ -63,6 +63,20 @@ let version = 0;
 let authorPreviewMod: Mod | null = null;
 /** 功能注释：预览前同时记下 applied + selection，退出时一并还原（含磁盘） */
 let authorPreviewRestore: { applied: ModSelection; selection: ModSelection } | null = null;
+let authorPreviewSelection: ModSelection | null = null;
+/**
+ * 功能注释：开局「游玩偏好」对 playModInstalls 的启用覆盖（slug/modId → on）。
+ * 只影响 resolveChain 的安装叠加，不改作品草稿；结束预览 / 清档时清空。
+ */
+let playModPlayerOverrides: Record<string, boolean> | null = null;
+
+export function setPlayModPlayerOverrides(next: Record<string, boolean> | null) {
+  playModPlayerOverrides = next && Object.keys(next).length ? { ...next } : null;
+  emit();
+}
+export function getPlayModPlayerOverrides(): Record<string, boolean> | null {
+  return playModPlayerOverrides ? { ...playModPlayerOverrides } : null;
+}
 
 /* 监听器用函数声明懒建：函数声明会被提升，模块循环引用时（如 ext.ts / audioLib.ts 在本模块
  * 尚未执行完时就 subscribeMods）也不会触发 TDZ「Cannot access before initialization」 */
@@ -219,7 +233,6 @@ export function beginAuthorPreviewMod(draft: Mod): { ok: true } | { ok: false; e
       };
     }
     const realApplied = authorPreviewRestore.applied;
-    const realSelection = authorPreviewRestore.selection;
     authorPreviewMod = mod;
     if (mod.kind === "world") {
       // 功能注释：dependencies 偶发脏对象；asModArray 后再筛叠加包，禁止 .filter / for-of 炸预览
@@ -231,17 +244,22 @@ export function beginAuthorPreviewMod(draft: Mod): { ok: true } | { ok: false; e
       // 功能注释：封面 Cover / 建角 CharacterCreate 走 selectedSlot，必须与草稿 id 对齐
       selection = { world: mod.id, addons };
     } else {
-      // 功能注释：以真实选择为底叠加草稿，AI 中途改了草稿 id 时旧 id 不会残留在叠加链里
-      const addons = [...asModArray<string>(realApplied.addons).filter((id) => id !== mod.id), mod.id];
-      applied = { world: realApplied.world || DEFAULT_WORLD, addons };
-      selection = { ...realSelection, addons };
+      const base = asModArray<string>(mod.dependencies).find((id) => modById(id)?.kind === "world");
+      const world = base ?? (realApplied.world || DEFAULT_WORLD);
+      const inherited = world === realApplied.world ? realApplied.addons : [];
+      const dependencies = asModArray<string>(mod.dependencies).filter((id) => modById(id)?.kind === "addon");
+      const addons = [...new Set([...inherited, ...dependencies].filter((id) => id !== mod.id)), mod.id];
+      applied = { world, addons };
+      selection = { world, addons };
     }
+    authorPreviewSelection = applied;
     emit();
     return { ok: true };
   } catch (e) {
     // 功能注释：失败时还原到进入前的真实状态，而不是丢掉还原点
     if (authorPreviewRestore) { applied = authorPreviewRestore.applied; selection = authorPreviewRestore.selection; }
     authorPreviewMod = null;
+    authorPreviewSelection = null;
     authorPreviewRestore = null;
     return { ok: false, errors: [`无法启动预览：${(e as Error).message || e}`] };
   }
@@ -250,6 +268,8 @@ export function beginAuthorPreviewMod(draft: Mod): { ok: true } | { ok: false; e
 /** 功能注释：结束作者预览，还原进入前的 applied + selection（并写回磁盘，防止预览期被 commit 污染） */
 export function endAuthorPreviewMod() {
   authorPreviewMod = null;
+  authorPreviewSelection = null;
+  playModPlayerOverrides = null;
   if (authorPreviewRestore) {
     applied = authorPreviewRestore.applied;
     selection = authorPreviewRestore.selection;
@@ -351,7 +371,12 @@ function resolve(sel: ModSelection): ResolvedWorld {
   if (!world || world.kind !== "world") world = entMod;
   // 功能注释：合并期间玩法包 getter 读的世界 id / 世界自身内容走解析上下文，禁止回调 getWorld() 递归
   const w = world;
-  return withResolvingWorld({ id: w.id, content: (w.content ?? {}) as Record<string, unknown> }, () => resolveChain(sel, w));
+  return withResolvingWorld({
+    id: w.id,
+    content: (w.content ?? {}) as Record<string, unknown>,
+    themeCode: w.themeCode ?? null,
+    themeLabel: w.themeLabel ?? null,
+  }, () => resolveChain(sel, w));
 }
 
 function resolveChain(sel: ModSelection, world: Mod): ResolvedWorld {
@@ -360,7 +385,8 @@ function resolveChain(sel: ModSelection, world: Mod): ResolvedWorld {
   const skipped: string[] = [];
   // 功能注释：预览 / 开局都要读世界自己的 playModInstalls（不只 dependencies / 选择的叠加包）；
   // 安装顺序在前、手选叠加包在后，同 id 只进链一次。无安装记录的世界（含娱乐圈）这里为空，行为不变。
-  const installAddonIds = resolveInstallAddonModIds(world.content?.playModInstalls, (id) => modById(id)?.kind === "addon");
+  // 功能注释：预览 / 开局的叠加链读世界 playModInstalls；安装顺序在前、手选叠加包在后
+  const installAddonIds = resolveInstallAddonModIds(world.content?.playModInstalls, (id) => modById(id)?.kind === "addon", playModPlayerOverrides);
   const requested = Array.from(new Set([...installAddonIds, ...sel.addons]));
   // 功能注释：依赖排序——被依赖的包先合并；不违反依赖时保持安装顺序；成环的包整体不进链
   const depIds = (m: Mod | undefined) => [...asModArray<string>(m?.dependencies), ...asModArray<{ id: string }>(m?.deps).map((d) => d?.id)].filter((x): x is string => typeof x === "string");
@@ -383,7 +409,12 @@ function resolveChain(sel: ModSelection, world: Mod): ResolvedWorld {
       const bad = forbiddenPlayFields(a.content);
       if (bad.length) issues.push({ kind: "forbiddenField", mod: id, fields: bad });
       const bases = chain.map((m) => ({ name: m.name, content: m.content }));
-      for (const c of findIdClashes(a.content, bases)) issues.push({ kind: "idClash", mod: id, ...c });
+      // 星座池沿用本体默认项时只是为了补充/调整建角池，不应把同名默认星座当成误撞名提示。
+      // 旧玩法包可能没有保存 override:true，运行时也要保持与新包一致的加载体验。
+      for (const c of findIdClashes(a.content, bases)) {
+        if (c.slot === "zodiacs") continue;
+        issues.push({ kind: "idClash", mod: id, ...c });
+      }
     }
     chain.push(a);
   }
@@ -451,6 +482,15 @@ function resolveChain(sel: ModSelection, world: Mod): ResolvedWorld {
     phoneCommSkin: wc.phoneCommSkin,
     features: { ...(wc.features ?? {}) },
     theme: { ...(wc.theme ?? {}) },
+    // 功能注释：题材在 Mod 根字段；解析结果挂到 content 便于 UI 读
+    themeTagId: world.themeTagId ?? null,
+    themeLabel: typeof world.themeLabel === "string" ? world.themeLabel : undefined,
+    themeCode: typeof world.themeCode === "string" ? world.themeCode : undefined,
+    // 功能注释：开局创意工坊勾选与编辑器安装列表同源
+    playModInstalls: asModArray(wc.playModInstalls).length
+      ? asModArray(wc.playModInstalls).map((x) => ({ ...x }))
+      : undefined,
+    workshop: wc.workshop ? { ...wc.workshop } : undefined,
   };
   for (const a of chain.slice(1)) {
     const c = a.content;
@@ -560,7 +600,7 @@ function resolveChain(sel: ModSelection, world: Mod): ResolvedWorld {
 
 /* 当前生效世界（缓存，模组变动时失效） */
 export function getWorld(): ResolvedWorld {
-  return (cache ??= resolve(applied));
+  return (cache ??= resolve(authorPreviewSelection ?? applied));
 }
 
 /* 两层浅合并：顶层键合并，值也是普通对象时再合并一层（如 stats.labels 只改一个能力的叫法） */
@@ -602,7 +642,13 @@ function readSlot(key: string) {
 setSlotReader(readSlot);
 setWorldOwnReader(() => {
   const w = getWorld();
-  return { id: w.worldId, content: (w.chain[0]?.content ?? {}) as Record<string, unknown> };
+  const root = w.chain[0];
+  return {
+    id: w.worldId,
+    content: (root?.content ?? {}) as Record<string, unknown>,
+    themeCode: root?.themeCode ?? null,
+    themeLabel: root?.themeLabel ?? null,
+  };
 });
 /* 当前世界是否声明了某内容槽（UI 据此隐藏未提供的功能） */
 export const worldHas = (k: SlotKey): boolean => hasSlot(k);
@@ -664,18 +710,8 @@ export function moveAddon(id: string, delta: -1 | 1) {
 /* 把「选择」提交为「生效」：仅在开新局时调用 */
 export function commitSelection() {
   // 功能注释：作者预览中 selection 已指向草稿；禁止写盘，也禁止用库内旧选择盖掉草稿
-  if (authorPreviewMod) {
-    const addons =
-      authorPreviewMod.kind === "world"
-        ? asModArray<string>(authorPreviewMod.dependencies).filter((id) => {
-            const d = id === authorPreviewMod!.id ? null : (builtins().find((b) => b.id === id) || userMods.find((u) => u.id === id));
-            return d?.kind === "addon";
-          })
-        : [...asModArray<string>(selection.addons)];
-    applied = {
-      world: authorPreviewMod.kind === "world" ? authorPreviewMod.id : (applied.world || DEFAULT_WORLD),
-      addons,
-    };
+  if (authorPreviewSelection) {
+    applied = authorPreviewSelection;
     emit();
     return;
   }
@@ -693,19 +729,7 @@ export function saveAddons(s: { worldId?: string; addons?: string[]; entSplit?: 
 }
 export function activateWorld(worldId: string | undefined, addons: string[] | undefined) {
   // 功能注释：预览期草稿叠加层优先，读档/切局不得把 applied 打回娱乐圈等旧世界
-  if (authorPreviewMod?.kind === "world") {
-    if (applied.world !== authorPreviewMod.id) {
-      applied = {
-        world: authorPreviewMod.id,
-        addons: asModArray<string>(authorPreviewMod.dependencies).filter((id) => {
-          const d = id === authorPreviewMod!.id ? null : (builtins().find((b) => b.id === id) || userMods.find((u) => u.id === id));
-          return d?.kind === "addon";
-        }),
-      };
-      emit();
-    }
-    return;
-  }
+  if (authorPreviewSelection) return;
   const w = worldId && modById(worldId)?.kind === "world" ? worldId : DEFAULT_WORLD;
   const next = { world: w, addons: (addons ?? []).filter((id) => modById(id)?.kind === "addon") };
   if (next.world === applied.world && next.addons.join("|") === applied.addons.join("|")) return;
@@ -933,7 +957,7 @@ export const feature = (k: Exclude<keyof FeatureFlags, "phoneApps" | "phoneAppsE
   return need ? need(w) : true;
 };
 /* 「选择中」的世界（建角页用：尚未提交为生效时也能按所选世界观调整流程） */
-export const getSelectedWorld = (): ResolvedWorld => resolve(selection);
+export const getSelectedWorld = (): ResolvedWorld => resolve(authorPreviewSelection ?? selection);
 /** 读「当前选中（尚未开局）」世界的内容槽：封面在开局前展示，取选中的世界 + 叠加包 */
 export function selectedSlot<K extends SlotKey>(k: K): ContentSlots[K] | undefined {
   const chain = getSelectedWorld().chain;
@@ -1072,9 +1096,9 @@ export const getWorldSidelines = () => getWorld().content.sidelines;
 export const getWorldLookRules = () => getWorld().content.lookRules;
 export const getWorldFixedEvents = () => getWorld().content.fixedEvents;
 /** 功能注释：定日固定事件 id → 日期（YYYY.MM.DD），给主线「等到…」文案用 */
-export const getWorldEventDates = (): Record<string, string> => {
+export const getWorldEventDates = (events = getWorld().content.fixedEvents): Record<string, string> => {
   const out: Record<string, string> = {};
-  for (const ev of getWorld().content.fixedEvents ?? []) {
+  for (const ev of events ?? []) {
     if (ev?.time?.kind === "date" && ev.time.date) out[ev.id] = ev.time.date;
   }
   return out;

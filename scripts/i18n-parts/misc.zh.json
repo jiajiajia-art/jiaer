@@ -24,7 +24,7 @@
       "editAria": "编辑「{{name}}」",
       "edit": "编辑",
       "footNotePlay": "点「编辑」回到对话工坊修改，改完重新上传即提交新版本。",
-      "footNoteApp": "点「编辑」打开该应用的草稿表单，改完保存并上传应用草稿；上架 / 下架也在那里操作。",
+      "footNoteApp": "在书架上传应用草稿和上下架，点「编辑」修改应用。",
       "playModStatus": {
         "draft": "草稿",
         "private_test": "私有测试",

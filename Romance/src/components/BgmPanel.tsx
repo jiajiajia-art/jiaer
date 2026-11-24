@@ -1,20 +1,24 @@
-import { lazyPanel } from "../lib/lazyPanel";
 import { loadGlobal, saveGlobal } from "../lib/saveScope";
 import { engineRules, mediaCheck } from "../game/engineRules";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { getWorld, subscribeMods } from "../mods/registry";
-import { platformTrack } from "../game/platformAudio";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { getWorld } from "../mods/registry";
+import { PLATFORM_AUDIO, usePlatformAudio } from "../game/platformAudio";
 import type { ModTrack } from "../mods/types";
 import { setExternalPause, yieldBgm } from "../game/audioEngine";
 import { IconMusic, IconPause, IconPlay, IconSkipBack, IconSkipForward, StatusMark } from "../lib/icons";
+import { audioLibrary, playableSrc, subscribeAudioLib } from "../game/audioLib";
+import { musicRows } from "../lib/modMusic";
+import { useGame } from "../store/gameCtx";
+import MusicUploadDialog from "./MusicUploadDialog";
 import { asModArray } from "../lib/asModArray";
-const AudioMixer = lazyPanel(() => import("./AudioLibraryPanel").then((m) => ({ default: m.AudioMixer })));
 
 /* 游戏设置 · 背景音乐：本地上传音频（存 IndexedDB，刷新不丢）、歌单点播、
  * 播放 / 暂停 / 上下首 / 循环模式 / 音量 / 进度 / 删除。
  * 播放器是模块级单例，切页签、关闭设置都不中断播放。 */
 
-type Track = { id: string; name: string; size: number; blob: Blob };
+type LocalTrack = { id: string; name: string; size: number; blob: Blob };
+type LibraryTrack = { id: string; name: string; src: string };
+type Track = LocalTrack | LibraryTrack;
 type Mode = "list" | "one" | "shuffle";
 
 const DB = "star:bgm", STORE = "tracks", PREF = "star:bgm:pref";
@@ -31,15 +35,16 @@ function db(): Promise<IDBDatabase> {
 async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const d = await db();
   return new Promise((res, rej) => {
-    const q = fn(d.transaction(STORE, mode).objectStore(STORE));
-    q.onsuccess = () => res(q.result);
-    q.onerror = () => rej(q.error);
+    const transaction = d.transaction(STORE, mode);
+    const request = fn(transaction.objectStore(STORE));
+    transaction.oncomplete = () => { d.close(); res(request.result); };
+    transaction.onabort = () => { d.close(); rej(transaction.error); };
   });
 }
 
 /* ---------- 单例播放器 ---------- */
 const pref0 = loadGlobal<Record<string, any>>(PREF, {}) || {};
-let state = { tracks: [] as Track[], world: [] as ModTrack[], worldName: "", cur: null as string | null, playing: false, mode: (pref0.mode ?? "list") as Mode, volume: (pref0.volume ?? 0.6) as number, loaded: false, error: "" };
+let state = { tracks: [] as Track[], world: [] as ModTrack[], worldName: "", cur: null as string | null, playing: false, mode: (pref0.mode ?? "list") as Mode, volume: (pref0.volume ?? 0.6) as number, error: "" };
 const subs = new Set<() => void>();
 const set = (p: Partial<typeof state>) => { state = { ...state, ...p }; saveGlobal(PREF, { mode: state.mode, volume: state.volume }); subs.forEach((f) => f()); };
 let audio: HTMLAudioElement | null = null;
@@ -51,26 +56,32 @@ function el() {
     audio.volume = state.volume;
     audio.onended = () => { if (state.mode === "one") { audio!.currentTime = 0; void audio!.play(); } else step(1); };
     audio.onpause = () => set({ playing: false });
-    audio.onplay = () => { yieldBgm(); set({ playing: true }); };
-    setExternalPause(() => audio?.pause());
+    audio.onplay = () => set({ playing: !audio?.paused });
+    setExternalPause("playlist", () => { playRequest++; audio?.pause(); });
   }
   return audio;
 }
-async function load() {
-  if (state.loaded) return;
-  try { set({ tracks: await tx<Track[]>("readonly", (s) => s.getAll() as IDBRequest<Track[]>), loaded: true }); }
-  catch { set({ loaded: true, error: "浏览器不支持本地存储音乐（可能处于无痕模式）" }); }
+let loading: Promise<void> | undefined;
+function load() {
+  return loading ??= tx<Track[]>("readonly", (s) => s.getAll() as IDBRequest<Track[]>)
+    .then((tracks) => set({ tracks }))
+    .catch(() => set({ error: "浏览器不支持本地存储音乐（可能处于无痕模式）" }));
 }
 /* 模组内置音乐：随当前生效世界刷新；带 autoplay 的在未播放时自动开播 */
 function syncWorld() {
   const w = getWorld();
-  // 功能注释：AI 常把 bgm 写成单对象；asModArray 后再 flatMap，禁止预览 emit 时 is not iterable
+  const author = [...audioLibrary().values()].filter((track) => track.kind === "bgm");
   const world = w.chain.flatMap((m) => {
-    const tracks = asModArray<ModTrack>(m.content.bgm).map((t) => ({ ...t, id: `w:${m.id}:${t.id}` }));
-    const pid = m.content.platformAutoplay;
-    const p = typeof pid === "string" ? platformTrack(pid) : undefined;
-    if (p && !tracks.some((t) => t.autoplay)) tracks.push({ id: `w:${m.id}:${p.id}`, name: p.name, src: p.src, autoplay: true });
-    return tracks;
+    const autoId = m.content.platformAutoplay;
+    const refs = Array.isArray(m.content.platformAudioRefs) ? m.content.platformAudioRefs : [];
+    const content = autoId && !refs.includes(autoId)
+      ? { ...m.content, platformAudioRefs: [...refs, autoId] }
+      : m.content;
+    return musicRows(content, { author, platform: PLATFORM_AUDIO }).flatMap((row) =>
+      row.src && !row.missing
+        ? [{ id: `w:${m.id}:${row.source === "ref" ? row.key : row.id}`, name: row.name, src: row.src, autoplay: row.autoplay }]
+        : [],
+    );
   });
   if (JSON.stringify(world) === JSON.stringify(state.world)) return;
   set({ world, worldName: w.chain[0]?.name ?? "" });
@@ -81,17 +92,18 @@ let worldHooked = false;
 export function hookWorldBgm() {
   if (worldHooked || typeof window === "undefined") return;
   worldHooked = true;
-  subscribeMods(syncWorld);
+  subscribeAudioLib(syncWorld);
   void load().then(syncWorld);
 }
 /** 本机音乐库（供编辑器「从我的音乐」选择） */
-export async function localTracks() { await load(); return state.tracks.map(({ id, name, size }) => ({ id, name, size })); }
+export async function localTracks() { await load(); return state.tracks.filter((t): t is LocalTrack => "blob" in t).map(({ id, name, size }) => ({ id, name, size })); }
 /** 功能注释：编辑器试听本机曲时取出文件，不把 blob 写进模组 */
 export async function localTrackBlob(id: string): Promise<Blob | null> {
   await load();
-  return state.tracks.find((t) => t.id === id)?.blob ?? null;
+  const track = state.tracks.find((t) => t.id === id);
+  return track && "blob" in track ? track.blob : null;
 }
-export { load as loadBgm, add as addBgm };
+export { add as addBgm };
 /** 地点 BGM：按模组内置音乐的原始 id 切歌（已在放同一首则不打断） */
 export function playWorldTrack(rawId: string) {
   const t = state.world.find((x) => x.id === rawId || x.id.endsWith(`:${rawId}`));
@@ -103,23 +115,30 @@ function srcOf(id: string): string | null {
   if (w) {
     if (!w.src.startsWith("local:")) return w.src;
     const t = state.tracks.find((x) => x.id === w.src.slice(6));
-    return t ? URL.createObjectURL(t.blob) : null;
+    return t && "blob" in t ? URL.createObjectURL(t.blob) : null;
   }
   const t = state.tracks.find((x) => x.id === id);
-  return t ? URL.createObjectURL(t.blob) : null;
+  return t ? ("blob" in t ? URL.createObjectURL(t.blob) : t.src) : null;
 }
-function playId(id: string) {
+let playRequest = 0;
+async function playId(id: string) {
+  const request = ++playRequest;
   const a = el();
-  yieldBgm(); // 个人播放器与作品 BGM 互斥：同一时间只放一首
   if (state.cur !== id) {
-    const u = srcOf(id);
-    if (!u) { set({ error: "找不到该音乐（本机音乐库里可能已删除）" }); return; }
+    const source = srcOf(id);
+    const fromIndex = source?.startsWith("idb:");
+    const u = fromIndex && source ? await playableSrc(source) : source;
+    if (request !== playRequest || (fromIndex && srcOf(id) !== source)) return;
+    if (!u) { set({ error: "找不到该音乐，可能已从音频库删除" }); return; }
     if (url) URL.revokeObjectURL(url);
-    url = u.startsWith("blob:") ? u : "";
-    a.src = u; set({ cur: id });
+    url = !fromIndex && u.startsWith("blob:") ? u : "";
+    a.src = u; set({ cur: id, error: "" });
     fadeIn(a);
   }
-  a.play().catch(() => set({ error: "无法播放该文件，格式可能不受支持" }));
+  yieldBgm("playlist"); // 个人播放器与作品 BGM 互斥：同一时间只放一首
+  a.play().catch(() => {
+    if (request === playRequest) set({ error: "无法播放该文件，格式可能不受支持" });
+  });
 }
 /* 底层规则 · 切歌淡入：音量在 fadeMs 内从 0 升到玩家设定的音量（单一播放器，天然不重叠） */
 let fadeTimer = 0;
@@ -138,7 +157,7 @@ function fadeIn(a: HTMLAudioElement) {
 function toggle() {
   if (!state.cur) { const f = state.world[0]?.id ?? state.tracks[0]?.id; if (f) playId(f); return; }
   const a = el();
-  if (a.paused) void a.play(); else a.pause();
+  if (a.paused) void playId(state.cur); else { playRequest++; a.pause(); }
 }
 function step(d: 1 | -1) {
   const all = [...state.world.map((t) => t.id), ...state.tracks.map((t) => t.id)];
@@ -148,21 +167,39 @@ function step(d: 1 | -1) {
   const j = state.mode === "shuffle" && n > 1 ? (i + 1 + Math.floor(Math.random() * (n - 1))) % n : (i + d + n) % n;
   playId(all[j]);
 }
-async function add(files: FileList) {
-  const ok: Track[] = []; const bad: string[] = [];
-  for (const f of Array.from(files)) {
+async function add(files: readonly File[]) {
+  await load();
+  const ok: LocalTrack[] = []; const bad: string[] = [];
+  for (const f of files) {
     if (!f.type.startsWith("audio/") && !/\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i.test(f.name)) { bad.push(`${f.name}（不是音频）`); continue; }
     if (f.size > MAX_MB * 1048576) { bad.push(`${f.name}（超过 ${MAX_MB}MB）`); continue; }
     const why = mediaCheck(f, "audio");
     if (why) { bad.push(`${f.name}（${why}）`); continue; }
-    const t: Track = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: f.name.replace(/\.[^.]+$/, ""), size: f.size, blob: f };
+    const t: LocalTrack = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: f.name.replace(/\.[^.]+$/, ""), size: f.size, blob: f };
     try { await tx("readwrite", (s) => s.put(t)); ok.push(t); } catch { bad.push(`${f.name}（存储空间不足）`); }
   }
   set({ tracks: [...state.tracks, ...ok], error: bad.length ? `未添加：${bad.join("、")}` : "" });
-  return ok.length;
+  return ok;
+}
+async function addLibraryTrack(track: LibraryTrack) {
+  await load();
+  if (state.tracks.some((t) => t.id === track.id)) return true;
+  try {
+    await tx("readwrite", (s) => s.put(track));
+  } catch {
+    set({ error: "无法保存该音乐，请检查浏览器存储空间" });
+    return false;
+  }
+  if (!state.tracks.some((t) => t.id === track.id)) set({ tracks: [...state.tracks, track], error: "" });
+  return true;
 }
 async function remove(id: string) {
-  await tx("readwrite", (s) => s.delete(id)).catch(() => {});
+  try {
+    await tx("readwrite", (s) => s.delete(id));
+  } catch {
+    set({ error: "无法删除该音乐，请稍后重试" });
+    return;
+  }
   if (state.cur === id) { const a = el(); a.pause(); a.removeAttribute("src"); if (url) URL.revokeObjectURL(url); url = ""; set({ cur: null }); }
   set({ tracks: state.tracks.filter((t) => t.id !== id) });
 }
@@ -174,7 +211,9 @@ const MODE: Record<Mode, string> = { list: "列表循环", one: "单曲循环", 
 
 export default function BgmPanel() {
   const s = useBgm();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const { game } = useGame();
+  const platformAudio = usePlatformAudio();
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [pos, setPos] = useState({ t: 0, d: 0 });
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -187,6 +226,11 @@ export default function BgmPanel() {
     tick();
     return () => { a.removeEventListener("timeupdate", tick); a.removeEventListener("loadedmetadata", tick); };
   }, []);
+
+  async function addFromLibrary(track: LibraryTrack) {
+    setPickerOpen(false);
+    if (await addLibraryTrack(track)) await playId(track.id);
+  }
 
   const cur = s.tracks.find((t) => t.id === s.cur) ?? s.world.find((t) => t.id === s.cur);
   const any = s.tracks.length + s.world.length > 0;
@@ -220,24 +264,38 @@ export default function BgmPanel() {
         </label>
       </div>
 
-      <AudioMixer />
-
-      {/* 上传 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button disabled={busy} onClick={() => fileRef.current?.click()} className="rounded-full bg-jade px-4 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-50">
-          {busy ? "上传中…" : "＋ 上传音乐"}
-        </button>
-        <span className="text-[11px] text-ink-soft">支持 mp3 / m4a / wav / ogg / flac，单首 ≤ {MAX_MB}MB，保存在本机浏览器</span>
-        <input ref={fileRef} type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus" multiple className="hidden"
-          onChange={async (e) => {
-            const fs = e.target.files; if (!fs?.length) return;
+      <button type="button" onClick={() => setPickerOpen(true)} className="rounded-full bg-jade px-4 py-1.5 text-[12.5px] font-semibold text-white">
+        ＋ 上传音乐
+      </button>
+      {pickerOpen && (
+        <MusicUploadDialog
+          localChoices={s.tracks.filter((track) => "blob" in track).map(({ id, name }) => ({ id, name, added: false }))}
+          localAction="播放"
+          platChoices={platformAudio.map((track) => ({ ...track, added: s.tracks.some((t) => t.id === track.id) }))}
+          refChoices={asModArray<LibraryTrack>(game?.audio).map((track) => ({
+            ...track, added: s.tracks.some((t) => t.id === `work:${track.id}`),
+          }))}
+          maxMb={MAX_MB}
+          busy={busy}
+          onClose={() => setPickerOpen(false)}
+          onUpload={async (files) => {
             setBusy(true);
-            const first = state.tracks.length;
-            const n = await add(fs);
-            e.target.value = ""; setBusy(false);
-            if (n && !state.playing && !state.cur) playId(state.tracks[first].id);
-          }} />
-      </div>
+            try {
+              const [first] = await add(files);
+              setPickerOpen(false);
+              if (first && !state.playing && !state.cur) void playId(first.id);
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onLocal={(id) => {
+            setPickerOpen(false);
+            void playId(id);
+          }}
+          onPlatform={(track) => void addFromLibrary(track)}
+          onWork={(track) => void addFromLibrary({ id: `work:${track.id}`, name: track.name, src: track.src })}
+        />
+      )}
       {s.error && <p className="text-[11.5px] text-danger"><StatusMark kind="warn">{s.error}</StatusMark></p>}
 
       {/* 模组内置 */}
@@ -272,7 +330,7 @@ export default function BgmPanel() {
                 <button onClick={() => (on ? toggle() : playId(t.id))} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
                   <span className={`flex w-5 shrink-0 items-center justify-center text-center text-[11px] tabular-nums ${on ? "text-jade" : "text-ink-soft"}`}>{on && s.playing ? <IconMusic size={12} /> : i + 1}</span>
                   <span className={`truncate text-[13px] ${on ? "font-bold text-jade" : "text-ink"}`}>{t.name}</span>
-                  <span className="ml-auto shrink-0 text-[10.5px] text-ink-soft">{(t.size / 1048576).toFixed(1)}MB</span>
+                  {"size" in t && <span className="ml-auto shrink-0 text-[10.5px] text-ink-soft">{(t.size / 1048576).toFixed(1)}MB</span>}
                 </button>
                 {confirm === t.id ? (
                   <span className="flex shrink-0 gap-1">

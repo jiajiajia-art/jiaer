@@ -41,12 +41,12 @@
   display: flex;
   flex-direction: column;
   width: min(100%, 432px);
-  max-height: min(84vh, 700px);
+  max-height: min(84dvh, 700px);
   margin: auto;
   border-radius: 22px;
-  border: 1px solid color-mix(in srgb, #fff 55%, var(--ar-line));
+  border: 1px solid var(--ar-line-strong);
   background:
-    linear-gradient(180deg, color-mix(in srgb, #fff 92%, var(--ar-accent)) 0%, var(--ar-bg) 28%, var(--ar-bg) 100%);
+    linear-gradient(180deg, color-mix(in srgb, var(--ar-bg) 93%, var(--ar-accent)), var(--ar-bg) 28%);
   color: var(--ar-text);
   box-shadow:
     0 28px 64px -20px color-mix(in srgb, var(--color-shadow, #000) 42%, transparent),
@@ -88,6 +88,15 @@
   font-weight: 780;
   letter-spacing: 0.01em;
   line-height: 1.25;
+}
+
+.titleEn {
+  margin-left: 6px;
+  color: var(--ar-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .2em;
+  vertical-align: middle;
 }
 
 .subtitle {
@@ -233,11 +242,6 @@
 
 /* 正在使用 */
 .current {
-  margin: 12px 22px 0;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--ar-good) 22%, var(--ar-line));
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--ar-good) 6%, var(--ar-bg));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -325,7 +329,6 @@
 
 /* 线路列表 */
 .list {
-  padding: 14px 22px 0;
   flex: 1;
   min-height: 0;
   margin-top: 12px;
@@ -609,7 +612,6 @@
 }
 
 .foot {
-  padding: 14px 22px 18px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -693,5 +695,56 @@
   .topup:hover,
   .primary:hover:not(:disabled) {
     transform: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .overlay {
+    padding: max(10px, env(safe-area-inset-top, 0px)) 10px max(10px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .sheet {
+    width: 100%;
+    max-height: min(92dvh, 760px);
+    border-radius: 24px;
+  }
+
+  .head {
+    padding: 20px 18px 10px;
+  }
+
+  .title {
+    font-size: 21px;
+  }
+
+  .wallet,
+  .current {
+    margin-inline: 18px;
+  }
+
+  .wallet {
+    padding: 13px 14px;
+  }
+
+  .balanceValue {
+    font-size: 20px;
+  }
+
+  .list {
+    padding-inline: 16px;
+  }
+
+  .foot {
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .wallet { flex-wrap: wrap; }
+  .walletActions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    border-top: 1px solid var(--ar-line);
+    padding-top: 6px;
   }
 }

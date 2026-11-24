@@ -149,9 +149,9 @@ export default function ModTuningEditor({
     else commit(p);
   };
   const setGrades = (g: LessonGrade[]) => arm("course", { lessonGrades: g.length ? g : undefined });
-  const num = (k: keyof TuningSlot, label: string, own?: "course" | "jobPay") => (
+  const num = (k: keyof TuningSlot, label: string, own?: "course" | "jobPay", placeholder = emptyHint) => (
     <label className="block text-[10.5px] text-ink-soft">{label}
-      <input type="number" step={1} className={`${inp} mt-0.5`} value={(t[k] as number | undefined) ?? ""} placeholder={emptyHint} onChange={(e) => (own ? arm(own, { [k]: opt(e.target.value) }) : commit({ [k]: opt(e.target.value) }))} />
+      <input type="number" step={1} className={`${inp} mt-0.5`} value={(t[k] as number | undefined) ?? ""} placeholder={placeholder} onChange={(e) => (own ? arm(own, { [k]: opt(e.target.value) }) : commit({ [k]: opt(e.target.value) }))} />
     </label>
   );
   // 功能注释：养成页不再提供第二次勾选。开了课程/打工，就直接编辑对应通用参数；评级和休息仍跟上方子项勾选走。
@@ -396,11 +396,8 @@ export default function ModTuningEditor({
       )}
 
       {on("rest") && (
-        <div className="space-y-1.5">
-          <p className={head}>休息减压</p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-            {num("restStress", "休息减压")}
-          </div>
+        <div className="max-w-48">
+          {num("restStress", "每次休息减少的压力", undefined, "留空不生效")}
         </div>
       )}
 
@@ -444,7 +441,7 @@ export default function ModTuningEditor({
       )}
 
       {showModulePicker && value && <button className={btn} onClick={() => onChange(undefined)}>清空全部引擎规则</button>}
-      {!showModulePicker && (on("dayGrade") || on("rest") || on("course") || on("jobPay")) && (
+      {!showModulePicker && (on("dayGrade") || (courseForm && on("course")) || (jobForm && on("jobPay"))) && (
         <button className={btn} onClick={clearOwned}>清空本栏已填的数值</button>
       )}
     </div>

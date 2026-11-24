@@ -7,7 +7,7 @@ import gameRatingApi from '../../api/gameRating';
 import gameDetailExtrasApi, {
   type GameUpdateLogItem,
 } from '../../api/gameDetailExtrasApi';
-import { getApiErrorMessage } from '../../utils/error';
+import { getApiErrorCode, getApiErrorMessage } from '../../utils/error';
 import styles from './GameDetailModals.module.css';
 
 const MAX_REVIEW = 300;
@@ -132,7 +132,9 @@ export const GameRatingModal: React.FC<RatingModalProps> = ({
       onSubmitted({ ratingValue: value, comment: comment.trim() });
       onClose();
     } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, t('gameDetail.ratingSubmitFailed')));
+      toast.error(getApiErrorCode(error) === 'RATING_PLAY_TIME_REQUIRED'
+        ? t('gameDetail.ratingPlayTimeRequired')
+        : getApiErrorMessage(error, t('gameDetail.ratingSubmitFailed')));
     } finally {
       setSubmitting(false);
     }
@@ -187,6 +189,7 @@ export const GameRatingModal: React.FC<RatingModalProps> = ({
             <div className={styles.ratingNotesTitle}>{t('gameDetail.ratingNotesTitle')}</div>
             <ul className={styles.ratingNotesList}>
               <li>{t('gameDetail.ratingNoteHalfStar')}</li>
+              <li>{t('gameDetail.ratingPlayTimeRequired')}</li>
               <li>{t('gameDetail.ratingNoteComment')}</li>
               <li>{t('gameDetail.ratingNoteEditOnce')}</li>
             </ul>

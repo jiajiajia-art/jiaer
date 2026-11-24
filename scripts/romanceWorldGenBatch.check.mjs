@@ -12,13 +12,13 @@ const romance = join(root, 'Romance/src');
 
 test('worldGenBatch_线路进第一次_人物地点事件进第二次_关系玩法独立', async () => {
   const gen = await import(pathToFileURL(join(romance, 'lib/worldGenGenerate.ts')).href);
-  const core = gen.resolveWorldGenBatches(['hub:paths', 'npcs', 'contacts']);
+  const core = gen.resolveWorldGenBatches(['creation', 'npcs', 'contacts']);
   assert.deepEqual(core.map((b) => b.id).sort(), [
     gen.WORLD_GEN_PHASE1_BATCH_ID,
     gen.WORLD_GEN_PHASE2_BATCH_ID,
     'contacts',
   ].sort());
-  const mixed = gen.resolveWorldGenBatches(['hub:paths', 'npcs', 'relations', 'contacts']);
+  const mixed = gen.resolveWorldGenBatches(['creation', 'npcs', 'relations', 'contacts']);
   assert.ok(mixed.some((b) => b.id === 'playMods'));
   const play = mixed.find((b) => b.id === 'playMods');
   assert.deepEqual([...play.stepIds], ['relations']);
@@ -37,7 +37,7 @@ test('worldGenBatch_基础设定与人物地点事件结局两大类', async () 
   assert.equal(batches.length, 1);
   assert.equal(batches[0].id, gen.WORLD_GEN_PHASE1_BATCH_ID);
   assert.equal(batches[0].name, '基础设定');
-  assert.equal(gen.worldGenBatchMaxTokens(['prompt', 'hub:paths']), 16000);
+  assert.equal(gen.worldGenBatchMaxTokens(['prompt', 'creation']), 12000);
   assert.equal(gen.worldGenBatchMaxTokens(['npcs', 'rooms']), 10000);
   assert.equal(gen.worldGenBatchMaxTokens(['fixedEvents', 'storylines']), 10000);
   assert.equal(gen.worldGenBatchMaxTokens(['travelTime']), 4000);
@@ -55,7 +55,7 @@ test('worldGenBatch_全部编辑器细项须有大类归属', async () => {
   assert.ok(progress.modules.every((m) => m.batchId), '细项须挂 batchId 以便合并请求');
   const batchCount = new Set(progress.modules.map((m) => m.batchId)).size;
   assert.equal(batchCount, 3, '默认核心为三次串联：基础设定 → 人物与地点 → 事件与剧情线');
-  assert.ok(progress.modules.some((m) => m.id === 'hub:paths' || m.name === '人物线路'));
+  assert.ok(progress.modules.some((m) => m.id === 'creation'));
   assert.ok(progress.modules.some((m) => m.id === 'hub:rules'));
   assert.ok(progress.modules.some((m) => m.id === 'travelTime' || m.name === '时间与推进'));
   assert.ok(!progress.modules.some((m) => m.id === 'opening'), '开场剧情默认不进生成进度');

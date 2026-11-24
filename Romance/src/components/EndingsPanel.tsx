@@ -9,7 +9,7 @@ import IntInput from "./IntInput";
 import { matchCustomEnding, groupMet, endingCondsMet, evalFixedCond, condCurrent, metricDefaultFull } from "../game/fixedEvents";
 import { dayDateLabel, endingText, startDateLabel } from "../game/logic";
 import { creationCopy, type CreationPath, type StatsSlot } from "../game/data";
-import { defaultGradeDims, dimValue, endingPillars } from "../game/grade";
+import { defaultGradeDims, dimValue, endingPillars, validGradeDims } from "../game/grade";
 import { GROUP_BUILTIN, favorTargets, srcValue, valueSources, type ValueSrc } from "../game/valueSources";
 import { getWorldSlot } from "../mods/registry";
 import { GLYPHS } from "../lib/iconGlyphs";
@@ -229,7 +229,7 @@ export default function EndingsPanel({
   const sides = sideOpts(modMode ? sidelinesValue : undefined);
 
   /* ——— 区域 3：评级维度 ——— */
-  const dims = modMode ? (gradeDimsValue ?? []) : (game?.gradeDims ?? []);
+  const dims = validGradeDims(modMode ? gradeDimsValue : game?.gradeDims);
   const saveDims = (next: GradeDim[]) => {
     const v = next.length ? next : undefined;
     if (modMode) onGradeDimsChange?.(v);
@@ -485,8 +485,6 @@ export default function EndingsPanel({
         )}
 
         {dims.map((d) => {
-          // 功能注释：脏评级维度可能缺 src；跳过整行，禁止 d.src.kind 崩④剧情
-          if (!d || !d.src || typeof d.src.kind !== "string") return null;
           const card = dimCards.find((c) => c.id === d.id);
           const known = srcs.some((x) => x.kind === d.src.kind && x.key === d.src.key);
           const nextIcon = DIM_ICON_ORDER[(DIM_ICON_ORDER.indexOf(d.icon) + 1) % DIM_ICON_ORDER.length];

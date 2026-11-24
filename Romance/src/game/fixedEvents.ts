@@ -305,8 +305,13 @@ export function fixedEligible(ev: FixedEvent, s: SimState): boolean {
 /* 从事件表挑出「此刻可触发」的第一个（按创作者排序，一次只推进一桩，保证叙事连贯） */
 // 关键词触发的事件不按顺序自动上演，由玩家 / 剧情提到关键词时激活（见 game/loreContext）
 const byKeyword = (ev: FixedEvent) => !!ev.keywords?.some((k) => k.trim());
+export function usesRandomEventPool(ev: FixedEvent): boolean {
+  if (byKeyword(ev) || (ev.trigger && ev.trigger.kind !== "auto")) return false;
+  return ev.random ?? (!ev.time || ev.time.kind === "none");
+}
+
 export function pickFixedEvent(events: FixedEvent[], s: SimState): FixedEvent | null {
-  for (const ev of events) if (!ev.random && !byKeyword(ev) && (!ev.trigger || ev.trigger.kind === "auto") && fixedEligible(ev, s)) return ev;
+  for (const ev of events) if (!usesRandomEventPool(ev) && !byKeyword(ev) && (!ev.trigger || ev.trigger.kind === "auto") && fixedEligible(ev, s)) return ev;
   return null;
 }
 
@@ -641,7 +646,7 @@ export function pickRandomEvent(groups: LibraryGroup[], chosen: string[] | undef
   const on = new Set(randomGroupIds(groups, chosen));
   const skip = new Set(own.map((e) => e.id)); // 已导入的以存档里的版本为准
   const pool = [
-    ...own.filter((e) => e.random && !byKeyword(e)),
+    ...own.filter(usesRandomEventPool),
     ...groups.filter((g) => on.has(g.id)).flatMap((g) => g.events).filter((e) => !skip.has(e.id)),
   ].filter((e) => fixedEligible(e, s));
   return pool.length ? pool[Math.floor(rnd() * pool.length)] : null;

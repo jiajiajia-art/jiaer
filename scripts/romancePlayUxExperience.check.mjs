@@ -159,13 +159,11 @@ test('LocDetail_取图与LocationHero同源_spotBackground优先于roomBgOf再�
   assert.match(entity, /spotBackground\(game, id\) \|\| roomBgOf\(id\) \|\| map\.photos\?\.\[id\] \|\| map\.defaultPhoto/);
 });
 
-test('HomeTab_地点说明无首行缩进_隐藏新地点占位_与旁白同一story-prose', () => {
+test('HomeTab_场景正文使用剧情回合和流式输出', () => {
   assert.doesNotMatch(homeTab, /text-indent:2em/);
-  assert.match(homeTab, /!\/新地点\/\.test\(rawDescText\)/);
-  const i = homeTab.indexOf('{descText && (');
-  const seg = homeTab.slice(i, i + 900);
-  assert.match(seg, /story-prose/);
-  assert.match(seg, /story-narration-panel/);
+  assert.doesNotMatch(homeTab, /rawDescText|\{descText\}/);
+  assert.match(homeTab, /<Segments segments=\{t.segments\}/);
+  assert.match(homeTab, /<LiveNarration /);
 });
 
 /* ───────── 3.15 结局页 ───────── */
@@ -188,10 +186,14 @@ test('Ending_index_css_end-page跟随主题变量_不再锁死固定浅色', () 
 });
 
 test('App_作者预览stage对ending放开纵向滚动', () => {
+  // 功能注释：结局在舞台上滚；开场内容在预览壳内部滚，避免顶栏提示被舞台滚动一起卷走
   assert.match(
     app,
-    /screen === "ending" \|\| screen === "opening" \? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"/,
+    /screen === "ending" \? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"/,
   );
+  assert.match(app, /scrollOpening=\{screen === "opening"\}/);
+  const preview = read('components/AuthorPreviewPlayShell.tsx');
+  assert.match(preview, /scrollOpening \? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"/);
 });
 
 /* ───────── 3.2 / 3.3 暗色 + 字体 ───────── */
@@ -219,13 +221,12 @@ test('HomeTab_在场人物名标不用白底浅字', () => {
 });
 
 /* ───────── 3.5 抵达剧情 ───────── */
-test('GameContext_simMove抵达后追加地点描写_不只剩系统句', () => {
-  const i = ctx.indexOf('const simMove = useCallback');
-  const seg = ctx.slice(i, i + 5000);
-  assert.match(seg, /descFlavor/);
+test('GameContext_simMove地点设定进入抵达剧情提示词', () => {
+  const seg = ctx.split('const simMove = useCallback')[1].split('const simPickup = useCallback')[0];
+  assert.doesNotMatch(seg, /descFlavor/);
   assert.match(seg, /spotDesc\(g, roomId\)/);
   assert.match(seg, /roomDesc\(roomId\)/);
-  assert.match(seg, /\[head, \.\.\.\(intro \? \["" \+ intro\] : descFlavor \? \[descFlavor\] : \[\]\)/);
+  assert.match(seg, /runTurn\([\s\S]*一两个相关环境细节/);
 });
 
 /* ───────── 3.14 新地点 ───────── */

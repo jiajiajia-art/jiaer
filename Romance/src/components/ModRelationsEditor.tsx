@@ -57,7 +57,7 @@ function RowList<T>({ rows, blank, onChange, render, addLabel }: { rows: T[]; bl
   );
 }
 
-export default function ModRelationsEditor({ value, onChange, npcs = [], keyOptions = [], hasWorkPlay = false }: { value?: Rel; onChange: (v?: Rel) => void; npcs?: { id: string; name: string }[]; keyOptions?: PerkKeyOption[]; hasWorkPlay?: boolean }) {
+export default function ModRelationsEditor({ value, onChange, moneyLabel, npcs = [], keyOptions = [], hasWorkPlay = false }: { value?: Rel; onChange: (v?: Rel) => void; moneyLabel?: string; npcs?: { id: string; name: string }[]; keyOptions?: PerkKeyOption[]; hasWorkPlay?: boolean }) {
   const v = value ?? {};
   const prune = (o: Record<string, unknown>) => { Object.keys(o).forEach((k) => o[k] === undefined && delete o[k]); return Object.keys(o).length ? o : undefined; };
   const put = (p: Rel) => onChange(prune({ ...v, ...p }) as Rel | undefined);
@@ -70,7 +70,7 @@ export default function ModRelationsEditor({ value, onChange, npcs = [], keyOpti
 
   return (
     <div className="space-y-3">
-      <p className="text-[11px] leading-relaxed text-ink-soft">留空 = 用引擎默认。人物页的表白、婚礼按这里的数值判定与显示。</p>
+      <p className="text-[11px] leading-relaxed text-ink-soft">这里设置表白和结婚的条件。留空时使用游戏默认值，初始好感可在「② 角色」设置。</p>
 
       <div className="rounded-xl border border-line bg-paper p-2.5">
         <p className="mb-1.5 text-[12px] font-bold text-ink">表白</p>
@@ -83,7 +83,7 @@ export default function ModRelationsEditor({ value, onChange, npcs = [], keyOpti
       <div className="rounded-xl border border-line bg-paper p-2.5">
         <p className="mb-1.5 text-[12px] font-bold text-ink">婚礼 <span className="font-normal text-ink-soft">· 费用按钱包货币扣除；婚姻制度在「世界规则」里开关</span></p>
         <div className="grid grid-cols-2 gap-2">
-          <Num label="婚礼费用" value={wed.cost} ph={30000} onChange={(cost) => put({ wedding: prune({ ...wed, cost }) as Rel["wedding"] })} />
+          <Num label={moneyLabel?.trim() ? `婚礼费用（${moneyLabel.trim()}）` : "婚礼费用"} value={wed.cost} ph={30000} onChange={(cost) => put({ wedding: prune({ ...wed, cost }) as Rel["wedding"] })} />
           <Num label="好感门槛" value={wed.minAffinity} ph={80} onChange={(minAffinity) => put({ wedding: prune({ ...wed, minAffinity }) as Rel["wedding"] })} />
         </div>
       </div>
@@ -143,7 +143,7 @@ export default function ModRelationsEditor({ value, onChange, npcs = [], keyOpti
 </div>
               )}
               <div className="space-y-1.5">
-                  <p className={lbl}>数值增减（从本世界观的属性里选{p.loc === undefined && hasWorkPlay ? `；${term("gig", "工作")}成功时生效` : ""}）</p>
+                  <p className={lbl}>数值增减（可选用建角配置的属性{p.loc === undefined && hasWorkPlay ? `，${term("gig", "工作")}成功时生效` : ""}）</p>
                   <RowList
                     rows={fxOf(p)}
                     blank={{ key: keyOptions.find((o) => !o.readOnly)?.key ?? "affinity", delta: 0 }}

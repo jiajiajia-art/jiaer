@@ -78,7 +78,7 @@ export default function BranchSheet() {
               {live || "剧情展开中"}<span className="ml-0.5 inline-block animate-pulse">▍</span>
             </p>
           )}
-          {busy && repairing && <p role="status" className="mt-2 text-[12px] text-jade">正在整理本回合的选项与状态…</p>}
+          {busy && repairing && <p role="status" className="mt-2 text-[12px] text-jade">正在生成选项…</p>}
           <div ref={endRef} />
         </div>
 

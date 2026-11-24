@@ -83,7 +83,7 @@ test('GameShell_小说模式传novelLayout与进度', () => {
   assert.match(shell, /questOnly=\{authorPreviewing && !novelLayout\}/);
   assert.match(shell, /questProgress:\s*mainQuest\.progress/);
   assert.match(shell, /questDone:\s*mainQuest\.done/);
-  assert.match(shell, /questLineName:\s*mainQuest\.lineName/);
+  assert.match(shell, /questLineName: !novelLayout && mainQuest\.waitLabel \? undefined : mainQuest\.lineName/);
 });
 
 test('HomeTab_小说内容卡地点天气外出与输入', () => {
@@ -111,7 +111,7 @@ test('HomeTab_小说内容卡地点天气外出与输入', () => {
   assert.doesNotMatch(home, /max-h-\[85%\]/);
   // 内容卡顶栏有地点 + 外出；子地点与外出同行，面包屑另起一行；不在卡片下方
   const heroStart = home.indexOf('function LocationHero');
-  const heroEnd = home.indexOf('/* 人物档案卡', heroStart);
+  const heroEnd = home.indexOf('/* 世界 Tab', heroStart);
   const hero = heroStart >= 0 && heroEnd > heroStart ? home.slice(heroStart, heroEnd) : '';
   assert.match(hero, /外出/);
   assert.match(hero, /weather/);
@@ -129,9 +129,9 @@ test('StoryTab_小说内容卡旁白普通段落与皮肤气泡', () => {
   assert.match(story, /plain\?: boolean/);
   assert.match(story, /小说内容卡=普通段落/);
   // plain 分支气泡走皮肤圆角/纸色，不跟 mock 白底；旁白字号跟 --story-font-size，禁止写死 text-[Npx]
-  assert.match(story, /plain\s*\n\s*\? "dlg-bubble[^"]*rounded-\[var\(--radius-ui\)\][^"]*bg-paper-2/);
-  assert.match(story, /plain \? \(\s*\n\s*<p className="story-prose whitespace-pre-line leading-\[1\.8\]/);
-  assert.doesNotMatch(story, /plain \? \(\s*\n\s*<p className="story-prose[^"]*text-\[\d+(\.\d+)?px\]/);
+  assert.match(story, /plain\s*\r?\n\s*\? "dlg-bubble[^"]*rounded-\[var\(--radius-ui\)\][^"]*bg-paper/);
+  assert.match(story, /plain \? \(\s*\r?\n\s*<p className="story-prose whitespace-pre-line leading-\[1\.8\]/);
+  assert.doesNotMatch(story, /plain \? \(\s*\r?\n\s*<p className="story-prose[^"]*text-\[\d+(\.\d+)?px\]/);
   assert.match(story, /resolveSpeakerLabel/);
 });
 

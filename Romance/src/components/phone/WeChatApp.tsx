@@ -258,6 +258,7 @@ function addStrangerThread(g: GameState, s: Stranger): GameState {
     ...g1,
     phone: {
       ...ph,
+      contacts: ph.contacts.includes(s.id) ? ph.contacts : [...ph.contacts, s.id],
       threads: ph.threads.map((t) => (t.id === tid && t.title !== s.name
         ? { ...t, title: s.name, msgs: t.msgs.map((m, i) => (i === 0 && m.role === "sys" ? { ...m, text: `你通过「摇一摇」添加了${s.name}，现在可以开始聊天了。` } : m)) }
         : t)),
@@ -475,7 +476,7 @@ function WxAccountPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="flex h-full flex-col bg-[#ededed]">
       <WxSubHeader title="账号与安全" onBack={onBack} />
-      <div className="flex-1 space-y-3 overflow-y-auto pb-6">
+      <div className="flex-1 space-y-3 overflow-y-auto pb-24">
         <div className="mt-1">
           <WxSetRow label={brand.accountLabel} right={wxid} />
           <WxSetRow label="手机号" right="+86 138****0000" />
@@ -500,7 +501,7 @@ function WxGeneralPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="flex h-full flex-col bg-[#ededed]">
       <WxSubHeader title="通用" onBack={onBack} />
-      <div className="flex-1 space-y-3 overflow-y-auto pb-6">
+      <div className="flex-1 space-y-3 overflow-y-auto pb-24">
         <div className="mt-1">
           <WxSetRow label="多语言" right="简体中文" />
           <WxSetRow label="字体大小" right={WX_FONT_LABEL[st.font]} onClick={nextFont} />
@@ -755,7 +756,7 @@ function WxSettingsPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="flex h-full flex-col bg-[#ededed]">
       <WxSubHeader title="设置" onBack={onBack} />
-      <div className="flex-1 space-y-3 overflow-y-auto pb-6">
+      <div className="flex-1 space-y-3 overflow-y-auto pb-24">
         <div className="mt-1">
           <WxSetRow label="账号与安全" right={`${brand.accountLabel} star_${game!.player.name}`} onClick={() => setPage("account")} />
         </div>

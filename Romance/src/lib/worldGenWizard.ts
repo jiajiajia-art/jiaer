@@ -147,7 +147,6 @@ export const DEFAULT_WORLD_GEN_EDITOR_STEP_IDS: readonly string[] = Object.freez
   "npcs",
   // 建角（旧 stats / creationFields 在 normalize 时并入 creation）
   "creation",
-  "hub:paths",
   // 开局事件与主线
   "fixedEvents",
   "storylines",
@@ -195,7 +194,7 @@ const HUB_CONTENT: Record<string, readonly WorldGenContentId[]> = {
  * 其余 Hub 菜单与模组细项写同一批字段（人物=npcs、地点=rooms…）或只有素材引用（CG），
  * 列进 AI 勾选只会重复计数、重复扣费，故不单列。世界书只走 hub:book。
  */
-const WORLD_GEN_HUB_MENU_IDS: readonly string[] = ["rules", "book", "paths"];
+const WORLD_GEN_HUB_MENU_IDS: readonly string[] = ["rules", "book"];
 
 /** 旧草稿里已下架的 AI 勾选 id → 写同一批字段的现行模组；映射为空数组表示直接丢弃 */
 const RETIRED_WORLD_GEN_STEP_IDS: Record<string, readonly string[]> = {
@@ -215,7 +214,8 @@ const RETIRED_WORLD_GEN_STEP_IDS: Record<string, readonly string[]> = {
   "hub:person": ["npcs"],
   "hub:map": ["rooms"],
   "hub:fixed": ["fixedEvents"],
-  "hub:faction": ["hub:paths"],
+  "hub:faction": ["creation"],
+  "hub:paths": [],
   "hub:timeline": ["storylines"],
   "hub:end": ["storylines"],
   "hub:engine": ["tuning"],
@@ -284,13 +284,13 @@ const MOD_STEPS: WorldGenEditorStep[] = [
   { id: "pregnancy", group: "① 基础", name: "孕育", desc: "孕期 · 受孕率 · 察觉时间 · 孩子名字池", contentIds: ["characters", "world"], source: "mod" },
   { id: "relations", group: "① 基础", name: "关系玩法", desc: "游戏本体 · 表白门槛 · 婚礼 · 伴侣加成。人物彼此的好感写在角色的 affTo", contentIds: ["characters"], source: "mod" },
 
-  // ⑤ 美化：开局封面 / 手机应用配置 / 皮肤美化不进 AI 勾选（引擎默认 + 剧本名作封面标题）
+  // ④ 美化：开局封面 / 手机应用配置 / 皮肤美化不进 AI 勾选（引擎默认 + 剧本名作封面标题）；与编辑器页签「④ 美化」对齐
   // 功能注释：开场白默认进基础生成；自定义 HTML 开场页仍由编辑器 OpeningStyleStudio 手改，不交本步
-  { id: "opening", group: "⑤ 美化", name: "开场剧情", desc: "开场白段落 · 标题 · 等待提示（可再改自定义开场页）", contentIds: ["opening"], source: "mod" },
-  { id: "bgm", group: "⑤ 美化", name: "音乐", desc: "内嵌 / 本机 / 链接 · 开局自动播放 · 平台曲目只记 id", contentIds: ["opening"], source: "mod" },
-  { id: "audioRefs", group: "⑤ 美化", name: "作品音频引用", desc: "只引用作品音频库里已有的 id，不打包文件", contentIds: ["opening"], source: "mod" },
-  { id: "lookRules", group: "⑤ 美化", name: "剧情美化", desc: "条件满足时自动切换外观 · 玩家可在美化里关闭", contentIds: ["opening", "mainPlot"], source: "mod" },
-  { id: "navTabs", group: "⑤ 美化", name: "底栏页签", desc: "图标 · 顺序 · 选中态 · 显示名", contentIds: ["world"], source: "mod" },
+  { id: "opening", group: "④ 美化", name: "开场剧情", desc: "开场白段落 · 标题 · 等待提示（可再改自定义开场页）", contentIds: ["opening"], source: "mod" },
+  { id: "bgm", group: "④ 美化", name: "音乐", desc: "内嵌 / 本机 / 链接 · 开局自动播放 · 平台曲目只记 id", contentIds: ["opening"], source: "mod" },
+  { id: "audioRefs", group: "④ 美化", name: "作品音频引用", desc: "只引用作品音频库里已有的 id，不打包文件", contentIds: ["opening"], source: "mod" },
+  { id: "lookRules", group: "④ 美化", name: "剧情美化", desc: "条件满足时自动切换外观 · 玩家可在美化里关闭", contentIds: ["opening", "mainPlot"], source: "mod" },
+  { id: "navTabs", group: "① 基础", name: "底栏 DIY", desc: "改名 · 排序 · 显隐", contentIds: ["world"], source: "mod" },
 ];
 
 /** 功能注释：永不进「本次需要 AI 生成」勾选、也不占生成次数的美化细项 */
@@ -303,7 +303,7 @@ export const WORLD_GEN_EDITOR_GROUP_ORDER = [
   "② 角色",
   "③ 养成",
   "④ 剧情",
-  "⑤ 美化",
+  "④ 美化",
 ] as const;
 
 export const WORLD_GEN_EDITOR_STEPS: readonly WorldGenEditorStep[] = Object.freeze([
@@ -397,10 +397,18 @@ export function defaultWorldGenStep1(): WorldGenStep1 {
  * 生成世界只允许基础世界模组；孕育/通告/座驾等扩展一律剥掉，改走编辑器「添加玩法」。
  * 旧会话「含扩展全选」也会被收束，禁止再从这里 AI 生成扩展玩法。
  */
+/** 旧草稿与直接重试入口共用迁移，避免已下架的模块进入生成队列。 */
+export function migrateWorldGenStepIds(ids: readonly string[]): string[] {
+  return [...new Set(ids.flatMap((value) => {
+    const id = String(value || "").trim();
+    return id ? (RETIRED_WORLD_GEN_STEP_IDS[id] ?? [id]) : [];
+  }))];
+}
+
 export function normalizeWorldGenStep1(s1: WorldGenStep1): WorldGenStep1 {
   const known = new Set(ALL_WORLD_GEN_EDITOR_STEP_IDS);
   // 功能注释：旧草稿里已下架的 id 换成写同一批字段的现行模组（CG / opening 等直接丢弃）
-  const raw = (s1.editorStepIds ?? []).flatMap((id) => RETIRED_WORLD_GEN_STEP_IDS[id] ?? [id]);
+  const raw = migrateWorldGenStepIds(s1.editorStepIds ?? []);
   // 功能注释：只保留基础世界 id，顺序跟 DEFAULT 一致；扩展玩法永不进生成勾选
   const want = new Set(raw.filter((id) => known.has(id) && isWorldGenCoreStep(id)));
   let ids = DEFAULT_WORLD_GEN_EDITOR_STEP_IDS.filter((id) => want.has(id));

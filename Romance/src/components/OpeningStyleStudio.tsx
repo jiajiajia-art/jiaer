@@ -6,6 +6,9 @@ import { loadAssets } from "../lib/freeStyle";
 import { SAMPLE_OPENING, extractHtml, openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
 import { readFunloomAuthToken } from "../lib/platformAvatarLibrary";
 import { completeViaPlatform, type PlatformWorldGenChatMsg } from "../lib/platformWorldGenAi";
+import { asModArray } from "../lib/asModArray";
+import { sanitizeDescriptionHtml } from "../../../src/utils/gameDescriptionHtml";
+import { BuiltInOpening } from "./Opening";
 import { AssetLibrary } from "./FreeStylePanel";
 import { AiModelBillingBadge, AssistantMsg, ChatThread, Composer, PlusMenu, Suggestions, UserMsg, ViewSwitch, WorkLine, type GenView } from "./CodexChat";
 
@@ -49,9 +52,8 @@ const SYS = (modName: string, o: OpeningCopy | undefined) => {
 【剧本现有序章设定】标题「${o?.title ?? "序章"}」· 顶部小字「${o?.kicker ?? "Prologue"}」· 按钮「${o?.cta ?? "开始"}」${o?.image ? " · 已配置头图（detail.image）" : ""}${o?.video ? " · 已配置视频（detail.video）" : ""}`;
 };
 
-function samplePara(o?: OpeningCopy): string[] {
-  const ps = (o?.paragraphs ?? []).filter((t) => typeof t === "string" && t.trim());
-  return ps.length ? ps.map((t) => t.replace(/\{name\}/g, SAMPLE_OPENING.name).replace(/\{money\}/g, "5,000").replace(/\{\w+\}/g, "……")) : SAMPLE_OPENING.paragraphs;
+function fillPreview(text: string): string {
+  return text.replace(/\{name\}/g, SAMPLE_OPENING.name).replace(/\{money\}/g, "5,000").replace(/\{\w+\}/g, "……");
 }
 
 export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
@@ -126,12 +128,19 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
   // 预览：注入样例数据并模拟一次流式书写（逐段变长 → 写完）
   const frame = useRef<HTMLIFrameElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const paras = useMemo(() => samplePara(value), [value]);
-  const simulate = () => {
+  const [startedPage, setStartedPage] = useState<string | null>(null);
+  const paras = useMemo(() => asModArray<unknown>(value?.paragraphs)
+    .map((text) => fillPreview(String(text ?? ""))).filter((text) => text.trim()), [value?.paragraphs]);
+  const html = useMemo(() => sanitizeDescriptionHtml(fillPreview(value?.html ?? "")), [value?.html]);
+  const simulate = (animate = true) => {
     timers.current.forEach(clearTimeout); timers.current = [];
-    const base: OpeningPageData = { ...SAMPLE_OPENING, kicker: value?.kicker ?? SAMPLE_OPENING.kicker, title: value?.title ?? SAMPLE_OPENING.title, subtitle: value?.subtitle ?? "",
+    const base: OpeningPageData = { ...SAMPLE_OPENING, html, kicker: value?.kicker ?? SAMPLE_OPENING.kicker, title: value?.title ?? SAMPLE_OPENING.title, subtitle: value?.subtitle ?? "",
       waiting: value?.waiting ?? SAMPLE_OPENING.waiting, cta: value?.cta ?? SAMPLE_OPENING.cta, image: value?.image ?? "", video: value?.video ?? "" };
     const w = () => frame.current?.contentWindow;
+    if (!animate) {
+      postOpening(w(), { ...base, paragraphs: paras, writing: false, ready: true });
+      return;
+    }
     postOpening(w(), { ...base, paragraphs: [], writing: true, ready: false, stage: "正在落笔……" });
     paras.forEach((_, i) => timers.current.push(setTimeout(() => postOpening(w(), { ...base, paragraphs: paras.slice(0, i + 1), writing: true, ready: false }), 700 + i * 900)));
     timers.current.push(setTimeout(() => postOpening(w(), { ...base, paragraphs: paras, writing: false, ready: true }), 900 + paras.length * 900));
@@ -141,6 +150,27 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
   const status = busy ? `生成中 · ${chars ? `${(chars / 1000).toFixed(1)}k 字符` : "等待模型"}` : curIdx >= 0 ? `v${curIdx + 1} · 生效中` : page ? "自定义 · 生效中" : "未生成";
 
   const [view, setView] = useState<GenView>("preview");
+  const replayOpening = () => {
+    setStartedPage(null);
+    setReplay((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!page || view !== "preview") return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow) return;
+      if (event.data === "start") setStartedPage(page);
+      if (event.data === "retry") {
+        setStartedPage(null);
+        setReplay((n) => n + 1);
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [page, view]);
+  useEffect(() => {
+    if (page && view === "preview") simulate(false);
+    // 自定义页面初次加载和重播由 iframe 的 onLoad 处理。
+  }, [value, page, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 功能注释：直接排在「开场剧情」下，不再套一层圆角卡片大框
   return (
@@ -229,25 +259,19 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
           )}
           {page ? (
             <div className="relative overflow-hidden rounded-[14px] border border-line bg-black shadow-inner">
-              <iframe key={`${replay}:${curIdx}`} ref={frame} title="开场页预览" sandbox="allow-scripts" srcDoc={openingSrcDoc(page)} onLoad={simulate}
+              <iframe key={`${replay}:${curIdx}`} ref={frame} title="开场页预览" sandbox="allow-scripts" srcDoc={openingSrcDoc(page)} onLoad={() => { setStartedPage(null); simulate(); }}
                 className="block h-[min(70dvh,560px)] w-full border-0" />
-              <button type="button" onClick={() => setReplay((n) => n + 1)}
+              <button type="button" onClick={replayOpening}
                 className="absolute bottom-2 left-2 rounded-full bg-black/45 px-2.5 py-1 text-[11px] text-white/85 backdrop-blur transition hover:bg-black/65">↻ 重播书写</button>
             </div>
           ) : (
-            <div className="grid h-[min(70dvh,460px)] place-items-center rounded-[14px] border border-dashed border-line bg-paper-2 px-6 text-center">
-              <div className="space-y-2">
-                <p className="text-[13px] font-bold text-ink">还没有开场页样式</p>
-                <p className="text-[11.5px] leading-relaxed text-ink-soft">到「AI 对话」里描述版式与氛围，AI 会生成开场页；不做也行，剧本会用内置排版。</p>
-                <div className="flex justify-center gap-3">
-                  <button type="button" onClick={() => setView("chat")} className="text-[12px] font-bold text-jade underline underline-offset-2">去 AI 对话</button>
-                  <button type="button" onClick={() => setPaste("")} className="text-[12px] font-bold text-ink-soft underline underline-offset-2">直接粘贴 HTML</button>
-                </div>
-              </div>
+            <div className="max-h-[min(70dvh,560px)] overflow-auto rounded-[14px] border border-line">
+              <BuiltInOpening preview copy={value ?? {}} paragraphs={paras} html={html} shown={paras.length} />
             </div>
           )}
+          {page && <div role="status" className="text-[11.5px] text-ink-soft">{startedPage === page ? "已收到开始信号，试玩时会进入游戏。" : null}</div>}
           {busy && <p className="text-[11.5px] text-ink-soft"><span className="animate-pulse">▍</span> AI 正在生成新版本，完成后自动刷新预览</p>}
-          <p className="text-[10.5px] leading-relaxed text-ink-soft">预览用样例主角演示「AI 逐段书写 → 写完可开始」；正式游玩时注入真实序章。版本与对话只存在本机，模组里只保存当前生效的一版。</p>
+          <p className="text-[10.5px] leading-relaxed text-ink-soft">{page ? "自定义排版支持重播逐段展示。" : "内置排版实时显示已填写的内容。"} 含主角名等占位符时，预览使用示例值。</p>
         </div>
       )}
     </div>

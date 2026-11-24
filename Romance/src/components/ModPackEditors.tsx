@@ -3,6 +3,7 @@ import { StarRating } from "../lib/icons";
 import { useMemo, useState } from "react";
 import { STAT_LABELS, type Gig, type MealPlan, type PregnancySlot } from "../game/data";
 import { DEFAULT_GIG_PRICES, type GigPriceTable } from "../game/gigLibrary";
+import { mealsPackStarter } from "../lib/mealsPackStarter";
 import { BonusRow } from "./ModCarsEditor";
 import type { AttrDef } from "../lib/types";
 
@@ -52,11 +53,7 @@ export function ModMealsEditor({ value, onChange, customAttrs }: {
     return (
       <div className="rounded-xl border border-dashed border-line p-3 text-center text-[11.5px] text-ink-soft">
             本模组还没写「每周吃什么」。还没写，开局不会生效。
-            <button className={`${btn} ml-2`} onClick={() => onChange([
-              { id: sid("meal_"), name: "简单凑合", desc: "能省则省", cost: 300 },
-              { id: sid("meal_"), name: "家常饭菜", desc: "踏实养人", cost: 1000, default: true },
-              { id: sid("meal_"), name: "吃顿好的", desc: "犒劳自己", cost: 3000 },
-            ])}>用通用模板开始</button>
+            <button className={`${btn} ml-2`} onClick={() => onChange(mealsPackStarter())}>用通用模板开始</button>
       </div>
     );
   }

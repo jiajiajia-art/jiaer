@@ -11,6 +11,25 @@ test('packs_数据只在娱乐圈原版世界回填', () => {
   const src = read('Romance/src/mods/entPacks.ts');
   assert.match(src, /const entOnly = /);
   assert.doesNotMatch(src, /get \w+\(\) \{ return (ent\(\)\.\w+|RAW_MEALS|ENT_BILLS); \}/, '所有数据 getter 须经 entOnly');
+  // 功能注释：生活开销叠到其它世界须用无娱乐圈字段的 mealsPackStarter，禁止直接 structuredClone(RAW_MEALS)
+  assert.match(src, /mealsPackStarter\(\)/);
+  assert.doesNotMatch(src, /structuredClone\(RAW_MEALS\)/);
+});
+
+test('packs_生活开销通用伙食底稿不含娱乐圈属性', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { mealsPackStarter, PACK_MEALS_STARTER } = await import(
+    pathToFileURL(join(root, 'Romance/src/lib/mealsPackStarter.ts')).href,
+  );
+  const meals = mealsPackStarter();
+  assert.equal(meals.length, PACK_MEALS_STARTER.length);
+  for (const m of meals) {
+    assert.equal(m.gain, undefined, m.id);
+    assert.equal(m.cgain, undefined, m.id);
+    assert.equal(m.stress, undefined, m.id);
+    assert.equal(m.styling, undefined, m.id);
+    assert.equal(m.reqs, undefined, m.id);
+  }
 });
 
 test('packs_编辑器只用建角属性_无压力造型名气', () => {

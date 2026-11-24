@@ -15,6 +15,7 @@ import { authModalStore, useAuthStore } from '../store/useAuthStore';
 import payApi from '../api/pay/payApi';
 import type { PayOrderRequest } from '../api/pay/pay.type';
 import { auth } from '../api/account/authApi';
+import { useGameDurationTracking } from '../hooks/useGameDurationTracking';
 
 import 'virtual:romance-css';
 
@@ -61,6 +62,7 @@ export default function RomanceHost({ RomanceApp }: { RomanceApp: ComponentType 
     const s = (window as unknown as { __romanceScreen?: string }).__romanceScreen;
     return s === 'game' || s === 'opening';
   });
+  useGameDurationTracking(inGame && q.get('play') === '1' && q.get('reviewPreview') !== '1' && !isCreatorShell ? fileId : undefined);
   useEffect(() => {
     const h = (e: Event) => {
       const s = (e as CustomEvent<string>).detail;

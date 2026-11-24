@@ -195,7 +195,7 @@ function Root() {
   const [playModCreateOpen, setPlayModCreateOpen] = useState(() => shouldOpenPlayModCreate());
   /** 功能注释：?createWorld=1 或未完成向导会话 → 打开向导；玩法对话页不叠创建世界 */
   const [worldGenOpen, setWorldGenOpen] = useState(
-    () => !shouldOpenPlayModCreate() && (shouldOpenWorldGenWizard() || shouldResumeWorldGenSession()),
+    () => !shouldOpenPlayModCreate() && !readPlayerPlayBoot().mode && (shouldOpenWorldGenWizard() || shouldResumeWorldGenSession()),
   );
   /** 功能注释：详情/审核进局：play=1 读发布镜像；reviewPreview=1 读待审快照 */
   const [playerPlayBoot] = useState(() => readPlayerPlayBoot());
@@ -229,12 +229,11 @@ function Root() {
     if (!keepMounted) setWorldGenOpen(false);
   };
 
-  // 功能注释：向导「上一步」直接回平台创作类型页；不用 history.back()，编辑器预览等无历史场景会落到本地游戏页
-  const leaveToPlatformCreate = () => {
+  const leaveToPlatform = (destination: "/create/new" | "/bookshelf") => {
     const path = location.pathname;
     const idx = path.indexOf("/romance");
     const base = idx >= 0 ? path.slice(0, idx) : "";
-    location.replace(`${base}/create/new`);
+    location.replace(`${base}${destination}`);
   };
 
   const closePlayModCreate = (keepMounted = false) => {
@@ -380,7 +379,7 @@ function Root() {
                 className="rounded-full bg-jade px-5 py-2 text-[13px] font-bold text-white"
                 onClick={() => {
                   closePlayModCreate(true);
-                  leaveToPlatformCreate();
+                  leaveToPlatform("/create/new");
                 }}
               >
                 返回
@@ -390,7 +389,7 @@ function Root() {
             <PlayModCreateShell
               onClose={() => {
                 closePlayModCreate(true);
-                leaveToPlatformCreate();
+                leaveToPlatform("/create/new");
               }}
             />
           )}
@@ -406,8 +405,9 @@ function Root() {
           <WorldGenWizard
             onBack={() => {
               closeWorldGen(true);
-              leaveToPlatformCreate();
+              leaveToPlatform("/create/new");
             }}
+            onReturnToBookshelf={() => leaveToPlatform("/bookshelf")}
             onComplete={() => {
               closeWorldGen();
             }}
@@ -427,12 +427,12 @@ function Root() {
           data-author-preview-shell="1"
         >
           <AuthorPreviewChrome />
-          {/* 功能注释：结局页自带 h-full overflow-y-auto 纵向滚动容器；预览舞台对 ending 放开纵向滚动，避免后记 / 按钮被裁死（3.15） */}
+          {/* 结局页自带纵向滚动容器，预览舞台允许滚动以免裁掉后记和按钮。 */}
           <div
-            className={`author-preview-stage min-h-0 flex-1 ${screen === "ending" || screen === "opening" ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
+            className={`author-preview-stage min-h-0 flex-1 ${screen === "ending" ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
             data-author-preview-stage="1"
           >
-            <AuthorPreviewPlayShell>
+            <AuthorPreviewPlayShell scrollOpening={screen === "opening"}>
               <PlayScreens key={`preview-${saveEpoch}`} />
             </AuthorPreviewPlayShell>
           </div>

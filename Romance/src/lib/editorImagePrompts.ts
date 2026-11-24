@@ -9,6 +9,7 @@ import { SCENE_PORTRAIT_GEN_SIZE } from "./scenePortrait.ts";
 
 export type EditorImagePromptParts = {
   allowImageText?: boolean;
+  initialImageText?: string;
   /** 作品画风（整部统一）；可空 */
   style: string;
   /** 这一张的主体描述（不含构图收尾句；构图由 framing 静默拼接） */
@@ -239,22 +240,25 @@ export function buildWorldMapPromptParts(
 
 /**
  * 功能注释：作品封面三层——
- * 主体 = 作品氛围（简介摘要）+ 主角外观；画面里不出现作品名（标题文字放负面词）。
+ * 主体由作品氛围和主角外观组成，作品名单独预填在可编辑的图片文字字段。
  */
 export function buildWorkCoverPromptParts(
   w: {
-    /** 仅用于判断是否有内容；不写进画面 */
     title?: string;
-    summary?: string;
+    visualDirection?: string;
     /** 主角外观（性别 / 年龄感 / 发型 / 衣着等），可空 */
     protagonistAppearance?: string;
   },
   settings: WorkImageStyleSettings = {},
 ): EditorImagePromptParts {
-  const vibe = clip(w.summary, 280);
+  const vibe = clip(w.visualDirection, 280);
   const hero = clip(w.protagonistAppearance, 200);
   const subject = joinParts([vibe ? `氛围：${vibe}` : "", hero ? `主角外观：${hero}` : ""]).replace(/[。.\s]+$/g, "");
-  return { ...makeParts(settings, subject, BASE_NEGATIVE_COVER, FRAMING_COVER), allowImageText: true };
+  return {
+    ...makeParts(settings, subject, BASE_NEGATIVE_COVER, FRAMING_COVER),
+    allowImageText: true,
+    initialImageText: w.title?.trim(),
+  };
 }
 
 export function applyCoverImageText(

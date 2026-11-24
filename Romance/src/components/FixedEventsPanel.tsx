@@ -3,11 +3,10 @@ import { IconChevronDown, IconChevronUp, IconDice } from "../lib/icons";
 import { TIME_UNIT_LABEL, CMP_OPS, cmpSym, type CmpOp } from "../lib/types";
 import { useEffect, useState } from "react";
 import AiEventWriter from "./AiEventWriter";
-import { KwInput } from "./EditorKit";
 import { useGame } from "../store/gameCtx";
 import { liveFactions } from "../game/factions";
 import { condBrief, effectBrief } from "./ruleText";
-import { TriggerEditor, CondLogic, ChainEditor } from "./EventAdvanced";
+import { TriggerEditor, CondLogic } from "./EventAdvanced";
 import { TRIGGER_LABEL, eventToWorldBook } from "../game/eventTriggers";
 import { loadTemplates, saveTemplate, removeTemplate, fromTemplate, type EventTemplate } from "../game/eventTemplates";
 import type { FixedEvent, FixedCond, FixedEffect, FixedEventTime, QuestState, Sideline, SideState, Storyline } from "../lib/types";
@@ -17,7 +16,7 @@ import { resolveAttrRef, type ValueSrc } from "../game/valueSources";
 import { LIVE_LOCATIONS as LOCATIONS, getWorldEvents, getWorldEventGroups, getWorldSidelines, getWorldStorylines } from "../mods/registry";
 import { SIDE_STATE_LABEL } from "../lib/sidelines";
 import { LIVE_PEOPLE as PEOPLE, LIVE_ITEMS as ALL_ITEMS, allMods } from "../mods/registry";
-import { FIXED_METRICS, RANDOM_CHANCE, randomGroupIds, QUEST_STATE_LABEL } from "../game/fixedEvents";
+import { FIXED_METRICS, RANDOM_CHANCE, randomGroupIds, QUEST_STATE_LABEL, usesRandomEventPool } from "../game/fixedEvents";
 import { LIBRARY_KINDS, type LibraryGroup, type LibraryKind } from "../game/eventLibrary";
 import { resolveModEventLibrary } from "../game/resolveEventLibrary";
 import { EmptyState, ScopeBanner, SearchBox, matches, useConfirm } from "./EditorKit";
@@ -28,6 +27,8 @@ import ModExportPicker, { ArgsEditor, exportOptions, firstExport } from "./ModEx
 import { buildQuestOpts, type QuestOpt } from "../lib/questOpts";
 import { useDraftRefs } from "./draftRefsContext";
 import { draftRefDefaults, type DraftRefs } from "../lib/draftRefs";
+import { fixedEventPresets } from "../lib/presets/situationPresets";
+import SituationPresetForm from "./SituationPresetForm";
 
 /* 固定事件编辑器：创作者预设剧本桥段。满足条件后由代码判定触发，再交 AI 演绎。
  * 只有「编辑」「预览」两种模式：编辑可见全部事件；预览只见玩家已实际触发的事件。
@@ -323,7 +324,7 @@ export default function FixedEventsPanel({ value, storylines, sidelines, library
     const importList = (list: FixedEvent[]) => {
       // NPC 之间的事件导入后默认「随机触发」
       const npcIds = new Set(lib.groups.filter((g) => g.kind === "npc").flatMap((g) => (Array.isArray(g.events) ? g.events : []).map((e) => e.id)));
-      const fresh = list.filter((e) => !have.has(e.id)).map((e) => ({ ...structuredClone(e), random: e.random ?? npcIds.has(e.id) }));
+      const fresh = list.filter((e) => !have.has(e.id)).map((e) => ({ ...structuredClone(e), random: e.random ?? (npcIds.has(e.id) || undefined) }));
       if (fresh.length) save([...events, ...fresh]);
     };
     const missingAll = lib.events.filter((e) => !have.has(e.id)).length;
@@ -477,6 +478,15 @@ export default function FixedEventsPanel({ value, storylines, sidelines, library
       </div>
       {!modMode && <ScopeBanner scope="save">固定事件只作用于当前存档，修改即时保存。模组预设剧本只在新开局时写入。</ScopeBanner>}
 
+      {modMode && (
+        <SituationPresetForm label="按情境写事件" presets={fixedEventPresets} event onAdd={({ title, content, day }) => {
+          const event: FixedEvent = { ...newEvent(), name: title, prompt: content, trigger: { kind: "auto" }, time: { kind: "day", day } };
+          save([...events, event]);
+          setQ("");
+          setOpenId(event.id);
+        }} />
+      )}
+
       {tpls.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-paper-2/40 px-3 py-2">
           <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-soft">我的模板</span>
@@ -499,7 +509,7 @@ export default function FixedEventsPanel({ value, storylines, sidelines, library
         </div>
       )}
 
-      {events.length > 0 && <AuditBar issues={evIssues} onJump={(at) => { setQ(""); setOpenId(at.slice(6)); }} />}
+      {evIssues.length > 0 && <AuditBar issues={evIssues} onJump={(at) => { setQ(""); setOpenId(at.slice(6)); }} />}
       {events.length > 4 && <SearchBox value={q} onChange={setQ} placeholder="搜索事件名 / 提示词" count={events.filter((e) => matches(q, e.name, e.prompt)).length} />}
       {q && events.length > 0 && !events.some((e) => matches(q, e.name, e.prompt)) && <EmptyState>没有匹配「{q}」的事件。</EmptyState>}
 
@@ -521,7 +531,7 @@ export default function FixedEventsPanel({ value, storylines, sidelines, library
                     {(game?.sim.eventsActive ?? []).includes(e.id) && <span className="shrink-0 rounded bg-coral/15 px-1.5 py-px text-[10px] font-bold text-coral">进行中</span>}
                   </span>
                   <span className="mt-0.5 block truncate text-[11px] text-ink-soft">
-                    {e.random && <span className="mr-1 inline-flex items-center gap-0.5 font-bold text-coral"><IconDice size={12} /> 随机</span>}
+                    {usesRandomEventPool(e) && <span className="mr-1 inline-flex items-center gap-0.5 font-bold text-coral"><IconDice size={12} /> 随机</span>}
                     {e.trigger && e.trigger.kind !== "auto" && <span className="mr-1 font-bold text-jade">{TRIGGER_LABEL[e.trigger.kind]} ·</span>}
                     {String(e.chain ?? "").trim() && <span className="mr-1 font-bold text-gold">链「{String(e.chain ?? "").trim()}」·</span>}
                     {e.keywords?.length ? <span className="mr-1 font-bold text-jade">关键词：{e.keywords.slice(0, 3).join("、")}{e.keywords.length > 3 ? "…" : ""} ·</span> : null}{timeText(e.time)}
@@ -662,75 +672,6 @@ export default function FixedEventsPanel({ value, storylines, sidelines, library
                     </div>
                   </Field>
 
-                  {/* 进支线：给玩家看的梗概 + 时限 + 超时后果（插入对话流的事件不进支线） */}
-                  {!e.inline && (
-                    <Field label="进支线 · 玩家看到的提示与时限">
-                      <div className="space-y-2">
-                        <input value={e.brief ?? ""} maxLength={80} onChange={(ev) => patch(e.id, { brief: ev.target.value || undefined })}
-                          placeholder="发生了什么（给玩家看，一句话，不剧透结局）；不填只显示事件名"
-                          className="w-full rounded-lg border border-line bg-paper-2 px-2.5 py-1.5 text-[13px] text-ink" />
-                        <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-soft">
-                          <span>时限</span>
-                          <input type="number" min={0} value={e.limitDays ?? ""} placeholder="不限"
-                            onChange={(ev) => { const v = Math.max(0, Math.round(Number(ev.target.value) || 0)); patch(e.id, { limitDays: v || undefined, ...(v ? {} : { failEffects: undefined }) }); }}
-                            className={`${numCls} !w-20`} aria-label="时限（天）" />
-                          <span>天</span>
-                        </div>
-                        <p className="text-[11px] leading-relaxed text-ink-soft">
-                          {e.limitDays
-                            ? `触发后在支线里倒计时 ${e.limitDays} 天，玩家点开才演绎；到 0 记为超时失败，结算下面的「超时后果」。`
-                            : "不填时限：只在触发的这一回合可展开；下回合标灰过期，上面的属性变化照常结算（不写剧情）。"}
-                        </p>
-                        {!!e.limitDays && (
-                          <div className="space-y-2 rounded-lg border border-dashed border-line p-2">
-                            <p className="text-[11.5px] font-semibold text-ink">超时后果（可不填）</p>
-                            {(e.failEffects ?? []).map((ef, i) => (
-                              <EffectRow key={i} ef={ef}
-                                onChange={(ne) => patch(e.id, { failEffects: (e.failEffects ?? []).map((x, j) => (j === i ? ne : x)) })}
-                                onDelete={() => patch(e.id, { failEffects: (e.failEffects ?? []).filter((_, j) => j !== i) })} />
-                            ))}
-                            <select className={selCls} value=""
-                              onChange={(ev) => { const k = ev.target.value as FixedEffect["kind"]; if (k) patch(e.id, { failEffects: [...(e.failEffects ?? []), draftDefaults.effect(k)] }); }}>
-                              <option value="">＋ 添加超时后果…</option>
-                              <option value="stat">增减主角属性</option>
-                              <option value="metric">增减名气/口碑/压力等</option>
-                              <option value="rel">增减 NPC 关系</option>
-                              <option value="addItem">获得物品</option>
-                              <option value="removeItem">移除物品</option>
-                            </select>
-                          </div>
-                        )}
-                      </div>
-                    </Field>
-                  )}
-
-                  {/* 后续事件 */}
-                  <Field label="后续事件（触发后激活，可不填）">
-                    <div className="flex flex-wrap gap-1.5">
-                      {events.filter((o) => o.id !== e.id).length === 0 && <span className="text-[12px] text-ink-soft">暂无其他事件可关联。</span>}
-                      {events.filter((o) => o.id !== e.id).map((o) => {
-                        const on = (e.nextIds ?? []).includes(o.id);
-                        return (
-                          <button key={o.id}
-                            onClick={() => patch(e.id, { nextIds: on ? (e.nextIds ?? []).filter((x) => x !== o.id) : [...(e.nextIds ?? []), o.id] })}
-                            className={`rounded-full border px-2.5 py-1 text-[12px] font-medium transition ${on ? "border-transparent bg-jade text-white" : "border-line bg-paper-2 text-ink-soft"}`}>
-                            {o.name || "（未命名）"}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </Field>
-
-                  {/* 功能注释：事件选项 / 结束关键词编辑入口已下线；旧稿字段仍可读，运行时兼容 */}
-                  <Field label="事件链（可不填）">
-                    <ChainEditor ev={e} events={events} game={modMode ? null : game} onChange={(p) => patch(e.id, p)} />
-                  </Field>
-
-                  <Field label="关键词触发（可不填）">
-                    <KwInput value={e.keywords} onChange={(keywords) => patch(e.id, { keywords })} placeholder="如：婚礼、求婚（用顿号或逗号分隔）" />
-                    <p className="mt-0.5 text-[11px] text-ink-soft">填了关键词，事件就不再按顺序自动上演：玩家发言或最近两回合剧情里出现任一词时才触发，且仍需满足上面的时间与条件。</p>
-                  </Field>
-
                   {/* 开关 */}
                   <div className="flex flex-wrap gap-4">
                     {/* 功能注释：勾选后开局用本条 prompt 参与第一场剧情；未勾选不在开局自动播放 */}
@@ -742,7 +683,9 @@ export default function FixedEventsPanel({ value, storylines, sidelines, library
                     <Toggle checked={!!e.once} label="只触发一次" onChange={(v) => patch(e.id, { once: v })} />
                     <Toggle checked={!!e.locked} label="需由前置事件激活" onChange={(v) => patch(e.id, { locked: v })} />
                     <Toggle checked={!!e.inline} label="插入对话流（不进支线：数值当下结算，设定在玩家下一回合交给 AI 带出）" onChange={(v) => patch(e.id, { inline: v || undefined })} />
-                    <Toggle checked={!!e.random} label={`随机触发（满足条件时约 ${Math.round(RANDOM_CHANCE * 100)}% 概率上演）`} onChange={(v) => patch(e.id, { random: v })} />
+                    {(!e.trigger || e.trigger.kind === "auto") && !e.keywords?.some((k) => k.trim()) && (
+                      <Toggle checked={usesRandomEventPool(e)} label={`加入随机事件池（每次判定约 ${Math.round(RANDOM_CHANCE * 100)}% 概率抽取一桩）`} onChange={(v) => patch(e.id, { random: v })} />
+                    )}
                     {!e.once && (
                       <label className="flex items-center gap-1.5 text-[12.5px] text-ink">
                         冷却
@@ -830,6 +773,21 @@ function Toggle({ checked, label, onChange }: { checked: boolean; label: string;
 
 /* srcs / people：调用方（如结局编辑器）传入「正在编辑的作品」的数值来源与人物；不传则用当前世界 */
 /* sides：剧情线编辑器传入「正在编辑的作品」的支线；不传则用当前世界 */
+function ConditionNumber({ value, min, max, step, onChange }: { value: number; min?: number; max?: number; step?: number; onChange: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input type="number" aria-label="条件数值" className={numCls} min={min} max={max} step={step}
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const number = e.target.valueAsNumber;
+        if (Number.isFinite(number)) onChange(Math.max(min ?? -Infinity, Math.min(max ?? Infinity, number)));
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  );
+}
+
 export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, quests, sides }: { c: FixedCond; events: FixedEvent[]; selfId: string; onChange: (c: FixedCond) => void; onDelete: () => void; srcs?: ValueSrc[]; people?: { id: string; name: string }[]; quests?: QuestOpt[]; sides?: QuestOpt[] }) {
   // 功能注释：模组编辑器内（有 DraftRefs）下拉只读当前表单；游玩态才读当前生效世界
   const draftRefs = useDraftRefs();
@@ -853,7 +811,7 @@ export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, q
   );
   const numeric = c.kind === "stat" || c.kind === "metric" || c.kind === "rel";
   return (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-paper/50 px-2 py-1.5">
+    <div className="fixed-cond-row flex flex-wrap items-center gap-1 rounded-lg bg-paper/50 px-1.5 py-1">
       <select className={selCls} value={c.kind === "metric" ? "stat" : c.kind} onChange={(e) => {
         const k = e.target.value as FixedCond["kind"];
         const first = attrOpts[0];
@@ -888,7 +846,7 @@ export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, q
           <select className={selCls} value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value as CmpOp })}>
             {CMP_OPS.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
           </select>
-          <input type="number" className={numCls} value={c.value} onChange={(e) => onChange({ ...c, value: Number(e.target.value) || 0 })} />
+          <ConditionNumber value={c.value} onChange={(value) => onChange({ ...c, value })} />
         </>
       )}
       {c.kind === "modCond" && <ModRefPicker mod={c.mod} value={c.id} list="conds" onChange={(mod, id) => onChange({ ...c, mod, id })} />}
@@ -955,7 +913,7 @@ export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, q
             <option value="gte">满</option>
             <option value="lte">不超过</option>
           </select>
-          <input type="number" min={0} step={0.5} className={numCls} value={c.value} onChange={(e) => onChange({ ...c, value: Math.max(0, Number(e.target.value) || 0) })} />
+          <ConditionNumber min={0} step={0.5} value={c.value} onChange={(value) => onChange({ ...c, value })} />
           <select className={selCls} value={c.unit} onChange={(e) => onChange({ ...c, unit: e.target.value as typeof c.unit })}>
             {(["day", "week", "month", "year"] as const).map((u) => <option key={u} value={u}>{TIME_UNIT_LABEL[u]}</option>)}
           </select>
@@ -1010,7 +968,7 @@ export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, q
           <select className={selCls} value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value as CmpOp })}>
             {CMP_OPS.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
           </select>
-          <input type="number" min={-100} max={100} className={numCls} value={c.value} onChange={(e) => onChange({ ...c, value: Math.max(-100, Math.min(100, Number(e.target.value) || 0)) })} />
+          <ConditionNumber min={-100} max={100} value={c.value} onChange={(value) => onChange({ ...c, value })} />
         </>
       )}
       {c.kind === "npcFaction" && (
@@ -1061,7 +1019,7 @@ export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, q
           <select className={selCls} value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value as CmpOp })}>
             {CMP_OPS.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
           </select>
-          <input type="number" className={numCls} value={c.value} onChange={(e) => onChange({ ...c, value: Number(e.target.value) || 0 })} />
+          <ConditionNumber value={c.value} onChange={(value) => onChange({ ...c, value })} />
         </>
       )}
       {c.kind === "flag" && (
@@ -1070,7 +1028,7 @@ export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, q
           <select className={selCls} value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value as CmpOp })}>
             {CMP_OPS.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
           </select>
-          <input type="number" className={numCls} value={c.value} onChange={(e) => onChange({ ...c, value: Number(e.target.value) || 0 })} />
+          <ConditionNumber value={c.value} onChange={(value) => onChange({ ...c, value })} />
         </>
       )}
 
@@ -1079,7 +1037,7 @@ export function CondRow({ c, events, selfId, onChange, onDelete, srcs, people, q
           <select className={selCls} value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value as CmpOp })}>
             {CMP_OPS.map((o) => <option key={o.v} value={o.v}>{o.t}</option>)}
           </select>
-          <input type="number" className={numCls} value={c.value} onChange={(e) => onChange({ ...c, value: Number(e.target.value) || 0 })} />
+          <ConditionNumber value={c.value} onChange={(value) => onChange({ ...c, value })} />
         </>
       )}
 

@@ -467,19 +467,20 @@
 
 /* 功能注释：封面区按容器尺寸铺满（img object-fit）；底部过渡到正文 */
 .heroSectionCoverOnly {
-    min-height: 13.75rem;
-    height: min(36vh, 15.5rem);
+    min-height: 0;
+    height: auto;
     background-color: var(--color-bg);
     overflow: hidden;
 }
 
 .heroCoverImg {
-    position: absolute;
-    inset: 0;
+    position: relative;
+    inset: auto;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center top;
+    height: auto;
+    max-height: min(52vh, 24rem);
+    object-fit: contain;
+    object-position: center center;
     display: block;
     z-index: 0;
     pointer-events: none;
@@ -804,6 +805,10 @@
 
 .detailTabPane[hidden] {
     display: none;
+}
+
+.detailTabPane:global(#game-detail-panel-comments) {
+    padding-bottom: 1.5rem;
 }
 
 /* 评论标题改由标签承担，排序按钮贴到标签行右侧。top 对齐 sectionBlock 的上内边距 */
@@ -1251,8 +1256,8 @@
 
     /* 功能注释：PC 详情 — 封面更高、信息区更疏、三钮可点区域更大 */
     .heroSectionCoverOnly {
-        min-height: 22rem;
-        height: min(52vh, 28rem);
+        min-height: 0;
+        height: auto;
     }
 
     .coverTypeBadge {
@@ -2473,7 +2478,7 @@
         inset: auto;
         width: 100%;
         height: auto;
-        max-height: 58vh;
+        max-height: min(42vh, 22rem);
         object-fit: contain;
         object-position: center center;
     }
@@ -2591,3 +2596,8 @@
     border: 1px solid color-mix(in srgb, var(--color-text) 18%, transparent);
 }
 .inlineActionRow .replayButton:hover { background: var(--color-surface); }
+
+
+
+
+

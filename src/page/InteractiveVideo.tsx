@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useGameDurationTracking } from '../hooks/useGameDurationTracking';
 import toast from 'react-hot-toast';
 import { IoChevronBackSharp, IoClose, IoMapOutline, IoMoonOutline, IoPause, IoPlay, IoPlayCircleOutline, IoPlaySkipForward, IoRefresh, IoSpeedometerOutline, IoStatsChartOutline, IoSunnyOutline } from 'react-icons/io5';
 import {
@@ -2261,6 +2262,7 @@ const InteractiveVideo: React.FC = () => {
     const routeState = location.state as InteractiveVideoRouteState;
     const launchedFromGameDetail = Boolean(routeState?.fromGameDetail);
     const ivgTestMode = useMemo(() => resolveInteractiveVideoTestMode(location.search), [location.search]);
+    useGameDurationTracking(!ivgTestMode && !isLoading && !loadError && sessionId ? fileIdParam : undefined);
     const isPlayerTestMode = ivgTestMode === 'player';
     const interactiveVideoSessionSource = ivgTestMode ? `ivg_${ivgTestMode}_test` : 'game_detail';
     const initialRestartRef = useRef(

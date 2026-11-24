@@ -10,8 +10,14 @@ const mod = await import(pathToFileURL(join(root, 'src/utils/ratingDisplay.ts'))
 
 test('ratingDisplay_五星换算十分制', () => {
   assert.deepEqual(mod.resolveRatingDisplay(4.5, 12), { hasScore: true, score: '9.0', count: 12 });
-  assert.deepEqual(mod.resolveRatingDisplay('3.26', 3), { hasScore: true, score: '6.5', count: 3 });
-  assert.equal(mod.resolveRatingDisplay(7, 2).score, '10.0', '越界按 5 星封顶');
+  assert.deepEqual(mod.resolveRatingDisplay('3.26', 5), { hasScore: true, score: '6.5', count: 5 });
+  assert.equal(mod.resolveRatingDisplay(7, 5).score, '10.0', '越界按 5 星封顶');
+});
+
+test('ratingDisplay_不足五人仅返回人数', () => {
+  for (const count of [1, 2, 3, 4]) {
+    assert.deepEqual(mod.resolveRatingDisplay(5, count), { hasScore: false, count });
+  }
 });
 
 test('ratingDisplay_无人评分显示暂无', () => {

@@ -25,7 +25,7 @@ export default function ModIncomeEditor({ value, onChange }: { value?: IncomeRul
 
   return (
     <div className="space-y-2">
-      <p className="text-[11px] leading-relaxed text-ink-soft">每次主线推进时间（周结算）时逐条判定：条件全部满足即发放。最少 = 最多 为固定数额，否则在区间内随机；填负数即为周期支出。</p>
+      <p className="text-[11px] leading-relaxed text-ink-soft">每周结算时，满足条件就发放收入。金额可设为固定值或随机范围，负数表示支出。</p>
       <button className={btn} onClick={() => commit([...list, { id: uid(), label: "生活费", target: { kind: "metric", key: "money" }, min: 150, max: 150 }])}>＋ 添加规则</button>
       {!list.length && <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-[12px] text-ink-soft">未启用周期收入 · 如「口碑 ≥ 50 → 现金 80~120」</p>}
 

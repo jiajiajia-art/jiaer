@@ -17,10 +17,12 @@ const addModal = readFileSync(join(root, 'Romance/src/components/AddPlayModModal
 test('ModEditorPanel_fluid作者态应精简基本信息并保留底层字段写入路径', () => {
   assert.match(panel, /authorSimplify\s*=\s*!!fluid/);
   assert.match(panel, /authorSimplify \? \(/);
-  // 精简态：名称 + 简介 + 剧本基调；不展示作品 ID / 版本 / 作者 / 图标 / 类型
+  // 精简态：名称+题材在封面上方；简介+系统提示词跟在封面卡下；不展示作品 ID / 版本 / 作者 / 图标 / 类型
+  assert.match(panel, /作品名称 \*/);
+  assert.match(panel, /先填名称\/题材，再配封面背景/);
   const simplifyAt = panel.indexOf('panelExtra={authorSimplify ? (');
   const simplifyBranch = panel.slice(simplifyAt, panel.indexOf(') : undefined}', simplifyAt));
-  assert.match(simplifyBranch, /作品名称 \*/);
+  assert.doesNotMatch(simplifyBranch, /作品名称 \*/);
   assert.match(simplifyBranch, /简介/);
   assert.match(simplifyBranch, /系统提示词/);
   assert.doesNotMatch(simplifyBranch, /作品 ID/);

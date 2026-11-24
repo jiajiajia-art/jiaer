@@ -4,6 +4,7 @@
  */
 import type { FixedEvent } from "./types";
 import { asTrimmedString } from "./asTrimmedString.ts";
+import { fixedEventWritingGuide } from "./presets/writingPresets.ts";
 import type { FixedEventTime } from "./types";
 import {
   coerceWorldGenFixedEventPrompt,
@@ -96,15 +97,17 @@ export function buildAiFixedEventsSystemPrompt(
   const forbid = entertainmentForbidLine(ctx);
 
   return `你是文字养成游戏的剧本策划。按当前作品材料写出约 ${AI_FIXED_EVENTS_SUGGEST_MIN}–${AI_FIXED_EVENTS_SUGGEST_MAX} 条「固定事件」（参考 ${AI_FIXED_EVENTS_COUNT} 条）。
+${fixedEventWritingGuide}
 只输出一个 \`\`\`json 代码块，内容为数组 FixedEvent[]，不要其他文字。
 
 每条必须一次写完整：
-{"id":"fx_小写英文","name":"事件名","trigger":{"kind":"auto"},"time":{"kind":"day","day":开局后第N天} 或 {"kind":"none"},"conds":[],"prompt":"这场戏里谁、在哪个已有地点、做了什么、说了什么（60~200字）","effects":[{"kind":"metric"|"stat"|"rel","key":"…","delta":非0整数}],"once":true,"openingPrompt":false}
+{"id":"fx_小写英文","name":"事件名","trigger":{"kind":"auto"},"time":{"kind":"day","day":开局后第N天} 或 {"kind":"none"},"conds":[],"prompt":"这场戏里谁、在哪个已有地点、做了什么、说了什么（60~200字）","effects":[],"once":true}
 
 硬性规则：
 - 建议 ${AI_FIXED_EVENTS_SUGGEST_MIN}–${AI_FIXED_EVENTS_SUGGEST_MAX} 条；少了或多了都可以，但每条必须有名字和可用正文，禁止空壳凑数
-- prompt 不能为空，也不能短于 20 字；只写这场戏的事，禁止「眼底闪过一丝」「空气仿佛凝固」「命运的齿轮」「故事才刚刚开始」
-- effects 至少 1 条；key 只能是下方「可用指标/属性」或人物关系 id
+- name 用口语短名（约 6～12 字），像记事本：谁在哪儿因什么事。禁止「甲·乙 / 甲—乙」间隔号双标题，禁止刀锋/底牌/锦绣/命运/暗涌一类隐喻堆砌进事件名
+- prompt 不能为空，也不能短于 20 字；只写这场戏里谁做了什么、说了什么。禁止「眼底闪过一丝」「空气仿佛凝固」「命运的齿轮」「故事才刚刚开始」「这一天注定不平凡」「把这话说得很轻，轻得像」等 AI 套话；禁止旁白替人物总结心情或预告伏笔
+- 有明确可结算变化时再写 effects，格式为 {"kind":"metric"|"stat"|"rel","key":"已有 id","delta":非0整数}，纯叙事写空数组
 - 不需要选择的事件用 trigger.auto 且不要写 choices；需要玩家选择才带 choices，选项后果也只能改已有属性/关系
 - 事件名和正文只用材料里的时代、身份、场合
 ${forbid ? `- ${forbid}\n` : ""}
@@ -124,7 +127,7 @@ ${bookBits || "（无）"}
 
 /** 功能注释：一键帮写的默认用户句 */
 export const AI_FIXED_EVENTS_DEFAULT_ASK =
-  `按当前作品生成约 ${AI_FIXED_EVENTS_SUGGEST_MIN}–${AI_FIXED_EVENTS_SUGGEST_MAX} 条完整固定事件：每条含名称、事件提示词、属性变化；不需要选择就不要写选项。`;
+  `按当前作品生成约 ${AI_FIXED_EVENTS_SUGGEST_MIN}–${AI_FIXED_EVENTS_SUGGEST_MAX} 条完整固定事件：名称用口语短名（禁止「主题·副标题」），正文写现场动作与对白、不要 AI 套话；有明确变化才写效果，有必要时才写选项。`;
 
 /**
  * 功能注释：清洗 AI 输出——只留完整叙事条；条数软上限，不强制正好 N。
@@ -175,7 +178,6 @@ export function sanitizeAiFixedEvents(raw: unknown, taken: Set<string>): FixedEv
       once: norm.once === false ? false : true,
       locked: norm.locked === true || undefined,
       chain: typeof norm.chain === "string" ? norm.chain : undefined,
-      ...(norm.openingPrompt === true ? { openingPrompt: true } : {}),
       ...(Array.isArray(norm.choices) ? { choices: norm.choices as FixedEvent["choices"] } : {}),
     };
     out.push(ev);
@@ -201,7 +203,7 @@ export function mergeAiFixedEventsIntoLibrary(
 ): FixedEvent[] {
   if (!generated.length) return existing;
   const incomplete = (e: FixedEvent) =>
-    !asTrimmedString(e.prompt) || !Array.isArray(e.effects) || e.effects.length === 0;
+    !asTrimmedString(e.prompt);
   const mostlyShells =
     existing.length === 0 ||
     existing.filter(incomplete).length >= Math.ceil(existing.length * 0.5);

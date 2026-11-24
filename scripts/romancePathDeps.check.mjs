@@ -84,9 +84,8 @@ test('pathDeps_编辑器禁止解锁与数值纯手打', () => {
   assert.match(paths, /选择属性…/);
   assert.match(paths, /选择人物…/);
   assert.match(paths, /lockConds/);
-  // 简介 / 处境仍可自由文本
-  assert.match(paths, /线路简介（卡片上显示，仅给玩家看）/);
-  assert.match(paths, /展开详情：开局处境/);
+  assert.match(paths, /路线说明[\s\S]*?<textarea[^>]*value=\{description\}/);
+  assert.match(paths, /blurb: e\.target\.value, about: e\.target\.value/);
   // 开局地点 / 人物 / 事件须是 select 依赖
   assert.match(paths, /开局地点/);
   assert.match(paths, /预设主角/);

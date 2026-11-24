@@ -108,5 +108,31 @@ test('systemPrompt_建议条数且材料无演艺圈时禁止相关词', async (
   assert.match(prompt, /洞察/);
   assert.match(prompt, /禁止出现/);
   assert.match(prompt, /通告|片场|名气/);
+  assert.match(prompt, /口语短名|间隔号|双标题/);
+  assert.match(prompt, /眼底闪过|空气仿佛凝固/);
   assert.doesNotMatch(prompt, /恰好 5/);
+});
+
+test('writingGuide_禁止间隔号双标题与AI套话', () => {
+  const guide = read('lib/presets/writingPresets.ts');
+  assert.match(guide, /中馈之争·月钱袋里的刀/);
+  assert.match(guide, /甲·乙|间隔号/);
+  assert.match(guide, /月钱不够分了/);
+  assert.match(guide, /眼底闪过一丝/);
+});
+
+test('softenAiFixedEventName_削掉诗意副标题', async () => {
+  const fe = await import(pathToFileURL(join(romance, 'lib/worldGenFixedEvents.ts')).href);
+  assert.equal(fe.softenAiFixedEventName('中馈之争·月钱袋里的刀'), '中馈之争');
+  assert.equal(fe.softenAiFixedEventName('初见礼·满堂锦绣藏刀锋'), '初见礼');
+  assert.equal(fe.softenAiFixedEventName('月钱不够分了'), '月钱不够分了');
+  const norm = fe.normalizeWorldGenFixedEvent(
+    {
+      id: 'fx_money',
+      name: '夜访怀远堂·世子案头的信',
+      prompt: '夜深你被叫去怀远堂，案头压着一封未拆的信，来人只说今日必须回话。',
+    },
+    0,
+  );
+  assert.equal(norm?.name, '夜访怀远堂');
 });

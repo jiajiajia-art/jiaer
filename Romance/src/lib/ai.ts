@@ -1,9 +1,16 @@
 import { nextTurnCueBlock } from "./eventNotices.ts";
+import { splitStateRepair } from "./liveStatus";
+import { withPlaySampling } from "./sampling";
 import { mobsHere } from "../game/mud";
 import { applyMemory, chronicleFallbackSummary, memoryBlock, recalledMemoryIds } from "./chronicle";
 import { isValid } from "./memory/lifecycle";
 import { stylePresetPostHistory, stylePresetSystemBlock } from "./presets/stylePreset";
-import { parseStepJson, type StepParseFail } from "./stepParse.ts";
+
+export function writingStyleBlock(state: GameState): string {
+  const ids = Array.isArray(state.writingStyleIds) ? state.writingStyleIds.filter(Boolean) : [];
+  return ids.length ? `\n【玩家选择的文风预设】${ids.join("、")}。请在遵守作品设定、人物卡和格式协议的前提下，体现这些文风要求。\n` : "";
+}
+import { filterReplyUiSections, parseStepJson, splitReplyStatus, splitReplyUiSections, type StepParseFail } from "./stepParse.ts";
 import { affinityCapOf } from "../worlds/star2005/content";
 import { clampAffinity, engineRulesBlock, fillPlaceholders, oocText, parseRp, rulesOf, seqRandom } from "../game/engineRules";
 import { AIHttpError } from "./aiError";
@@ -36,7 +43,7 @@ import { romanticCapOf } from "../worlds/star2005/content";
 import { knowledgeBlock } from "../game/kb";
 import { timelinePrompt } from "../game/npcTimeline";
 import { attrCap, walletDef, wallet } from "../game/wallet";
-import { phoneLinkPrompt } from "../game/phoneLink";
+import { phoneLinkPrompt, privateChatRecall } from "../game/phoneLink";
 import { linkNewcomer, personGender, relNetPromptLines } from "../game/relNet";
 
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -170,6 +177,7 @@ async function postChat(cfg: AIConfig, body: Record<string, unknown>, signal?: A
  * 优先真流式 /api/romance/play/stream（逐段 onDelta）；后端未上线时自动退回同步 complete。
  */
 async function streamChatViaPlatform(
+  cfg: AIConfig,
   messages: ChatMsg[],
   onDelta: (chunk: string, full: string) => void,
   signal?: AbortSignal,
@@ -183,6 +191,7 @@ async function streamChatViaPlatform(
   }, {
     signal,
     feature: "chat:stream",
+    sampling: cfg.sampling,
     timeoutMs: 120_000,
     max_tokens: 4000,
   });
@@ -200,13 +209,13 @@ export async function streamChat(
 ): Promise<string> {
   // 功能注释：平台 JWT 在场 → 强制运营 text-llm，避免 Studio 预览误用失效的个人 Key
   if (hasPlatformPlayAuth()) {
-    return streamChatViaPlatform(messages, onDelta, signal, onStage);
+    return streamChatViaPlatform(cfg, messages, onDelta, signal, onStage);
   }
 
   let think = "";
   // 关闭流式：整段请求后一次性回调，调用方无需区分
   if (!cfg.stream) {
-    const r = await postChat(cfg, { model: cfg.model, messages, temperature: cfg.temperature, top_p: cfg.topP }, signal);
+    const r = await postChat(cfg, { model: cfg.model, messages, ...(cfg.sampling ?? { temperature: cfg.temperature, top_p: cfg.topP }) }, signal);
     if (!r.ok) throw new AIHttpError(r.status, await r.text().catch(() => ""));
     const data = await r.json();
     const msg = data?.choices?.[0]?.message ?? {};
@@ -231,7 +240,7 @@ export async function streamChat(
   let res: Response;
   onStage?.("正在连接 AI 接口");
   try {
-    res = await postChat(cfg, { model: cfg.model, messages, temperature: cfg.temperature, top_p: cfg.topP, stream: true }, ctl.signal);
+    res = await postChat(cfg, { model: cfg.model, messages, ...(cfg.sampling ?? { temperature: cfg.temperature, top_p: cfg.topP }), stream: true }, ctl.signal);
   } catch (e) { return fail(e); }
   if (!res.ok || !res.body) {
     if (dog) clearTimeout(dog);
@@ -287,6 +296,7 @@ export async function complete(cfg: AIConfig, messages: ChatMsg[], timeoutMs?: n
   if (hasPlatformPlayAuth()) {
     const { text } = await completePlayViaPlatform(toPlatformMessages(messages), {
       feature: "chat:complete",
+      sampling: cfg.sampling,
       timeoutMs: timeoutMs && timeoutMs > 0 ? timeoutMs : 120_000,
       max_tokens: 4000,
     });
@@ -296,7 +306,7 @@ export async function complete(cfg: AIConfig, messages: ChatMsg[], timeoutMs?: n
   const ctl = timeoutMs && timeoutMs > 0 ? new AbortController() : undefined;
   const dog = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : undefined;
   try {
-    const res = await postChat(cfg, { model: cfg.model, messages, temperature: 0.4 }, ctl?.signal);
+    const res = await postChat(cfg, { model: cfg.model, messages, ...(cfg.sampling ?? { temperature: 0.4 }) }, ctl?.signal);
     if (!res.ok) throw new AIHttpError(res.status, await res.text().catch(() => ""));
     const data = await res.json();
     return data?.choices?.[0]?.message?.content ?? "";
@@ -364,7 +374,11 @@ export async function completeWithTools(
 
 /** 功能注释：模型常把本该进 JSON options 的行动建议写进正文末尾（- / • / 1.）；从文末剥掉，不进旁白 */
 const OPTION_BULLET = /^\s*(?:(?:[-•*·]\s+|\d+[.)、:：）．]\s*)|(?:【\d+】|\[\d+\]|「\d+」)\s*[:：]?\s*)(\S.*)$/;
-const OPTION_HEAD = /^(?:你可以(?:选择)?|(?:此刻)?你可以做出的动作|后续(?:行动)?选项|行动选项|可选行动|选项)\s*[:：—–-]*$/;
+const OPTION_HEAD = /^(?:你可以(?:选择)?|(?:此刻)?你可以做出的动作|你能做的事|后续(?:行动)?选项|行动选项|可选行动|选项|请选择(?:接下来|下一步)的行动|请选择行动)\s*[:：—–-]*$/;
+
+function isPlayerOptionHeading(line: string): boolean {
+  return OPTION_HEAD.test(cleanProseArtifacts(line).replace(/^[（(【\[]|[）)】\]]$/g, "").trim());
+}
 
 function splitTrailingPlayerOptions(text: string): { prose: string; options: NonNullable<AIStep["options"]> } {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -374,7 +388,7 @@ function splitTrailingPlayerOptions(text: string): { prose: string; options: Non
   for (; i >= 0; i--) {
     const line = lines[i].trim();
     if (!line) continue;
-    heading = OPTION_HEAD.test(cleanProseArtifacts(line).replace(/^[（(【\[]|[）)】\]]$/g, "").trim());
+    heading = isPlayerOptionHeading(line);
     if (heading) break;
     const option = OPTION_BULLET.exec(line);
     if (!option) break;
@@ -392,7 +406,7 @@ export function stripTrailingPlayerOptions(text: string): string {
 }
 
 // 流式过程中，把 JSON 数据块从展示文本里剔除（玩家只看到剧情）
-function readReplyProse(full: string): string {
+function readReplyBody(full: string): string {
   let t = full;
   const fence = t.search(/```json|```\s*\{/i);
   if (fence >= 0) t = t.slice(0, fence);
@@ -400,11 +414,20 @@ function readReplyProse(full: string): string {
     const brace = t.search(/(^|\n)\s*\{[\s\S]*"(narrative|state_diff|narration|options|world|player_changes|npc_changes)"/);
     if (brace >= 0) t = t.slice(0, brace);
   }
-  return stripMarkup(t);
+  return t;
+}
+
+function readReplyProse(full: string): string {
+  return stripMarkup(splitReplyStatus(readReplyBody(full)).prose);
 }
 
 export function displayText(full: string): string {
-  return stripTrailingPlayerOptions(readReplyProse(full));
+  const prose = stripTrailingPlayerOptions(splitReplyUiSections(readReplyProse(full)).prose);
+  return splitStateRepair(prose).text.trimEnd();
+}
+
+export function hasReplyUiSections(full: string): boolean {
+  return splitReplyUiSections(readReplyProse(full)).hasUiSections;
 }
 
 /* 剥离模型漏出的提示词残骸：「# 谨遵指令」类指令行、--- 分隔线、各级 markdown 标题符号与加粗符号。
@@ -449,7 +472,10 @@ const SPEAKER_BAD = /[，。！？、；：…,.!?;:~～—"“”'‘’（）(
 export const isSpeakerName = (name: string) => name.length >= 2 && name.length <= 12 && !/^\p{Nd}+$/u.test(name) && !SPEAKER_BAD.test(name) && !isNarrationAsName(name);
 /** 旧存档兼容：已被误拆成对话的段落（说话人不像名字）在显示时还原为旁白 */
 export function repairSegments(segs: Segment[]): Segment[] {
-  return segs.map((sg) => (sg.kind === "dialogue" && !isSpeakerName(sg.speaker.trim()) ? { kind: "narration", text: `「${sg.speaker}」${sg.text}` } : sg));
+  return filterReplyUiSections(segs, (sg) => sg.kind === "narration" ? sg.text : undefined).lines
+    .map((sg) => sg.kind === "narration" ? { ...sg, text: splitReplyStatus(sg.text).prose.trim() } : sg)
+    .filter((sg) => sg.kind !== "narration" || (!!sg.text && !isPlayerOptionHeading(sg.text)))
+    .map((sg) => (sg.kind === "dialogue" && !isSpeakerName(sg.speaker.trim()) ? { kind: "narration", text: `「${sg.speaker}」${sg.text}` } : sg));
 }
 
 /** 去掉行首漏出的字段标签（【剧情正文】/【正文】/[正文]，可带冒号），返回剩余正文（已 trim） */
@@ -485,14 +511,14 @@ export function looksTruncatedNarrative(text: string): boolean {
 
 export function proseToSegments(prose: string): Segment[] {
   const segs: Segment[] = [];
-  const lines = prose
+  const lines = splitStateRepair(prose).text
     // AI 偶尔在选项前留下未完成的第一人称起句（如「我该」），不把残句展示给玩家。
     .replace(/(?:^|\n)\s*(?:我该|我想|我得|我准备|我决定)\s*$/u, "")
     .split(/\n/);
   for (const raw of lines) {
     // 去掉模型偶尔漏出的字段标签（如「【剧情正文】」「【正文】：」），避免当成旁白显示
     const line = cleanProseArtifacts(stripFieldLabel(raw));
-    if (!line) continue;
+    if (!line || isPlayerOptionHeading(line)) continue;
     // 模型偶尔把面向玩家的操作提示混进剧情正文，这些内容不属于故事世界。
     if (/^(?:\*?你可以接着说|系统在等你(?:的下一句)?|请继续(?:输入|行动)|轮到你(?:了|行动)|等待你的(?:回复|下一步))\s*[。！!：:]?\s*\*?$/i.test(line)) continue;
     if (isChapterTitle(line)) continue; // 「【序章 · 天光未亮】」这类章节标题不展示
@@ -527,13 +553,29 @@ export type { StepParseFail };
 /** 功能注释：解析并归一化状态块；失败带原因（见 lib/stepParse.ts） */
 export function parseStepDetailed(full: string): { step: AIStep | null; reason?: StepParseFail } {
   const r = parseStepJson(full);
-  return r.obj ? { step: normalizeStep(r.obj as AIStep) } : { step: null, reason: r.reason };
+  if (!r.obj) return { step: null, reason: r.reason };
+  const raw = r.obj as AIStep;
+  return { step: withReplyStatus(normalizeStep(raw), raw.narration || raw.narrative || "") };
 }
 
 export function withReplyOptions(step: AIStep, full: string): AIStep {
   if (step.options?.length) return step;
-  const { options } = splitTrailingPlayerOptions(readReplyProse(full));
+  const { options } = splitTrailingPlayerOptions(splitReplyUiSections(readReplyProse(full)).prose);
   return options.length ? { ...step, options } : step;
+}
+
+export function withReplyStatus(step: AIStep, full: string): AIStep {
+  const { time, location, weather } = splitReplyStatus(readReplyBody(full)).world;
+  if (!time && !location && !weather) return step;
+  return {
+    ...step,
+    world: {
+      ...(location ? { location } : {}),
+      ...(weather ? { weather } : {}),
+      ...step.world,
+      ...(time ? { sceneTime: time } : {}),
+    },
+  };
 }
 
 /** 功能注释：状态块修复请求——沿用本回合原提示词，附上 AI 已写的正文，只让它补一个完整的 ```json 块 */
@@ -573,7 +615,7 @@ export function normalizeStep(raw: AIStep): AIStep {
     }
     if (attrs.length) st.player_changes = { ...(pc0 as object), attrs } as AIStep["player_changes"];
   }
-  if (st.narration) st.narration = stripTrailingPlayerOptions(stripMarkup(st.narration));
+  if (st.narration) st.narration = displayText(st.narration);
   st.need_clarification = (Array.isArray(raw.need_clarification) ? raw.need_clarification : []).map(String).map((q) => q.trim()).filter(Boolean);
   return st;
 }
@@ -682,11 +724,25 @@ function playPrefsBlock(state: GameState): string {
 
 /* 主角所选人物线路的出身经历（如科班：母校表演系应届生）。家人当然清楚这些，不受「各人只知私有知识库」限制 */
 function pathBackground(state: GameState): string {
+  if (state.routeId) {
+    const paths = getWorldSlot("creation")?.paths;
+    const path = Array.isArray(paths) ? paths.find((entry) => entry.id === state.routeId) : undefined;
+    const about = path?.about ? fillText(path.about, creationVars({ path: path.name })).trim() : "";
+    return about ? `当前线路出身经历：${about}\n仅按角色在本局的关系和经历判断其知道哪些细节。\n` : "";
+  }
   const id = state.sim?.char?.identityId;
   const path = id ? (creationCopy().paths ?? []).find((x) => x.id === id) : undefined;
   const about = path?.about ? fillText(path.about, creationVars({ path: path.name })).trim() : "";
   if (!about) return "";
   return `出身经历：${about}\n（主角的家人、亲属与旧识清楚主角的人物线路、母校、专业与求学经历，提到主角时必须记得并据此反应，不得表现得不知道或问错。）\n`;
+}
+
+export function currentPlayerIdentity(g: GameState): string {
+  const { player } = g;
+  const route = player.extra?.find((entry) => entry.label === "人物线路")?.value;
+  const pronoun = player.gender === "男" ? "他" : player.gender === "女" ? "她" : "";
+  return `【本局主角】姓名：${player.name}｜年龄：${player.age}｜性别：${player.gender}${route ? `｜当前线路：${route}` : ""}
+主角的身份、性别和称呼以本局建角档案与当前线路为准。作品通用设定、其他线路、人物卡和历史对白中如有冲突，以本局为准。${pronoun ? `需要用第三人称代词时用「${pronoun}」。` : "需要指代主角时可使用本局姓名。"}`;
 }
 
 export function buildSystemPrompt(state: GameState): string {
@@ -707,13 +763,13 @@ export function buildSystemPrompt(state: GameState): string {
     : "「好感度」等游戏术语；要评价主角，只能用该角色在剧情里亲眼所见、亲耳所闻的具体表现来说（如「你刚才那句话我记住了」）";
   const entFence = entPlay
     ? ""
-    : "【题材边界】本作品没有演艺事业。正文、选项、来电、短信和新人物都不得出现经纪公司、经纪人、通告、试镜、出道、粉丝、黑粉、名气、片场、练习生、选角、星探、综艺、代言、红毯，也不得把主角写成艺人、练习生或正在投简历进娱乐圈的人。作品系统提示词和已有人物里没有的圈子，不要自行补上。前情里如果已经出现这些圈子，那是错误内容，不要延续，改回作品系统提示词里的人物与生活。\n\n";
-  return `${workTone}${workTone ? "\n\n【以上为作品系统提示词】题材、时代、地点、人物身份、开局画面与禁忌照它写。下面只规定输出格式和扮演边界，不能把故事改成另一套日常。\n" : ""}
+    : "【题材边界】本作品没有演艺事业。正文、选项、来电、短信和新人物都不得出现经纪公司、经纪人、通告、试镜、出道、粉丝、黑粉、名气、片场、练习生、选角、星探、综艺、代言、红毯，也不得把主角写成艺人、练习生或正在投简历进娱乐圈的人。世界观与已有人物里没有的圈子，不要自行补上。前情里如果已经出现这些圈子，那是错误内容，不要延续，改回世界观与当前人物设定里的生活。\n\n";
+  return `${workTone}${workTone ? "\n\n【作品系统提示词】以上是本作当前生效的世界观、剧情设定与世界规则。续写时以当前设定为准，并承接已发生的剧情。文风与叙事视角由文风预设及本局游玩偏好决定。\n" : ""}
 ${entFence}
 
 ${engineRulesBlock(rulesOf(state), (id) => state.npcs.find((n) => n.id === id)?.name)}${limDays > 0 ? `【本局时限】整个故事${state.timeLimit?.endDate ? `截止于 ${state.timeLimit.endDate}` : `只有 ${state.timeLimit!.value}${TIME_UNIT_LABEL[state.timeLimit!.unit]}`}（共 ${limDays} 天），当前第 ${(state.sim?.day ?? 0)} 天，剩余 ${Math.max(0, limDays - (state.sim?.day ?? 0))} 天。叙事节奏须与之匹配，不得写超出时限的情节。\n\n` : ""}【主角设定】
-姓名：${p.name}｜年龄：${p.age}｜性别：${p.gender}｜身份：${p.identity}｜家世：${p.background}｜阶层：${p.klass}
-主角姓名、年龄和性别以本局建角档案为准；作品设定或线路档案里的主角旧名只用于识别同一人物，正文需要称名时使用本局姓名，并遵循本局叙事视角。
+${currentPlayerIdentity(state)}
+身份：${p.identity}｜家世：${p.background}｜阶层：${p.klass}
 ${(p.extra ?? []).map((e) => `${e.label}：${e.value}`).join("｜") || ""}
 人设：${p.description}
 ${pathBackground(state)}${customAttrLine(state)}${(p.history ?? []).length ? `经历：${p.history.slice(-6).map((h) => h.title).join("；")}\n` : ""}${state.contract ? `开局签约：${state.contract.company}（${state.contract.companyStyle}·${state.contract.focusLabel}），底薪${state.contract.baseSalary}｜分成${state.contract.revenueShare}｜违约金${state.contract.penalty}｜${state.contract.exclusive}\n` : ""}
@@ -773,7 +829,7 @@ ${state.memory || "（游戏刚刚开始）"}
 2.1 state_diff 与下方的 world / player_changes / npc_changes 等价，二选一填写即可，不要两边重复写同一变动。不要输出 world.note，不要写「局势」摘要。
 2.1.1 主角在本回合剧情中明确获得并留在身上的物品（如收下礼物、拿走信件、获得任务道具），必须写入 player_changes.items_add，格式为 [{"name":"物品全名","desc":"简短外观或来源"}]。若已知物品 id，补填 id 并沿用原名。仅看见、查看、短暂触碰、承诺给或回忆旧物时省略。系统已结算的拾取、购买、发放不要重复写入；金钱沿用货币字段。
 2.2 禁止剧情重复：不得复述上一回合已经写过的段落、台词或情节，每回合都必须推进新的事件或新的情绪。
-2.4 台词与旁白去 AI 味：人物说话必须符合其身份、年龄、性格、当下处境，以及作品系统提示词里的文风；没有另行规定时再用自然口语。严禁书面腔、严禁排比与金句堆砌、严禁拿人物职业硬拗生硬比喻，严禁「把这话说得很轻，轻得像……」「那口气只有……才懂」「眼底闪过一丝不易察觉的……」「先说清楚/我只说一次」等矫揉造作的 AI 惯用语；段落结尾严禁旁白对玩家总结、喊话或抒情收尾（如「接下来怎么走，全看你自己」「故事才刚刚开始」「这一天注定不平凡」），停在具体的动作、台词或画面上即可。
+2.4 台词与旁白去 AI 味：人物说话必须符合其身份、年龄、性格和当下处境。严禁书面腔、严禁排比与金句堆砌、严禁拿人物职业硬拗生硬比喻，严禁「把这话说得很轻，轻得像……」「那口气只有……才懂」「眼底闪过一丝不易察觉的……」「先说清楚/我只说一次」等矫揉造作的 AI 惯用语；段落结尾严禁旁白对玩家总结、喊话或抒情收尾（如「接下来怎么走，全看你自己」「故事才刚刚开始」「这一天注定不平凡」），停在具体的动作、台词或画面上即可。
 2.4.1 活人感：人说话有长有短、会停顿、会被打断、会答非所问、会用语气词（嗯、啊、欸、行吧）和口头禅；情绪多藏在潜台词和小动作里，不把心理活动直接说破；人物各有私心与习惯，不会句句围着主角转、事事都给出完美回应；同一场景里不必每段都写表情和眼神，旁白可以只写一两个关键细节。
 2.4.2 互动优先：先写在场人物这次想说或想做的事，让玩家有话可接。像问路、借东西、打招呼这样的互动，几句说清就收住。场景细节用来交代位置、动作缘由或关系变化。少写与互动无关的容貌评语，别在同一次搭话里连续补眼神、手势和环境特写。
 2.5 角色不知道游戏数值：任何人物的台词与心事里，一律不得出现属性名、数值、分数、等级、${numExample}，数值只放进 JSON。
@@ -862,7 +918,7 @@ export function mapSpotBlock(state: GameState): string {
     const locName = spotName(state, room) ?? worldLocOf(room)?.name;
     const locDesc = spotDesc(state, room) ?? worldRoom(room)?.desc;
     if (locName) lines.push(`当前地点：${locName}`);
-    if (locDesc) lines.push(`场景环境：${locDesc}`);
+    if (locDesc) lines.push(`地点设定（供叙事取材）：${locDesc}`);
     // 功能注释：势力范围——此地归谁管，人物的言行与立场要符合
     const owners = factionsAtRoom(room);
     if (owners.length) lines.push(`势力范围：此地是${owners.map((f) => `「${f.name}」`).join("、")}的地盘`);
@@ -948,7 +1004,7 @@ export function mapSpotBlock(state: GameState): string {
   }
 
   if (!lines.length) return "";
-  return `【当前场景物件 · 行动 · 随身行囊】（须将以下地点物件、行动与行囊物品融入叙事；玩家互动、拾取、使用物件或执行地点行动时，据此生动演绎并在 options 中提供贴合场景物件/行动的后续选项）\n${lines.join("\n")}`;
+  return `【当前场景 · 行动 · 随身行囊】以下地点设定是事实背景。进入场景时只选与眼下剧情相关的一两个环境细节，写进角色看见、听见或正在做的事，接着推进当前事件。同一地点后续回合只写新变化或与行动有关的细节；禁止照抄设定、单列地点介绍或重复铺陈。玩家互动、拾取、使用物件或执行地点行动时，据此演绎，并在 options 中给出贴合场景的行动。\n${lines.join("\n")}`;
 }
 
 /* 此刻真实在场的人物：按代码实时记录的人物所在地（与底部在场人物条同一口径）判定，AI 不能改 */
@@ -990,6 +1046,8 @@ export function buildMessages(state: GameState, userInput: string, wbPick?: Worl
   const input = typeof userInput === "string" ? userInput : String(userInput ?? "");
   // 文风基底预设放最前：通用写作偏好垫底，后面的作品设定 / 输出规范在冲突时优先
   const msgs: ChatMsg[] = [{ role: "system", content: stylePresetSystemBlock(opts.model) }, { role: "system", content: buildSystemPrompt(state) }];
+  const selectedStyle = writingStyleBlock(state);
+  if (selectedStyle) msgs.push({ role: "system", content: selectedStyle });
   // 知识库：按玩家输入检索 help 文档，命中则注入，避免模型编造游戏机制/世界设定
   const kb = knowledgeBlock(input);
   if (kb) msgs.push({ role: "system", content: kb });
@@ -1020,7 +1078,10 @@ export function buildMessages(state: GameState, userInput: string, wbPick?: Worl
   stateBlocks.push(presenceBlock(state));
   // 私有知识库：只注入在场 / 被点名的角色，每人一块、互不可见
   const cardHay = `${input} ${state.story.filter((t) => !t.error).slice(-2).map((t) => t.segments.map((s) => s.text).join("")).join(" ")}`;
-  for (const id of sceneNpcIds(state, input)) {
+  const sceneIds = sceneNpcIds(state, input);
+  const chatRecall = privateChatRecall(state, sceneIds);
+  if (chatRecall) stateBlocks.push(chatRecall);
+  for (const id of sceneIds) {
     const cn = state.npcs.find((n) => n.id === id);
     const card = cn ? fillPlaceholders(charCardBlock(cn.name, cn.persona, cardHay), { ...phCtx(state), char: cn.name }) : "";
     msgs.push({ role: "system", content: `${kbBlock(state, id)}${card ? `\n${card}` : ""}\n【隔离规则】以上内容只能在扮演「${state.npcs.find((n) => n.id === id)?.name ?? id}」时使用；其他角色不知道这些，不得借他人之口说出。同一话题，不同角色须按各自知识库给出不同的回应。` });
@@ -1047,8 +1108,10 @@ export function buildMessages(state: GameState, userInput: string, wbPick?: Worl
   if (post) msgs.push({ role: "system", content: post });
   if (opts.focusMainStory) {
     msgs.push({ role: "system", content: `【本轮剧情方向】
-先回应玩家当前行动。作品系统提示词决定题材、人物身份、核心冲突与禁忌；前情用于承接已经发生且与设定相容的事实，不能用前情新编的细节覆盖作者设定或本局状态，也不要重演已经过去的开局。
-有进行中的主线时，从在场人物知道的事、当前处境、现有线索或待办中，自然带出一处与当前目标有关的进展、阻碍或准备。剧情选项中至少留一条当下可做、能靠近当前目标的具体行动；其余选项仍可服务玩家眼前的互动。
+延续当前场景和玩家正在做的事。优先让已在场的人回应，或让已出现的线索、物件、约定产生后果。即使玩家只说一句话，也可以用一个具体反应推进场景。
+只有玩家明确要接触新人、作者设定的当前事件要求新人登场，或玩家当前行动确实需要一个现有角色无法承担的互动对象时，才引入新人。背景路人可以作为环境一笔带过，无须取名或建档。命名与 npc_changes 规则只在确有新人参与互动时适用。禁止用突然来访、陌生来电、偶遇或无关委托打断眼前的剧情；已有角色也须有在场依据和登场理由。
+先回应玩家当前行动。作品世界观与基础规则决定时代、世界运行方式和禁忌；前情用于承接已经发生且与设定相容的事实，不能用前情新编的细节覆盖作者设定或本局状态，也不要重演已经过去的开局。
+有进行中的主线且当前场景能承接时，写出一处可以感知的变化，例如问到新线索、确认约定、完成准备，或弄清阻碍及下一步。剧情选项中留一条当下可做、能靠近目标的具体行动；其余选项服务眼前的互动。避免只反复提醒任务名。
 日期、地点、知情范围及其他触发条件未满足时，只写当下可以做的准备或已知影响，不提前演出事件、不自动跳日、不泄露未揭晓的情节。当前场景确实无法承接主线时，先完成眼前互动，避免硬塞巧合或让不在场的人介入。` });
   }
   // OOC：按底层规则的标记符识别，作为场外话交给模型，不推进剧情
@@ -1085,7 +1148,7 @@ ${longFacts || "无"}
 ${transcript.slice(-12000)}`;
   if (isConfigured(cfg)) {
     try {
-      const out = await complete(cfg, [{ role: "user", content: prompt }]);
+      const out = await complete(withPlaySampling(cfg, "structured"), [{ role: "user", content: prompt }]);
       if (out.trim()) return out.trim();
     } catch {
       /* 失败则退回本地压缩 */

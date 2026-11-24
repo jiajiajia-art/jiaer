@@ -26,8 +26,8 @@ test('审计_作者预览须同步selection且commitSelection不得盖掉草稿'
   assert.match(end, /selection\s*=\s*authorPreviewRestore\.selection/);
   assert.match(end, /write\(K_SEL/);
   // 建角 commitSelection / 读档 activateWorld 在预览期不得打回 ent
-  assert.match(commit, /if \(authorPreviewMod\)/);
-  assert.match(activate, /if \(authorPreviewMod\?\.kind === "world"\)/);
+  assert.match(commit, /if \(authorPreviewSelection\)/);
+  assert.match(activate, /if \(authorPreviewSelection\) return/);
 });
 
 test('审计_编辑器保存只写userMods不自动选中世界观', () => {
@@ -70,4 +70,13 @@ test('审计_开场白与事件结算有读取点', () => {
   assert.match(fixed, /next\.bag\.push/);
   assert.match(gctx, /opts\?\.fx/);
   assert.match(gctx, /m\.money/);
+});
+
+test('审计_预览和正式游玩歌单读取作品音乐引用与排序', () => {
+  const panel = readFileSync(join(romance, 'components/BgmPanel.tsx'), 'utf8');
+  const library = readFileSync(join(romance, 'game/audioLib.ts'), 'utf8');
+  assert.match(panel, /w\.chain\.flatMap/);
+  assert.match(panel, /musicRows\(content, \{ author, platform: PLATFORM_AUDIO \}\)/);
+  assert.match(panel, /subscribeAudioLib\(syncWorld\)/);
+  assert.match(library, /for \(const mod of getWorld\(\)\.chain\)/);
 });

@@ -53,7 +53,7 @@ type AppMeta = { id: AppId; label: string };
 const CORE: AppMeta[] = [
   { id: "wechat", label: "绿信" }, { id: "sms", label: "信息" }, { id: "call", label: "电话" }, { id: "mail", label: "邮箱" },
   { id: "weibo", label: "冲浪" }, { id: "xhs", label: "小粉书" },
-  { id: "ticket", label: "票团团" }, { id: "cloudmusic", label: "云音乐" }, { id: "read", label: "阅读" }, { id: "video", label: "视频" },
+  { id: "ticket", label: "票团团" }, { id: "cloudmusic", label: "云音乐" }, { id: "read", label: "阅读" },
   { id: "bosspin", label: "老板直聘" }, { id: "xianyu", label: "咸鱼" }, { id: "peek", label: "视监" }, { id: "couple", label: "情侣空间" },
   { id: "appstore", label: "应用商店" }, { id: "settings", label: "设置" },
 ];

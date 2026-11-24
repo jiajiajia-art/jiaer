@@ -90,7 +90,7 @@ export const loadAssets = (): Asset[] => {
 };
 const newId = () => Math.random().toString(36).slice(2, 9);
 /** 功能注释：P8 采用生图后进「我的素材库」；同 URL 去重，写入后广播 star:assets，并同步云端。ImagePicker 与批量生图共用，勿各写一份。 */
-export function rememberImageAsset(url: string, name = "图片", kind?: AssetKind): boolean {
+export function rememberImageAsset(url: string, name = "图片", kind?: AssetKind, syncCloud = true): boolean {
   if (!url) return false;
   const a = loadAssets();
   const hit = a.find((x) => x.url === url);
@@ -105,7 +105,7 @@ export function rememberImageAsset(url: string, name = "图片", kind?: AssetKin
     ok = saveAssets([{ id: newId(), name: name.slice(0, 24) || "图片", url, at: Date.now(), ...(kind ? { kind } : {}) }, ...a]);
     emitAssets();
   }
-  if (ok) syncRememberToCloud(url, name);
+  if (syncCloud) syncRememberToCloud(url, name);
   return ok;
 }
 /** 生图结果自动收进素材库（临时）；已存在则只刷新使用时间 */

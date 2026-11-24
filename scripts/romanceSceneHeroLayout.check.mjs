@@ -13,7 +13,7 @@ const home = readFileSync(join(root, 'Romance/src/components/HomeTab.tsx'), 'utf
 
 /** 从 HomeTab 抽出 LocationHero 函数体，避免误匹配页内其它圆角卡 */
 function locationHeroSrc() {
-  const m = home.match(/function LocationHero\([\s\S]*?\n\}\n\n\/\* 人物档案卡/);
+  const m = home.match(/function LocationHero\([\s\S]*?\r?\n\}\r?\n\r?\n/);
   assert.ok(m, '找不到 LocationHero');
   return m[0];
 }

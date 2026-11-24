@@ -26,7 +26,7 @@ test('uiDialog_宽撑到1000px高度随内容_禁止固定70dvh留白', () => {
   assert.match(box, /max-width:\s*1000px/);
   assert.doesNotMatch(box, /width:\s*86vw/);
   assert.match(box, /height:\s*auto/);
-  assert.match(box, /max-height:\s*min\(90vh,\s*90dvh\)/);
+  assert.match(box, /max-height:\s*min\(85vh,\s*85dvh\)/);
   assert.doesNotMatch(box, /height:\s*70dvh/);
   assert.doesNotMatch(box, /height:\s*70vh/);
   assert.doesNotMatch(box, /max-width:\s*none/);
@@ -54,7 +54,7 @@ test('uiOverlay_居中且背后压暗', () => {
 
 test('Modal_统一用ui-dialog_不再有wide和xl尺寸档', () => {
   const ui = src('components/ui.tsx');
-  const modal = ui.match(/export function Modal\([\s\S]*?\n\}\n/)?.[0];
+  const modal = ui.match(/export function Modal\([\s\S]*?\r?\n\}\r?\n/)?.[0];
   assert.ok(modal, '找不到 Modal');
   assert.match(modal, /ui-sheet modal-sheet ui-dialog/);
   assert.match(modal, /panelClassName/);
@@ -77,17 +77,19 @@ test('Modal调用方_不再传wide或xl', () => {
 
 test('人物交谈_在统一框内_名字快捷句输入都在框里_不铺满屏', () => {
   const talk = src('components/TalkPanel.tsx');
-  // 交谈框现为 ui-sheet ui-dialog animate-pop，不再带 ui-dialog-game
-  assert.match(talk, /className="ui-sheet ui-dialog animate-pop"/);
+  // 功能注释：交谈走游戏弹窗尺寸（ui-dialog-game，最宽 520px），talk-panel 只负责信笺皮肤，不铺满屏
+  assert.match(talk, /className="ui-sheet ui-dialog ui-dialog-game talk-panel animate-pop"/);
+  assert.match(rule('.ui-dialog.ui-dialog-game'), /max-width:\s*520px/);
   assert.doesNotMatch(talk, /h-\[100dvh\]|h-\[90dvh\]|max-w-3xl/);
-  const box = talk.slice(talk.indexOf('ui-dialog animate-pop'));
-  // 名片栏（含名字）→ 消息区（含快捷句）→ 底部输入，依次位于同一个框内
+  const box = talk.slice(talk.indexOf('ui-dialog-game talk-panel animate-pop'));
+  // 名片栏（含名字）→ 消息区 → 底部输入，依次位于同一个框内
   const iName = box.indexOf('{name}</h3>');
   const iBody = box.indexOf('ui-dialog-body');
-  const iQuick = box.indexOf('打个招呼');
   const iInput = box.indexOf('<input');
-  assert.ok(iName > 0 && iBody > iName && iQuick > iBody && iInput > iQuick, '交谈面板结构顺序不对');
-  assert.match(box, /aria-label="结束对话" className="ui-icon-btn/);
+  assert.ok(iName > 0 && iBody > iName && iInput > iBody, '交谈面板结构顺序不对');
+  assert.doesNotMatch(talk, /greetings\.map|打个招呼|聊聊最近的事|看TA在忙什么/);
+  assert.match(talk, /const closingLabel = ancient \? "告辞" : "结束交谈"/);
+  assert.match(box, /aria-label=\{closingLabel\} className="ui-icon-btn/);
 });
 
 test('其余弹窗_全部改用统一框_关闭钮在右上', () => {

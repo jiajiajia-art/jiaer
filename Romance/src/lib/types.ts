@@ -139,6 +139,7 @@ export type Segment =
   | { kind: "system"; text: string };
 
 export type Turn = {
+  day?: number;
   scene?: string; // 本回合转场到的新地点名（galgame 式转场卡）
   room?: string; // 本回合发生时主角所在地点 id：正文区只显示当前地点的剧情（换场景即翻篇，记录本身保留）
   id: string;
@@ -176,6 +177,7 @@ export type Option = { label: string; value: string };
 
 export type World = {
   time: string;
+  sceneTime?: string;
   location: string;
   weather: string;
   note?: string;
@@ -214,6 +216,8 @@ export type WeekDiaryEntry = {
 };
 
 export type GameState = {
+  /** 玩家在游戏设置中启用的文风预设 ID，下一回合生效 */
+  writingStyleIds?: string[];
   weekDiaries?: WeekDiaryEntry[];
   /** 功能注释：特殊事件支线（触发后等玩家展开；带倒计时 / 过期记录） */
   eventNotices?: import("./eventNotices").EventNotice[];
@@ -284,6 +288,7 @@ export type GameState = {
   worldId?: string; // 模组：本局世界观 id（老存档缺省 = "ent"）
   advancePref?: { unit: "day" | "week" | "month" | "year"; count: number }; // 玩家自选的推进单位（缺省 = 模组设定）
   playerAgedYear?: number; // 主角年龄随日历：上次长岁所在的年份（每年只长一次）
+  sampling?: import("./sampling").Sampling;
   playPrefs?: PlayPrefs; // 本局游玩偏好：游玩模式 / 叙事视角 / 屏幕方向（开局按模组默认+建角所选，设置里可改）
   startDate?: string; // 本局开局日期（建角时玩家自选；缺省 = 世界观设定）
   addons?: string[]; // 模组：本局启用的叠加包 id（按优先级顺序）
@@ -703,7 +708,7 @@ export type FixedEvent = {
   nextIds?: string[]; // 后续事件（触发后激活），可不填
   once?: boolean; // 是否只触发一次
   locked?: boolean; // 需由前置事件激活后才可触发（默认否）
-  random?: boolean; // 随机触发：不按顺序必触发，而是满足条件时按概率随机上演（NPC 之间事件默认开）
+  random?: boolean; // 自动触发时是否加入随机池；未设置触发时间的自动事件默认加入
   keywords?: string[]; // 关键词触发：玩家发言 / 近两回合剧情出现任一词即触发（仍需满足时间与条件）；填了就不再按顺序自动上演
   endKeywords?: string[]; // 结束关键词：触发后事件设定每回合持续发给 AI，直到 AI 正文出现任一结束词才结束
   cooldown?: number; // 冷却天数：可重复事件两次上演之间至少间隔几天（不填 = 无冷却）
@@ -838,6 +843,7 @@ export type SignedContract = {
 };
 
 export type AIConfig = {
+  sampling?: import("./sampling").Sampling;
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -956,3 +962,7 @@ export type EngineRules = {
 export type TextStage = "card" | "global" | "regex"; // 单卡屏蔽词 / 全局屏蔽词 / 正则脚本
 export type BlockWord = { word: string; replace?: string; priority: number }; // priority 越大越先处理
 export type StoryRegex = { id: string; name?: string; find: string; replace: string; flags?: string; on: boolean };
+
+
+
+

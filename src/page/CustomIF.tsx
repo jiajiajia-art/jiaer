@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ASSET_HOST_ADDRESS, HOST_ADDRESS } from '../config';
 import { authFetch } from '../api/base';
 import { CustomIFHostBridge } from '../custom/hostBridge';
@@ -22,6 +22,7 @@ type CreateSessionResp = {
 const CustomIF: React.FC = () => {
   const { t } = useTranslation();
   const { appId } = useParams();
+  const { state } = useLocation();
   const [searchParams] = useSearchParams();
   const creatorTest = searchParams.get('testMode') === 'creator';
   const [error, setError] = useState<string>('');
@@ -32,7 +33,7 @@ const CustomIF: React.FC = () => {
   const bridgeRef = useRef<CustomIFHostBridge | null>(null);
   const { setStartedAt } = useTrackingStore();
   const syncDailyTaskPayload = useDailyTaskStore((state) => state.syncFromPayload);
-  useGameDurationTracking(appId || undefined);
+  useGameDurationTracking(!creatorTest && !loading && !error && session ? (state?.fileId || appId) : undefined);
 
   const toAbsoluteUrl = (raw?: string) => {
     if (!raw) return '';

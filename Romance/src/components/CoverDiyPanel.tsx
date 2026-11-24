@@ -74,13 +74,12 @@ type CoverDiyProps = {
   bgOnly?: boolean;
   /** 功能注释：作品名称 / 简介，供背景「生图」预填（列表封面用） */
   workTitle?: string;
-  workSummary?: string;
   /** 功能注释：作品级画风 / 负面词与保存回调（封面生图三层提示词） */
   imageGen?: WorkImageGenBinding;
   /** 功能注释：作者态把名称等简单字段并进封面右侧，避免下面再单开一栏 */
   panelExtra?: ReactNode;
 };
-function CoverDiyBody({ value, onChange, cvText, previewCv, previewD, author, chatKey, cover, mode = "live", bgOnly, workTitle, workSummary, imageGen, panelExtra }: CoverDiyProps) {
+function CoverDiyBody({ value, onChange, cvText, previewCv, previewD, author, chatKey, cover, mode = "live", bgOnly, workTitle, imageGen, panelExtra }: CoverDiyProps) {
   const { look } = useGame();
   const [confirm, confirmEl] = useConfirm();
   const d = value;
@@ -110,19 +109,19 @@ function CoverDiyBody({ value, onChange, cvText, previewCv, previewD, author, ch
         opts={[["fixed", "固定 CG"], ["carousel", "轮播 CG"], ["video", "视频"]] as const} />
       {cgKind(d) === "fixed" && <>
         {!bgOnly && <H t="固定 CG" d="始终显示这一张" />}
-        {/* 功能注释：生图走 ImagePicker 弹窗；封面主体取作品简介，创作者可按画面调整 */}
         <ImagePicker
           value={d.image}
           label="封面 CG"
           max={1920}
           thumb={bgOnly ? "h-9 w-9" : undefined}
           onChange={(u) => set({ image: u })}
-          hint="竖屏建议 9:16，横屏建议 16:9"
+          // 功能注释：作品展示封面（bgOnly）不展示竖/横比例提示，减少基本信息噪音
+          hint={bgOnly ? undefined : "竖屏建议 9:16，横屏建议 16:9"}
           aiGen={{
             size: WORK_COVER_GEN_SIZE,
             placeholder: "描述要画的场景、人物外观和光线",
             initialParts: buildWorkCoverPromptParts(
-              { title: d.title || cv.title || workTitle, summary: workSummary },
+              { title: workTitle?.trim() || cv.title || d.title },
               imageGen?.settings,
             ),
             onPartsCommit: imageGen?.onCommit,
@@ -138,7 +137,7 @@ function CoverDiyBody({ value, onChange, cvText, previewCv, previewD, author, ch
               size: WORK_COVER_GEN_SIZE,
               placeholder: "描述要画的场景、人物外观和光线",
               initialParts: buildWorkCoverPromptParts(
-                { title: d.title || cv.title || workTitle, summary: workSummary },
+                { title: workTitle?.trim() || cv.title || d.title },
                 imageGen?.settings,
               ),
               onPartsCommit: imageGen?.onCommit,
@@ -237,19 +236,18 @@ function CoverDiyBody({ value, onChange, cvText, previewCv, previewD, author, ch
     </>,
   };
 
-  const resetBtn = (
+  // 功能注释：作品展示封面（bgOnly）不提供「清空背景」；单图仍可用 ImagePicker「清除」
+  const resetBtn = bgOnly ? null : (
     <button
       type="button"
-      className={bgOnly
-        ? "cover-bg-only-clear"
-        : `${chip(false)} w-full hover:!border-danger hover:!text-danger`}
+      className={`${chip(false)} w-full hover:!border-danger hover:!text-danger`}
       onClick={async () => {
-        if (await confirm(bgOnly ? "清空作品展示封面背景？" : "清空封面的文字、背景与样式，恢复默认封面？", { ok: "恢复默认" })) {
+        if (await confirm("清空封面的文字、背景与样式，恢复默认封面？", { ok: "恢复默认" })) {
           onChange(undefined);
         }
       }}
     >
-      {bgOnly ? "清空背景" : "恢复默认封面"}
+      恢复默认封面
     </button>
   );
   // 功能注释：bgOnly 必须 displayOnly，预览禁止出现开始/继续/配置 AI 与标题壳
@@ -279,7 +277,6 @@ function CoverDiyBody({ value, onChange, cvText, previewCv, previewD, author, ch
           <div className="cover-bg-only-panel-head">
             <span className="cover-bg-only-panel-title">封面背景</span>
             <span className="cover-bg-only-panel-desc">列表 / 详情 / 书架用</span>
-            {resetBtn}
           </div>
           <div className="cover-bg-only-body">{page["背景"]}</div>
         </div>

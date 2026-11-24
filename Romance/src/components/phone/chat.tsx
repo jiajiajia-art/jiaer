@@ -215,6 +215,13 @@ export function useChat() {
 
     const stranger = isStrangerId(pid);
     const silent = reply.read_only || reply.bubbles.length === 0;
+    if (!silent) {
+      const day = g.sim.day ?? 0;
+      step((cur) => patchThread(cur, threadId, (t) => t.patProfile?.day === day ? t : {
+        ...t,
+        patProfile: { day, suffix: reply.pat_suffix || t.patProfile?.suffix || "" },
+      }));
+    }
     for (const [bi, b] of (silent ? [] : reply.bubbles).entries()) {
       await delay(500 + Math.min(1400, b.length * 45));
       const lastOne = bi === reply.bubbles.length - 1;
@@ -956,7 +963,8 @@ export function ChatView({ thread, onBack, sms, autoSend }: { thread: Thread; on
   const patTap = (pid?: string) => {
     if (!wxSet.pat || !pid || typingIn === thread.id) return;
     const who = (isGroup ? game!.npcs.find((n) => n.id === pid)?.name : thread.title) ?? "TA";
-    commitGame(pushMsg(game!, thread.id, { id: msgId(), role: "sys", kind: "pat", text: `你拍了拍「${who}」`, ts: Date.now(), gt: gameMinutes(game!), label: gameTimeLabel(game!) } as XMsg));
+    const profile = isGroup ? game!.phone?.threads.find((t) => t.kind === "private" && t.personId === pid)?.patProfile : thread.patProfile;
+    commitGame(pushMsg(game!, thread.id, { id: msgId(), role: "sys", kind: "pat", text: `你拍了拍「${who}」${profile?.suffix ?? ""}`, ts: Date.now(), gt: gameMinutes(game!), label: gameTimeLabel(game!) } as XMsg));
     setTimeout(() => void rawSend(thread.id, isGroup ? `[主角在群里拍了拍${who}]` : "[主角拍了拍你]", undefined, undefined, undefined, { trigger: [] }), 50);
   };
   // 好友头像：单击看心声，双击拍一拍

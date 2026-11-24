@@ -33,7 +33,9 @@ test('OpeningStyleStudio_预览对话切换_计费清晰_可粘贴HTML', () => {
   assert.doesNotMatch(src, /loadConfig|streamChat|isConfigured/);
   assert.doesNotMatch(src, /菜单「AI 配置」|需要先在菜单/);
   assert.match(src, /直接粘贴 HTML/);
-  assert.match(src, /setPaste\(""\)/);
+  // 功能注释：粘贴区用 null 表示收起，应用或取消后 setPaste(null)，空字符串会把输入框留在展开态
+  assert.match(src, /useState<string \| null>\(null\)/);
+  assert.match(src, /addVersion\(paste\.trim\(\), "手动粘贴"\); setPaste\(null\)/);
   assert.match(src, /粘贴代码/);
   assert.doesNotMatch(src, /text-\[10\.5px\][\s\S]{0,40}按接口计费/);
   // 功能注释：自定义开场页样式不再套一层圆角卡片大框，内容直接排在开场剧情下
@@ -44,7 +46,7 @@ test('OpeningStyleStudio_预览对话切换_计费清晰_可粘贴HTML', () => {
 test('ModEditorPanel_开场剧情删掉固定事件脚注', () => {
   const panel = read('Romance/src/components/ModEditorPanel.tsx');
   const openingAt = panel.indexOf('title="开场剧情"');
-  const nextAt = panel.indexOf('title="底栏页签"', openingAt);
+  const nextAt = panel.indexOf('</Section>', openingAt);
   assert.ok(openingAt >= 0 && nextAt > openingAt);
   const sec = panel.slice(openingAt, nextAt);
   assert.match(sec, /OpeningStyleStudio/);

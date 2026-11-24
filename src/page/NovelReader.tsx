@@ -11,6 +11,7 @@ import novelApi, { type NovelChapter, type NovelContent, type NovelMeta } from '
 import getGalgamePresetApi from '../api/galgame/getGalgamePreset';
 import { convertStepsToTextModalFormat } from '../hooks/mapGalgame/common/interactionUtils';
 import { useNovelNormalPlayback, type NovelPlaybackPreset } from '../hooks/galgame/useNovelNormalPlayback';
+import { useGameDurationTracking } from '../hooks/useGameDurationTracking';
 import { getImageUrl } from '../utils/constants';
 import { toDisplayCoverUrl } from '../utils/displayCoverUrl';
 import { countVisibleNovelTextSteps } from '../utils/novelGame';
@@ -65,6 +66,7 @@ const NovelReader: React.FC = () => {
     const [stepBuffer, setStepBuffer] = useState<NovelStepBuffer>(() => createEmptyNovelStepBuffer());
     const [isFetchingWindow, setIsFetchingWindow] = useState(false);
     const [loadError, setLoadError] = useState(false);
+    useGameDurationTracking(!isLoading && !loadError && (content || windowMode) ? fileId : undefined);
     const [playbackPreset, setPlaybackPreset] = useState<NovelPlaybackPreset | null>(null);
     /** 文本模式：对齐经典回放底栏「文本」开关 */
     const [isPlaybackTextMode, setIsPlaybackTextMode] = useState(false);

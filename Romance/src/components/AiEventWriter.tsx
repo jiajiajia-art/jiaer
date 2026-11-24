@@ -63,7 +63,7 @@ export default function AiEventWriter({
         {
           role: "user",
           content: draft
-            ? `在上面的基础上修改，仍保持约 ${AI_FIXED_EVENTS_SUGGEST_MIN} 条以上完整事件（每条都有 prompt 与 effects）：${q}`
+            ? `在上面的基础上修改，保留完整的事件名和正文，有明确可结算变化才写效果：${q}`
             : q,
         },
       ]);

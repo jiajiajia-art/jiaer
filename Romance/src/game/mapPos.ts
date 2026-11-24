@@ -24,9 +24,11 @@ export function autoPos(id: string, mode: "panorama" | "single"): { x: number; y
     placed = {};
     const taken = Object.values(hand).map((p) => ({ x: p.x, y: p.y }));
     // 候选网格：横向更密（标签横长），纵向留出图钉 + 标签的高度
-    const cols = mode === "panorama" ? 12 : 7, rows = 7;
+    // 默认点位集中在地图安全区，给顶部导航、底部翻页和地名标签留出边距。
+    // 作者手动坐标仍完全优先，只有没有坐标的地点才使用这里的排布。
+    const cols = mode === "panorama" ? 5 : 4, rows = 4;
     const cand: { x: number; y: number }[] = [];
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cand.push({ x: 8 + (c / (cols - 1)) * 84, y: 20 + (r / (rows - 1)) * 64 });
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cand.push({ x: 20 + (c / (cols - 1)) * 60, y: 25 + (r / (rows - 1)) * 50 });
     // 标签横向宽，横向距离按更小的权重计入，保证上下错开
     const gap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot((a.x - b.x) * (mode === "panorama" ? 0.6 : 0.45), (a.y - b.y) * 1.4);
     for (const rid of ids) {

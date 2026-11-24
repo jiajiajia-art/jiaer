@@ -78,10 +78,13 @@ export const inRange = (range: readonly string[], roomId: string) => range.some(
 /* 当前地点的直接子地点入口：隐藏的（未到访且未解锁）不出现；上锁 / 门槛不足的照常显示但标明原因 */
 /* 功能注释：「先藏起来」的地点在未到访、未解锁、玩家不在此处时对玩家不可见（子地点入口与舆图共用） */
 export function roomHiddenFrom(s: SimState, roomId: string): boolean {
-  const r = ROOMS[roomId];
-  if (!r?.hidden || s.room === roomId) return false;
-  if ((s.visited ?? []).includes(roomId)) return false;
-  return (s.flags?.[`unlock:${roomId}`] ?? 0) < 1;
+  const currentPath = pathOf(ROOMS, s.room);
+  return pathOf(ROOMS, roomId).some((id) => {
+    const room = ROOMS[id];
+    if (!room?.hidden || currentPath.includes(id)) return false;
+    if ((s.flags?.[`unlock:${id}`] ?? 0) >= 1) return false;
+    return room.locked || !(s.visited ?? []).includes(id);
+  });
 }
 export type ChildEntry = { id: string; name: string; desc: string; ok: boolean; note: string; visited: boolean };
 export function childEntries(s: SimState, roomId: string): ChildEntry[] {
@@ -114,7 +117,12 @@ export function directionHint(s: SimState, roomId: string): string {
   const visited = new Set(s.visited ?? []);
   for (const v of visited) {
     const ex = exitsOf(v).find((e) => e.to === roomId);
-    if (ex) return `${locOf(v)?.name ?? v}的${DIR_LABEL[ex.dir]}向`;
+    if (ex) {
+      // 功能注释：旧存档或自定义地图可能带有未知方向键，不能把 undefined 直接显示给玩家。
+      const dir = Object.hasOwn(DIR_LABEL, ex.dir) ? DIR_LABEL[ex.dir] : undefined;
+      const name = locOf(v)?.name ?? v;
+      return dir ? `${name}的${dir}向` : `${name}附近`;
+    }
   }
   return "城中某处";
 }

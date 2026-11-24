@@ -203,10 +203,11 @@ export type WeeklyPaperCopy = { masthead?: string; tagline?: string };
  * 玩法内容类（encounters/sideQuests/contracts/projects/imageCrisis/industry/help/opening/weeklyPaper/map）
  *   未声明 = 该功能关闭，界面自动隐藏。 */
 /** 日程板分类：数组顺序即日程弹窗里的显示顺序 */
-export type ScheduleCatId = "work" | "lesson" | "job" | "rest" | "social";
+export type ScheduleCatId = "work" | "lesson" | "job" | "rest" | "social" | (string & {});
 export type ScheduleCatCfg = { id: ScheduleCatId; label?: string; hint?: string; color?: string; hidden?: boolean };
 export type ScheduleSlot = { cats?: ScheduleCatCfg[] };
 export type ContentSlots = {
+  datePrefix?: string;
   stats?: StatsSlot;
   trainings?: Training[];
   sideJobs?: SideJob[];
@@ -271,7 +272,7 @@ export type ContentSlots = {
   tuning?: import("../game/data").TuningSlot; // 引擎规则：评级概率 / 倍率、休息减压、课程与打工倍率、通用课程等级 // 父母生活费（家境档位 → 金额 / 协商率；未声明=关闭）
 };
 export const SLOT_KEYS = [
-  "stats", "customAttrs", "trainings", "sideJobs", "zodiacs", "startMoney", "moneyLabel", "startDate", "startTime", "dayStart", "dayEnd", "weather", "map",
+  "stats", "customAttrs", "trainings", "sideJobs", "zodiacs", "startMoney", "moneyLabel", "startDate", "datePrefix", "startTime", "dayStart", "dayEnd", "weather", "map",
   "encounters", "sideQuests", "sideQuestCast", "relations", "calendar", "travel", "contracts", "projects",
   "imageCrisis", "industry", "help", "opening", "cover", "weeklyPaper", "eventGroups",
   "styles", "identities", "backgrounds", "directions", "school", "parentJobs", "creation", "lore", "festivals",
@@ -308,6 +309,16 @@ export type ModContent = ContentSlots & {
   lookRules?: LookRule[]; // 剧情美化：满足条件时临时改变外观（压力爆表变灰、深夜转深色…）
   /** 本作品已安装的玩法 Mod（按游戏独立；开放配置项可调，底层规则只读引用目录版本） */
   playModInstalls?: import("./playModCatalog").PlayModInstallConfig[];
+  /**
+   * 功能注释：创意工坊。开启后：
+   * - 玩法 Mod 创作可绑定本作品为「用在哪个世界」
+   * - 玩家开局「游玩偏好」可勾选本作品已添加的玩法
+   */
+  workshop?: {
+    enabled?: boolean;
+    /** 玩家开局可否开关已添加玩法；默认 true（仅当 enabled） */
+    playerCanToggle?: boolean;
+  };
   theme?: ModTheme; // 界面风格：进入本世界时套用的默认皮肤 / 主题色 / 字体 / 深浅色
   worldRules?: WorldRuleDim[];
   prompt?: PromptFragments;
@@ -376,5 +387,11 @@ export type ResolvedWorld = {
     phoneCommSkin?: "lvxin" | "chuanxun";
     features: FeatureFlags;
     theme: ModTheme;
+    /** 功能注释：平台题材（安装提示 / 形象种子 / 工坊） */
+    themeTagId?: number | null;
+    themeLabel?: string;
+    themeCode?: string;
+    playModInstalls?: import("./playModCatalog").PlayModInstallConfig[];
+    workshop?: ModContent["workshop"];
   };
 };

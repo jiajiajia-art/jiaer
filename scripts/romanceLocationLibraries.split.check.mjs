@@ -20,8 +20,7 @@ test("ModRoomTreeEditor_大地图按钮同行_无简介_素材库走平台用途
   assert.doesNotMatch(src, /给创作者自己看的备注/);
   assert.match(src, /platformAssetPurpose="world_map"/);
   assert.match(src, /platformAssetPurpose="location_scene"/);
-  // 大地图封面文案现为可上传 / AI 生成 / 素材库，整包走统一素材库
-  assert.match(src, /可上传 \/ AI 生成 \/ 素材库/);
+  assert.match(src, /大地图封面（竖版）/);
   assert.match(src, /地点整包走统一素材库/);
 });
 

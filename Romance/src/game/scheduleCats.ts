@@ -30,10 +30,10 @@ export function resolveScheduleCats(
   cfg: ScheduleCatCfg[] | undefined,
   term: (k: "gig") => string,
 ): { order: ScheduleCatId[]; meta: Record<ScheduleCatId, ResolvedScheduleCat> } {
-  const list = (cfg ?? []).filter((c) => SCHEDULE_CAT_IDS.includes(c.id));
+  const list = (Array.isArray(cfg) ? cfg : []).filter((c, i, all) => c.id && all.findIndex((x) => x.id === c.id) === i);
   const order = [...list.map((c) => c.id), ...SCHEDULE_CAT_IDS.filter((id) => !list.some((c) => c.id === id))];
-  const meta = Object.fromEntries(SCHEDULE_CAT_IDS.map((id) => {
-    const d = SCHEDULE_CAT_DEFAULTS[id];
+  const meta = Object.fromEntries(order.map((id) => {
+    const d = SCHEDULE_CAT_DEFAULTS[id] ?? { label: () => "未命名分类", hint: "", color: "#98503d" };
     const c = list.find((x) => x.id === id);
     return [id, { id, label: c?.label?.trim() || d.label(term), hint: c?.hint?.trim() || d.hint, dot: c?.color || d.color, hidden: !!c?.hidden }];
   })) as Record<ScheduleCatId, ResolvedScheduleCat>;

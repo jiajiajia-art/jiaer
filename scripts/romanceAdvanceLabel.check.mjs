@@ -23,6 +23,6 @@ test('romanceAdvanceLabel_养成开日程_养成关推进', () => {
   assert.match(chrome, /else advanceNow\(\)/);
   assert.match(live, /advance:\s*["']日程["']/);
   assert.match(ent, /advance:\s*["']日程["']/);
-  assert.match(tour, /id:\s*["']advance["'][\s\S]{0,80}title:\s*["']日程["']/);
+  assert.match(tour, /id:\s*["']advance["'][\s\S]{0,80}title:\s*["']推进时间["']/);
   assert.match(registry, /return fromTerms \|\| "推进"/);
 });

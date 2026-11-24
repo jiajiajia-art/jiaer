@@ -484,7 +484,7 @@ export default function XhsApp({ onBack }: { onBack: () => void }) {
     <div className="relative flex h-full flex-col bg-[#f5f5f5]">
       {/* 顶栏：三 tab 居中 + 搜索 */}
       <div className="flex items-center gap-2 bg-white px-3 pb-2 pt-1">
-        <button onClick={onBack} className="text-[14px] text-ink-soft">‹</button>
+        <button type="button" onClick={onBack} aria-label="返回" className="grid size-11 shrink-0 place-items-center rounded-lg text-[28px] leading-none text-ink active:bg-ink/5">‹</button>
         <div className="flex flex-1 items-center justify-center gap-5 text-[15px]">
           {([["follow", "关注"], ["explore", "发现"], ["near", "附近"]] as const).map(([id, l]) => (
             <button key={id} onClick={() => setTab(id)} className="relative py-1">

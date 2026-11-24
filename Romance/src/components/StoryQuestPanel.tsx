@@ -1,19 +1,19 @@
 import { noticeDaysLeft } from "../lib/eventNotices";
 import { spotName } from "../game/mapedits";
-import { LIVE_LOCATIONS } from "../mods/registry";
+import { feature, LIVE_LOCATIONS } from "../mods/registry";
 import { IconStar, IconCheck } from "../lib/icons";
 import { useEffect, useState } from "react";
 import { firedOf } from "../game/mapedits";
 import { useGame } from "../store/gameCtx";
 import { SIDEQUESTS } from "../worlds/star2005/content";
-import { dayDateLabel, startDateLabel } from "../game/logic";
+import { dayDateLabel } from "../game/logic";
 import { homeMainQuest } from "../lib/homeMainQuest";
 import { condBrief } from "./ruleText";
 import { storylineBrief } from "../game/fixedEvents";
-import { feature, getWorldSidelines, getWorldStorylines, getWorldEventDates } from "../mods/registry";
+import { getWorldSidelines, getWorldStorylines, getWorldEventDates } from "../mods/registry";
 import { SIDE_STATE_LABEL, visibleSidelines } from "../lib/sidelines";
 import type { SideState } from "../lib/types";
-import { limitDays } from "../lib/types";
+import { Segments, TurnActions } from "./StoryTab";
 
 /* 任务日志（仿常规 RPG）：主线 / 支线 / 回顾
  *  · 主线——当前作品主线（与顶栏同一数据源）、目标与前情提要，「继续」回到世界页；
@@ -43,9 +43,6 @@ const SIDE_TONE: Record<SideState, string> = {
   done: "bg-jade/10 text-jade-deep ring-jade/20",
   failed: "bg-ink-soft/10 text-ink-soft ring-line",
 };
-function Bar({ v, max }: { v: number; max: number }) {
-  return <div className="h-1.5 overflow-hidden rounded-full bg-paper-2"><div className="h-full rounded-full bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] transition-[width] duration-500" style={{ width: `${max ? Math.min(100, (v / max) * 100) : 0}%` }} /></div>;
-}
 /* 前情提要：按「· 」拆成一条条事件，拆不开就整段显示 */
 // 功能注释：AI 记忆里常夹带连贯性备注（"本应…""未核对…"），这类给模型看的句子不展示给玩家
 const META_RE = /本应|应为|应当|未核对|核对|设定|不得|须|需保持|注意|系统|AI|模型|伏笔|待确认/;
@@ -69,6 +66,7 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
     onNavigate?.();
     go("home");
   }, [curRoom, pendingRoom, onNavigate]);
+  const [sidePage, setSidePage] = useState(0);
   const [view, setView] = useState<View>("main");
   const [readId, setReadId] = useState<string | null>(null);
   const [recapAll, setRecapAll] = useState(false);
@@ -78,7 +76,6 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
   const journal = game.journal ?? [];
   const doneQuests = new Set(firedOf(game, "quest"));
   const favCount = journal.filter((e) => e.fav).length;
-  const lim = limitDays(game.timeLimit, game.startDate || startDateLabel());
   const triggered = SIDEQUESTS.filter((x) => doneQuests.has(x.id));
   const hiddenCount = SIDEQUESTS.length - triggered.length;
   // 功能注释：创作者支线——隐藏支线触发前不显示；进行中排最前，未出现的排最后
@@ -98,7 +95,7 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
   const recap: RecapItem[] = journal.length
     ? journal.map((e) => ({ title: e.title, meta: [e.when, e.location].filter(Boolean).join(" · ") }))
     : game.memory?.trim() ? recapItems(game.memory).map((t) => ({ title: t })) : [];
-  const recapShown = recapAll ? recap : recap.slice(-4);
+  const recapShown = recapAll ? recap : recap.slice(-1);
   // 功能注释：名气 / 口碑 / 作品只在本作品确有「事业」玩法时才显示，其它作品不画无意义三格
   const showCareerStats = feature("career");
   const stats = !showCareerStats ? [] : [
@@ -106,12 +103,11 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
     { label: "口碑", en: "REPUTE", v: s.reputation, tone: "var(--jade)" },
     { label: "作品", en: "WORKS", v: s.works, tone: "var(--gold)" },
   ];
-
   return (
-    <div className="w-full pb-3">
-      <div className="mx-auto max-w-2xl space-y-2.5 px-3 pt-2">
+    <div className="quest-album w-full pb-3">
+      <div className="quest-album-layout mx-auto max-w-5xl px-3 pt-2">
       {/* 分类页签：选中加重，未选更淡 */}
-      <div className="ui-card grid grid-cols-3 gap-0.5 p-0.5">
+      <div className="quest-album-nav ui-card grid grid-cols-3 gap-0.5 p-0.5">
         {([["main", "主线", 0], ["side", "支线", sideCount], ["journal", "回顾", journal.length]] as const).map(([id, label, n]) => {
           const on = view === id;
           return (
@@ -125,29 +121,25 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
       </div>
 
       {view === "main" && (
-        <article className="ui-card overflow-hidden">
-          {/* 功能注释：卷首标题 + 状态；目标/时限/CTA 分区清楚，避免糊成一块 */}
-          <header className="relative px-4 pb-3 pt-3.5">
+        <article className="quest-album-main ui-card overflow-hidden">
+          <header className="relative px-4 pb-2 pt-3">
             <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-full bg-[radial-gradient(120%_90%_at_0%_0%,color-mix(in_srgb,var(--coral)_10%,transparent)_0%,transparent_60%)]" />
             <div className="relative">
-              <div className="flex items-center gap-2 text-[11px] text-ink-soft">
-                <span className="font-bold tracking-[0.18em] text-coral">主线</span>
-                <span className="h-3 w-px bg-line" />
-                <span className="tabular-nums">第 {s.week} 周 · 第 {s.day + 1} 天</span>
-                <span className="ml-auto"><Status k={game.ended ? "done" : "doing"} /></span>
+              <div className="flex items-start gap-2">
+                <h3 className="min-w-0 flex-1 text-[18px] font-bold leading-snug text-ink">{mainLineName}</h3>
+                {mainQuest && <Status k={game.ended ? "done" : "doing"} />}
               </div>
-              <h3 className="mt-1.5 font-serif text-[21px] font-bold leading-snug tracking-[0.02em] text-ink">{mainLineName}</h3>
               {/* 功能注释：章节进度——已完成节点 / 总节点，一眼看出走到哪 */}
               {mainQuest && mainQuest.total > 0 ? (
-                <div className="mt-2.5 flex items-center gap-2.5">
+                <div className="mt-2.5 flex min-w-0 items-center gap-2.5" aria-label="章节进度">
                   {mainQuest.total <= 12 ? (
-                    <div className="flex flex-1 gap-1">
+                    <div className="flex min-w-0 flex-1 gap-1">
                       {Array.from({ length: mainQuest.total }, (_, k) => (
                         <span key={k} className={`h-1.5 flex-1 rounded-full ${k < mainQuest.done ? "bg-coral" : k === mainQuest.done ? "bg-coral/40" : "bg-line/70"}`} />
                       ))}
                     </div>
                   ) : (
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line/70"><span className="block h-full rounded-full bg-coral" style={{ width: `${Math.round((mainQuest.done / mainQuest.total) * 100)}%` }} /></div>
+                    <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-line/70"><span className="block h-full rounded-full bg-coral" style={{ width: `${Math.round((mainQuest.done / mainQuest.total) * 100)}%` }} /></div>
                   )}
                   <span className="shrink-0 text-[11.5px] tabular-nums text-ink-soft">{Math.min(mainQuest.done + 1, mainQuest.total)} / {mainQuest.total} 章</span>
                 </div>
@@ -155,11 +147,9 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
             </div>
           </header>
 
-          <div className="space-y-2.5 px-3.5 pb-3 pt-0.5">
-            {/* 功能注释：当前目标做成独立浅底块，和卷首/时限拉开层次 */}
-            <section className="rounded-[calc(var(--radius-ui)+2px)] bg-paper-2/60 px-3.5 py-3 ring-1 ring-line/40">
+          <div className="space-y-2.5 px-4 pb-3">
+            <section className={mainQuest ? "border-l-2 border-coral/45 pl-2.5" : ""}>
               <div>
-                <p className="text-[11px] font-bold tracking-[0.16em] text-ink-soft">当前目标</p>
                 {(() => {
                   // 功能注释：任务页也只展示创作者主线，不再塞引擎日程/通告占位提醒
                   const q = mainQuest;
@@ -168,17 +158,6 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
                       <p className="mt-0.5 font-serif text-[16px] font-bold leading-snug text-ink">{q.stepName || q.lineName}</p>
                       {q.waitLabel ? <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">{q.waitLabel}</p> : null}
                       {q.stepDesc ? <p className="mt-1.5 text-[13px] leading-[1.75] text-ink-soft">{q.stepDesc}</p> : null}
-                      {/* 功能注释：给玩家看完成条件，知道要做到什么才算推进 */}
-                      {q.conds.length ? (
-                        <div className="mt-2">
-                          <p className="text-[11px] font-semibold text-ink-soft">完成条件</p>
-                          <ul className="mt-0.5 space-y-0.5 text-[12.5px] leading-relaxed text-ink">
-                            {q.conds.map((c, i) => <li key={i}>· {condBrief(c, game.fixedEvents ?? [])}</li>)}
-                          </ul>
-                        </div>
-                      ) : (
-                        <p className="mt-2 text-[12px] text-ink-soft">这一步没有设置完成条件，跟随剧情自然推进。</p>
-                      )}
                     </>);
                   }
                   const brief = storylineBrief(s).trim();
@@ -187,53 +166,41 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
                   if (getWorldStorylines().some((l) => l.enabled !== false && l.nodes?.length)) {
                     return <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">{mainStatus === "已完成" ? "主线已全部完成。" : "主线进行中，留意剧情推进。"}</p>;
                   }
-                  return (
-                    <div className="mt-1.5">
-                      <p className="text-[14px] font-semibold text-ink">暂无主线目标</p>
-                      <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">创作者尚未配置，剧情可自由推进。</p>
-                    </div>
-                  );
+                  return <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">创作者尚未配置，剧情可自由推进。</p>;
                 })()}
               </div>
             </section>
 
             {/* 核心数值：仅事业类作品显示 */}
             {stats.length > 0 && (
-            <div className="grid grid-cols-3 gap-2">
-              {stats.map((x) => (
-                <div key={x.label} className="rounded-2xl border border-line/40 bg-paper-2/45 px-3 py-2.5 text-center">
-                  <p className="font-serif text-[20px] font-bold leading-tight text-ink tabular-nums">{x.v}</p>
-                  <p className="mt-0.5 flex items-center justify-center gap-1 text-[11px] text-ink-soft">
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: x.tone }} />{x.label}
-                  </p>
-                </div>
-              ))}
-            </div>
+              <div className="grid grid-cols-3 gap-2">
+                {stats.map((x) => (
+                  <div key={x.label} className="rounded-2xl bg-paper-2/60 px-3 py-2.5 text-center">
+                    <p className="font-serif text-[20px] font-bold leading-tight text-ink tabular-nums">{x.v}</p>
+                    <p className="mt-0.5 flex items-center justify-center gap-1 text-[11px] text-ink-soft">
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: x.tone }} />{x.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
             )}
 
-            {lim > 0 && (
-              <section className="rounded-[calc(var(--radius-ui)+2px)] border border-line/50 bg-paper-2/40 px-3.5 py-3">
-                <div className="mb-2 flex items-end justify-between gap-3">
-                  <div>
-                    <p className="text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">本局时限</p>
-                    <p className="mt-0.5 text-[12px] text-ink-soft/80">故事节奏会跟着剩余天数收紧</p>
-                  </div>
-                  <p className="shrink-0 text-right tabular-nums">
-                    <span className="font-serif text-[18px] font-bold text-ink">{Math.min(s.day, lim)}</span>
-                    <span className="text-[12px] text-ink-soft"> / {lim} 天</span>
-                  </p>
-                </div>
-                <Bar v={s.day} max={lim} />
+            {!!mainQuest?.conds.length && (
+              <section className="rounded-xl border border-line bg-paper-2/50 px-3 py-2.5">
+                <p className="text-[12px] font-semibold text-ink-soft">完成条件</p>
+                <ul className="mt-1 space-y-1 text-[12.5px] leading-relaxed text-ink">
+                  {mainQuest.conds.map((condition, i) => <li key={i}>· {condBrief(condition, game.fixedEvents ?? [])}</li>)}
+                </ul>
               </section>
             )}
 
             {/* 前情提要：时间线 */}
             {recap.length > 0 && (
-              <section className="rounded-[calc(var(--radius-ui)+2px)] border border-line/45 bg-paper/60 px-3.5 py-3">
-                <div className="mb-2.5 flex items-center gap-2">
+              <section className="border-t border-line/65 pt-2.5">
+                <div className="mb-1.5 flex items-center gap-2">
                   <span className="text-[12px] font-bold tracking-[0.12em] text-ink">前情提要</span>
                   <span className="h-px flex-1 bg-gradient-to-r from-line to-transparent" />
-                  {recap.length > 4 && (
+                  {recap.length > 1 && (
                     <button onClick={() => setRecapAll((v) => !v)} className="text-[11px] font-semibold text-jade hover:underline">
                       {recapAll ? "收起" : `全部 ${recap.length} 条`}
                     </button>
@@ -246,7 +213,7 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
                     return (
                       <li key={i} className="relative">
                         <span aria-hidden className={`absolute -left-5 top-[5px] h-[11px] w-[11px] rounded-full border-2 ${latest ? "border-coral bg-coral/25" : "border-jade/60 bg-paper"}`} />
-                        <p className={`text-[13px] leading-relaxed ${latest ? "font-semibold text-ink" : "text-ink/75"}`}>{t.title}</p>
+                        <p className={`text-[12.5px] leading-relaxed ${latest ? "text-ink" : "text-ink/75"}`}>{t.title}</p>
                         {t.meta ? <p className="mt-0.5 text-[11px] text-ink-soft">{t.meta}</p> : null}
                       </li>
                     );
@@ -255,17 +222,6 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
               </section>
             )}
 
-            {/* 功能注释：主 CTA 跟图标美化皮肤（diy-btn + 主色渐变），与编辑器/顶栏主按钮同一套换肤规则 */}
-            <div className="pt-0.5">
-              <button
-                type="button"
-                onClick={() => { onNavigate?.(); go("home"); }}
-                className="diy-btn group flex w-full items-center justify-center gap-1.5 rounded-full border border-transparent bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] py-2.5 text-[13.5px] font-bold tracking-[0.06em] text-white shadow-[0_12px_24px_-12px_color-mix(in_srgb,var(--coral)_55%,var(--jade))] transition hover:brightness-110 active:scale-[0.98]"
-              >
-                继续主线
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="transition group-hover:translate-x-0.5" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-              </button>
-            </div>
           </div>
         </article>
       )}
@@ -324,15 +280,29 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
               ))}
             </section>
           )}
-          {sides.map(({ line, state }) => (
-            <div key={line.id} className="ui-card flex items-center gap-3 px-3.5 py-3">
-              <div className="min-w-0 flex-1">
-                <b className="block truncate text-[14px] text-ink">{line.name || line.id}</b>
-                {line.desc ? <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-relaxed text-ink-soft">{line.desc}</p> : null}
+          <div className="quest-album-grid">
+          {sides.slice(sidePage * 4, sidePage * 4 + 4).map(({ line, state }) => {
+            const portrait = game.npcs.find((npc) => (line.name + (line.desc ?? "")).includes(npc.name) && npc.avatar)?.avatar;
+            return (
+            <article key={line.id} className="quest-album-card">
+              <div className="quest-album-art">
+                {portrait ? <img src={portrait} alt="" loading="lazy" /> : <IconStar size={32} />}
+                <h3>{line.name || "支线剧情"}</h3>
               </div>
-              <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold ring-1 ${SIDE_TONE[state]}`}>{SIDE_STATE_LABEL[state]}</span>
-            </div>
-          ))}
+              <div className="quest-album-card-body">
+                {!!line.trigger?.length && <div className="quest-album-condition"><span>开启条件</span><p>{line.trigger.map((condition) => condBrief(condition, game.fixedEvents ?? [])).join(" · ")}</p></div>}
+                <p className="quest-album-description">{line.desc || (state === "pending" ? "尚待揭晓" : "这段故事已写入剧情志。")}</p>
+                <span className={`quest-album-state ${SIDE_TONE[state]}`}>{SIDE_STATE_LABEL[state]}</span>
+              </div>
+            </article>
+            );
+          })}
+          </div>
+          {sides.length > 4 && <div className="quest-album-pagination">
+            <button className="ui-btn" disabled={sidePage === 0} onClick={() => setSidePage((page) => Math.max(0, page - 1))}>上一页</button>
+            <span>{Math.min(sidePage + 1, Math.ceil(sides.length / 4))} / {Math.ceil(sides.length / 4)}</span>
+            <button className="ui-btn" disabled={(sidePage + 1) * 4 >= sides.length} onClick={() => setSidePage((page) => page + 1)}>下一页</button>
+          </div>}
           {triggered.length === 0 && sides.length === 0 && openNotices.length === 0 && pastNotices.length === 0 && (
             <p className="ui-card px-4 py-7 text-center text-[12.5px] leading-relaxed text-ink-soft">
               暂无支线<br />
@@ -376,6 +346,23 @@ export default function StoryQuestPanel({ onNavigate }: { onNavigate?: () => voi
               暂无留存剧情<br />
               <span className="mt-1 block text-[11.5px] text-ink-soft/80">触发点位或支线后，会独立收进这里</span>
             </p>
+          )}
+
+          {game.story.length > 0 && (
+            <div className="ui-card p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[12px] font-bold text-ink">完整剧情回看</span>
+                <span className="text-[10.5px] text-ink-soft">推进后仍可查看，支持回溯</span>
+              </div>
+              <div className="space-y-3">
+                {game.story.filter((t) => t.role === "ai" && !t.error).map((t, i, rows) => (
+                  <div key={t.id} className="border-t border-line/50 pt-3 first:border-t-0 first:pt-0">
+                    <Segments segments={t.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} plain />
+                    <TurnActions turnId={t.id} latest={t.id === rows[rows.length - 1]?.id} />
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
 
           {journal.map((e) => {

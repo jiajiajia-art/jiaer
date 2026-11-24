@@ -15,6 +15,7 @@ import { hasPlatformPlayAuth } from "../lib/platformPlayAi";
 import { resolveRomancePlayMode } from "../lib/platformRomancePlay";
 import { useGame } from "../store/gameCtx";
 import ArtStylePicker from "./ArtStylePicker";
+import toast from "react-hot-toast";
 
 const MAX_REFS = 2;
 
@@ -80,7 +81,7 @@ export default function AiImageGen({
   const [subject, setSubject] = useState(initialSplit.subject);
   const [framing] = useState(String(initialParts?.framing || initialSplit.framing || "").trim());
   const [negative, setNegative] = useState(initialParts?.negative ?? "");
-  const [imageText, setImageText] = useState("");
+  const [imageText, setImageText] = useState(initialParts?.initialImageText ?? "");
   // 功能注释：重绘时默认把当前图作为参考图（最多 MAX_REFS 张），创作者可点「移除」
   const [refs, setRefs] = useState<string[]>(() => (initialRefs ?? []).filter(Boolean).slice(0, MAX_REFS));
   // 功能注释：参考图 / 选画风两 Tab；画风正向词由后台配置，创作者只点选、不手改
@@ -109,6 +110,16 @@ export default function AiImageGen({
   const onPhaseRef = useRef(onPhaseChange);
   onPhaseRef.current = onPhaseChange;
   const refInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const protectPicker = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && refInputRef.current?.dataset.picking === "true") {
+        event.stopImmediatePropagation();
+        delete refInputRef.current.dataset.picking;
+      }
+    };
+    window.addEventListener("keydown", protectPicker, true);
+    return () => window.removeEventListener("keydown", protectPicker, true);
+  }, []);
 
   const goPhase = (next: AiImageGenPhase) => {
     setPhase(next);
@@ -150,6 +161,7 @@ export default function AiImageGen({
     goPhase("edit");
   };
 
+  const archivedImage = useRef<Promise<string> | null>(null);
   const run = async (text?: string) => {
     const p = (text ?? positive).trim();
     if (!p || busyRef.current) return;
@@ -168,6 +180,12 @@ export default function AiImageGen({
         feature: "image:ai-image-gen",
       });
       if (ac.signal.aborted) return;
+      archivedImage.current = saveWorkImage(url, false, undefined, () => {
+        toast.error("素材库保存失败");
+      }).catch(() => {
+        toast.error("生成图片未能保存到素材库");
+        return "";
+      });
       setImg(url);
       goPhase("done");
       if (autoApply) await applyImage(url);
@@ -190,7 +208,10 @@ export default function AiImageGen({
     setSaving(true);
     setErr("");
     try {
-      const cloudUrl = await saveWorkImage(url, scenePortrait);
+      const archivedUrl = scenePortrait ? "" : await archivedImage.current;
+      const cloudUrl = archivedUrl || await saveWorkImage(url, scenePortrait, undefined, scenePortrait ? undefined : () => {
+        toast.error("图片已应用，素材库保存失败");
+      });
       if (mountedRef.current) onPickRef.current(cloudUrl);
     } catch (e) {
       setErr(`保存到云端失败：${(e as Error).message}`);
@@ -227,14 +248,14 @@ export default function AiImageGen({
   const showResult = phase === "done" && !!img;
 
   const fieldCls = `w-full rounded-xl border border-line/80 px-2.5 py-2 text-[12.5px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(40,20,30,0.04)] outline-none transition placeholder:text-ink-soft/55 focus:border-[color:var(--jade)] focus:ring-2 focus:ring-[color:var(--jade)]/15 ${
-    locked ? "cursor-not-allowed bg-[#f7f3f1] text-ink-soft" : "bg-white"
+    locked ? "cursor-not-allowed bg-paper-2 text-ink-soft" : "bg-paper"
   }`;
 
   return (
     <div className={bare ? "space-y-2.5 pt-0.5" : "space-y-2.5 rounded-2xl border border-dashed border-[color:var(--jade)]/35 bg-[color:var(--jade)]/[0.03] p-3"}>
       {!bare && <p className="text-[11.5px] font-bold text-[color:var(--jade)]">AI 生成</p>}
       {!ok && (
-        <p className="rounded-xl bg-[#f7f3f1] px-3 py-1.5 text-[11px] leading-snug text-ink-soft">
+        <p className="rounded-xl bg-paper-2 px-3 py-1.5 text-[11px] leading-snug text-ink-soft">
           请先登录平台账号后再生图。
         </p>
       )}
@@ -244,7 +265,7 @@ export default function AiImageGen({
 
       {showResult ? (
         <div className="space-y-3">
-          <div className="relative overflow-hidden rounded-2xl border border-line/80 bg-[#f7f3f1] shadow-[0_8px_24px_-18px_rgba(40,20,30,0.45)]">
+          <div className="relative overflow-hidden rounded-2xl border border-line/80 bg-paper-2 shadow-[0_8px_24px_-18px_rgba(40,20,30,0.45)]">
             <img src={img || undefined} alt="生成结果" className="mx-auto max-h-[360px] w-full object-contain" />
             <span className="absolute bottom-2.5 right-2.5 rounded-full bg-black/55 px-2.5 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-sm">
               {sizeBadge(size)}
@@ -255,7 +276,7 @@ export default function AiImageGen({
               type="button"
               onClick={() => { void run(); }}
               disabled={saving || !ok || !positive}
-              className="rounded-2xl border border-line bg-white py-2.5 text-[13px] font-bold text-ink transition hover:border-[color:var(--jade)]/40 disabled:opacity-40"
+              className="rounded-2xl border border-line bg-paper py-2.5 text-[13px] font-bold text-ink transition hover:border-[color:var(--jade)]/40 disabled:opacity-40"
             >
               重新生成
             </button>
@@ -273,8 +294,8 @@ export default function AiImageGen({
       ) : (
         <>
           {/* 功能注释：参考图 / 选画风紧凑双 Tab；画风正向词后台配置，创作者端只选不改 */}
-          <div className="overflow-hidden rounded-xl border border-line/80 bg-white shadow-[0_1px_0_rgba(255,255,255,0.8)_inset]">
-            <div className="grid grid-cols-2 gap-1 bg-[#f6f1ef] p-1" role="tablist" aria-label="生图准备">
+          <div className="overflow-hidden rounded-xl border border-line/80 bg-paper">
+            <div className="grid grid-cols-2 gap-1 bg-paper-2 p-1" role="tablist" aria-label="生图准备">
               {(
                 [
                   ["refs", "参考图", refs.length > 0 ? String(refs.length) : ""],
@@ -291,14 +312,14 @@ export default function AiImageGen({
                     onClick={() => setPrepTab(id)}
                     className={`rounded-lg px-2 py-1.5 text-[12px] font-bold transition ${
                       on
-                        ? "bg-white text-[color:var(--jade)] shadow-[0_1px_3px_rgba(40,20,30,0.1)]"
+                        ? "bg-paper text-[color:var(--jade)] shadow-sm"
                         : "text-ink-soft hover:text-ink"
                     }`}
                   >
                     {label}
                     {badge ? (
                       <span className={`ml-1 inline-grid min-w-[1.1rem] place-items-center rounded-full px-1 text-[9px] font-black ${
-                        on ? "bg-[color:var(--jade)]/12 text-[color:var(--jade)]" : "bg-black/5 text-ink-soft"
+                        on ? "bg-[color:var(--jade)]/12 text-[color:var(--jade)]" : "bg-ink/5 text-ink-soft"
                       }`}>{badge}</span>
                     ) : null}
                   </button>
@@ -314,7 +335,7 @@ export default function AiImageGen({
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {refs.map((src, i) => (
-                      <div key={`${i}-${src.slice(0, 24)}`} className="relative h-14 w-14 overflow-hidden rounded-xl border border-line bg-[#f7f3f1] shadow-sm">
+                      <div key={`${i}-${src.slice(0, 24)}`} className="relative h-14 w-14 overflow-hidden rounded-xl border border-line bg-paper-2 shadow-sm">
                         <img src={src} alt={`参考图 ${i + 1}`} className="h-full w-full object-cover" />
                         {!locked && (
                           <button
@@ -330,7 +351,12 @@ export default function AiImageGen({
                     {refs.length < MAX_REFS && !locked && (
                       <button
                         type="button"
-                        onClick={() => refInputRef.current?.click()}
+                        onClick={() => {
+                          const input = refInputRef.current;
+                          if (!input) return;
+                          input.dataset.picking = "true";
+                          input.click();
+                        }}
                         className="flex h-14 min-w-[6.5rem] flex-1 items-center justify-center rounded-xl border border-dashed border-[color:var(--jade)]/35 bg-[color:var(--jade)]/[0.03] px-2 text-[11.5px] font-semibold text-[color:var(--jade)] transition hover:border-[color:var(--jade)] hover:bg-[color:var(--jade)]/[0.07]"
                       >
                         + 上传参考图
@@ -349,7 +375,13 @@ export default function AiImageGen({
                     accept="image/*"
                     multiple
                     className="hidden"
+                    onCancel={(e) => {
+                      const input = e.currentTarget;
+                      // 原生选择器取消时，有的浏览器先发 cancel，再把 Escape 交给页面。
+                      window.setTimeout(() => { delete input.dataset.picking; }, 0);
+                    }}
                     onChange={(e) => {
+                      delete e.currentTarget.dataset.picking;
                       void addRefFiles(e.target.files);
                       e.target.value = "";
                     }}
@@ -417,8 +449,8 @@ export default function AiImageGen({
           )}
 
           {locked ? (
-            <div className="space-y-1 rounded-xl border border-line/70 bg-[#f7f3f1] px-2.5 py-2">
-              <div className="h-1 overflow-hidden rounded-full bg-black/5">
+            <div className="space-y-1 rounded-xl border border-line/70 bg-paper-2 px-2.5 py-2">
+              <div className="h-1 overflow-hidden rounded-full bg-ink/10">
                 <div className="h-full rounded-full bg-[color:var(--jade)] transition-[width] duration-300" style={{ width: `${progressPct}%` }} />
               </div>
               <div className="flex items-center gap-2">

@@ -38,7 +38,7 @@ test('CharacterCreate_建角不展示方向_开局偏好仍带竖屏', () => {
   const create = read('components/CharacterCreate.tsx');
   assert.doesNotMatch(create, /showOrient/);
   assert.match(create, /orient: "portrait"/);
-  assert.match(create, /playPrefs: \{ \.\.\.prefs, orient: prefs\.orient \?\? "portrait" \}/);
+  assert.match(create, /playPrefs: \{ mode: "novel", pov: playSlot\?\.pov, orient: "portrait" \}/);
 });
 
 test('startNew_强制竖屏写入theme与playPrefs', () => {

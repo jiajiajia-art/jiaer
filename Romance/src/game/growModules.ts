@@ -105,14 +105,14 @@ export function isGrowEnabled(c: GrowContentLike | null | undefined): boolean {
 export function setGrowEnabled<T extends GrowContentLike>(c: T, on: boolean): T {
   return {
     ...c,
-    growModules: { ...(c.growModules ?? {}), enabled: on },
+    growModules: { ...(c.growModules ?? {}), enabled: on, ...(on ? { courses: true, jobs: true, bills: true, gameRules: true } : {}) },
   };
 }
 
 /** 功能注释：显式勾选优先；总开关关闭时一律视为未开，避免局内仍读养成。 */
 export function isGrowModuleOn(c: GrowContentLike | null | undefined, id: GrowModuleId): boolean {
   if (!isGrowEnabled(c)) return false;
-  return moduleFlagOn(c, id);
+  return c?.growModules?.enabled === true || moduleFlagOn(c, id);
 }
 
 /** 功能注释：取消勾选清掉字段并记 false，避免开局仍读到现代打工项。 */

@@ -5,35 +5,35 @@ import TheaterStage from "./TheaterStage";
 import { FrameOverlay } from "./FrameDiy";
 import { turnsInCurrentScene } from "../lib/sceneTurns";
 import IntelAsk from "./IntelAsk";
-import { npcFactionOf, shopPrice } from "../game/factions";
+import { shopPrice } from "../game/factions";
 import DiyIcon from "./DiyIcon";
 import { GLYPHS } from "../lib/iconGlyphs";
 import { saveGlobal } from "../lib/saveScope";
 import { relOf } from "../game/relations";
 import { romanticCapOf } from "../worlds/star2005/content";
-import { ageLabel, moodLine, ownField } from "@/lib/npcIdentity";
 import { STAT_LABELS } from "../game/data";
 import { limitDays } from "../lib/types";
 import { resolveStart, spotUnlocked } from "../game/mapStart";
 import { autoPos, roomPin } from "../game/mapPos";
 import { jumpOf, playableMapSheets, sheetOf } from "../game/mapSheets";
-import { ProfileRelations, ProfileHero, RelTag, ProfileBasics, ProfileBio, ProfileMemory, PLAYER_REF, relationRefsOf } from "./personFields";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { isAuthorPreview } from "../lib/authorPreview";
 import { playPrefsOf } from "../lib/ai";
 import { useGame } from "../store/gameCtx";
 import TalkPanel from "./TalkPanel";
+import { isAncientComm } from "../lib/commSkin";
 import { pregWeeks } from "../game/pregnancy";
 import { wxResolve } from "../game/phone";
-import { Segments, LiveNarration, Thoughts, ErrorBanner, sameTurnError, TurnActions } from "./StoryTab";
+import { Segments, LiveNarration, Thoughts, ErrorBanner, sameTurnError, TurnActions, useStoryScroll } from "./StoryTab";
 import { introState } from "../game/npcIntro";
 import ProducerParley from "./ProducerParley";
 import GigBoard from "./GigBoard";
 import { HeartMeter, Modal, Chip, Avatar } from "./ui";
 import PersonProfile from "./PersonProfile";
+import Wedding from "./Wedding";
+import NpcResumeModal from "./NpcResumeModal";
 import { IconCalendar, IconCheck, IconChevronRight, IconExternal, IconEye, IconHeart, IconMessage, IconPin, IconScroll, IconSpark, IconSparkle, IconWand, IconDrama, IconForward, IconHourglass, StarRating } from "../lib/icons";
 import {
-  roomDesc,
   directionHint,
   arcMomentHere,
   encountersHere,
@@ -44,6 +44,7 @@ import {
   mobsHere,
   roomStatus,
   travelPlan,
+  insideTree,
   fareFor,
   TRANSPORT,
   fareText,
@@ -61,13 +62,11 @@ import {
 import { CARS, carById, resaleValue, attrLabelOf } from "../game/data";
 import { BRANCH_POINTS } from "../store/GameContext";
 import { tripPoints, apPerMove, roomHiddenFrom } from "../game/mud";
-import { customActsOf, customItemsOf, firedOf, spotBackground, spotDesc, spotEventsOf, spotName, activityApCost } from "../game/mapedits";
-import { isArrivalBoilerplate } from "../lib/newLocation";
-import type { FamilyRef } from "../worlds/star2005/content";
+import { customActsOf, customItemsOf, firedOf, spotBackground, spotEventsOf, spotName, activityApCost } from "../game/mapedits";
 import { LIVE_PEOPLE as PEOPLE, LIVE_PERSON_BY_ID as PERSON_BY_ID, feature, getWorldMap, getWorldMaps, getWorldRooms, getWorldStartRoom, worldActivitiesOfRoom as activitiesOfRoom } from "../mods/registry";
 import { factsOf, isManager, knows, producerProjects } from "../game/producer";
 import { categoryLabel, roleLabel } from "../game/projects";
-import { dayDateLabel, dowOf, pendingTodos, startDateLabel, type GameState as SimState } from "../game/logic";
+import { dayDateLabel, pendingTodos, startDateLabel, type GameState as SimState } from "../game/logic";
 import { homeMainQuest } from "../lib/homeMainQuest";
 import { buildActionIdeas, eventOptionIndexes } from "../lib/actionIdeas";
 import { getWorldStorylines, getWorldEventDates } from "../mods/registry";
@@ -231,6 +230,7 @@ function MapNode({
   jump?: { name: string; go: () => void };
   mode: "panorama" | "single";
   mapEdits?: import("../lib/types").MapEdits;
+  autoPosition?: { x: number; y: number };
 }) {
   const loc = locOf(id);
   const edits = mapEdits?.[id];
@@ -382,7 +382,11 @@ function CityMap({ s, onPick }: { s: SimState; onPick: (id: string) => void; wid
   // 舆图只放顶层地点；子地点（正殿、禅房……）在所属地点里逐层进入
   const roomIds = Object.keys(rooms).filter((id) => !roomParent(id));
   const hotspotIds = Object.keys(getWorldMap().hotspots?.panorama ?? {}).filter((id) => roomIds.includes(id));
-  const displayNodes = [...hotspotIds, ...roomIds.filter((id) => !hotspotIds.includes(id))].filter((id) => sheetOf(mapEdits, id, sheets, roomMapId(id)) === sheet.id && (id === homeRoomOf(game) || (spotUnlocked(mapEdits, id, s) && !roomHiddenFrom(s, id)))); // 家永远在地图上；「先藏起来」的地点未到访/未解锁前不上图（B-05）
+  const displayNodes = [...hotspotIds, ...roomIds.filter((id) => !hotspotIds.includes(id))].filter((id) => {
+    if (sheetOf(mapEdits, id, sheets, roomMapId(id)) !== sheet.id) return false;
+    if (roomHiddenFrom(s, id)) return false;
+    return id === cur || id === homeRoomOf(game) || spotUnlocked(mapEdits, id, s);
+  });
   const jumpFor = (id: string) => {
     const to = jumpOf(mapEdits, id, sheets, roomMapId(id));
     const t = to ? sheets.find((x) => x.id === to) : undefined;
@@ -719,7 +723,7 @@ function SubMapView({ map, kids, onGo }: { map: string; kids: ChildEntry[]; onGo
  * - Studio 作者预览竖屏 fill：仍铺满，正文叠图（无内容卡），与正式小说排版区分。
  * 不改任何模拟结算。
  */
-function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, bg: bgProp, name, prose, proseRef, footer }: {
+function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, bg: bgProp, name, prose, proseRef, onProseScroll, footer }: {
   onGo?: (id: string) => void; s: SimState; spots: Spot[]; activeKey: string | null; onOpenMap: () => void;
   fill?: boolean;
   /** 功能注释：小说模式内容卡（叠在场景图上） */
@@ -728,6 +732,7 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
   /** 功能注释：叠在背景图 / 内容卡里的 AI 正文 / 地点说明 */
   prose?: ReactNode;
   proseRef?: RefObject<HTMLDivElement | null>;
+  onProseScroll?: React.UIEventHandler<HTMLDivElement>;
   /** 功能注释：小说内容卡底部输入区 */
   footer?: ReactNode;
 }) {
@@ -735,7 +740,7 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
   const room = s.room ?? getWorldStartRoom();
   const bg = bgProp || roomBgOf(room) || theme.sceneBg || undefined;
   const src = bg || roomImage(room) || undefined;
-  const title = name ?? locOf(room)?.name;
+  const title = name || locOf(room)?.name || game?.world?.location;
   // 功能注释：天气在局内 world 上，不在 sim；内容卡顶栏左侧展示
   const weather = game?.world?.weather?.trim() || "";
   const mapBtn = (
@@ -829,10 +834,11 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
               {prose != null && (
                 <div
                   ref={proseRef}
+                  onScroll={onProseScroll}
                   data-circ="scene-prose"
-                  className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3 [scrollbar-width:thin]"
+                  className="scene-prose-scroll min-h-0 flex-1 overflow-y-auto py-3 [scrollbar-width:thin]"
                 >
-                  {prose}
+                  <div className="scene-prose-inner space-y-2.5">{prose}</div>
                 </div>
               )}
               {footer != null && (
@@ -865,6 +871,7 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
       {prose != null && (
         <div
           ref={proseRef}
+          onScroll={onProseScroll}
           data-tour="scene-prose"
           className={`absolute inset-x-0 bottom-0 z-[15] space-y-2.5 overflow-y-auto px-3.5 pt-10 text-white [scrollbar-width:thin] ${fill ? "max-h-[78%] pb-16" : "max-h-[68%] pb-3.5"}`}
         >
@@ -896,48 +903,17 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
   );
 }
 
-/* 人物档案卡：闲聊之外，可展开确定性生平——哪年哪月做了什么、现任/前任是谁（取自内容池与当前存档，不调用 AI；未结识也直接可见）。 */
-function PersonDossier({ pid, onClose, onJump }: { pid: string; onClose: () => void; onJump?: (id: string) => void }) {
-  const { game } = useGame();
-  const p = PERSON_BY_ID[pid];
-  const npc = game?.npcs.find((n) => n.id === pid);
-  const rels = relationRefsOf(game, pid);
-  const name = npc?.name ?? p?.name ?? pid;
-  // 基础资料：编辑器里改过的存档值优先，其次内容池原设定；自定义人物没有原设定，直接用存档值
-  const age = ageLabel(ownField(npc, "age", p?.age ? String(p.age) : undefined));
-  const refNode = (refs?: FamilyRef[] | FamilyRef | null) => {
-    const arr = Array.isArray(refs) ? refs : refs ? [refs] : [];
-    if (!arr.length) return undefined;
-    return (
-      <span className="flex flex-wrap gap-1.5">
-        {arr.map((r, i) => {
-          const text = r.note ? `${r.name}（${r.note}）` : r.name;
-          return r.id && r.id !== PLAYER_REF && onJump ? (
-            <button key={i} onClick={() => onJump(r.id!)} className="inline-flex items-center gap-0.5 rounded-sm border border-dashed border-jade/50 px-1.5 text-jade transition hover:bg-jade/10">{text} <IconExternal size={10} /></button>
-          ) : <span key={i} className="text-ink">{text}</span>;
-        })}
-      </span>
-    );
-  };
-  return (
-    <Modal panelClassName="ui-dialog-game" title={`${name} · 人物资料`} onClose={onClose}>
-      <ProfileHero name={name} avatarSrc={npc?.avatar || undefined} facts={{ 性别: npc?.persona?.gender ?? p?.gender, 年龄: age, 所属势力: npcFactionOf(pid, p?.factionId)?.name }} /* 功能注释：只显示作者设置的所属势力，不再从身份文字拆「所属」冒充 */ />
-      <ProfileBio bio={ownField(npc, "bio", p?.bio)} />
-      {(npc?.id ?? p?.id) && <ProfileMemory pid={(npc?.id ?? p?.id) as string} />}
-      <ProfileRelations values={{ 现任: refNode(rels.现任), 前任: refNode(rels.前任), 父母: refNode(rels.父母), 子女: refNode(rels.子女), 其他: refNode(rels.其他) }} noParents={rels.noParents} />
-    </Modal>
-  );
-}
-
 /* 世界 Tab：图形化房间制 MUD 主入口。
  * 星城舆图（战争迷雾）→ 点击节点看详情/确认前往 → 当前场景（在场人物·物品·行动）→ 故事线。 */
 // 功能注释：无剧情选项时的行动灵感改由 lib/actionIdeas.buildActionIdeas 按当前地点 / 在场人物 / 主线生成，禁止写死他作品人名
 
-export default function HomeTab() {
-  const { game, busy, look: theme, commitGame, submit, directTurn, theaterTurn, simMove, simVisit, simEvent, simChooseArc, simConfirmDating, simPickup, simActivity, simBuy, simAskIntel, playSpotEvent, playEventNotice, meetNewcomer } = useGame();
+export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
+  const { game, busy, look: theme, commitGame, submit, directTurn, theaterTurn, simMove, simVisit, simEvent, simChooseArc, simConfirmDating, simPickup, simActivity, simBuy, simConfess, simAskIntel, playSpotEvent, playEventNotice, meetNewcomer } = useGame();
   const landscape = theme.orient === "landscape";
   const [input, setInput] = useState("");
   const [ideasOpen, setIdeasOpen] = useState(false);
+  // 选择剧情选项后关闭面板，等待玩家主动打开下一组选项。
+  const suppressIdeasAutoOpen = useRef(false);
   // 功能注释：魔法棒——推进 / 切换视角推进 / 完结 / 后日谈
   const [wandOpen, setWandOpen] = useState(false);
   const [povPick, setPovPick] = useState(false);
@@ -978,12 +954,11 @@ export default function HomeTab() {
   const [showMap, setShowMap] = useState(false);
   useEffect(() => { setShowMap(false); }, [game?.id]);
   const [carShopOpen, setCarShopOpen] = useState(false); // 星辉 4S 汽车城以弹窗呈现
-  const scrollRef = useRef<HTMLDivElement>(null);
-  // 功能注释：正文在场景图下累积；有新段落时滚到底，保证最新一段可见。
+  const { scrollRef, following, onScroll } = useStoryScroll(game?.id);
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [game?.story.length, busy]);
+    if (el && following.current) el.scrollTop = el.scrollHeight;
+  }, [game?.id, game?.story.length, busy, scrollRef, following]);
 
   const s = game?.sim;
   const plan = useMemo(() => (s && pending ? travelPlan(s, pending) : null), [s, pending]);
@@ -1020,31 +995,30 @@ export default function HomeTab() {
     if (prev === undefined || game.sim.day <= prev || !(game.phone?.pending ?? []).length) return;
     let g = game;
     const msgs: string[] = [];
+    const request = isAncientComm() ? "传讯请求" : "好友申请";
     for (const pid of game.phone!.pending!) {
       const r = (game.sim.rel?.[pid] ?? 0) / 100;
       const roll = Math.random();
       const nm = game.npcs.find((n) => n.id === pid)?.name ?? PERSON_BY_ID[pid]?.name ?? "对方";
-      if (roll < 0.15 + r * 0.5) { g = wxResolve(g, pid, "agree"); msgs.push(`${nm} 通过了你的微信好友申请`); }
-      else if (roll > 0.9 - r * 0.2) { g = wxResolve(g, pid, "reject"); msgs.push(`${nm} 没有通过你的好友申请`); }
+      if (roll < 0.15 + r * 0.5) { g = wxResolve(g, pid, "agree"); msgs.push(`${nm} 接受了你的${request}`); }
+      else if (roll > 0.9 - r * 0.2) { g = wxResolve(g, pid, "reject"); msgs.push(`${nm} 婉拒了你的${request}`); }
     }
     if (g !== game) { commitGame(g); flash(msgs.join("；")); }
   }, [game?.sim.day]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 新一轮选项可点时直接展开；场景页不再等逐句读完
   const optsReady = !!game && !busy && (game.options?.length ?? 0) > 0 && !custom;
-  useEffect(() => { setIdeasOpen(optsReady); }, [optsReady, game?.options]);
+  useEffect(() => {
+    if (!optsReady) { suppressIdeasAutoOpen.current = false; return; }
+    if (suppressIdeasAutoOpen.current) return;
+    setIdeasOpen(true);
+  }, [optsReady, game?.options]);
   if (!game || !s) return null;
   const room = s.room ?? getWorldStartRoom();
   const loc = locOf(room);
   // 玩家在地图编辑器里对本点位的覆写（名称/描述/背景图/自定义物件）
   const bgOverride = spotBackground(game, room);
   const nameOverride = spotName(game, room);
-  // 功能注释：地点说明取本地点真实描述；「新地点」占位与「你来到了「X」」样板句一律不进正文（样板只进提示词）
-  const rawDescText = spotDesc(game, room) ?? roomDesc(room) ?? loc?.func;
-  const placeLabel = nameOverride || loc?.name || "";
-  const descText = rawDescText && !/新地点/.test(rawDescText) && !isArrivalBoilerplate(rawDescText, placeLabel) && !isArrivalBoilerplate(rawDescText)
-    ? rawDescText
-    : undefined;
   const people = mobsHere(s, room, game.npcs).filter((p) => p.present); // 含设了常驻地点的自定义 / 剧情新增人物
   const encounters = encountersHere(s, room, game.npcs); // 同处一地方可触发的条件邂逅
   // 内容池物件 + 玩家自定义物件，统一带上是否已入行囊
@@ -1083,7 +1057,7 @@ export default function HomeTab() {
   const spotEvents = spotEventsOf(game, room, firedOf(game, "spot"));
   // 当前被点选的人物（点石牌弹出行动条：交谈/洽谈/打听/端详）
   // 前缀须覆盖行动条里所有子面板（含接洽通告 gigs / 档案 dossier / 情感线 arc），否则点开即被当成关闭
-  const activePid = openId && /^(menu|bio|intel|parley|gigs|dossier|arc):/.test(openId) ? openId.slice(openId.indexOf(":") + 1) : null;
+  const activePid = openId && /^(menu|bio|intel|parley|gigs|dossier|wedding|arc):/.test(openId) ? openId.slice(openId.indexOf(":") + 1) : null;
   /* 在场人物：在剧情下方展示头像和当前称呼。 */
   const peopleUnderStory = people.length > 0 ? (
     <div className="mt-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none]" aria-label="在场人物">
@@ -1237,7 +1211,7 @@ export default function HomeTab() {
                     key={i}
                     type="button"
                     data-event-option={eventIdx.has(i) ? "1" : undefined}
-                    onClick={() => { setIdeasOpen(false); if (hasOpts) send(o.value); else { setInput(o.value); inputRef.current?.focus(); } }}
+                    onClick={() => { setIdeasOpen(false); if (hasOpts) suppressIdeasAutoOpen.current = true; if (hasOpts) send(o.value); else { setInput(o.value); inputRef.current?.focus(); } }}
                     className={`option-btn group flex items-center gap-2.5 rounded-[var(--radius-ui)] border py-2 pl-2 pr-3 text-left text-[13px] leading-snug text-ink shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-200 active:scale-[0.99] ${
                       eventIdx.has(i)
                         ? "option-btn-event border-coral/60 bg-coral/10 hover:border-coral hover:bg-coral/15"
@@ -1545,19 +1519,9 @@ export default function HomeTab() {
                       bg={bgOverride}
                       name={nameOverride}
                       proseRef={scrollRef}
+                      onProseScroll={onScroll}
                       prose={
                         <>
-                          {descText && (
-                            isNovel ? (
-                              <p className="story-prose whitespace-pre-line leading-[1.8] tracking-[0.02em] text-[color:var(--story-ink)]">
-                                {descText}
-                              </p>
-                            ) : (
-                              <p className="story-prose story-narration-panel whitespace-pre-line rounded-xl px-3 py-2 leading-[1.85] tracking-[0.015em]">
-                                {descText}
-                              </p>
-                            )
-                          )}
                           {(() => {
                             // 功能注释：本场景回合按出现序；连续相同错误只留最后一张，避免叠三张「织梦豆不足」
                             const sceneTurns = game.story.filter((t) => sceneStory.some((row) => row.id === t.id));
@@ -1565,7 +1529,7 @@ export default function HomeTab() {
                               if (t.role === "player") {
                                 return (
                                   <div key={t.id} className="flex justify-end">
-                                    <div className="dlg-bubble-me max-w-[85%] rounded-[var(--radius-ui)] rounded-tr-sm bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-3.5 py-2 text-[13.5px] font-medium text-white shadow-sm">
+                                    <div className="dlg-bubble-me max-w-[85%] rounded-[var(--radius-ui)] rounded-tr-sm bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-3.5 py-2 text-[13.5px] text-white shadow-sm">
                                       {t.segments.map((seg) => (seg.kind === "narration" ? seg.text : "")).join("")}
                                     </div>
                                   </div>
@@ -1576,7 +1540,9 @@ export default function HomeTab() {
                                 return <ErrorBanner key={t.id} error={t.error} />;
                               }
                               return (
-                                <div key={t.id} className="text-[13px] leading-relaxed text-[color:var(--story-ink)]">
+                                <div key={t.id} className={isNovel
+                                  ? "story-prose whitespace-pre-line leading-[1.8] tracking-[0.02em] text-[color:var(--story-ink)]"
+                                  : "story-prose story-narration-panel whitespace-pre-line rounded-xl px-3 py-2 leading-[1.85] tracking-[0.015em]"}>
                                   {/* 功能注释：小说内容卡=普通段落+皮肤气泡；游戏模式叠图旁白用可调浅色底+黑字 */}
                                   <Segments segments={t.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} overlay={!isNovel} plain={isNovel} />
                                   {/* 功能注释：小说内容卡不展示「心事」块，避免打断正文；游戏模式仍保留 */}
@@ -1586,7 +1552,7 @@ export default function HomeTab() {
                               );
                             });
                           })()}
-                          {busy && <LiveNarration scrollRef={scrollRef} overlay={!isNovel} plain={isNovel} />}
+                          {busy && <LiveNarration scrollRef={scrollRef} following={following} overlay={!isNovel} plain={isNovel} />}
                           {/* 功能注释：初遇并入「在场」一条，不再另挂初遇/结识块；点头像进弹窗结识 */}
                           {peopleUnderStory}
                         </>
@@ -1693,25 +1659,23 @@ export default function HomeTab() {
 
         {/* 人物互动：点人物后行动条直接出现；结果写入场景图下正文流 */}
             {people.map((p) => {
-              if (activePid !== p.id) return null;
+              if (talkWith || activePid !== p.id) return null;
               const known = (s.metPeople ?? []).includes(p.id);
               const intel = known ? intelOf(s, p.id) : [];
               // 情感线这一段：只在与 TA 当面、时机到了且今天还没经历过一段时出现
               const arcNow = arcMomentHere(s, room, p.id, game.npcs);
               return (
-                <Modal panelClassName="ui-dialog-game" key={p.id} title="线下见面" onClose={() => setOpenId(null)}>
+                <Modal panelClassName="ui-dialog-game" key={p.id} title={isAncientComm() ? "当面相见" : "线下见面"} onClose={() => setOpenId(null)}>
                 <div className="relative">
                   <PersonProfile
                     pid={p.id}
                     name={p.name}
                     known={known}
                     showEncounterAvatar
-                    showEncounterName={!known && game.story.some((turn) => turn.newcomers?.includes(p.id))}
-                  />
+                    encounterLabel={game.npcs.find((npc) => npc.id === p.id)?.encounterLabel || "陌生人"}
+                  >
                   {/* 互动区 */}
-                  <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
-                    <p className="font-serif text-[14px] font-semibold text-ink">互动</p>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="互动">
                       {!known && (
                         <MeetOption
                           icon={IconSpark}
@@ -1725,7 +1689,21 @@ export default function HomeTab() {
                           }}
                         />
                       )}
-                      <MeetOption icon={IconMessage} label="对话" disabled={busy} onClick={() => setTalkWith({ pid: p.id, name: p.name, role: p.role })} />
+                      <MeetOption icon={IconMessage} label={isAncientComm() ? "交谈" : "对话"} disabled={busy} onClick={() => setTalkWith({ pid: p.id, name: p.name, role: p.role })} />
+                      {known && (
+                        <>
+                          <MeetOption icon={IconScroll} label="履历" active={openId === `dossier:${p.id}`}
+                            onClick={() => setOpenId(openId === `dossier:${p.id}` ? `menu:${p.id}` : `dossier:${p.id}`)} />
+                          {feature("relationsPlay") && (
+                            <MeetOption icon={IconHeart} label="表白" disabled={busy}
+                              onClick={() => { setOpenId(null); simConfess(p.id, p.name); }} />
+                          )}
+                          {feature("relationsPlay") && (
+                            <MeetOption icon={IconHeart} label="成亲"
+                              onClick={() => setOpenId(`wedding:${p.id}`)} />
+                          )}
+                        </>
+                      )}
                       {/* 查看 / 接洽通告属于「事业经营包」：未启用时不出现，避免关掉扩展包仍能接单 */}
                       {known && feature("career") && isManager(p.id) && (
                         <MeetOption icon={IconScroll} label={`查看${T("gig")}`} active={openId === `parley:${p.id}`}
@@ -1750,11 +1728,16 @@ export default function HomeTab() {
                           onClick={() => setOpenId(openId === `arc:${p.id}` ? `menu:${p.id}` : `arc:${p.id}`)} />
                       )}
                     </div>
-                  </div>
+                  </PersonProfile>
 
                   {/* 展开的子面板在按钮网格下方，自动滚入视野，免得点了「打听 / 通告」以为没反应 */}
-                  {openId && openId !== `menu:${p.id}` && <span key={openId} aria-hidden ref={(el) => { el?.nextElementSibling?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }} />}
-                  {openId === `dossier:${p.id}` && <PersonDossier pid={p.id} onClose={() => setOpenId(`menu:${p.id}`)} />}
+                  {openId && openId !== `menu:${p.id}` && openId !== `dossier:${p.id}` && openId !== `wedding:${p.id}` && <span key={openId} aria-hidden ref={(el) => { el?.nextElementSibling?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }} />}
+                  {openId === `dossier:${p.id}` && <NpcResumeModal pid={p.id} name={p.name} onClose={() => setOpenId(`menu:${p.id}`)} />}
+                  {openId === `wedding:${p.id}` && (
+                    <Modal panelClassName="ui-dialog-game" title="成亲" onClose={() => setOpenId(`menu:${p.id}`)}>
+                      <Wedding pid={p.id} name={p.name} onWedding={() => setOpenId(null)} />
+                    </Modal>
+                  )}
                   {/* 情感线：固定分支、确定性结算（不交给 AI 自由发挥），选完关掉行动条，结果由「情感线推进」弹窗呈现 */}
                   {openId === `arc:${p.id}` && arcNow && (
                     <div className="mt-2.5 border-l border-coral/40 pl-3">
@@ -1800,8 +1783,10 @@ export default function HomeTab() {
         const myCar = feature("cars") ? carById(s.activeCar) : undefined;
         const picked = TRANSPORT.find((m) => m.id === modeId) ?? TRANSPORT[0];
         const mode = picked.ownCar && !myCar ? defaultTransport() : picked;
-        const trip = fareFor(plan, mode);
-        const legsOk = tripPoints(s) >= apPerMove(); // 换地点扣固定行动点
+        const local = insideTree(s.room ?? "", pending);
+        const trip = local ? { fee: 0 } : fareFor(plan, mode);
+        const apCost = local ? 0 : apPerMove();
+        const legsOk = tripPoints(s) >= apCost;
         const cashOk = wallet.can(s, trip.fee); // 免费出行（步行）不看余额，欠款时也能走
         const afford = cashOk && legsOk;
         const rowCls = "flex justify-between gap-3 text-[13px]";
@@ -1817,6 +1802,7 @@ export default function HomeTab() {
               {!blocked && companions.length > 0 && (
                 <div className="rounded-xl border border-dashed border-jade/40 bg-jade/[0.04] px-3.5 py-3">
                   <p className="mb-2 text-[11px] font-bold tracking-widest text-jade/80">邀人同行（关系升温 · 舒缓压力）</p>
+                  <p className="mb-2 text-[11px] leading-relaxed text-ink-soft">需已结识、当前同处此地且关系值达到 20。同行抵达后关系 +2、压力 -4。</p>
                   <div className="flex flex-wrap gap-2">
                     {companions.map((c) => (
                       <button
@@ -1866,7 +1852,6 @@ export default function HomeTab() {
                     </>)}
                     {/* 合并摘要：方式说明 · 耗时 · 费用 · 营业/探索状态，一行看完 */}
                     {(() => {
-                      const roamingNow = (s.schedule ?? [])[dowOf(s.day ?? 0)] === "freeroam";
                       const open = previewRStatus ? /开放|营业/.test(previewRStatus.label) : true;
                       const sub = previewRStatus?.label.match(/[（(]([^）)]*)[）)]/)?.[1] ?? previewRStatus?.label.replace(/^[^·]*·\s*/, "");
                       return (
@@ -1875,9 +1860,9 @@ export default function HomeTab() {
                           <span className="text-line">|</span></>}
                           {transportOn() && <><span className={`font-bold tabular-nums ${cashOk ? "text-ink" : "text-danger"}`}>{fareText(trip.fee)}{!cashOk && " · 现金不足"}</span>
                           <span className="text-line">|</span></>}
-                          <span className={`font-bold tabular-nums ${legsOk ? "text-ink" : "text-danger"}`}>{legsOk ? `行动点 -${apPerMove()}` : `行动点不足：需 ${apPerMove()}，现有 ${tripPoints(s)}`}</span>
+                          <span className={`font-bold tabular-nums ${legsOk ? "text-ink" : "text-danger"}`}>{local ? "同一地点内移动" : legsOk ? `行动点 -${apCost}` : `行动点不足：需 ${apCost}，现有 ${tripPoints(s)}`}</span>
                           {plan.explore ? (
-                            <><span className="text-line">|</span><span className={`font-semibold ${roamingNow ? "text-jade" : "text-danger"}`}>{roamingNow ? "新地点 · 将点亮地图" : "当天日程需为「自由活动」"}</span></>
+                            <><span className="text-line">|</span><span className="font-semibold text-jade">新地点 · 将点亮地图</span></>
                           ) : previewRStatus ? (
                             <><span className="text-line">|</span>
                               <span className="flex items-center gap-1 font-semibold text-ink">

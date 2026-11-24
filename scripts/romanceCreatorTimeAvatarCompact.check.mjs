@@ -75,7 +75,7 @@ test('类型与生成提示_开关字段标为内置不再让 AI 配置', () => 
   const gen = read('Romance/src/lib/worldGenGenerate.ts');
   assert.match(types, /@deprecated[\s\S]{0,80}ageAuto/);
   assert.match(content, /@deprecated[\s\S]{0,80}advanceStory/);
-  assert.match(gen, /travelTime:[\s\S]{0,160}内置/);
+  assert.match(gen, /travelTime:[\s\S]{0,350}内置/);
   assert.match(gen, /勿写 apPerMove \/ advanceWords/);
   assert.doesNotMatch(gen, /travelTime: "startDate、travel（行动点 \/ 日周月年推进）、play\.ageAuto"/);
 });

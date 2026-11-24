@@ -4,7 +4,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseStepJson } from '../Romance/src/lib/stepParse.ts';
+import { filterReplyUiSections, parseStepJson, splitReplyStatus, splitReplyUiSections } from '../Romance/src/lib/stepParse.ts';
+
+test('正文中的时间和地点可提取，附注不进入状态栏', () => {
+  const story = '脚下传来枯叶的细响。';
+  const options = '请选择接下来的行动：\n1. 随她进门';
+  const reply = `${story}\n【当前时间：承平某年 三月初七 清晨】 〔注：本局以 365 天为限，按剧情推进〕\n【当前地点：仪门】\n${options}`;
+  assert.deepEqual(splitReplyStatus(reply), {
+    prose: `${story}\n${options}`,
+    world: { time: '承平某年 三月初七 清晨', location: '仪门' },
+  });
+});
+
+test('可选段落不进入正文，旧存档保留实际剧情和系统消息', () => {
+  const story = '喜烛燃下去小半截。';
+  assert.deepEqual(splitReplyUiSections(`${story}\n\n【可选】\n追着青禾再问\n先歇下养神`), { prose: story, hasUiSections: true });
+  const entries = [
+    { kind: 'narration', text: story },
+    { kind: 'narration', text: '【可选】' },
+    { kind: 'narration', text: '追着青禾再问' },
+    { kind: 'system', text: '获得新线索' },
+  ];
+  assert.deepEqual(filterReplyUiSections(entries, (entry) => entry.kind === 'narration' ? entry.text : undefined).lines, [entries[0], entries[3]]);
+});
+
+test('游戏信息和手写选项不作为剧情展示', () => {
+  const panels = '【游戏信息】\n- 玩家初始资金：0.0万\n\n【剧情选项】\n1. 跟着沈砚去空教室\n\n请从下方选项中选择一个。';
+  assert.deepEqual(splitReplyUiSections(panels), { prose: '', hasUiSections: true });
+  assert.deepEqual(splitReplyUiSections(`${panels}\n【剧情正文】\n走廊尽头响起了脚步声。`), {
+    prose: '【剧情正文】\n走廊尽头响起了脚步声。',
+    hasUiSections: true,
+  });
+});
 
 const ok = (s) => { const r = parseStepJson(s); assert.ok(r.obj, `应能解析：${s.slice(0, 40)}（${r.reason}）`); return r.obj; };
 

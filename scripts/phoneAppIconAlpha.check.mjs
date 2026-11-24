@@ -56,7 +56,7 @@ for (const name of ['app-icons', 'app-icons-2']) {
 
 test('Sprite_须显式transparent背景避免白底', () => {
   const src = readText('Romance/src/components/phone/appIcons.tsx');
-  assert.match(src, /backgroundColor:\s*["']transparent["']/);
+  assert.match(src, /backgroundColor\s*=\s*["']transparent["']/);
   assert.match(src, /app-icons\.webp/);
   assert.match(src, /app-icons-2\.webp/);
 });

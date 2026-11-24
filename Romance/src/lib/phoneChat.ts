@@ -1,3 +1,4 @@
+import { withPlaySampling } from "./sampling";
 import { npcFactionOf } from "../game/factions";
 /* ————— 手机私聊/通话的 AI 驱动 —————
  * 与主线剧情分流：不进 story、不冒弹窗，回复以聊天气泡逐条呈现。
@@ -6,7 +7,7 @@ import { npcFactionOf } from "../game/factions";
 import { blockWordsOf, charCardBlock, maskWords } from "../game/charCard";
 import type { AIConfig, GameState } from "./types";
 import { EMOTIONS, isEmotion, type EmotionId, type Thread } from "../game/phone";
-import { complete, worldBookBlock } from "./ai";
+import { complete, currentPlayerIdentity, worldBookBlock } from "./ai";
 import { affinityOf, isParent, kbBlock, kbOf, recentStoryBlock, romanceBlock } from "../game/npcKnowledge";
 import { getWorldPromptFragment, getWorldPromptHeader, LIVE_PERSON_BY_ID as PERSON_BY_ID } from "../mods/registry";
 import { moodTier, weekdayName } from "../game/logic";
@@ -31,6 +32,7 @@ export type ChatReply = {
   self_event?: string; // NPC 自己身上发生的事 → selfMemory
   accept_money?: boolean; // 主角给的红包 / 转账：true 收下，false 不收退回；没表态为 undefined
   gift?: Gift; // TA 这次当场发给主角的红包 / 转账（金额由 chatMoney.giftCard 校正）
+  pat_suffix?: string;
 };
 /* 私聊附加上下文：money = 主角给 TA、TA 还没收的那笔钱（如「红包 ¥88（恭喜发财）」） */
 export type ChatOpts = { money?: string; stickers?: string[] };
@@ -136,6 +138,10 @@ export function buildChatMessages(g: GameState, thread: Thread, userText: string
   const myMood = MOOD_LABELS[moodTier(g.sim)];
   const recall = groupRecallBlock(g, pid);
   const stk = stickerHint(opts.stickers);
+  const pat = userText === "[主角拍了拍你]";
+  const patProfileRule = thread.patProfile?.day !== (g.sim.day ?? 0)
+    ? `\n【每日拍一拍】这是今天第一次有机会设置你的拍一拍尾缀。pat_suffix 填空字符串表示保留原样；如果近期经历、心情或你们之间的小梗适合换一个，可填一小段接在名字后的趣味短语，最多 18 字。它是你给自己设的提示文案，不是一条聊天消息。${thread.patProfile?.suffix ? `原尾缀：${thread.patProfile.suffix}` : ""}`
+    : "";
   const moneyAsk = opts.money
     ? `\n（系统：主角给你的${opts.money}你还没收。收不收由你按人设和你们的关系决定，写进 accept_money：true＝收下，false＝不收、退回去；还在客气推辞、没拿定主意就填 null，钱先放着。说出口的话必须和它一致——说了"不要""退给你""你自己留着"就不能填 true。）`
     : "";
@@ -148,15 +154,18 @@ ${recall ? `\n${recall}\n` : ""}${(() => { const recent = thread.msgs.slice(-6).
 【现在】${gameTimeLabel(g)} ${weekdayName(g.sim.day ?? 0)}（${timeOfDay(g.sim.clockMin ?? 480)}）——这是给你的背景，只用来让问候与作息不错位（早上别说"早点睡"，深夜别说"早安"）；不要在消息里报具体钟点或点评对方几点发消息（如"八点整""这时间卡得真准"），真人聊天很少这样。
 
 【主角（对话的另一方）】
-姓名：${me.name}｜身份：${me.identity}｜名气 ${g.sim.fame}｜口碑 ${g.sim.reputation}｜此刻心境：${myMood}
+${currentPlayerIdentity(g)}
+身份：${me.identity}｜名气 ${g.sim.fame}｜口碑 ${g.sim.reputation}｜此刻心境：${myMood}
 
 【回复要求】
 1. 按人物卡写实际发出的消息。用角色自己的措辞、句子长短、称呼、标点和接话方式体现性格；明确填写的说话口吻和自定义人设优先。好感只调整熟悉程度和交流分寸，爱慕只决定是否有心动和暧昧。寡言的人熟了仍可以只回一句，关心也可以通过记住细节或做实事表现。没有爱慕或不可攻略时按既有关系回应，不写暧昧。
 2. 像发微信一样，用 1~5 条短消息，每条只放一句话；想说几件事就拆成几条放进 bubbles 数组，单条里不要换行、不要空行。不要长篇大论，不要旁白，不要动作描写括号。
 2.1 优先使用人物卡或既有对话里符合关系的称呼。没有特定习惯时，可以直接接话；关系尚未到那个程度时别临时起亲昵称呼。
 2.2 对方发很短的消息（"1""嗯""ok"、表情）时，自然接话或顺势带过，不要逐字复述对方的内容来吐槽。
+2.3 已明确的关系（如订婚）是当前事实，优先于好感、爱慕数值或通用的关系阶段提示。即便角色寡言，也要用你们已有的称呼、共同经历或顺手的关心体现熟悉程度；只有上文确实有冲突或边界问题时，才用打发或质问的语气。
+${pat ? "2.4 拍一拍是非文字互动。可以接上刚聊的话题、用你们之间的梗轻轻逗回去，或者只回一个贴合情境的短句。不要把它当成向陌生人问来意，也不要凭这个动作编造新事件。" : ""}${patProfileRule}
 3. 结合上文与往来记忆（包括群里一起聊过的），记得之前聊过的事，不要遗忘、不要前后矛盾。
-4. 允许模拟真人状态：偶尔"已读不回"或"正在忙"（用下面 JSON 的字段表达），不要每次都热情满满；但越心动越舍不得不回，「暗暗心动」以上很少已读不回。
+4. 允许模拟真人状态：偶尔"已读不回"或"正在忙"（用下面 JSON 的字段表达），不要每次都热情满满；但越心动越舍不得不回，「暗暗心动」以上很少已读不回。对同一件事已经明确表达过拒绝或不想做后，除非玩家提供新信息或主动改变条件，不要反复用「不想」「不干」「再说」拖延，每轮都要推进话题、给出具体回应或明确结束。
 5. 严格只输出 JSON，格式如下（不要输出任何 JSON 以外的文字）：
 {
   "bubbles": ["第一条", "第二条"],
@@ -171,10 +180,11 @@ ${recall ? `\n${recall}\n` : ""}${(() => { const recent = thread.msgs.slice(-6).
   "os_on": false,
   "inner_os": "",
   "self_event": "（可空）你自己最近发生的一件生活小事，会记进你的近况",
+  "pat_suffix": "",
   "accept_money": null,
   "gift": null
 }
-说明：bubbles 里只能放你亲手打出来发给她的字，第一人称；禁止写旁白、动作、状态（如"（已读不回）""林宜看了一眼没回"），也不要用括号。read_only=true 表示这次已读不回（bubbles 留空数组）；busy=true 表示你在忙、稍后才看（bubbles 可留空或只回一句敷衍）；rel_delta 取 -3~5 的小幅整数；stress_delta 是这次聊天让主角压力的变化（暖聊为负、争执为正，-8~8）。
+说明：bubbles 里只能放你亲手打出来发给主角的字，第一人称；禁止写旁白、动作、状态（如"（已读不回）""林宜看了一眼没回"），也不要用括号。read_only=true 表示这次已读不回（bubbles 留空数组）；busy=true 表示你在忙、稍后才看（bubbles 可留空或只回一句敷衍）；rel_delta 取 -3~5 的小幅整数；stress_delta 是这次聊天让主角压力的变化（暖聊为负、争执为正，-8~8）。
 accept_money 只在主角给你发了还没收的红包 / 转账时填 true 或 false，平时为 null；gift 是你这次当场发给主角的红包或转账（规则见上面的金钱说明），不发就是 null。
 love_delta 是这次聊天后你对主角爱慕（私下心动）的变化，取 -2~3 的整数：只有真被撩到、被打动、暧昧升温（正）或失望、受伤、被冒犯（负）时才给，普通寒暄、聊正事一律为 0；现在毫无心动的人被真正打动时也可以 +1 开始在意；你是主角的家人或不可攻略时恒为 0。
 emotion 必须从以下英文 id 中选一个，代表你此刻真实情绪：${Object.entries(EMOTIONS).map(([k, v]) => `${k}=${v.label}（${v.hint}）`).join("，")}。
@@ -192,7 +202,7 @@ emotion 必须从以下英文 id 中选一个，代表你此刻真实情绪：${
       ? {
           role: "user" as const,
           content: [
-            { type: "text" as const, text: `【屏幕共享】主角刚把她的手机屏幕/一张图片共享给你看。请先认真看清画面里的具体内容，再以你的性格当场做出反应：点评你看到的具体细节（不要泛泛而谈），并用 emotion 字段给出你看到画面后的真实情绪（惊讶 surprised / 开心 happy / 困惑 confused / 好奇 curious / 担心 worried / 兴奋 ecstatic / 感动 moved 等）。${userText ? `她附言：${userText}` : ""}${moneyAsk}` },
+            { type: "text" as const, text: `【屏幕共享】主角刚把手机屏幕/一张图片共享给你看。请先认真看清画面里的具体内容，再以你的性格当场做出反应：点评你看到的具体细节（不要泛泛而谈），并用 emotion 字段给出你看到画面后的真实情绪（惊讶 surprised / 开心 happy / 困惑 confused / 好奇 curious / 担心 worried / 兴奋 ecstatic / 感动 moved 等）。${userText ? `主角附言：${userText}` : ""}${moneyAsk}` },
             { type: "image_url" as const, image_url: { url: image } },
           ],
         }
@@ -230,6 +240,7 @@ function safeParse(raw: string): ChatReply {
       emotion: isEmotion(o.emotion) ? o.emotion : undefined,
       ...parseOs(o.os_on, o.inner_os),
       self_event: typeof o.self_event === "string" && o.self_event.trim() ? o.self_event.trim().slice(0, 80) : undefined,
+      pat_suffix: typeof o.pat_suffix === "string" ? Array.from(o.pat_suffix.replace(/\s+/g, " ").trim()).slice(0, 18).join("") : undefined,
       accept_money: boolOf(o.accept_money),
       gift: parseGift(o.gift),
     };
@@ -243,7 +254,7 @@ function safeParse(raw: string): ChatReply {
 }
 
 export async function requestChatReply(cfg: AIConfig, g: GameState, thread: Thread, userText: string, image?: string, opts?: ChatOpts): Promise<ChatReply> {
-  const raw = await complete(cfg, buildChatMessages(g, thread, userText, image, opts));
+  const raw = await complete(withPlaySampling(cfg, "dialogue"), buildChatMessages(g, thread, userText, image, opts));
   const pid = thread.personId ?? "";
   const name = g.npcs.find((n) => n.id === pid)?.name ?? PERSON_BY_ID[pid]?.name ?? "";
   const r = cleanBubbles(safeParse(raw), name);
@@ -369,6 +380,8 @@ export async function requestGroupReply(cfg: AIConfig, g: GameState, thread: Thr
   const gap = typeof lastGt === "number" ? `；群里上一条消息是${agoLabel(gameMinutes(g) - lastGt)}发的` : "；群里还没人说过话";
   const sys = `${phoneWorkContext()}主角 ${g.player.name} 建了一个微信群「${thread.title}」。按各自的人设、关系和说话习惯扮演发言的人。【知识隔离】成员只使用群内公开信息和自己知道的事，不知道别人与主角的私聊和私事。
 
+${currentPlayerIdentity(g)}
+
 【群成员】
 ${members.map((m) => memberCard(g, m)).join("\n")}
 ${(() => { const rs = recentStoryBlock(g); return rs ? `\n${rs}\n` : ""; })()}
@@ -402,7 +415,7 @@ emotion 取值：${Object.entries(EMOTIONS).map(([k, v]) => `${k}=${v.label}`).j
   const last = image
     ? { role: "user" as const, content: [{ type: "text" as const, text: `【主角在群里共享了一张截图，大家看完各自反应】${userText}` }, { type: "image_url" as const, image_url: { url: image } }] }
     : { role: "user" as const, content: `${userText}${stickerHint(opts.stickers)}` };
-  const raw = await complete(cfg, [{ role: "system" as const, content: sys }, ...history, last]);
+  const raw = await complete(withPlaySampling(cfg, "dialogue"), [{ role: "system" as const, content: sys }, ...history, last]);
 
   let o: { lines?: unknown; memories?: unknown; rel?: unknown; love?: unknown; grab?: unknown } = {};
   try {
@@ -464,5 +477,5 @@ export function parseGroupTranscript(raw: string, names: Record<string, string>)
 /* 时段描述：让 AI 的问候与作息贴合游戏内时钟 */
 function timeOfDay(min: number): string {
   const h = Math.floor(min / 60) % 24;
-  return h < 5 ? "深夜" : h < 9 ? "清晨/早上" : h < 12 ? "上午" : h < 14 ? "中午" : h < 18 ? "下午" : h < 23 ? "晚上" : "深夜";
+  return h < 5 ? "晚上" : h < 8 ? "早晨" : h < 11 ? "上午" : h < 14 ? "中午" : h < 18 ? "傍晚" : "晚上";
 }

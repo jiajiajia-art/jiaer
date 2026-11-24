@@ -33,7 +33,7 @@ import {
 } from "../lib/worldMaps";
 
 type Rooms = Record<string, RoomContent>;
-const inp = "w-full rounded-full border border-line bg-paper px-3 py-1.5 text-[12.5px] text-ink outline-none focus:border-jade";
+const inp = "w-full rounded-full border border-line bg-paper px-2.5 py-1 text-[12.5px] text-ink outline-none focus:border-jade";
 const area = "w-full rounded-2xl border border-line bg-paper px-3 py-2 text-[12.5px] text-ink outline-none focus:border-jade";
 const pill = "rounded-full border border-line bg-paper px-3 py-1 text-[12px] text-ink transition hover:border-jade hover:text-jade";
 const lbl = "mb-0.5 block text-[11px] text-ink-soft";
@@ -56,11 +56,12 @@ const asReqList = (raw: unknown): Requirement[] => {
   });
 };
 
-export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks, emptyHint, imageGen, onChange, onDelete, onRename: _onRename }: {
+export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks, conditionMetrics, emptyHint, imageGen, onChange, onDelete, onRename: _onRename }: {
   rooms: Rooms;
   worldMaps?: WorldMapDef[];
   startRoom?: string;
   tracks: { id: string; name: string }[];
+  conditionMetrics: { key: string; label: string }[];
   emptyHint: string;
   /** 功能注释：作品级画风 / 负面词与保存回调；地点 / 大地图生图共用 */
   imageGen?: WorkImageGenBinding;
@@ -176,23 +177,31 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
     onDrop: (e: DragEvent) => { e.preventDefault(); if (drag) reorder(parent, drag, id); setDrag(null); },
   });
 
-  const tree = (id: string, depth: number): JSX.Element | null => {
-    const kids = childrenOf(mapRooms, id);
-    const hit = !String(q ?? "").trim() || subtreeOf(mapRooms, id).some((x) => matches(q, x, mapRooms[x].name, mapRooms[x].desc));
+  const tree = (id: string, ancestors: string[], forPins = false): JSX.Element | null => {
+    const kids = childrenOf(mapRooms, id).filter((child) => !ancestors.includes(child));
+    const hit = forPins || !String(q ?? "").trim() || subtreeOf(mapRooms, id).some((x) => matches(q, x, mapRooms[x].name, mapRooms[x].desc));
     if (!hit) return null;
-    const on = id === cur;
+    const room = mapRooms[id];
+    const canPin = forPins && !room.parent;
+    const placed = typeof room.mapX === "number" && typeof room.mapY === "number";
+    const on = canPin ? id === pinTarget : id === cur;
     return (
       <li key={id}>
-        <button type="button" {...dragProps(id, mapRooms[id].parent)} aria-pressed={on} onClick={() => { setSel(id); setTab("base"); }}
-          style={{ paddingLeft: 8 + depth * 14 }}
+        <button type="button" {...(!forPins ? dragProps(id, room.parent) : {})} aria-pressed={on} onClick={() => {
+          if (forPins) setPinTarget(canPin && !on ? id : null);
+          setSel(id);
+          setTab("base");
+        }}
+          style={{ paddingLeft: 8 + ancestors.length * 14 }}
           className={`flex w-full items-center gap-1.5 rounded-full py-1 pr-2 text-left text-[12.5px] transition ${on ? "bg-jade text-paper-2" : "text-ink hover:bg-jade/10"} ${drag === id ? "opacity-40" : ""}`}>
           <span className={`shrink-0 text-[10px] ${on ? "text-paper-2/80" : "text-ink-soft"}`} aria-hidden>{kids.length ? <IconChevronDown size={10} /> : "•"}</span>
           <span className="min-w-0 flex-1 truncate">{nm(id)}</span>
+          {canPin && !placed && <span className="shrink-0 text-[10px]">未标点</span>}
           {id === startRoom && <span className={`shrink-0 rounded-full border px-1.5 text-[9.5px] font-bold leading-[14px] ${on ? "border-white/60 text-white" : "border-gold/40 bg-gold/15 text-gold"}`}>开局</span>}
           {mapRooms[id].locked && <span className="shrink-0 text-[10px]" title="上锁">锁</span>}
           {mapRooms[id].hidden && <span className="shrink-0 text-[10px]" title="隐藏">隐</span>}
         </button>
-        {!!kids.length && <ul>{kids.map((k) => tree(k, depth + 1))}</ul>}
+        {!!kids.length && <ul>{kids.map((k) => tree(k, [...ancestors, id], forPins))}</ul>}
       </li>
     );
   };
@@ -207,10 +216,9 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
   );
 
   const mapBar = (
-    <div className="space-y-1.5 rounded-2xl border border-line bg-paper-2 p-2">
-      <p className="flex items-baseline justify-between gap-2 px-1 text-[11px] text-ink-soft"><b className="text-[12px] text-ink">地图 · {maps.length} 张</b><span>一个世界可放多张地图，每张各自挂地点</span></p>
-      {/* 功能注释：大地图页签与「＋新大地图 / 从地点库添加」同一行 */}
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="@container/map-editor space-y-1.5 rounded-2xl border border-line bg-paper-2 p-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <b className="px-1 text-[12px] text-ink">地图 · {maps.length} 张</b>
         {maps.map((m) => (
           <button
             key={m.id}
@@ -225,57 +233,47 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
         <button type="button" className={pill} onClick={addMap}>＋ 新大地图</button>
         <button type="button" className={pill} onClick={() => setLibOpen(true)}>从地点库添加</button>
         {maps.length > 1 && curMapId ? (
-          <button type="button" className={`${pill} !text-danger`} onClick={() => delMap(curMapId)}>删除当前大地图</button>
+          <button type="button" className={`${pill} !text-danger`} aria-label="删除当前大地图" onClick={() => delMap(curMapId)}>删除地图</button>
         ) : null}
       </div>
       {curMap && (
         <div className="space-y-1.5">
-          <label className="block">
-            <span className={lbl}>大地图名称</span>
-            <input className={inp} value={curMap.name} onChange={(e) => patchMap(curMap.id, { name: e.target.value })} placeholder="如：雾色旅馆" />
-          </label>
-          {/* 功能注释：大地图图统一竖版 9:16 / 1080×1920；界面文案对创作者白话说明 */}
-          <div className="block">
-            <span className={lbl}>大地图封面（竖版，可上传 / AI 生成 / 素材库）</span>
-            <ImagePicker
-              value={curMap.bg}
-              onChange={(bg) => patchMap(curMap.id, { bg: bg || undefined })}
-              label={`${curMap.name || "大地图"}图`}
-              max={1920}
-              thumb="aspect-[9/16] h-auto w-14"
-              scenePortrait
-              platformAssetPurpose="world_map"
-              aiGen={{
-                size: WORLD_MAP_GEN_SIZE,
-                placeholder: "写清这张地图叫什么、上面有哪些地点…",
-                initialParts: buildWorldMapPromptParts(
-                  { name: curMap.name, places: Object.values(mapRooms).map((x) => x.name || ""), desc: curMap.desc },
-                  imageGen?.settings,
-                ),
-                onPartsCommit: imageGen?.onCommit,
-              }}
-            />
+          <div className="grid items-start gap-1.5 @[350px]/map-editor:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <label className="block min-w-0">
+              <span className={lbl}>大地图名称</span>
+              <input className={inp} value={curMap.name} onChange={(e) => patchMap(curMap.id, { name: e.target.value })} placeholder="如：雾色旅馆" />
+            </label>
+            {/* 功能注释：大地图图统一竖版 9:16 / 1080×1920；界面文案对创作者白话说明 */}
+            <div className="min-w-0">
+              <span className={lbl}>大地图封面（竖版）</span>
+              <ImagePicker
+                value={curMap.bg}
+                onChange={(bg) => patchMap(curMap.id, { bg: bg || undefined })}
+                label={`${curMap.name || "大地图"}图`}
+                max={1920}
+                thumb="aspect-[9/16] h-auto w-8"
+                hint={curMap.bg ? "" : "添加封面后可标记地点"}
+                scenePortrait
+                platformAssetPurpose="world_map"
+                aiGen={{
+                  size: WORLD_MAP_GEN_SIZE,
+                  placeholder: "写清这张地图叫什么、上面有哪些地点…",
+                  initialParts: buildWorldMapPromptParts(
+                    { name: curMap.name, places: Object.values(mapRooms).map((x) => x.name || ""), desc: curMap.desc },
+                    imageGen?.settings,
+                  ),
+                  onPartsCommit: imageGen?.onCommit,
+                }}
+              />
+            </div>
           </div>
           {/* 功能注释：上传大地图图后直接在图上点点位 */}
           {curMap.bg ? (() => {
             const tops = Object.entries(mapRooms).filter(([, x]) => !x.parent);
             const target = pinTarget && mapRooms[pinTarget] && !mapRooms[pinTarget].parent ? pinTarget : null;
             return (
-              <div className="space-y-1.5" data-map-pins>
-                <span className={lbl}>大地图标点：先选地点，再点图。点空白处可新建。下级地点不在这张大地图上标。</span>
-                <div className="flex flex-wrap gap-1">
-                  {tops.map(([id, x]) => {
-                    const placed = typeof x.mapX === "number" && typeof x.mapY === "number";
-                    const on = target === id;
-                    return (
-                      <button key={id} type="button" onClick={() => { setPinTarget(on ? null : id); setSel(id); }}
-                        className={`rounded-full border px-2.5 py-0.5 text-[11.5px] ${on ? "border-coral bg-coral text-white" : placed ? "border-jade/50 bg-jade/10 text-jade" : "border-dashed border-line text-ink-soft"}`}>
-                        {x.name || id}{placed ? "" : " · 未放"}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="mx-auto w-full max-w-[280px]">
+              <div className="grid items-start gap-2 @[280px]/map-editor:grid-cols-[min(48%,13rem)_minmax(0,1fr)]" data-map-pins>
+                <div className="w-full max-w-[208px]">
                   <MapPlacer
                     bg={curMap.bg}
                     aspect="aspect-[9/16]"
@@ -292,8 +290,15 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                     }}
                   />
                 </div>
+                <aside aria-label="地点结构" className="min-w-0 rounded-xl border border-line bg-paper p-1.5">
+                  <h4 className="px-2 pb-1 text-[12px] font-bold text-ink">地点结构</h4>
+                  <ul className="max-h-44 space-y-0.5 overflow-y-auto @[280px]/map-editor:max-h-[20rem]">
+                    {sortedRoots.map((id) => tree(id, [], true))}
+                    {orphans.map((id) => tree(id, [], true))}
+                  </ul>
+                </aside>
                 {target && (
-                  <p className="text-[10.5px] text-ink-soft">
+                  <p className="col-span-full text-[10.5px] text-ink-soft">
                     点地图，把「{mapRooms[target]?.name || target}」放到这里
                     {typeof mapRooms[target]?.mapX === "number" && (
                       <button type="button" className="ml-2 text-coral underline" onClick={() => { set(target, { mapX: undefined, mapY: undefined }); setPinTarget(null); }}>移除标记</button>
@@ -302,9 +307,7 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                 )}
               </div>
             );
-          })() : (
-            <p className="text-[10.5px] text-ink-soft">有了封面图后，点一下图就能标出地点位置。</p>
-          )}
+          })() : null}
         </div>
       )}
     </div>
@@ -333,41 +336,41 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
   const setReqs = (next: Requirement[]) => cur && set(cur, { access: next.length || r?.access?.note ? { note: r?.access?.note ?? "", requires: next.length ? next : undefined } : undefined });
 
   return (
-    <div className="space-y-2">
+    <div className="@container space-y-2">
       {mapBar}
-      <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
+      <div className="grid items-start gap-2 @[340px]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] @[620px]:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
         <div className="min-w-0 rounded-2xl border border-line bg-paper-2 p-1.5">
-          <p className="px-2 pb-1 text-[11px] leading-snug text-ink-soft">
-            <b className="text-ink">地点 · {curMap?.name || "当前大地图"}</b>
-            <span className="mt-0.5 block">直属地点显示在大地图上。缩进为下级地点，进入上级后才到达。可拖动调整顺序。</span>
-          </p>
-          {ids.length > 6 && <SearchBox value={q} onChange={setQ} placeholder="搜索地点" />}
-          <ul aria-label="地点列表" className="max-h-28 space-y-0.5 overflow-y-auto sm:max-h-[22rem]">
-            {sortedRoots.map((x) => tree(x, 0))}
-            {orphans.map((x) => tree(x, 0))}
-          </ul>
-          <div className="mt-1.5 grid gap-1">
-            <button type="button" className={`${pill} w-full`} onClick={() => add()}>＋ 添加地点</button>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-1 px-1">
+            <b className="text-[12px] text-ink">地点列表</b>
+            <button type="button" className={pill} onClick={() => add()}>＋ 添加地点</button>
           </div>
+          <p className="mb-1 px-1 text-[10.5px] leading-snug text-ink-soft">拖动排序，缩进表示下级</p>
+          {ids.length > 6 && <div className="mb-1"><SearchBox value={q} onChange={setQ} placeholder="搜索地点" /></div>}
+          <ul aria-label="地点列表" className="max-h-28 space-y-0.5 overflow-y-auto @[340px]:max-h-[22rem]">
+            {sortedRoots.map((x) => tree(x, []))}
+            {orphans.map((x) => tree(x, []))}
+          </ul>
         </div>
 
         {cur && r && (
-          <div className="min-w-0 space-y-2 rounded-2xl border border-line bg-paper-2 p-2">
-            <p className="break-words px-1 text-[12px] font-bold leading-snug text-ink">
-              当前地点 · {path.map(nm).join(" › ")}
-            </p>
-            {path.length > 1 && (
-              <button type="button" onClick={() => setSel(path[path.length - 2]!)} className="text-left text-[12px] font-bold text-jade">
-                ← 回到「{nm(path[path.length - 2]!)}」
-              </button>
-            )}
-            <div className="grid grid-cols-2 gap-1" role="tablist" aria-label="地点内容">
-              {(["base", "flags"] as const).map((k) => (
-                <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                  className={`flex min-h-9 min-w-0 items-center justify-center rounded-xl px-1 py-1.5 text-center text-[12px] font-bold leading-snug transition ${tab === k ? "bg-ink !text-white" : "border border-[#e4d0d4] bg-white text-ink"}`}>
-                  {k === "base" ? "地点信息" : "进入条件"}
-                </button>
-              ))}
+          <div className="min-w-0 space-y-1.5 rounded-2xl border border-line bg-paper-2 p-2">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <div className="min-w-0 break-words px-1 text-[12px] font-bold leading-snug text-ink">
+                {path.map(nm).join(" › ")}
+                {path.length > 1 && (
+                  <button type="button" onClick={() => setSel(path[path.length - 2]!)} className="ml-1 text-left text-[11px] text-jade">
+                    ← 返回上级
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1" role="tablist" aria-label="地点内容">
+                {(["base", "flags"] as const).map((k) => (
+                  <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                    className={`rounded-lg border px-2 py-1 text-center text-[12px] font-bold leading-snug transition ${tab === k ? "border-ink bg-ink !text-white" : "border-line bg-white text-ink"}`}>
+                    {k === "base" ? "地点信息" : "进入条件"}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {tab === "base" && (
@@ -379,41 +382,43 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                   </label>
                   <button type="button" className={`${pill} mb-1 shrink-0 !border-danger/40 !text-danger hover:!bg-danger/10`} onClick={() => onDelete(cur)}>删除</button>
                 </div>
-                <div className="rounded-2xl border border-line bg-paper px-2.5 py-2">
-                  <label className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 text-[12px] font-bold text-ink">所属</span>
-                    <select className={`${inp} min-w-0`} value={parentVal} onChange={(e) => {
-                      const p = e.target.value || undefined;
-                      if (wouldCycle(mapRooms, cur, p)) return;
-                      set(cur, { parent: p, order: p ? childrenOf(mapRooms, p).length : undefined, mapId: curMapId });
-                    }}>
-                      <option value="">大地图直属</option>
-                      {parentOpts.filter((x) => x !== cur).map((x) => <option key={x} value={x}>「{pathOf(mapRooms, x).map(nm).join(" › ")}」的下级</option>)}
-                    </select>
-                  </label>
+                <div className="rounded-xl border border-line bg-paper p-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label className="flex min-w-0 flex-[1_1_8rem] items-center gap-1.5">
+                      <span className="shrink-0 text-[12px] font-bold text-ink">所属</span>
+                      <select className={`${inp} min-w-0`} value={parentVal} onChange={(e) => {
+                        const p = e.target.value || undefined;
+                        if (wouldCycle(mapRooms, cur, p)) return;
+                        set(cur, { parent: p, order: p ? childrenOf(mapRooms, p).length : undefined, mapId: curMapId });
+                      }}>
+                        <option value="">大地图直属</option>
+                        {parentOpts.filter((x) => x !== cur).map((x) => <option key={x} value={x}>「{pathOf(mapRooms, x).map(nm).join(" › ")}」的下级</option>)}
+                      </select>
+                    </label>
+                    <button type="button" className={pill} onClick={() => add(cur)}>＋ 下级</button>
+                  </div>
                   {parentVal && !childIsInsideParent(String(r.name || ""), nm(parentVal)) && (
                     <p className="mt-1 text-[11px] leading-snug text-coral">不像「{nm(parentVal)}」的下级。街区、学校、另一栋建筑请改回「大地图直属」。</p>
                   )}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                    <span className="shrink-0 text-[11px] font-bold text-ink-soft">下级</span>
-                    {kids.map((k) => (
-                      <button key={k} type="button" onClick={() => { setSel(k); setTab("base"); }} className="max-w-full truncate rounded-full border border-line bg-paper-2 px-2 py-0.5 text-[11.5px] text-ink hover:border-jade hover:text-jade">{nm(k)}</button>
-                    ))}
-                    <button type="button" className={pill} onClick={() => add(cur)}>+ 下级</button>
-                  </div>
+                  {kids.length > 0 && <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <span className="shrink-0 text-[11px] font-bold text-ink-soft">下级</span>
+                      {kids.map((k) => (
+                        <button key={k} type="button" onClick={() => { setSel(k); setTab("base"); }} className="max-w-full truncate rounded-full border border-line bg-paper-2 px-2 py-0.5 text-[11.5px] text-ink hover:border-jade hover:text-jade">{nm(k)}</button>
+                      ))}
+                  </div>}
                 </div>
                 <label className="block">
                   <span className={lbl}>地点描述 *</span>
-                  <textarea className={`${area} block resize-y leading-relaxed ${String(r.desc ?? "").trim() ? "" : "!border-danger"}`} rows={5} value={String(r.desc ?? "")} placeholder="玩家走进这里时看到的描述" onChange={(e) => set(cur, { desc: e.target.value })} />
+                  <textarea className={`${area} block resize-y leading-normal ${String(r.desc ?? "").trim() ? "" : "!border-danger"}`} rows={4} value={String(r.desc ?? "")} placeholder="玩家走进这里时看到的描述" onChange={(e) => set(cur, { desc: e.target.value })} />
                 </label>
-                <div className="grid gap-2 rounded-2xl border border-line bg-paper px-2.5 py-2">
-                  <div className="min-w-0"><span className={lbl}>背景图（竖版）</span>
+                <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5 rounded-xl border border-line bg-paper p-1.5">
+                  <div className="min-w-0 flex-[2_1_11rem]"><span className={lbl}>背景图（竖版）</span>
                     <ImagePicker
                       value={r.bg}
                       onChange={(bg) => set(cur, { bg })}
                       label="场景图"
                       max={1920}
-                      thumb="aspect-[9/16] h-auto w-14"
+                      thumb="aspect-[9/16] h-auto w-8"
                       scenePortrait
                       platformAssetPurpose="location_scene"
                       aiGen={{
@@ -427,7 +432,7 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                       }}
                     />
                   </div>
-                  <label className="block"><span className={lbl}>背景音乐（走进这里时切换）</span>
+                  <label className="block min-w-0 flex-[1_1_7rem]"><span className={lbl}>背景音乐</span>
                     <select className={inp} value={bgmVal} onChange={(e) => set(cur, { bgm: e.target.value || undefined })}>
                       <option value="">不切换</option>
                       {tracks.map((t) => {
@@ -439,7 +444,7 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                   </label>
                 </div>
                 <label className="flex cursor-pointer items-center gap-2 text-[12px] text-ink">
-                  <input data-author-field="author-field-start-room" type="radio" className="accent-jade" checked={startRoom === cur} onChange={() => commit(allRooms, cur)} />设为开局落脚点<span className="text-ink-soft">（玩家一开局就在这里）</span>
+                  <input data-author-field="author-field-start-room" type="radio" className="accent-jade" checked={startRoom === cur} onChange={() => commit(allRooms, cur)} />设为开局落脚点
                 </label>
               </div>
             )}
@@ -448,37 +453,47 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
               <div className="space-y-1.5">
                 <div className="grid gap-1 sm:grid-cols-2">
                   {([
-                    ["hidden", "先藏起来", "平时不在列表里出现，去过或解锁后才显示"],
-                    ["locked", "需要解锁才能进", "未解锁时玩家进不来；解锁上级地点不会自动解开这里"],
-                    ["noNpcVisit", "人物不会自己走进来", "四处走动的 NPC 不会主动到这里"],
-                    ["inheritEvents", "也显示上级地点的活动", "默认各自独立；勾选后会带上上级可做的事"],
+                    ["hidden", "隐藏地点", "仅在玩家到访或解锁后显示"],
+                    ["locked", "进入前需解锁", "此地点须单独解锁"],
+                    ["noNpcVisit", "禁止 NPC 自主到访", "此地点不纳入 NPC 的自主移动范围"],
+                    ["inheritEvents", "继承上级地点活动", "同时显示上级地点可进行的活动"],
                   ] as const).map(([k, t, d]) => (
-                    <label key={k} className="flex cursor-pointer items-start gap-2 rounded-2xl border border-line bg-paper px-3 py-2 text-[12px] text-ink">
+                    <label key={k} className="flex cursor-pointer items-start gap-2 rounded-2xl border border-line bg-jade/5 px-3 py-2 text-[12px] text-ink">
                       <input type="checkbox" className="mt-0.5 accent-jade" checked={!!r[k]} onChange={(e) => set(cur, { [k]: e.target.checked || undefined })} />
                       <span><b>{t}</b><span className="block text-[11px] text-ink-soft">{d}</span></span>
                     </label>
                   ))}
                 </div>
-                {r.locked && <input className={inp} value={r.lockNote ?? ""} placeholder="上锁提示，如：小阁的门上了铜锁，钥匙不知在谁手里。" onChange={(e) => set(cur, { lockNote: e.target.value || undefined })} />}
-                <div className="space-y-1 rounded-2xl border border-line bg-paper p-2">
-                  <p className="text-[12px] font-bold text-ink">进入条件 <span className="font-normal text-ink-soft">· 下面都满足才能进来</span></p>
-                  {reqs.map((q2, i) => (
-                    <div key={i} className="flex flex-wrap gap-1">
-                      <input className={`${inp} !w-36 font-mono`} value={q2.metric} placeholder="fame / c:属性 / flag:变量" onChange={(e) => setReqs(reqs.map((x, j) => (j === i ? { ...x, metric: e.target.value } : x)))} />
-                      <select className={`${inp} !w-16`} value={reqOp(q2.op)} onChange={(e) => setReqs(reqs.map((x, j) => (j === i ? { ...x, op: reqOp(e.target.value) } : x)))}>
-                        <option value="gte">≥</option><option value="lte">≤</option>
-                      </select>
-                      <input type="number" className={`${inp} !w-20`} value={q2.value} onChange={(e) => setReqs(reqs.map((x, j) => (j === i ? { ...x, value: Number(e.target.value) || 0 } : x)))} />
-                      <input className={`${inp} min-w-0 flex-1`} value={q2.hint} placeholder="提示，如：名气 30" onChange={(e) => setReqs(reqs.map((x, j) => (j === i ? { ...x, hint: e.target.value } : x)))} />
-                      <button className={pill} onClick={() => setReqs(reqs.filter((_, j) => j !== i))} aria-label="删除条件">×</button>
-                    </div>
-                  ))}
+                {r.locked && <input className={inp} value={r.lockNote ?? ""} placeholder="地点未解锁时显示的提示" onChange={(e) => set(cur, { lockNote: e.target.value || undefined })} />}
+                <div className="space-y-1 rounded-2xl border border-line bg-jade/5 p-2">
+                  <p className="text-[12px] font-bold text-ink">准入条件 <span className="font-normal text-ink-soft">· 需满足全部条件</span></p>
+                  {reqs.map((q2, i) => {
+                    const isFlag = q2.metric.startsWith("flag:");
+                    const isLegacy = q2.metric && !isFlag && !conditionMetrics.some(({ key }) => key === q2.metric);
+                    const setMetric = (metric: string) => setReqs(reqs.map((x, j) => (j === i ? { ...x, metric } : x)));
+                    return (
+                      <div key={i} className="flex flex-wrap gap-1">
+                        <select aria-label="依赖项" className={`${inp} min-w-0 flex-1`} value={isFlag ? "flag:" : q2.metric} onChange={(e) => setMetric(e.target.value)}>
+                          <option value="">选择依赖项</option>
+                          {conditionMetrics.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                          <option value="flag:">标记</option>
+                          {isLegacy && <option value={q2.metric}>{q2.metric}（已有依赖项）</option>}
+                        </select>
+                        {isFlag && <input aria-label="标记名" className={`${inp} !w-32`} value={q2.metric.slice(5)} placeholder="输入标记名" onChange={(e) => setMetric(`flag:${e.target.value}`)} />}
+                        <select className={`${inp} !w-16`} value={reqOp(q2.op)} onChange={(e) => setReqs(reqs.map((x, j) => (j === i ? { ...x, op: reqOp(e.target.value) } : x)))}>
+                          <option value="gte">≥</option><option value="lte">≤</option>
+                        </select>
+                        <input type="number" className={`${inp} !w-20`} value={q2.value} onChange={(e) => setReqs(reqs.map((x, j) => (j === i ? { ...x, value: Number(e.target.value) || 0 } : x)))} />
+                        <input className={`${inp} min-w-0 flex-1`} value={q2.hint} placeholder="提示，如：名气 30" onChange={(e) => setReqs(reqs.map((x, j) => (j === i ? { ...x, hint: e.target.value } : x)))} />
+                        <button className={pill} onClick={() => setReqs(reqs.filter((_, j) => j !== i))} aria-label="删除条件">×</button>
+                      </div>
+                    );
+                  })}
                   <div className="flex flex-wrap gap-1.5">
-                    <button className={pill} onClick={() => setReqs([...reqs, { metric: "", op: "gte", value: 1, hint: "" }])}>＋ 条件</button>
-                    {!!reqs.length && <input className={`${inp} min-w-0 flex-1`} value={r.access?.note ?? ""} placeholder="未达标时的说明，如：庵主不许外人入内" onChange={(e) => set(cur, { access: { requires: reqs, note: e.target.value } })} />}
+                    <button className={pill} onClick={() => setReqs([...reqs, { metric: "", op: "gte", value: 1, hint: "" }])}>＋ 添加条件</button>
+                    {!!reqs.length && <input className={`${inp} min-w-0 flex-1`} value={r.access?.note ?? ""} placeholder="未满足条件时显示的提示" onChange={(e) => set(cur, { access: { requires: reqs, note: e.target.value } })} />}
                   </div>
                 </div>
-                <Help>条件键：fame、reputation、stats.<i>x</i>、c:<i>属性id</i>、flag:<i>计数器</i>、at:<i>地点id</i>（正好在此）、in:<i>地点id</i>（在这一枝里）。事件、对话、结局的条件同样可以用 at: / in: 判断玩家在哪一层子地点。</Help>
               </div>
             )}
           </div>
@@ -487,7 +502,7 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
           <EmptyState>这张大地图还没有地点。点「＋ 添加地点」，或从地点库整图导入。</EmptyState>
         )}
         {/* 功能注释：批量生图属于地点区，跨两栏铺开，展开后不挤在窄列表里 */}
-        <div className="sm:col-span-2">{batchPanel}</div>
+        <div className="col-span-full">{batchPanel}</div>
       </div>
       {libPicker}
     </div>

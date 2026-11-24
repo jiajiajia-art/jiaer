@@ -29,6 +29,8 @@ export interface RatingItem {
   is_owner: number;
   user_liked: boolean;
   created_at: string;
+  /** 评论者在该作品中的累计游玩秒数 */
+  play_duration_seconds?: number | string;
   /** 被回复者昵称（根评论无此字段，一级回复为 null） */
   parent_nickname?: string | null;
   /** 被回复的评论ID */

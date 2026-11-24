@@ -7,8 +7,10 @@
 import type { Mod, ModContent } from "./types";
 import entMod from "./ent";
 import { ENT_BILLS, RAW_MEALS, RAW_CARS } from "../game/data";
-import { currentWorldId, currentWorldDeclares } from "./live";
+import { currentWorldId, currentWorldDeclares, currentWorldThemeHint } from "./live";
 import { contractsStarter, projectsStarter, industryStarter, imageCrisisStarter } from "../lib/packStarters";
+import { mealsPackStarter } from "../lib/mealsPackStarter";
+import { imageCrisisSeedContent } from "../lib/imageCrisisSeeds";
 
 const ent = (): ModContent => entMod.content;
 /** 功能注释：仅娱乐圈原版世界才回填娱乐圈数据；其它世界不注入（undefined 会被 registry 跳过） */
@@ -39,9 +41,18 @@ export const entPacks: Mod[] = [
     get projects() { return packBase("projects", () => ent().projects, () => projectsStarter.starter() as ModContent["projects"]); },
     get industry() { return packBase("industry", () => ent().industry, () => industryStarter.starter() as ModContent["industry"]); },
   }),
-  pack("pack-image", "声誉舆情包", "公众形象经营与声誉危机：流言、对立者、公关抉择，口碑随之起落。", {
+  pack("pack-image", "声誉舆情包", "公众形象经营与声誉危机：流言、对立者、公关抉择，口碑随之起落。装上即按题材注入可玩人设与公开内容。", {
     features: { imageCrisis: true },
-    get imageCrisis() { return packBase("imageCrisis", () => ent().imageCrisis, () => imageCrisisStarter.starter() as ModContent["imageCrisis"]); },
+    get imageCrisis() {
+      return packBase("imageCrisis", () => ent().imageCrisis, () => {
+        const hint = currentWorldThemeHint();
+        // 功能注释：优先按当前世界题材出种子；无题材时走通用 starter（现代默认）
+        if (hint.themeCode || hint.themeLabel) {
+          return imageCrisisSeedContent(hint.themeCode, hint.themeLabel) as ModContent["imageCrisis"];
+        }
+        return imageCrisisStarter.starter() as ModContent["imageCrisis"];
+      });
+    },
   }),
   pack("pack-paper", "周报包", "每周一份小报，汇总本周的热点、榜单与你的动向（需要行业数据，已一并附带）。", {
     features: { weeklyPaper: true },
@@ -59,7 +70,8 @@ export const entPacks: Mod[] = [
    * 没挂这个包的世界没有生活开销（世界自己声明了 bills 的除外，如校园的饭卡）。
    * 叠到其他世界上会整份替换该世界的 bills（weekly / monthly / tiers 三键全给，浅合并等同替换）。 */
   pack("pack-living", "生活开销包", "每周吃什么自己选，周日随账单结算；伙食档位、花费与属性影响按本作品建角属性填写。", {
-    get meals() { return packBase("meals", () => RAW_MEALS, () => structuredClone(RAW_MEALS)); },
+    // 功能注释：娱乐圈仍用 RAW_MEALS（含体能/压力等）；其它世界用无娱乐圈字段的通用底稿
+    get meals() { return packBase("meals", () => RAW_MEALS, () => mealsPackStarter()); },
     get bills() { return entOnly(() => ENT_BILLS); },
   }),
   /* 功能注释：头衔玩法包——目录只声明面板；具体头衔写在作品 content.titles，未添加玩法则不出现编辑区 */

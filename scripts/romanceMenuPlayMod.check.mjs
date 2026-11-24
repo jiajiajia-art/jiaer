@@ -1,5 +1,5 @@
 /**
- * 菜单：财务入口改为「玩法 Mod」，按玩法显隐；暗色模式并入游戏设置。
+ * 菜单：支票与账单按玩法显隐，暗色模式和玩法引导位于游戏设置。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,9 +13,10 @@ const shell = readFileSync(join(romance, 'components/GameShell.tsx'), 'utf8');
 const glyphs = readFileSync(join(romance, 'lib/iconGlyphs.tsx'), 'utf8');
 const finance = readFileSync(join(romance, 'components/Finance.tsx'), 'utf8');
 
-test('菜单_财务改名为玩法Mod且按玩法显隐', () => {
-  assert.match(shell, /label="玩法 Mod"/);
-  assert.match(shell, /shouldShowPlayModMenuEntry\(feature\("career"\),\s*worldHas\("bills"\)\)/);
+test('菜单_支票与账单按玩法显隐', () => {
+  assert.match(shell, /label="支票与账单"/);
+  assert.doesNotMatch(shell, /label="玩法 Mod"/);
+  assert.match(shell, /game\.sim\.checks\?\.length \?\? 0\) > 0 \|\| game\.sim\.lastBill/);
   assert.doesNotMatch(shell, /label="财务 ·/);
   assert.doesNotMatch(shell, /财务 · 支票账单/);
 });
@@ -32,17 +33,22 @@ test('游戏设置_含暗色模式开关', () => {
   assert.doesNotMatch(shell, /<SettingBranch[^>]*title="暗色模式"/);
   assert.match(shell, /data-dark-toggle="1"/);
   assert.match(shell, /onClick=\{toggleDarkMode\}/);
-  assert.match(shell, />暗色模式</);
+  assert.match(shell, />暗色模式 <SettingsEnglish>DARK MODE<\/SettingsEnglish></);
 });
 
-test('图标库_菜单项同步玩法Mod且去掉暗色模式', () => {
-  assert.match(glyphs, /"玩法 Mod"/);
+test('图标库_同步支票与账单名称', () => {
+  assert.match(glyphs, /"支票与账单"/);
   assert.doesNotMatch(glyphs, /财务 · 支票账单/);
   assert.doesNotMatch(glyphs, /"暗色模式"/);
 });
 
-test('财务弹窗标题跟菜单玩法Mod对齐', () => {
-  assert.match(finance, /玩法 Mod · 支票与账单/);
+test('财务弹窗标题与菜单一致', () => {
+  assert.match(finance, /title="支票与账单"/);
+});
+
+test('玩法引导位于设置面板底部', () => {
+  assert.match(shell, /onGuide && \(\s*<MenuRow[^>]+label="玩法引导"[^>]+onClick=\{onGuide\}[^>]*\/>\s*\)\}\s*<\/div>/);
+  assert.equal(shell.match(/label="玩法引导"/g)?.length, 1);
 });
 
 test('shouldShowPlayModMenuEntry_主路径与双关', async () => {

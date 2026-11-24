@@ -23,6 +23,7 @@ import { isAdminRole } from '../../utils/userRoles';
 import AdminPublicAvatarManager from '../../components/admin/AdminPublicAvatarManager';
 import AdminLocationLibraryManager from '../../components/admin/AdminLocationLibraryManager';
 import AdminLocationAssetLibraryManager from '../../components/admin/AdminLocationAssetLibraryManager';
+import AdminWritingStylePresets from '../../components/admin/AdminWritingStylePresets';
 import AdminArtStyleManager from '../../components/admin/AdminArtStyleManager';
 import AdminAudioLibraryManager from '../../components/admin/AdminAudioLibraryManager';
 import AdminPlayModManager from '../../components/admin/AdminPlayModManager';
@@ -54,6 +55,7 @@ type OperatorTab =
   | 'locations'
   | 'locationAssets'
   | 'audioLibrary'
+  | 'writingStylePresets'
   | 'artStyles'
   | 'components'
   | 'aiModelCenter'
@@ -84,7 +86,8 @@ const resolveOperatorTab = (pathname: string): OperatorTab => {
   if (pathname.startsWith('/operator/avatars')) return 'avatars';
   if (pathname.startsWith('/operator/location-assets')) return 'locationAssets';
   if (pathname.startsWith('/operator/audio-library')) return 'audioLibrary';
-  if (pathname.startsWith('/operator/art-styles')) return 'artStyles';
+  if (pathname.startsWith('/operator/writing-style-presets')) return 'writingStylePresets';
+  if (pathname.startsWith('/operator/art-styles')) return 'writingStylePresets';
   if (pathname.startsWith('/operator/locations')) return 'locations';
   if (pathname.startsWith('/operator/components') || pathname.startsWith('/operator/play-mods')) return 'components';
   if (pathname.startsWith('/operator/ai-model-center')) return 'aiModelCenter';
@@ -269,10 +272,19 @@ const OperatorPanel: React.FC = () => {
             {!isLoading && activeTab === 'reports' ? <OperatorReports /> : null}
             {activeTab === 'withdraw' ? <WithdrawAdminManager /> : null}
             {activeTab === 'avatars' ? <AdminPublicAvatarManager /> : null}
-            {activeTab === 'locations' ? <AdminLocationLibraryManager /> : null}
-            {activeTab === 'locationAssets' ? <AdminLocationAssetLibraryManager /> : null}
+            {activeTab === 'locations' ? (
+              <>
+                <AdminLocationLibraryManager />
+                <AdminLocationAssetLibraryManager />
+              </>
+            ) : null}
             {activeTab === 'audioLibrary' ? <AdminAudioLibraryManager /> : null}
-            {activeTab === 'artStyles' ? <AdminArtStyleManager /> : null}
+            {activeTab === 'writingStylePresets' ? (
+              <>
+                <AdminWritingStylePresets />
+                <AdminArtStyleManager />
+              </>
+            ) : null}
             {activeTab === 'components' ? <AdminPlayModManager /> : null}
             {!isLoading && activeTab === 'promotions' ? (
               <PromotionAdminManager onRefreshCounts={refreshPromotionPendingReviewCount} />
@@ -294,7 +306,12 @@ const OperatorPanel: React.FC = () => {
             {activeTab === 'appeals' ? <ContentAppealAdminManager /> : null}
             {activeTab === 'publishQueue' ? <PublishReviewAdminManager /> : null}
             {activeTab === 'messages' && messagesView === 'announcements' ? <MessageAnnouncementsHubPanel /> : null}
-            {activeTab === 'messages' && messagesView === 'feedback' ? <SiteFeedbackAdminManager /> : null}
+            {activeTab === 'messages' && messagesView === 'feedback' ? (
+              <>
+                <SiteFeedbackAdminManager />
+                <GameIssueAdminManager />
+              </>
+            ) : null}
             {activeTab === 'messages' && messagesView === 'direct' ? <OperatorDirectMessageAdminManager /> : null}
             {activeTab === 'businessCoop' ? <BusinessCoopAdminManager /> : null}
             {activeTab === 'gameIssues' ? <GameIssueAdminManager /> : null}

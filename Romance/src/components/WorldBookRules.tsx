@@ -103,7 +103,7 @@ export function WorldBookDepsPicker({
   );
 }
 
-export default function WorldBookRules({ e, onChange, npcs, rooms, groups, requireDeps }: {
+export default function WorldBookRules({ e, onChange, npcs, rooms, groups, requireDeps, includeModeAndOrder = false }: {
   e: WorldBookEntry;
   onChange: (p: Partial<WorldBookEntry>) => void;
   npcs: Opt[];
@@ -111,10 +111,25 @@ export default function WorldBookRules({ e, onChange, npcs, rooms, groups, requi
   groups: string[];
   /** @deprecated 地点/人物已可选；保留参数以免旧调用报错，忽略 */
   requireDeps?: boolean;
+  includeModeAndOrder?: boolean;
 }) {
   return (
-    <div className="grid gap-1.5 sm:grid-cols-2">
-      <WorldBookDepsPicker e={e} onChange={onChange} npcs={npcs} rooms={rooms} requireDeps={requireDeps} />
+    <div className="grid grid-cols-2 gap-2">
+      {includeModeAndOrder ? (
+        <>
+          <div className="col-span-2"><WorldBookModePills e={e} onChange={onChange} /></div>
+          <label className="min-w-0">
+            <span className={lab}>顺序</span>
+            <input type="number" className={field} value={e.order ?? 100} onChange={(x) => onChange({ order: Number(x.target.value) || 0 })} />
+          </label>
+          <label className="min-w-0">
+            <span className={lab}>概率（%）</span>
+            <input type="number" min={0} max={100} className={field} value={e.probability ?? 100} onChange={(x) => onChange({ probability: Math.min(100, Math.max(0, Number(x.target.value) || 0)) })} />
+          </label>
+        </>
+      ) : (
+        <div className="col-span-2"><WorldBookDepsPicker e={e} onChange={onChange} npcs={npcs} rooms={rooms} requireDeps={requireDeps} /></div>
+      )}
       <label className="block">
         <span className={lab}>有效期（轮）</span>
         <input type="number" min={0} max={99} className={field} value={e.duration ?? ""} placeholder="只在命中的这一轮"
@@ -125,11 +140,16 @@ export default function WorldBookRules({ e, onChange, npcs, rooms, groups, requi
         <input type="number" min={1} max={1000} className={field} value={e.weight ?? 100}
           onChange={(x) => { const n = Math.max(1, Math.min(1000, Math.trunc(Number(x.target.value) || 100))); onChange({ weight: n === 100 ? undefined : n }); }} />
       </label>
-      <label className="block sm:col-span-2">
+      <label className="col-span-2 block">
         <span className={lab}>互斥组（同组只注入一条）</span>
         <input className={field} list="wb-groups" value={e.group ?? ""} placeholder="如：掌门身份" onChange={(x) => onChange({ group: x.target.value.trim() ? x.target.value : undefined })} />
       </label>
       <datalist id="wb-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+      {includeModeAndOrder && (
+        <div className="col-span-2 mt-1 border-t border-line pt-2">
+          <WorldBookDepsPicker e={e} onChange={onChange} npcs={npcs} rooms={rooms} requireDeps={requireDeps} />
+        </div>
+      )}
     </div>
   );
 }

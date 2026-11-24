@@ -456,7 +456,7 @@ export function coerceWorldGenSingleAge(raw: unknown): number | null {
 
 function explicitEraYear(text: string): number | null {
   const years = new Set<number>();
-  for (const m of text.matchAll(/(?<!\d)(1[89]\d{2}|20\d{2}|21\d{2})(?!\d)\s*年?/g)) years.add(Number(m[1]));
+  for (const m of text.matchAll(/(?<!\d)(\d{3,4})(?!\d)\s*年|(?<!\d)(1[89]\d{2}|20\d{2}|21\d{2})(?!\d)/g)) years.add(Number(m[1] ?? m[2]));
   return years.size === 1 ? [...years][0]! : null;
 }
 
@@ -486,7 +486,7 @@ export function alignWorldGenAgesAndStartDate(patch: Rec, ctx?: WorldGenRefConte
 
 /**
  * 功能注释：人物写出后回填线路——hero 必须是有效人物 id，room 必须是有效地点 id；
- * 一人只当一条线路主角；对不上的线路依次分给未占用人物，人物不够才丢弃；用完即删 npc.pathId 辅助字段。
+ * 一人只当一条线路主角；无预设的线路保留给玩家建角；用完即删 npc.pathId 辅助字段。
  */
 export function fillWorldGenPaths(patch: Rec, ctx?: WorldGenRefContext): Rec {
   if (!Array.isArray(patch.npcs)) return patch;
@@ -504,15 +504,14 @@ export function fillWorldGenPaths(patch: Rec, ctx?: WorldGenRefContext): Rec {
     delete next.pathId;
     return next;
   });
-  if (!Array.isArray(rawPaths)) return out;
+  if (!Array.isArray(rawPaths) || rawPaths.length === 0) return out;
   const filled: Rec[] = [];
   const pathRows = objList(rawPaths);
-  // 功能注释：一个人物只当一条线路的主角；按「显式 hero → npc.pathId → 简介里提到的名字」三轮分配，
-  // 前一轮占用的人物后一轮不再用，避免多条线路挂同一人或被简介里顺带提到的配角抢走
+  // 显式 hero 优先，其次使用人物明确声明的 pathId。空 hero 表示玩家自建。
   const used = new Set<string>();
   const heroes: (Rec | undefined)[] = pathRows.map(() => undefined);
   const take = (i: number, n: Rec | undefined) => {
-    if (!n || heroes[i]) return;
+    if (!n || heroes[i] || pathRows[i]?.hero === "" || pathRows[i]?.heroCustom) return;
     const id = asTrimmedString(n.id);
     if (!id || used.has(id)) return;
     heroes[i] = n;
@@ -526,23 +525,17 @@ export function fillWorldGenPaths(patch: Rec, ctx?: WorldGenRefContext): Rec {
     const pid = asTrimmedString(p.id);
     if (pid) take(i, npcs.find((n) => asTrimmedString(n.pathId) === pid && !used.has(asTrimmedString(n.id))));
   });
-  pathRows.forEach((p, i) => {
-    const blob = [p.name, p.about, p.blurb, p.tag].map((x) => asTrimmedString(x)).join("\n");
-    take(i, npcs.find((n) => asTrimmedString(n.name) && !used.has(asTrimmedString(n.id)) && blob.includes(asTrimmedString(n.name))));
-  });
-  // 功能注释：仍没主角的线路依次分给未占用的人物，人物不够时才丢弃，避免第 1 次写好的线路骨架整批消失
-  pathRows.forEach((_, i) => {
-    take(i, npcs.find((n) => !used.has(asTrimmedString(n.id))));
-  });
   for (let i = 0; i < pathRows.length; i += 1) {
     const p = pathRows[i]!;
     const hero = heroes[i];
-    if (!hero) continue;
     const room =
       resolveWorldGenRoomId(p.room, rooms)
-      || resolveWorldGenRoomId(hero.home, rooms)
+      || resolveWorldGenRoomId(hero?.home, rooms)
       || fallbackRoom;
-    const row: Rec = { ...p, hero: asTrimmedString(hero.id) };
+    const row: Rec = { ...p };
+    if (hero) row.hero = asTrimmedString(hero.id);
+    else if (p.hero === "" || Object.prototype.hasOwnProperty.call(p, "hero")) row.hero = "";
+    else delete row.hero;
     if (room) row.room = room;
     else delete row.room;
     filled.push(row);

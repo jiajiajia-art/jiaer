@@ -4,6 +4,8 @@
  * （预设正文本身也声明了这一点），因此本预设放在系统提示最前，作者设定在其后覆盖。
  */
 
+import { DEFAULT_SAMPLING } from "../sampling";
+
 export type StylePresetPrompt = { id: string; name: string; content: string; enabled: boolean; /** 仅当模型名包含该串时注入 */ modelMatch?: string };
 export type StylePreset = {
   id: string;
@@ -19,8 +21,8 @@ export const BASE_STYLE_PRESET: StylePreset = {
   "id": "mwi3x6ajdtfh6e",
   "name": "官方推荐 · DeepSeek 剧情写作",
   "config": {
-    "temperature": 0.8,
-    "topP": 0.9,
+    "temperature": DEFAULT_SAMPLING.temperature,
+    "topP": DEFAULT_SAMPLING.top_p,
     "maxTokens": 8192,
     "contextLength": 50,
     "contextTokenBudget": 32768

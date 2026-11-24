@@ -5,7 +5,7 @@ import { modeOf } from "../game/worldbookPick";
 import { asTrimmedString } from "../lib/asTrimmedString";
 import { keywordTexts } from "../lib/worldBookKeywords";
 import { blankWorldBookEntry, withWorldBookDeps } from "../lib/worldBookDeps";
-import WorldBookRules, { WorldBookModePills, wbBadges } from "./WorldBookRules";
+import WorldBookRules, { wbBadges } from "./WorldBookRules";
 import { AuditBadge, AuditBar, AuditList, auditDomId } from "./EditorKit";
 import { auditStory, issuesAt } from "../game/refAudit";
 
@@ -44,13 +44,13 @@ function normalize(raw: unknown): WorldBookEntry[] {
   });
 }
 
-export default function ModWorldBookEditor({ value, onChange, npcs = [], rooms = [] }: { value?: WorldBookEntry[]; onChange: (v?: WorldBookEntry[]) => void; npcs?: { id: string; name: string }[]; rooms?: { id: string; name: string }[] }) {
+export default function ModWorldBookEditor({ value, onChange, open, setOpen, npcs = [], rooms = [] }: { value?: WorldBookEntry[]; onChange: (v?: WorldBookEntry[]) => void; open: string | null; setOpen: (id: string | null) => void; npcs?: { id: string; name: string }[]; rooms?: { id: string; name: string }[] }) {
   const list = value ?? [];
-  const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const file = useRef<HTMLInputElement>(null);
   // 功能注释：草稿审计——绑定的人物/地点只认本作品传入的列表；列表为空时任何绑定都报「已不存在」，不借内置世界放行
   const audit = auditStory({ draft: true, worldBook: list, npcIds: npcs.map((n) => n.id), roomIds: rooms.map((r) => r.id), itemIds: [] });
+  const issues = audit.issues.filter((issue) => issue.at?.startsWith("wb:"));
   const groups = Array.from(new Set(list.map((e) => asTrimmedString(e.group)).filter(Boolean)));
   const commit = (next: WorldBookEntry[]) => onChange(next.length ? next : undefined);
   const set = (id: string, p: Partial<WorldBookEntry>) => commit(list.map((e) => (e.id === id ? { ...e, ...p } : e)));
@@ -72,20 +72,17 @@ export default function ModWorldBookEditor({ value, onChange, npcs = [], rooms =
       <p className="wg-field-help text-[11px] leading-relaxed text-ink-soft">
         一条设定写一遍即可。最近对话里出现关键词才发给 AI；地点和人物只用来收窄场合，人在场不会单独点亮条目。每回合都要带上的铁律请写成「每轮全局」，或写进「①基础 · 系统提示词」。
       </p>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button className={btn} onClick={() => { const e = blankWorldBookEntry((list[list.length - 1]?.order ?? 90) + 10); commit([...list, e]); setOpen(e.id); }}>＋ 添加条目</button>
-        <span className="wg-json-io inline-flex flex-wrap gap-1.5">
+      <div className="wg-json-io flex flex-wrap gap-1.5">
           <button className={btn} onClick={() => file.current?.click()}>导入</button>
           <button className={btn} disabled={!list.length} onClick={() => {
             const url = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: "application/json" }));
             Object.assign(document.createElement("a"), { href: url, download: "worldbook.json" }).click();
             URL.revokeObjectURL(url);
           }}>导出</button>
-        </span>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => importFile(e.target.files?.[0])} />
       </div>
+      <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => importFile(e.target.files?.[0])} />
       {err && <p className="text-[11px] text-coral">{err}</p>}
-      {list.length > 0 && <AuditBar issues={audit.issues.filter((x) => x.at?.startsWith("wb:"))} onJump={(at) => setOpen(at.slice(3))} />}
+      {issues.length > 0 && <AuditBar issues={issues} onJump={(at) => setOpen(at.slice(3))} />}
       {!list.length && (
         <p className="wg-story-empty rounded-xl px-3 py-3 text-center text-[12px] text-ink-soft">
           还没有条目 · 可写地图规则、势力背景、节日习俗等
@@ -115,17 +112,15 @@ export default function ModWorldBookEditor({ value, onChange, npcs = [], rooms =
               <div className="space-y-1.5 border-t border-line px-2.5 py-2">
                 <AuditList issues={issuesAt(audit, `wb:${e.id}`)} />
                 <input className={inp} value={title} onChange={(x) => set(e.id, { title: x.target.value })} placeholder="名称" />
-                <WorldBookModePills e={e} onChange={(p) => set(e.id, p)} />
                 <input className={inp} value={keys.join("，")} disabled={modeOf(e) === "constant"}
                   onChange={(x) => set(e.id, { keywords: x.target.value.split(/[,，、]/).map((s) => s.trim()).filter(Boolean) })}
                   placeholder="关键词，用逗号分隔（正文会出现的词）" />
                 <textarea className={inp} rows={4} value={body} onChange={(x) => set(e.id, { content: x.target.value })} placeholder="设定正文" />
-                <div className="grid grid-cols-2 gap-1.5 text-[11px] text-ink-soft">
-                  <label>顺序<input type="number" className={inp} value={e.order ?? 100} onChange={(x) => set(e.id, { order: Number(x.target.value) || 0 })} /></label>
-                  <label>概率%<input type="number" min={0} max={100} className={inp} value={e.probability ?? 100} onChange={(x) => set(e.id, { probability: Math.min(100, Math.max(0, Number(x.target.value) || 0)) })} /></label>
-                </div>
-                <WorldBookRules e={e} onChange={(p) => set(e.id, p)} npcs={npcs} rooms={rooms} groups={groups} />
                 <p className="text-right text-[10.5px] text-ink-soft">{body.length} 字</p>
+                <fieldset className="min-w-0 rounded-lg border border-line px-2.5 pb-2.5">
+                  <legend className="px-1 text-[11.5px] font-bold text-ink">注入规则</legend>
+                  <WorldBookRules e={e} onChange={(p) => set(e.id, p)} npcs={npcs} rooms={rooms} groups={groups} includeModeAndOrder />
+                </fieldset>
               </div>
             )}
           </div>

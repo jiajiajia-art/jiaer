@@ -2432,9 +2432,9 @@ const Home: React.FC = () => {
                         }}
                     />
                 </div>
+                <FooterArea />
             </div>
 
-            <FooterArea />
             <FloatingJoinGroup />
 
             {/* 绛惧埌鎻愮ず寮圭獥 */}

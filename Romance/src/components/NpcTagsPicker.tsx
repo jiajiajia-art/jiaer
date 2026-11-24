@@ -7,7 +7,7 @@ import { Modal } from "./ui";
 
 const chip = (on: boolean) =>
   `rounded-full border px-2 py-0.5 text-[11px] font-semibold transition ${
-    on ? "border-jade/50 bg-jade/15 text-jade" : "border-line bg-paper text-ink-soft hover:border-jade/40 hover:text-ink"
+    on ? "border-[#9d263d] bg-[#9d263d] text-[#ffffff]" : "border-line bg-paper text-ink-soft hover:border-jade/40 hover:text-ink"
   }`;
 
 export default function NpcTagsPicker({
@@ -41,30 +41,27 @@ export default function NpcTagsPicker({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-full min-w-0 items-start gap-2 rounded-lg border border-line bg-paper-2 px-2.5 py-2 text-left transition hover:border-jade/50"
+        className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 py-2 text-left transition hover:border-jade/50 focus-visible:outline-2 focus-visible:outline-jade"
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <span className="min-w-0 flex-1">
-          <span className="block text-[12px] font-semibold text-ink">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="shrink-0 text-[12px] font-semibold text-ink">
             人物标签
             {selected.length > 0 ? <span className="ml-1 font-bold text-jade">{selected.length}</span> : null}
           </span>
-          <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-soft">
-            影响私聊口吻 · {voiceHint}
-          </span>
-          {selected.length > 0 && (
-            <span className="mt-1.5 flex flex-wrap gap-1">
+          {selected.length > 0 ? (
+            <span className="flex min-w-0 flex-wrap gap-1">
               {selected.slice(0, 6).map((t) => (
-                <span key={t} className={chip(true)}>{t}</span>
+                <span key={t} className="max-w-full truncate rounded-full bg-jade/10 px-2 py-0.5 text-[11px] font-medium text-ink">{t}</span>
               ))}
               {selected.length > 6 && (
                 <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-soft">+{selected.length - 6}</span>
               )}
             </span>
-          )}
+          ) : <span className="text-[11px] text-ink-soft">选择标签</span>}
         </span>
-        <span aria-hidden className="mt-0.5 shrink-0 text-[13px] text-ink-soft">›</span>
+        <span aria-hidden className="shrink-0 text-[14px] leading-none text-ink-soft">›</span>
       </button>
 
       {open && (

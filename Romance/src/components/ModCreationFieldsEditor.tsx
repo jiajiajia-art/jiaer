@@ -20,8 +20,8 @@ import {
 /* 模组编辑器 · 建角字段（统一列表）：
  * 系统四项（姓名/性别/年龄/生日）→ 开局资金（货币）→ 自定义数值/货币/文本/单选/日期。
  * 对创作者不再拆「属性」「字段」「开局资金」三块；单一「＋ 添加」选类型。 */
-const inp = "min-w-0 w-full rounded-lg border border-line bg-paper px-2 py-1 text-[12.5px] text-ink outline-none focus:border-jade";
-const btn = "rounded-full border border-line bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-ink transition hover:border-jade hover:text-jade disabled:opacity-40";
+const inp = "min-w-0 w-full rounded-xl border border-line/80 bg-paper px-3 py-2 text-[13px] text-ink shadow-[inset_0_1px_2px_rgb(0_0_0/3%)] outline-none transition placeholder:text-ink-soft/70 focus:border-jade focus:ring-2 focus:ring-jade/10";
+const btn = "rounded-full border border-line bg-paper px-3 py-1.5 text-[11.5px] font-semibold text-ink transition hover:border-jade hover:text-jade disabled:opacity-40";
 const TYPE_LABEL: Record<CreationFieldType | "date" | "currency", string> = {
   text: "文本", textarea: "长文本", select: "下拉", number: "数值", radio: "单选", date: "日期", currency: "货币",
 };
@@ -123,7 +123,7 @@ export function OptFxEditor({ value, onChange, attrs, npcs, statLabels }: {
   );
 }
 
-export default function ModCreationFieldsEditor({ creation, backgrounds, onChange, attrs = [], npcs = [], statLabels = {}, startMoney, moneyLabel, focusAuthorField, onAttrs, onStartMoney, onMoneyLabel }: {
+export default function ModCreationFieldsEditor({ creation, backgrounds, onChange, attrs = [], npcs = [], statLabels = {}, startMoney, moneyLabel, focusAuthorField, onAttrs, onStartMoney, onMoneyLabel, factionSettings, factionCount = 0, relationshipSettings }: {
   creation?: CreationCopy; backgrounds?: Option[];
   onChange: (p: { creation: CreationCopy }) => void;
   attrs?: AttrDef[]; npcs?: { id: string; name: string }[]; statLabels?: Partial<Record<StatKey, string>>;
@@ -136,6 +136,9 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
   onAttrs?: (v?: AttrDef[]) => void;
   onStartMoney?: (v: number | undefined) => void;
   onMoneyLabel?: (v: string | undefined) => void;
+  factionSettings?: React.ReactNode;
+  factionCount?: number;
+  relationshipSettings?: React.ReactNode;
 }) {
   const cc = creation ?? {};
   const [open, setOpen] = useState<string | null>(null);
@@ -180,37 +183,37 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
         key={key}
         data-author-field={opts?.authorField}
         tabIndex={opts?.authorField ? -1 : undefined}
-        className={`rounded-xl border bg-paper transition ${opts?.flash ? "border-coral ring-2 ring-coral/45 shadow-[0_0_0_3px_color-mix(in_srgb,var(--coral)_18%,transparent)]" : "border-line"}`}
+        className={`overflow-hidden rounded-xl border bg-paper transition ${opts?.flash ? "border-coral ring-2 ring-coral/45 shadow-[0_0_0_3px_color-mix(in_srgb,var(--coral)_18%,transparent)]" : "border-line/80"}`}
       >
-        <div className="flex items-center gap-2 px-3 py-2.5">
+        <div className="flex min-h-10 items-center gap-1.5 px-3">
           {hasBody ? (
-            <button type="button" onClick={() => setOpen(isOpen ? null : id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-              <span className="text-[13px] font-semibold text-ink">{title}</span>
-              <span className="rounded-full bg-paper-2 px-2 py-0.5 text-[10.5px] text-ink-soft">{type}</span>
+            <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : id)} className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 text-left">
+              <span className="truncate text-[13px] font-semibold text-ink" title={title}>{title}</span>
+              <span className="shrink-0 rounded-full bg-[#f8eeee] px-1.5 py-0.5 text-[10px] text-ink-soft">{type}</span>
               {badges}
-              <span className={`ml-auto text-ink-soft transition ${isOpen ? "rotate-180" : ""}`}><IconChevronDown size={12} /></span>
+              <span className={`ml-auto shrink-0 text-ink-soft transition ${isOpen ? "rotate-180" : ""}`}><IconChevronDown size={12} /></span>
             </button>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
-              <span className="text-[13px] font-semibold text-ink">{title}</span>
-              <span className="rounded-full bg-paper-2 px-2 py-0.5 text-[10.5px] text-ink-soft">{type}</span>
+              <span className="truncate text-[13px] font-semibold text-ink" title={title}>{title}</span>
+              <span className="shrink-0 rounded-full bg-[#f8eeee] px-1.5 py-0.5 text-[10px] text-ink-soft">{type}</span>
               {badges}
             </div>
           )}
           {extra}
         </div>
-        {isOpen && <div className="space-y-2.5 border-t border-line px-3 py-3">{children}</div>}
+        {isOpen && <div className="space-y-3 border-t border-line/80 px-4 py-4">{children}</div>}
       </div>
     );
   };
   const Badge = ({ tone, children }: { tone: "gold" | "soft" | "jade"; children: string }) => (
-    <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${tone === "gold" ? "bg-gold/15 text-gold" : tone === "jade" ? "bg-jade/10 text-jade" : "bg-line/50 text-ink-soft"}`}>{children}</span>
+    <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${tone === "gold" ? "bg-[#fbf3df] text-[#c39228]" : tone === "jade" ? "bg-jade/10 text-jade" : "bg-[#eef0f2] text-ink-soft"}`}>{children}</span>
   );
   const lbl = "mb-0.5 block text-[11px] text-ink-soft";
 
   const fieldNote = (id: string) => (
     <label className="block">
-      <span className={lbl}>创作者备注（显示在玩家建角对应字段下方）</span>
+      <span className={lbl}>创作者说明（选填，玩家建角时可见）</span>
       <input className={inp} maxLength={200} value={cc.fieldNotes?.[id] ?? ""} onChange={(e) => {
         const notes = { ...cc.fieldNotes };
         if (e.target.value) notes[id] = e.target.value;
@@ -248,14 +251,7 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-start gap-2">
-        <p className="text-[12px] font-bold text-ink">建角字段 · 玩家角色（主角）</p>
-        <details className="min-w-0 text-[11px] text-ink-soft">
-          <summary aria-label="建角字段说明" className="grid h-5 w-5 cursor-pointer list-none place-items-center rounded-full border border-line font-bold text-ink">?</summary>
-          <p className="mt-1">这里设置玩家开局填写的内容。NPC 在「② 角色」配置。玩家必填指开局填写，创作者必填指发布前设置。</p>
-        </details>
-      </div>
+    <div className="space-y-1.5">
       {cc.playerNote && <label className="block">
         <span className={lbl}>旧版全局备注</span>
         <textarea className={inp} rows={2} value={cc.playerNote} maxLength={200}
@@ -269,7 +265,7 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
           row(b.k, b.k, b.label, TYPE_LABEL[b.type],
             <><Badge tone="soft">系统字段</Badge><Badge tone="gold">玩家必填</Badge>{c.value ? <Badge tone="soft">{c.locked ? "已锁定" : "有预设"}</Badge> : null}</>, <>
             {configurable && <>
-            <div className="space-y-1.5">
+            <div className="space-y-2.5">
               {/* 功能注释：系统四项名称固定。姓名 / 性别只配预设默认值，可锁定；年龄 / 生日另填预设 */}
               {b.k === "name" ? (
                 <label><span className={lbl}>预设姓名（玩家开局默认，留空 = 随机起名）</span>
@@ -345,6 +341,7 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
               />
             </label>
           </div>
+          {fieldNote("startMoney")}
         </>,
         undefined,
         { authorField: "author-field-start-money", flash: flashMoney })}
@@ -431,6 +428,9 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
         </>,
           <button type="button" className="px-1 text-ink-soft hover:text-coral" onClick={() => setFields(fields.filter((x) => x.id !== f.id))} aria-label="删除"><IconClose size={14} /></button>)
       ))}
+
+      {factionSettings && row("factionSettings", "factionSettings", "势力", factionCount ? `${factionCount} 个` : "可选", null, <>{fieldNote("factionSettings")}{factionSettings}</>)}
+      {relationshipSettings && row("relationshipSettings", "relationshipSettings", "关系玩法", "剧本规则", null, <>{fieldNote("relationshipSettings")}{relationshipSettings}</>)}
 
       {picking ? (
         <div className="rounded-xl border border-jade/40 bg-jade/5 p-3">

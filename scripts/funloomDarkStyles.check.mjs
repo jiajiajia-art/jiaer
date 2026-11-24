@@ -468,7 +468,7 @@ test('StGameCreate_应对齐图1世界观设定暗色卡风格', () => {
   assert.match(css, /--st-surface:\s*(?:#1A1A1A|var\(--|color-mix\()/);
   assert.match(css, /--st-input:\s*(?:#1C1C1E|var\(--|color-mix\()/);
   assert.match(css, /--st-accent-deep:\s*(?:#8E2135|var\(--|color-mix\()/);
-  assert.match(css, /\.pageRoot\s*\{[\s\S]*?background:\s*var\(--st-ink\)|#000000/);
+  assert.match(css, /\.pageRoot\s*\{[\s\S]*?background:\s*var\(--color-bg\)/);
   assert.match(css, /\.pageRoot\s*\{[\s\S]*?max-width:\s*none/);
   assert.doesNotMatch(css, /max-width:\s*1920px/);
   assert.doesNotMatch(css, /#fb5b67|--st-paper:\s*#ffffff/);

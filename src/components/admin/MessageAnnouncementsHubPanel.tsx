@@ -1,35 +1,13 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../../store/useAuthStore';
-import { isAdminRole } from '../../utils/userRoles';
+import React, { useEffect, useState } from 'react';
+import announcementApi from '../../api/announcement/announcementApi';
+import type { AnnouncementSection, AnnouncementSummary } from '../../api/announcement/announcement.type';
 import styles from './CustomerServiceAdmin.module.css';
-
-/** 功能注释：消息中心「公告」Tab；完整编辑仍在管理端公告页，避免拆散 AdminPanel 大块 UI */
+const empty = (): AnnouncementSection => ({ subtitle: '', body: '' });
 const MessageAnnouncementsHubPanel: React.FC = () => {
-  const navigate = useNavigate();
-  const isAdmin = isAdminRole(useAuthStore((state) => state.user?.user?.role));
-
-  return (
-    <div className={styles.panel} data-customer-service="announcements-hub">
-      <div className={styles.card}>
-        <div className={styles.badge}>消息中心</div>
-        <h2 className={styles.title}>全员公告</h2>
-        <p className={styles.desc}>
-          公告面向所有用户。定向通知请改用「定向站内信」；工单回复请用「意见反馈」。
-        </p>
-        {isAdmin ? (
-          <>
-            <p className={styles.desc}>完整的草稿、发布与历史记录仍在管理端公告编辑器中。</p>
-            <button type="button" className={styles.btn} onClick={() => navigate('/admin')}>
-              打开公告编辑器
-            </button>
-          </>
-        ) : (
-          <p className={styles.desc}>当前账号为运营角色，全员公告需由管理员在管理端发布。</p>
-        )}
-      </div>
-    </div>
-  );
-};
-
-export default MessageAnnouncementsHubPanel;
+  const [history, setHistory] = useState<AnnouncementSummary[]>([]); const [title, setTitle] = useState(''); const [sections, setSections] = useState<AnnouncementSection[]>([empty()]); const [id, setId] = useState<number | null>(null); const [busy, setBusy] = useState(false); const [note, setNote] = useState('');
+  const open = async (key: number) => { const r = await announcementApi.getAdminDetail(key); const x = r.data?.data; if (x) { setId(x.id); setTitle(x.title); setSections(x.sections?.length ? x.sections : [empty()]); } };
+  const load = async () => { const r = await announcementApi.getAdminHistory(); const xs = r.data?.data ?? []; setHistory(xs); if (xs[0]) await open(xs[0].id); };
+  useEffect(() => { void load().catch(() => setNote('公告加载失败')); }, []);
+  const save = async (status: 'draft' | 'published') => { if (!title.trim()) return setNote('请填写公告标题'); setBusy(true); try { const payload = { title: title.trim(), sections: sections.filter(x => x.subtitle.trim() || x.body.trim()), status }; if (id && status === 'draft') await announcementApi.update(id, payload); else if (id && status === 'published') await announcementApi.publishCopy(id, { title: payload.title, sections: payload.sections }); else await announcementApi.create(payload); setNote(status === 'published' ? '公告已发布' : '草稿已保存'); await load(); } catch { setNote('保存失败，请检查权限'); } finally { setBusy(false); } };
+  return <div className={styles.panel}><div className={styles.card}><div className={styles.badge}>消息中心</div><h2 className={styles.title}>全员公告</h2><p className={styles.desc}>在运营中心直接编辑、保存草稿、发布公告和查看历史记录。</p><input value={title} onChange={e => setTitle(e.target.value)} placeholder="公告标题" className={styles.input} />{sections.map((s,i)=><div key={i}><input value={s.subtitle} onChange={e=>setSections(xs=>xs.map((x,n)=>n===i?{...x,subtitle:e.target.value}:x))} placeholder="小标题（可选）" className={styles.input}/><textarea value={s.body} onChange={e=>setSections(xs=>xs.map((x,n)=>n===i?{...x,body:e.target.value}:x))} placeholder="公告正文" rows={4} className={styles.textarea}/></div>)}<button className={styles.btn} onClick={()=>setSections(xs=>[...xs,empty()])}>添加段落</button><button className={styles.btn} disabled={busy} onClick={()=>void save('draft')}>保存草稿</button><button className={styles.btn} disabled={busy} onClick={()=>void save('published')}>发布公告</button>{note&&<p className={styles.desc}>{note}</p>}</div><div className={styles.card}><h3 className={styles.title}>历史公告</h3>{history.map(x=><button key={x.id} onClick={()=>void open(x.id)}>{x.title} · {x.status==='published'?'已发布':'草稿'}</button>)}</div></div>;
+}; export default MessageAnnouncementsHubPanel;

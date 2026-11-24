@@ -94,10 +94,10 @@ test('editorImagePrompts_地点只用画面描述_不用进入叙事desc_大地�
 
   const cover = mod.buildWorkCoverPromptParts({
     title: '雾色旅馆',
-    summary: '一座雨夜旅馆里的继承故事',
+    visualDirection: '雨夜旅馆，暖光映在湿漉漉的石阶上',
     protagonistAppearance: '黑色长发的年轻女子，风衣',
   });
-  assert.match(cover.subject, /继承故事/);
+  assert.match(cover.subject, /暖光/);
   assert.match(cover.subject, /黑色长发/);
   assert.match(cover.framing || '', /9:16/);
   assert.doesNotMatch(cover.subject, /9:16/);
@@ -105,8 +105,20 @@ test('editorImagePrompts_地点只用画面描述_不用进入叙事desc_大地�
   assert.doesNotMatch(cover.subject, /雾色旅馆/);
   assert.match(cover.negative, /标题文字/);
   assert.equal(mod.buildWorkCoverPromptParts({}).subject, '');
+  assert.equal(mod.buildWorkCoverPromptParts({ summary: '继承故事' }).subject, '');
+  const titled = mod.buildWorkCoverPromptParts({ title: '  星落之前  ' });
+  assert.equal(titled.initialImageText, '星落之前');
+  const defaultText = mod.applyCoverImageText('夜空', titled.negative, titled.initialImageText, '');
+  assert.match(defaultText.prompt, /星落之前/);
+  const editedText = mod.applyCoverImageText('夜空', titled.negative, '另一行标题', '');
+  assert.match(editedText.prompt, /另一行标题/);
+  assert.doesNotMatch(editedText.prompt, /星落之前/);
+  assert.deepEqual(mod.applyCoverImageText('夜空', titled.negative, '', ''), {
+    prompt: '夜空',
+    negative: titled.negative,
+  });
   assert.equal(mod.buildWorkCoverPrompt({}), '');
-  const bare = mod.buildWorkCoverPromptParts({ summary: '雨夜旅馆' });
+  const bare = mod.buildWorkCoverPromptParts({ visualDirection: '雨夜旅馆' });
   assert.doesNotMatch(mod.composePositivePrompt(bare), /主角外观：/);
 });
 
@@ -142,7 +154,7 @@ test('editorImagePrompts_请求尺寸与提示词构图一致_头像方图_场�
   for (const parts of [
     mod.buildLocationScenePromptParts({ name: 'A', scenePrompt: 'x' }),
     mod.buildWorldMapPromptParts({ name: 'M' }),
-    mod.buildWorkCoverPromptParts({ summary: 's' }),
+    mod.buildWorkCoverPromptParts({ visualDirection: 's' }),
   ]) {
     assert.match(parts.framing || '', /9:16/);
     assert.doesNotMatch(parts.subject, /9:16/);
@@ -264,7 +276,7 @@ test('ImagePicker_打开生图默认不自动跑不自动采用', () => {
 
 test('人物卡保留外观和头像选择，移除独立生图入口', () => {
   const panel = read('components/ModEditorPanel.tsx');
-  assert.match(panel, /外观 · 发型\/面容\/衣着/);
+  assert.match(panel, /外观 · 发型／面容／衣着/);
   assert.doesNotMatch(panel, /（生图用）|生成头像|avatarGenFor/);
   assert.match(panel, /value=\{n\.appearancePrompt/);
   assert.match(panel, /<Avatar src=\{n\.avatar\}/);
@@ -293,21 +305,19 @@ test('大地图与地点_接同一套竖版生图', () => {
   assert.doesNotMatch(rooms, /1792x1024/);
 });
 
-test('作品封面_生图三层_氛围加主角外观_尺寸与9比16一致', () => {
+test('作品封面_主体留空_尺寸与9比16一致', () => {
   const cover = read('components/CoverDiyPanel.tsx');
   assert.match(cover, /buildWorkCoverPromptParts/);
   assert.match(cover, /workTitle/);
-  assert.match(cover, /workSummary/);
+  assert.doesNotMatch(cover, /workSummary|summary:/);
   assert.match(cover, /initialParts: buildWorkCoverPromptParts/);
   assert.match(cover, /size: WORK_COVER_GEN_SIZE/);
   assert.doesNotMatch(cover, /1024x1792/);
   const opening = read('components/ModOpeningEditor.tsx');
   assert.match(opening, /workTitle/);
-  assert.match(opening, /workSummary/);
   assert.match(opening, /imageGen=\{imageGen\}/);
   const panel = read('components/ModEditorPanel.tsx');
   assert.match(panel, /workTitle=\{m\.name\}/);
-  assert.match(panel, /workSummary=\{m\.description\}/);
   assert.match(panel, /imageGen=\{imageGenBinding\}/);
   assert.match(panel, /workImageGenFromParts/);
 });

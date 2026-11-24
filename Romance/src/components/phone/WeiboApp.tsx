@@ -271,7 +271,7 @@ export default function WeiboApp({ onBack }: { onBack: () => void }) {
                 <button onClick={() => setUser(null)} className="absolute left-3 top-2 rounded-full bg-black/20 px-2.5 py-1 text-[13px] text-white">‹ 返回</button>
               </div>
               <div className="bg-white px-4 pb-3">
-                <div className="-mt-9 flex items-end justify-between">
+                <div className="-mt-3 flex items-end justify-between">
                   <span className="rounded-full border-[3px] border-white"><Avatar src={npc?.avatar} name={user.who} size={68} editable={false} /></span>
                   {pid ? (
                     <button onClick={() => commitGame(setFollow(game!, pid, !followed))} className="mb-1 rounded-full border px-4 py-1 text-[13px] font-semibold" style={followed ? { borderColor: "#00000018", color: "#999" } : { borderColor: WB_ORANGE, color: "#fff", background: WB_ORANGE }}>{followed ? "已关注" : "+ 关注"}</button>

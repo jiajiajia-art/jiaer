@@ -67,7 +67,7 @@ import {
   type EditorImagePromptParts,
   type WorkImageGenBinding,
 } from "../lib/editorImagePrompts";
-import { foldLoreFestivalsIntoWorldBook, worldBookMissingDepsErrors } from "../lib/worldBookDeps";
+import { blankWorldBookEntry, foldLoreFestivalsIntoWorldBook, worldBookMissingDepsErrors } from "../lib/worldBookDeps";
 import { DraftRefsContext } from "./draftRefsContext";
 import { buildDraftRefs } from "../lib/draftRefs";
 import { valueSources } from "../game/valueSources";
@@ -152,7 +152,7 @@ import PlotLinesTabs from "./PlotLinesTabs";
 import PhoneAppsEditor from "./PhoneAppsEditor";
 import NavTabsModEditor from "./NavTabsModEditor";
 import type { PlaySlot } from "../lib/types";
-import { Dirty, EmptyState, FieldErr, Help, ScopeBanner, SearchBox, matches, useConfirm } from "./EditorKit";
+import { Dirty, EmptyState, FieldErr, Help, ScopeBanner, useConfirm } from "./EditorKit";
 import { IconCheck, IconRedo, IconSpark, IconUndo, IconVolume, StatusMark } from "../lib/icons";
 
 /* 模组可视化编辑器：无需手写 JSON 即可新建 / 编辑用户模组的常用槽位。
@@ -183,14 +183,13 @@ export function blankMod(kind: ModKind): Mod {
   };
 }
 
-/* 编辑器分组：玩法并入①基础；外观归「⑤ 美化」。
+/* 编辑器分组：玩法并入①基础；外观归「④ 美化」。
  * 功能注释：不再提供「全部」页签与独立「玩法 Mod」页；默认停在「① 基础」。搜索关键词仍可跨分组命中区块。 */
 const GROUPS = [
-  { k: "base", label: "① 基础", hint: "作品封面、名称与简介、系统提示词、时间与推进、头像、建角、人物线路、地点、音乐、已添加的玩法" },
-  { k: "role", label: "② 角色", hint: "开局人物（关系档位由平台统一；表白、婚礼门槛在「① 基础 · 关系玩法」）" },
-  { k: "grow", label: "③ 养成", hint: "养成总开关、日程分类，以及课程、打工、账单、玩法规则、评级、休息等子系统" },
-  { k: "story", label: "④ 剧情", hint: "世界书、固定 / 首次事件、剧情线（主线 · 支线 · 结局）" },
-  { k: "look", label: "⑤ 美化", hint: "手机外观、皮肤美化、开场页外观、底栏样式" },
+  { k: "base", label: "① 基础", hint: "作品封面、名称与简介、系统提示词、时间与推进、头像、建角、地点、音乐、已添加的玩法、底栏 DIY" },
+  { k: "role", label: "② 角色", hint: "开局人物（关系档位由平台统一；表白、婚礼门槛在「① 基础 · 建角 · 关系玩法」）" },
+  { k: "story", label: "③ 推进", hint: "世界书、固定 / 首次事件、剧情线（主线 · 支线 · 结局），以及养成总开关、日程与收支" },
+  { k: "look", label: "④ 美化", hint: "手机外观、皮肤美化、开场页外观" },
   { k: "pack", label: "本包内容", hint: "只列出这个叠加包里实际写了内容的区块；要加别的内容，去其他分组找" },
 ] as const;
 const STEPS = GROUPS.filter((x) => x.k !== "pack");
@@ -212,20 +211,23 @@ function groupFilled(c: Mod["content"], skinOn = false): Record<Exclude<GroupKey
       has(c.startRoom) || has(c.rooms),
       has(c.bgm) || has(c.audioRefs) || has(c.platformAudioRefs),
       has(c.playModInstalls),
+      has(c.navTabs) || has(c.navSize) || NAV_TAB_TERMS.some(({ k }) => !!c.terms?.[k]),
       has(c.travel) || has(c.cars),
       has(c.gigs) || has(c.gigPrices) || has(c.contracts) || has(c.projects) || has(c.industry),
       has(c.imageCrisis) || has(c.weeklyPaper) || has(c.meals) || has(c.pregnancy) || has(c.titles) || has(c.relations),
     ),
     role: n(has(c.npcs), has(c.contacts)),
-    // 功能注释：养成只计总开关与子项；扣费/破产在④结局；开局资金已并进①基础·建角
-    grow: n(isGrowEnabled(c), has(c.trainings), has(c.sideJobs) || has(c.weekendActs), has(c.bills) || has(c.income), has(c.gameRules), has(c.tuning)),
-    story: n(has(c.worldBook), has(c.fixedEvents) || has(c.events), has(c.storylines) || has(c.sidelines) || has(c.endings) || has(c.timeLimit) || has(c.gradeDims) || has(c.tuning?.economy)),
+    story: n(
+      has(c.worldBook), has(c.fixedEvents) || has(c.events),
+      has(c.storylines) || has(c.sidelines) || has(c.endings) || has(c.timeLimit) || has(c.gradeDims) || has(c.tuning?.economy),
+      isGrowEnabled(c), has(c.schedule?.cats), has(c.trainings), has(c.sideJobs) || has(c.weekendActs),
+      has(c.bills), has(c.income), has(c.gameRules), has(c.tuning),
+    ),
     look: n(
       has(c.phoneAppsCfg),
       has(c.theme),
       has(c.opening),
       has(c.lookRules),
-      has(c.navTabs) || has(c.navSize) || NAV_TAB_TERMS.some(({ k }) => !!c.terms?.[k]),
       skinOn,
     ),
   };
@@ -233,40 +235,44 @@ function groupFilled(c: Mod["content"], skinOn = false): Record<Exclude<GroupKey
 const isTextField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || (t.tagName === "INPUT" && !["checkbox", "radio", "button", "range", "color", "file"].includes((t as HTMLInputElement).type)));
 
 /* on：本区块在这个模组里写了内容（「本包内容」视图只列这些） */
-function Section({ g, title, hint, count, children, defaultOpen, on, target }: { g: Exclude<GroupKey, "pack">; title: string; hint?: string; count?: number; children: ReactNode; defaultOpen?: boolean; on?: boolean; target?: string }) {
+function Section({ g, title, hint, count, children, defaultOpen, collapsed, on, target, onAdd, headerControl }: { g: Exclude<GroupKey, "pack">; title: string; hint?: string; count?: number; children: ReactNode; defaultOpen?: boolean; collapsed?: boolean; on?: boolean; target?: string; onAdd?: () => void; headerControl?: ReactNode }) {
   const { cur, q } = useContext(GroupCtx);
   const s = String(q ?? "").trim().toLowerCase();
   // 功能注释：有搜索词时跨分组展示命中项；无搜索时只显示当前分组（本包内容另按 on）
   if (s ? !(title + (hint ?? "")).toLowerCase().includes(s) : cur === "pack" ? !on : cur !== g) return null;
   // 功能注释：当前分组 / 搜索命中 / 本包内容一览时默认展开，避免叠包作者还要逐块点开
-  const open = defaultOpen || !!s || cur === g || cur === "pack";
+  const open = defaultOpen || !!s || (!collapsed && (cur === g || cur === "pack"));
   return (
-    <details data-author-section={target} open={open || undefined} className="group solid-sheet overflow-hidden rounded-2xl border border-line bg-paper transition open:border-line">
-      <summary className="flex cursor-pointer list-none items-start gap-2.5 px-4 py-3 transition hover:bg-paper-2">
+    <details data-author-section={target} open={open || undefined} className="group solid-sheet relative overflow-hidden rounded-2xl border border-line bg-paper transition open:border-line">
+      <summary className={`flex cursor-pointer list-none items-start gap-2.5 px-4 py-3 transition hover:bg-paper-2 ${onAdd ? "pr-28" : ""}`}>
         <span aria-hidden className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${on ? "bg-jade" : "bg-line"}`} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="text-[14px] font-bold text-ink">{title}</span>
-            {!!count && <span className="rounded-full bg-jade/15 px-2 py-px text-[10.5px] font-bold text-jade">{count}</span>}
+            {headerControl}
+            {!!count && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-coral px-1.5 text-[11px] font-black leading-none text-white shadow-sm">{count}</span>}
           </span>
           {hint && <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-soft group-open:whitespace-normal line-clamp-1 group-open:line-clamp-none">{hint}</span>}
         </span>
         <span aria-hidden className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[13px] text-ink-soft transition group-open:rotate-90 group-hover:bg-paper-2">›</span>
       </summary>
-      <div className="space-y-3 border-t border-line/60 px-4 py-4">{children}</div>
+      <div className={children ? "space-y-3 border-t border-line/60 px-4 py-4" : "hidden"}>
+        {onAdd && <button type="button" className="absolute right-4 top-3 rounded-full border border-line bg-paper px-2 py-1 text-[11.5px] font-semibold text-ink" aria-label={`新增${title}条目`} onClick={onAdd}>＋ 新增</button>}
+        {children}
+      </div>
     </details>
   );
 }
 
 const GROUP_KEYS = new Set<string>(GROUPS.map((g) => g.k));
 
-export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onAiChat, onBackToWizard, initialGroup, onLiveChange, onChromeChange, onCommitted, resumeDraftChoice, savedVersionAt: savedVersionAtProp, fluid, localDraftKey }: {
+export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onAiChat, onReturnToBookshelf, initialGroup, onLiveChange, onChromeChange, onCommitted, resumeDraftChoice, savedVersionAt: savedVersionAtProp, fluid, localDraftKey }: {
   initial: Mod;
   isNew: boolean;
   onClose: (savedName?: string, savedId?: string) => void;
   onAiChat?: (m: Mod) => void;
   /** 创作向导第 2 步：返回第 1 步改设定（不放弃当前编辑草稿） */
-  onBackToWizard?: () => void;
+  onReturnToBookshelf?: () => void;
   /**
    * 功能注释：仅「继续填写草稿」后由上层传入；有待选草稿时禁止用它抢先跳到上次填写位置。
    */
@@ -413,6 +419,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
     const boot =
       raw === "ext" || raw === "play" ? "base"
       : raw === "world" || raw === "all" ? "base"
+      : raw === "grow" ? "story"
       : raw;
     if (boot && GROUP_KEYS.has(boot)) return boot as GroupKey;
     return initial.kind === "addon" && Object.keys(initial.content ?? {}).length ? "pack" : "base";
@@ -463,7 +470,6 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
   const [errorsExpanded, setErrorsExpanded] = useState(false);
   /** 功能注释：保存自愈说明（补 id / 停用未挂靠世界书），成功后短时展示，不挡保存 */
   const [healNotes, setHealNotes] = useState<string[]>([]);
-  const [npcQ, setNpcQ] = useState("");
   const [confirm, confirmEl] = useConfirm();
   const dirty = JSON.stringify(m) !== baseline;
   const draftCursor: DraftCursor = {
@@ -486,38 +492,31 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
     if (typeof y === "number" && y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
     markDraftSoftContinue(localDraftId);
   };
-  // 功能注释：入口已选定版本时直接执行，不再二次弹窗
+  // 首屏先判断是否已有续写决定，避免自动恢复前挂载版本选择弹窗。
+  const automaticDraftChoice = resumeDraftChoice
+    ?? (draft.pending && shouldSoftContinueDraft(localDraftId) ? "continue" : null);
   useEffect(() => {
-    if (draftChoiceApplied.current || !resumeDraftChoice || !draft.pending) return;
+    if (draftChoiceApplied.current || !automaticDraftChoice || !draft.pending) return;
     draftChoiceApplied.current = true;
-    if (resumeDraftChoice === "continue") {
+    if (automaticDraftChoice === "continue") {
       const row = draft.restore();
       if (!row) return;
-      applyPendingDraft(row, true);
+      applyPendingDraft(row, resumeDraftChoice === "continue");
       return;
     }
     draft.discard();
     clearDraftSoftContinue(localDraftId);
     setGroup(normalizeGroup(null));
     requestAnimationFrame(() => window.scrollTo(0, 0));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅首屏消费入口选择
-  }, [resumeDraftChoice]);
-  // 功能注释：同标签页编辑中被重挂载时软续写本机草稿，禁止填表中途再弹「要接着哪份写」
-  useEffect(() => {
-    if (draftChoiceApplied.current || resumeDraftChoice || !draft.pending) return;
-    if (!shouldSoftContinueDraft(localDraftId)) return;
-    draftChoiceApplied.current = true;
-    const row = draft.restore();
-    if (!row) return;
-    applyPendingDraft(row, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅首屏软续写
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅消费当前待恢复草稿
+  }, [automaticDraftChoice, draft.pending, resumeDraftChoice]);
   // 功能注释：选完草稿前不把分区报给会话，避免未保存停留位写进作品会话
   useEffect(() => {
     if (draft.pending) return;
     chromeCb.current?.({ group });
   }, [group, draft.pending]);
   const c = m.content;
+  const [openWorldBookEntry, setOpenWorldBookEntry] = useState<string | null>(null);
   // 功能注释：每次写入内容时清掉已下线的「几点几分 / 建角自选开局日期」槽，旧稿打开再保存即对齐新产品约定
   const setC = (p: Partial<Mod["content"]>) => {
     const next = { ...m.content, ...p } as Mod["content"] & {
@@ -854,24 +853,18 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
   };
   const cancel = async () => { if (!dirty || (await confirm("放弃未保存的修改？本机草稿也会一并删除。", { ok: "放弃" }))) { draft.clear(); onClose(savedName, savedId); } };
 
-  /** 功能注释：返回设定向导前，有未保存修改须确认，避免表单白填 */
-  const backToWizard = async () => {
-    if (!onBackToWizard) return;
-    if (dirty && !(await confirm("有未保存的修改，确定返回设定页？本机草稿仍会保留，可稍后恢复。", { ok: "返回设定" }))) return;
-    onBackToWizard();
-  };
-
   const openPreview = () => {
     // 功能注释：预览始终使用当前表单；先检查原始值，不能让 clean/默认值替作者补齐，通过后才清洗并启动。
     if (blockIfRequiredMissing("预览")) return;
     const out = clean();
-    const { fatal, warnings } = assessAuthorPreview(out);
+    const { mod: prepared } = prepareModForSave(out);
+    const { fatal, warnings } = assessAuthorPreview(prepared);
     if (fatal.length) {
       setPreviewFatal(fatal);
       return;
     }
     setPreviewFatal([]);
-    requestAuthorPreview(out, warnings, window.scrollY || 0);
+    requestAuthorPreview(prepared, warnings, window.scrollY || 0);
   };
 
   useEffect(() => { if (!savedTip) return; const t = setTimeout(() => setSavedTip(false), 3200); return () => clearTimeout(t); }, [savedTip]);
@@ -1038,6 +1031,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
       {addPlayOpen && (
         <AddPlayModModal
           installs={c.playModInstalls ?? []}
+          gameFileId={readRomancePlatformDraftId() || undefined}
           onChange={(playModInstalls) => {
             const next = playModInstalls.length ? playModInstalls : undefined;
             const addedTitles = (next ?? []).some((x) => x.slug === "pack-titles" || x.editorPanels?.includes("titles"))
@@ -1067,12 +1061,30 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
       {/* 功能注释：顶栏固定「保存 / 预览」在右侧且 shrink-0；步骤条并进同一块，避免顶栏与页签中间空一截 */}
       <div className="mod-editor-chrome sticky top-0 z-20 space-y-1 border-b border-line bg-paper py-1.5 shadow-[0_8px_20px_-16px_rgba(0,0,0,0.6)] sm:py-2">
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <button type="button" className={`${btn} shrink-0 !px-2 sm:!px-2.5`} onClick={() => (onBackToWizard ? void backToWizard() : void cancel())}>
+          <button type="button" className={`${btn} shrink-0 !px-2 sm:!px-2.5`} onClick={() => {
+            if (!onReturnToBookshelf) { void cancel(); return; }
+            draft.prepareToLeave();
+            onReturnToBookshelf();
+          }}>
             ‹ 返回
           </button>
           <span className="min-w-0 flex-1 truncate text-[13px] font-bold sm:text-[14px]">
             {persisted ? `编辑「${m.name || initial.name}」` : "创建世界"}
           </span>
+          {(dirty || savedLabel || (savedTip && savedLabel)) ? (
+            <div className="flex min-w-0 items-center gap-1 sm:gap-2 [&>span]:truncate">
+              {dirty && draft.savedAt ? (
+                <span className="text-[10.5px] text-ink-soft">草稿已存本机 · {fmtDraftTime(draft.savedAt)}</span>
+              ) : null}
+              {!dirty && savedLabel ? (
+                <span className="text-[10.5px] font-bold text-jade">{savedLabel}</span>
+              ) : null}
+              {savedTip && savedLabel ? (
+                <span className="text-[10.5px] font-bold text-jade"><StatusMark kind="ok">{savedLabel} · 下次开新局生效</StatusMark></span>
+              ) : null}
+              <div className="shrink-0"><Dirty on={dirty} /></div>
+            </div>
+          ) : null}
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
@@ -1104,20 +1116,6 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
             </button>
           </div>
         </div>
-        {(dirty || savedLabel || (savedTip && savedLabel)) ? (
-          <div className="flex flex-wrap items-center gap-2 pl-0.5">
-            {dirty && draft.savedAt ? (
-              <span className="text-[10.5px] text-ink-soft">草稿已存本机 · {fmtDraftTime(draft.savedAt)}</span>
-            ) : null}
-            {!dirty && savedLabel ? (
-              <span className="text-[10.5px] font-bold text-jade">{savedLabel}</span>
-            ) : null}
-            {savedTip && savedLabel ? (
-              <span className="text-[10.5px] font-bold text-jade"><StatusMark kind="ok">{savedLabel} · 下次开新局生效</StatusMark></span>
-            ) : null}
-            <Dirty on={dirty} />
-          </div>
-        ) : null}
         {healNotes.length > 0 && errors.length === 0 ? (
           <div
             role="status"
@@ -1149,7 +1147,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         {errors.length > 0 && (
           <div
             role="alert"
-            className="rounded-2xl border border-line bg-paper px-3 py-2.5 shadow-sm"
+            className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,560px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-paper px-3 py-2.5 shadow-xl"
             data-save-error-banner="1"
           >
             <div className="flex items-start justify-between gap-2">
@@ -1194,7 +1192,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                   <button key={x.k} type="button" onClick={() => goGroup(x.k)} title={x.hint} aria-pressed={on}
                     className={`relative flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-bold transition ${on ? "border-jade bg-jade text-white" : "border-line bg-paper text-ink-soft hover:border-jade hover:text-jade"}`}>
                     {x.label}
-                    {n > 0 && <span className={`wg-tab-count rounded-full px-1.5 text-[10px] font-bold tabular-nums leading-none ${on ? "is-on" : "bg-jade/12 text-jade"}`}>{n}</span>}
+                    {n > 0 && <span className="wg-tab-count inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 leading-none">{n}</span>}
                   </button>
                 );
               })}
@@ -1214,7 +1212,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         </div>
       )}
       {/* 功能注释：作者预览时编辑器壳仍保活；草稿冲突弹窗不得再挂到预览局内页上 */}
-      {draft.pending && !isAuthorPreview() && (() => {
+      {draft.pending && !automaticDraftChoice && !isAuthorPreview() && (() => {
         // 功能注释：本机草稿与已保存版本时间对照；两张卡点选，避免长段说明看不出差别
         const draftId = resolveLocalDraftKey(persisted, m.id);
         const savedAtMs = resolveSavedVersionAt(draftId, savedVersionAtProp ?? savedAt)
@@ -1282,6 +1280,22 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         hint={authorSimplify ? "作品封面 · 名称 · 题材 · 简介 · 系统提示词" : "作品封面 · 名称 · 题材 · id · 类型 · 依赖"}
         defaultOpen
       >
+        {/* 功能注释：作者态先填名称/题材，再配封面背景；简介与系统提示词仍跟在封面卡下方 */}
+        {authorSimplify ? (
+          <div className="mb-2 space-y-1.5">
+            <label className="block">
+              <span className={lbl}>作品名称 *</span>
+              <input data-author-field="author-field-name" className={`${inp} !py-1.5`} value={m.name} placeholder="如：雾色旅馆" aria-required="true" aria-invalid={Boolean(nameErr)} onChange={(e) => setM({ ...m, name: e.target.value })} />
+              <FieldErr>{nameErr}</FieldErr>
+            </label>
+            <WorldThemeFields
+              compact
+              value={worldTheme}
+              tags={platformThemeTags}
+              onPatch={(patch) => setM(patchWorldTheme(m, patch))}
+            />
+          </div>
+        ) : null}
         <div data-author-field="author-field-cover" tabIndex={-1} className="mb-2">
           {!authorSimplify ? <p className="mb-1.5 text-[12px] font-bold text-ink">作品封面</p> : null}
           <ModCoverEditor
@@ -1297,22 +1311,11 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
             }}
             panelExtra={authorSimplify ? (
               <>
-                <label className="block">
-                  <span className={lbl}>作品名称 *</span>
-                  <input data-author-field="author-field-name" className={`${inp} !py-1.5`} value={m.name} placeholder="如：雾色旅馆" aria-required="true" aria-invalid={Boolean(nameErr)} onChange={(e) => setM({ ...m, name: e.target.value })} />
-                  <FieldErr>{nameErr}</FieldErr>
-                </label>
-                <WorldThemeFields
-                  compact
-                  value={worldTheme}
-                  tags={platformThemeTags}
-                  onPatch={(patch) => setM(patchWorldTheme(m, patch))}
-                />
                 <div className="grid gap-2">
                   <label className="min-w-0">
                     <span className={`${lbl} flex items-baseline justify-between gap-2`}>
                       <span>简介</span>
-                      <span className={`text-[10.5px] font-semibold tabular-nums ${descOver ? "text-coral" : "text-ink-soft"}`}>
+                      <span className={`wg-field-count ${descOver ? "text-coral" : "text-ink-soft"}`}>
                         {modDescLen(m.description)}/{MOD_DESC_MAX}
                       </span>
                     </span>
@@ -1329,7 +1332,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                   <label className="min-w-0">
                     <span className={`${lbl} flex items-baseline justify-between gap-2`}>
                       <span>系统提示词</span>
-                      <span className={`text-[10.5px] font-semibold tabular-nums ${toneOver ? "text-coral" : "text-ink-soft"}`}>
+                      <span className={`wg-field-count ${toneOver ? "text-coral" : "text-ink-soft"}`}>
                         {scriptToneLen(scriptToneText)}/{SCRIPT_TONE_MAX}
                       </span>
                     </span>
@@ -1346,7 +1349,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                   </label>
                 </div>
                 <div className="mt-3 border-t border-line pt-3">
-                  <p className="mb-1.5 text-[12.5px] font-bold text-ink">音乐 <span className="font-normal text-ink-soft">· 可上传、贴链接，或从素材库 / 平台曲库选用</span></p>
+                  <p className="mb-1.5 text-[12.5px] font-bold text-ink">音乐 <span className="font-normal text-ink-soft">· 上传音乐，或从素材库与平台曲库选用</span></p>
                   <ModBgmEditor bgm={c.bgm} audioRefs={c.audioRefs} platformAudioRefs={c.platformAudioRefs} platformAutoplay={c.platformAutoplay} musicOrder={c.musicOrder} onChange={(patch) => setC(patch)} />
                 </div>
               </>
@@ -1377,7 +1380,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
               <label className="block min-w-0 flex-1">
                 <span className={`${lbl} flex items-baseline justify-between gap-2`}>
                   <span>简介</span>
-                  <span className={`text-[10.5px] font-semibold tabular-nums ${descOver ? "text-coral" : "text-ink-soft"}`} aria-live="polite">
+                  <span className={`wg-field-count ${descOver ? "text-coral" : "text-ink-soft"}`} aria-live="polite">
                     {modDescLen(m.description)}/{MOD_DESC_MAX}
                   </span>
                 </span>
@@ -1394,7 +1397,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
             <label className="block">
               <span className={`${lbl} flex items-baseline justify-between gap-2`}>
                 <span>系统提示词</span>
-                <span className={`text-[10.5px] font-semibold tabular-nums ${toneOver ? "text-coral" : "text-ink-soft"}`} aria-live="polite">
+                <span className={`wg-field-count ${toneOver ? "text-coral" : "text-ink-soft"}`} aria-live="polite">
                   {scriptToneLen(scriptToneText)}/{SCRIPT_TONE_MAX}
                 </span>
               </span>
@@ -1457,7 +1460,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         ) : null}
         {!authorSimplify ? (
           <div className="mt-3 border-t border-line pt-3">
-            <p className="mb-1.5 text-[12.5px] font-bold text-ink">音乐 <span className="font-normal text-ink-soft">· 可上传、贴链接，或从素材库 / 平台曲库选用</span></p>
+            <p className="mb-1.5 text-[12.5px] font-bold text-ink">音乐 <span className="font-normal text-ink-soft">· 上传音乐，或从素材库与平台曲库选用</span></p>
             <ModBgmEditor bgm={c.bgm} audioRefs={c.audioRefs} platformAudioRefs={c.platformAudioRefs} platformAutoplay={c.platformAutoplay} musicOrder={c.musicOrder} onChange={(patch) => setC(patch)} />
           </div>
         ) : null}
@@ -1477,6 +1480,9 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
           <StartDateSelects
             data-author-field="author-field-start-date"
             value={c.startDate}
+            prefix={
+              <input className={`${inp} !w-28 !rounded-lg !px-2.5 !py-1.5`} aria-label="纪年前缀" value={c.datePrefix ?? ""} maxLength={16} placeholder="纪年前缀" onChange={(e) => setC({ datePrefix: e.target.value || undefined })} />
+            }
             onChange={(startDate) => setC({ startDate })}
           />
           <FieldErr>{dateErr}</FieldErr>
@@ -1501,9 +1507,9 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         g="base"
         title="建角"
         target="author-field-start-money"
-        on={has(c.customAttrs) || has(c.creation?.fields) || has(c.creation?.builtin) || c.startMoney !== undefined || !!c.moneyLabel}
-        hint="建角字段 · 文本/单选/数值/日期/货币 · 开局页只显示这里配过的"
-        count={(c.customAttrs?.length ?? 0) + (c.creation?.fields?.length ?? 0) + Object.keys(c.creation?.builtin ?? {}).length + (c.startMoney !== undefined ? 1 : 0) || undefined}
+        on={has(c.customAttrs) || has(c.creation?.fields) || has(c.creation?.builtin) || has(c.creation?.paths) || c.startMoney !== undefined || !!c.moneyLabel || startFactions.length > 0 || has(c.relations)}
+        hint="建角字段 · 人物线路 · 开局资金 · 势力 · 关系玩法"
+        count={(c.customAttrs?.length ?? 0) + (c.creation?.fields?.length ?? 0) + Object.keys(c.creation?.builtin ?? {}).length + (c.creation?.paths?.length ?? 0) + (c.startMoney !== undefined ? 1 : 0) || undefined}
       >
         <ModCreationFieldsEditor creation={c.creation} backgrounds={c.backgrounds}
           attrs={c.customAttrs} startMoney={c.startMoney} moneyLabel={c.moneyLabel}
@@ -1512,11 +1518,30 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
           onChange={({ creation }) => setC({ creation })}
           onAttrs={(customAttrs) => setC({ customAttrs })}
           onStartMoney={(v) => setC({ startMoney: v })}
-          onMoneyLabel={(v) => setC({ moneyLabel: v })} />
-      </Section>
-
-      {/* 功能注释：人物线路紧挨建角字段下方（①基础），便于先配属性再挂线路依赖 */}
-      <Section g="base" title="人物线路" on={has(c.creation?.paths)} hint="建角第一步 · 路径卡片 · 开局状态 / 地点 / 人际 · 支持 AI 生成" count={c.creation?.paths?.length || undefined}>
+          onMoneyLabel={(v) => setC({ moneyLabel: v })}
+          factionCount={startFactions.length}
+          factionSettings={
+            <FactionsEditor
+              value={startFactions}
+              repOn={showPlay("factionRep")}
+              rooms={roomIds.map((id) => ({ id, name: rooms[id]?.name || id, parent: rooms[id]?.parent }))}
+              memberCount={(id) => npcs.filter((x) => x.factionId === id).length}
+              onChange={(next) => setC({ creation: { ...(c.creation ?? {}), startFactions: next } as typeof c.creation })}
+            />
+          }
+          relationshipSettings={
+            <ModRelationsEditor value={c.relations} moneyLabel={c.moneyLabel} hasWorkPlay={showPlay("gigs")} npcs={npcs.map((n) => ({ id: n.id, name: n.name || n.id }))}
+              keyOptions={perkKeyOptions({
+                noBuiltin: true,
+                statLabels: {},
+                statOrder: [],
+                attrs: c.customAttrs,
+                metaLabels: c.stats?.metaLabels,
+                term: (k, fb) => c.terms?.[k] ?? fb,
+              })} onChange={(relations) => setC({ relations: relations as Mod["content"]["relations"] })} />
+          }
+        />
+        {/* 功能注释：人物线路并入「建角」统一入口，不再单独 Section 标题 */}
         <ModPathsEditor creation={c.creation} identities={c.identities} world={`${m.name}${m.description ? `：${m.description}` : ""}`}
           npcs={npcs.map((p) => ({ id: p.id, name: p.name }))}
           rooms={Object.entries(c.rooms ?? {}).map(([id, r]) => ({ id, name: r.name || id }))}
@@ -1570,7 +1595,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         />
       </Section>
 
-      {/* 功能注释：地点名字与出口留在①基础、建角与人物线路之下；作品展示封面已在基本信息名称上方 */}
+      {/* 功能注释：地点名字与出口留在①基础、建角之下；作品展示封面已在基本信息名称上方 */}
       <Section g="base" title="地点" target="author-field-rooms" on={has(c.rooms) || has(c.startRoom) || has(c.worldMaps)} hint="先配大地图，再加地点，并选好开局落脚点" count={roomIds.length}>
         <div data-author-section="author-field-start-room">
           <ModRoomTreeEditor
@@ -1578,6 +1603,14 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
             worldMaps={c.worldMaps}
             startRoom={c.startRoom}
             imageGen={imageGenBinding}
+            conditionMetrics={[
+              ...draftSrcs.filter(({ key }) => key.startsWith("c:")),
+              ...(["fame", "stress", "reputation", "energy"] as const).flatMap((key) => {
+                const raw = c.stats?.metaLabels?.[key];
+                const label = typeof raw === "string" ? raw.trim() : "";
+                return label ? [{ key, label }] : [];
+              }),
+            ]}
             tracks={locationBgmOptions(c, { author: game?.audio ?? [], platform: PLATFORM_AUDIO })}
             emptyHint={m.kind === "world" ? "请至少添加一个地点，玩家才能在故事里走动。" : "叠加包可不单独配地点，沿用世界观里的地图即可。"}
             onChange={(next, startRoom, nextMaps) => setC({ rooms: next, startRoom, worldMaps: nextMaps })}
@@ -1590,90 +1623,98 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
 
       <Section g="role" title="人物" on={has(c.npcs) || has(c.contacts)} hint="须有名有姓 · 身份 · 标签 · 小传 · 时间线" count={npcs.length || undefined}>
         {/* 功能注释：关系档位已改为平台固定（W-01），编辑器不再提供配置 */}
-        {/* 功能注释：势力表（原挂载点被撤下后编辑器里建不了势力，人物「所属势力」下拉一直为空）——放回人物列表上方 */}
-        <details className="rounded-xl border border-line bg-paper-2/60 p-2.5">
-          <summary className="cursor-pointer text-[12.5px] font-bold text-ink">势力 <span className="font-normal text-ink-soft">· {startFactions.length ? `${startFactions.length} 个` : "可选，建好后人物卡里可选所属势力"}</span></summary>
-          <div className="mt-2">
-            <FactionsEditor
-              value={startFactions}
-              repOn={showPlay("factionRep")}
-              rooms={roomIds.map((id) => ({ id, name: rooms[id]?.name || id, parent: rooms[id]?.parent }))}
-              memberCount={(id) => npcs.filter((x) => x.factionId === id).length}
-              onChange={(next) => setC({ creation: { ...(c.creation ?? {}), startFactions: next } as typeof c.creation })}
-            />
-          </div>
-        </details>
-        {npcs.length > 5 && <SearchBox value={npcQ} onChange={setNpcQ} placeholder="搜索人物" />}
         {npcs.length === 0 && <EmptyState>还没有人物。</EmptyState>}
-        {npcs.map((n, i) => !matches(npcQ, n.name, n.role, n.id) ? null : (
+        {npcs.map((n, i) => (
           <div key={i} className="min-w-0 space-y-2 overflow-x-hidden rounded-xl border border-line bg-paper px-2.5 py-2">
             {/* ① 身份：头像 + 姓名 + 身份 */}
-            <div className="flex min-w-0 items-center gap-1.5">
-              <Avatar src={n.avatar} name={String(n.name ?? "") || "人物"} size={36} excludeAvatars={npcs.flatMap((x, j) => j !== i && x.avatar ? [x.avatar] : [])} onPick={(url) => setNpc(i, { avatar: url || undefined })} />
-              <input
-                className={`${inp} !w-auto min-w-0 flex-1 font-medium ${improperPersonNameReason(n.name) ? "!border-danger" : ""}`}
-                value={String(n.name ?? "")}
-                placeholder="姓名 *（如沈晚晴）"
-                aria-label="姓名（须有名有姓）"
-                onChange={(e) => setNpc(i, { name: e.target.value })}
-              />
-              <input className={`${inp} !w-auto min-w-0 flex-1`} value={n.role} placeholder="身份 · 一句话定位（如：宾馆老板娘）" aria-label="身份（一句话定位）" onChange={(e) => setNpc(i, { role: e.target.value })} />
+            <div className="flex min-w-0 items-end gap-1.5">
+              <Avatar src={n.avatar} name={String(n.name ?? "") || "人物"} appearance={n} size={36} excludeAvatars={npcs.flatMap((x, j) => j !== i && x.avatar ? [x.avatar] : [])} onPick={(url) => setNpc(i, { avatar: url || undefined })} />
+              <label className="min-w-0 max-w-[8rem] flex-[1_1_5rem]">
+                <span className={lbl}>姓名 *</span>
+                <input
+                  className={`${inp} font-medium ${improperPersonNameReason(n.name) ? "!border-danger" : ""}`}
+                  value={String(n.name ?? "")}
+                  placeholder="姓名 *"
+                  aria-label="姓名（须有名有姓）"
+                  onChange={(e) => setNpc(i, { name: e.target.value })}
+                />
+              </label>
+              <label className="min-w-0 flex-[2_1_7rem]">
+                  <span className={lbl}>身份</span>
+                  <input className={inp} value={n.role} placeholder="如：永宁侯府世子" aria-label="身份（一句话定位）" onChange={(e) => setNpc(i, { role: e.target.value })} />
+              </label>
               <button className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[15px] leading-none text-ink-soft hover:bg-coral/10 hover:text-coral" onClick={async () => { if (await confirm(`删除人物「${n.name || n.id}」？`)) setC({ npcs: npcs.filter((_, j) => j !== i) }); }} aria-label="删除人物">×</button>
             </div>
             {improperPersonNameReason(n.name) && (
               <p className="text-[10.5px] text-coral">{improperPersonNameReason(n.name)}</p>
             )}
-            {/* ② 基础资料：年龄 / 性别 / 生日 紧挨姓名 */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <input type="number" min={0} className={`${inp} !w-[4.5rem] ${typeof n.age === "number" ? "" : "!border-danger"}`} value={n.age ?? ""} placeholder="年龄 *" aria-label="年龄（必填）"
-                onChange={(e) => setNpc(i, { age: e.target.value === "" ? undefined : Math.max(0, Math.trunc(Number(e.target.value))) })} />
-              <select className={`${inp} !w-[4.75rem] ${String(n.gender ?? "").trim() ? "" : "!border-danger"}`} value={String(n.gender ?? "")} aria-label="性别（必填）" onChange={(e) => setNpc(i, { gender: e.target.value || undefined })}>
-                <option value="">性别 *</option><option value="男">男</option><option value="女">女</option><option value="其他">其他</option>
-              </select>
-              <select className={`${inp} !w-[4.75rem]`} value={n.birthday?.m ?? ""} aria-label="生日月份（选填）"
-                onChange={(e) => setNpc(i, { birthday: e.target.value ? { m: Number(e.target.value), d: Math.min(n.birthday?.d ?? 1, [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(e.target.value) - 1]) } : undefined })}>
-                <option value="">生日</option>{Array.from({ length: 12 }, (_, k) => <option key={k} value={k + 1}>{k + 1} 月</option>)}
-              </select>
-              {n.birthday && (
-                <select className={`${inp} !w-[4.5rem]`} value={n.birthday.d} aria-label="生日日期" onChange={(e) => setNpc(i, { birthday: { m: n.birthday!.m, d: Number(e.target.value) } })}>
-                  {Array.from({ length: [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][n.birthday.m - 1] }, (_, k) => <option key={k} value={k + 1}>{k + 1} 日</option>)}
+            <div className="flex min-w-0 flex-wrap items-end gap-1.5">
+              <label>
+                <span className={lbl}>年龄 *</span>
+                <input type="number" min={0} className={`${inp} !w-[4.25rem] !px-2 ${typeof n.age === "number" ? "" : "!border-danger"}`} value={n.age ?? ""} placeholder="年龄" aria-label="年龄（必填）"
+                  onChange={(e) => setNpc(i, { age: e.target.value === "" ? undefined : Math.max(0, Math.trunc(Number(e.target.value))) })} />
+              </label>
+              <label>
+                <span className={lbl}>性别 *</span>
+                <input className={`${inp} !w-[4.25rem] !px-2 ${String(n.gender ?? "").trim() ? "" : "!border-danger"}`} value={String(n.gender ?? "")} placeholder="性别" aria-label="性别（必填）" onChange={(e) => setNpc(i, { gender: e.target.value || undefined })} />
+              </label>
+              <label>
+                <span className={lbl}>生日月份</span>
+                <select className={`${inp} !w-[4.5rem] !px-2`} value={n.birthday?.m ?? ""} aria-label="生日月份（选填）"
+                  onChange={(e) => setNpc(i, { birthday: e.target.value ? { m: Number(e.target.value), d: Math.min(n.birthday?.d ?? 1, [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(e.target.value) - 1]) } : undefined })}>
+                  <option value="">未选</option>{Array.from({ length: 12 }, (_, k) => <option key={k} value={k + 1}>{k + 1} 月</option>)}
                 </select>
+              </label>
+              {n.birthday && (
+                <label>
+                  <span className={lbl}>生日日期</span>
+                  <select className={`${inp} !w-[4.5rem] !px-2`} value={n.birthday.d} aria-label="生日日期" onChange={(e) => setNpc(i, { birthday: { m: n.birthday!.m, d: Number(e.target.value) } })}>
+                    {Array.from({ length: [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][n.birthday.m - 1] }, (_, k) => <option key={k} value={k + 1}>{k + 1} 日</option>)}
+                  </select>
+                </label>
               )}
             </div>
-            {/* 音色与常用语 */}
-            <div className="space-y-2 rounded-lg border border-line bg-paper-2 p-2">
-              <VoiceField label="音色" value={n.ttsVoice} gender={n.gender} sample={`我是${n.name || "这个人"}，有事找我？`} onChange={(v) => setNpc(i, { ttsVoice: v || undefined })} />
-              <CatchphraseField npc={n} onChange={(v) => setNpc(i, { catchphrase: v })} />
-            </div>
-            <label className="block">
-              <span className={lbl}>外观 · 发型/面容/衣着</span>
-              <textarea className={`${inp} max-w-full resize-y`} rows={2} value={n.appearancePrompt ?? ""} placeholder="如：黑色齐肩发，圆脸，杏眼，米色针织衫"
-                onChange={(e) => setNpc(i, { appearancePrompt: e.target.value || undefined })} />
-            </label>
-            {/* ⑥ 归属：地点 + 势力 */}
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <select className={`${inp} !w-auto min-w-0 flex-1`} value={n.home || ""} aria-label="所在地点（可选）" onChange={(e) => setNpc(i, { home: e.target.value })}>
-                <option value="">所在地点（可选）</option>
-                {!!n.home && !roomIds.includes(n.home) ? (
-                  <option value={n.home}>{n.home}（依赖模组的地点）</option>
-                ) : null}
-                {roomIds.map((x) => <option key={x} value={x}>{rooms[x].name || x}</option>)}
-              </select>
-              <select
-                className={`${inp} !w-auto min-w-0 flex-1`}
-                value={startFactionIds.has(n.factionId ?? "") ? (n.factionId ?? "") : ""}
-                aria-label="所属势力（可选）"
-                onChange={(e) => setNpc(i, { factionId: sanitizeNpcFactionId(e.target.value, startFactionIds) })}
-              >
-                <option value="">所属势力（可选）</option>
-                {startFactions.map((f) => <option key={f.id} value={f.id}>{f.name || "（未命名势力）"}</option>)}
-              </select>
+            <div className={`grid min-w-0 gap-1.5 ${startFactionIds.size > 0 ? "grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "grid-cols-1"}`}>
+              <label className="min-w-0">
+                <span className={lbl}>所在地点（选填）</span>
+                <select className={`${inp} truncate`} value={n.home || ""} aria-label="所在地点（可选）" onChange={(e) => setNpc(i, { home: e.target.value })}>
+                  <option value="">所在地点</option>
+                  {!!n.home && !roomIds.includes(n.home) ? (
+                    <option value={n.home}>{n.home}（依赖模组的地点）</option>
+                  ) : null}
+                  {roomIds.map((x) => <option key={x} value={x}>{rooms[x].name || x}</option>)}
+                </select>
+              </label>
+              {startFactionIds.size > 0 && <label className="min-w-0">
+                <span className={lbl}>所属势力（选填）</span>
+                <select
+                  className={`${inp} truncate`}
+                  value={startFactionIds.has(n.factionId ?? "") ? (n.factionId ?? "") : ""}
+                  aria-label="所属势力（可选）"
+                  onChange={(e) => setNpc(i, { factionId: sanitizeNpcFactionId(e.target.value, startFactionIds) })}
+                >
+                  <option value="">所属势力（可选）</option>
+                  {startFactions.filter((f) => startFactionIds.has(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name || "（未命名势力）"}</option>)}
+                </select>
+              </label>}
             </div>
             <NpcTagsPicker value={n.tags} onChange={(tags) => setNpc(i, { tags })} />
-            <label className="block">
-              <span className={lbl}>小传 · 约 300 字 <span className="font-normal text-ink-soft">（给 AI 演绎的背景，玩家在档案里也能看到；外观写在上面「外观」里）</span></span>
-              <textarea className={`${inp} max-w-full resize-y`} rows={4} value={n.bio} placeholder="贴合世界观的人物小传，供 AI 演绎" onChange={(e) => setNpc(i, { bio: e.target.value })} />
-            </label>
+            <div className="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <label className="flex min-w-0 flex-col">
+                <span className={lbl}>外观 · 发型／面容／衣着</span>
+                <textarea className={`${inp} max-w-full flex-1 resize-y`} rows={2} value={n.appearancePrompt ?? ""} placeholder="如：黑色齐肩发，圆脸，杏眼，米色针织衫"
+                  onChange={(e) => setNpc(i, { appearancePrompt: e.target.value || undefined })} />
+              </label>
+              <label className="flex min-w-0 flex-col">
+                <span className={lbl}>小传 · 约 300 字 <span className="font-normal text-ink-soft">（供 AI 演绎，玩家在档案可见）</span></span>
+                <textarea className={`${inp} max-w-full flex-1 resize-y`} rows={4} value={n.bio} placeholder="贴合世界观的人物小传，供 AI 演绎" onChange={(e) => setNpc(i, { bio: e.target.value })} />
+              </label>
+            </div>
+            <div className="space-y-1.5">
+              <NpcSpeechSettings key={n.id} npc={n}
+                onChange={(v) => setNpc(i, { catchphrase: v })}
+                onVoiceChange={(v) => setNpc(i, { ttsVoice: v || undefined })} />
+            </div>
             {/* 功能注释：代表作等栏目仅演艺事业玩法显示，避免每个剧本都塞娱乐圈模板 */}
             {showCareerNpcFields && (
               <div className="min-w-0 space-y-1.5 rounded-lg border border-line bg-paper-2 p-2">
@@ -1697,50 +1738,38 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
               <summary className="cursor-pointer text-[12px] font-bold text-ink">时间线 <span className="font-normal text-ink-soft">· {n.timeline?.length ? `${n.timeline.length} 条` : "过去经历与未来安排，随游戏日期推进"}</span></summary>
               <div className="mt-1.5"><TimelineEditor compact value={n.timeline} onChange={(timeline) => setNpc(i, { timeline })} /></div>
             </details>
-            {/* ⑤ 开局关系与好感 */}
-            <div className="space-y-1.5 rounded-lg border border-line bg-paper-2 p-2">
-              <p className="text-[12px] font-bold text-ink">开局关系与好感</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="shrink-0 text-[11.5px] text-ink-soft">对主角的初始好感</span>
-                <input type="number" min={-100} max={100} className={`${inp} !w-[4.5rem]`} value={n.init ?? ""} placeholder="0" aria-label="初始好感"
-                  onChange={(e) => setNpc(i, { init: e.target.value === "" ? undefined : Math.max(-100, Math.min(100, Math.trunc(Number(e.target.value)))) })} />
-              </div>
-              {(npcs.filter((x) => x.id && x.id !== n.id).length > 0) && (
-                <div className="space-y-1">
-                  <p className="text-[11.5px] font-bold text-ink">对谁的好感</p>
-                  {(n.affTo ?? []).map((row, k) => {
-                    const others = npcs.filter((x) => x.id && x.id !== n.id);
-                    return (
-                      <div key={k} className="flex items-center gap-1.5">
-                        <span className="shrink-0 text-[11.5px] text-ink-soft">对</span>
-                        <select className={`${inp} min-w-0 flex-1`} aria-label={`${n.name || "此人"}对谁的好感`} value={row.id}
-                          onChange={(e) => setNpc(i, { affTo: (n.affTo ?? []).map((r, q) => q === k ? { ...r, id: e.target.value } : r) })}>
-                          {!others.some((x) => x.id === row.id) && <option value={row.id}>{row.id || "选择人物"}</option>}
-                          {others.map((x) => <option key={x.id} value={x.id}>{x.name || x.id}</option>)}
-                        </select>
-                        <input type="number" min={-100} max={100} className={`${inp} !w-[4.5rem]`} aria-label="好感数值" value={Number.isFinite(row.value) ? row.value : ""} placeholder="0"
-                          onChange={(e) => {
-                            const value = e.target.value === "" ? 0 : Math.max(-100, Math.min(100, Math.trunc(Number(e.target.value)) || 0));
-                            setNpc(i, { affTo: (n.affTo ?? []).map((r, q) => q === k ? { ...r, value } : r) });
-                          }} />
-                        <button type="button" className="shrink-0 rounded-full px-2 py-1 text-[11px] text-ink-soft hover:bg-danger/10 hover:text-danger" aria-label="移除这条好感"
-                          onClick={() => {
-                            const next = (n.affTo ?? []).filter((_, q) => q !== k);
-                            setNpc(i, { affTo: next.length ? next : undefined });
-                          }}>移除</button>
+            <section className="space-y-2 rounded-lg border border-line bg-paper-2 p-2" aria-label="关系网">
+              <p className="text-[12px] font-bold text-ink">关系网</p>
+              {([ ["parents", "父母"], ["children", "子女"], ["spouse", "伴侣"], ["ex", "前任"] ] as const).map(([key, label]) => {
+                const value = key === "ex" ? n.ex : n.family?.[key];
+                const refs = Array.isArray(value) ? value : value ? [value] : [];
+                const update = (next: typeof refs) => {
+                  if (key === "ex") setNpc(i, { ex: next });
+                  else if (key === "spouse") setNpc(i, { family: { ...n.family, spouse: next[0] ?? null } });
+                  else setNpc(i, { family: { ...n.family, [key]: next } });
+                };
+                const options = npcs.filter((person) => person.id && person.id !== n.id && !refs.some((ref) => ref.id === person.id));
+                return (
+                  <div key={key} className="space-y-1">
+                    {refs.map((ref, index) => (
+                      <div key={index} className="flex flex-wrap items-center gap-2 text-[12px] text-ink">
+                        <span>{label} · {npcs.find((person) => person.id === ref.id)?.name || ref.name}</span>
+                        <button type="button" className="text-coral" onClick={() => update(refs.filter((_, j) => j !== index))}>移除</button>
                       </div>
-                    );
-                  })}
-                  <button type="button" className="rounded-full border border-dashed border-line px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft hover:border-jade hover:text-jade"
-                    onClick={() => {
-                      const others = npcs.filter((x) => x.id && x.id !== n.id);
-                      const used = new Set((n.affTo ?? []).map((r) => r.id));
-                      const pick = others.find((x) => !used.has(x.id)) ?? others[0];
-                      if (!pick) return;
-                      setNpc(i, { affTo: [...(n.affTo ?? []), { id: pick.id, value: 0 }] });
-                    }}>＋ 对谁的好感</button>
-                </div>
-              )}
+                    ))}
+                    {(key !== "spouse" || refs.length === 0) && options.length > 0 && (
+                      <select className={inp} aria-label={`添加${label}`} value="" onChange={(event) => {
+                        const person = options.find((option) => option.id === event.target.value);
+                        if (person) update([...refs, { id: person.id, name: person.name }]);
+                      }}>
+                        <option value="">添加{label}</option>
+                        {options.map((person) => <option key={person.id} value={person.id}>{person.name || "未命名人物"}</option>)}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
+              {npcs.length < 2 && <p className="text-[11.5px] text-ink-soft">添加另一位角色后即可建立关系。</p>}
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-ink">
                   <input type="checkbox" className="accent-jade" checked={!!n.metStart || !!n.wxStart} disabled={!!n.wxStart}
@@ -1752,16 +1781,16 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                   出现在联系人
                 </label>
               </div>
-            </div>
+            </section>
             <FieldErr>{dupNpc.has(n.id) ? `id「${n.id}」重复` : ""}</FieldErr>
           </div>
         ))}
         <button className={btn} onClick={addNpc}>＋ 添加人物</button>
       </Section>
 
-      {/* 功能注释：养成页顺序 = 总开关 → 日程分类（玩家最先看到的结构）→ 已勾子项各自成块；文案保持题材通用。 */}
+      {/* 功能注释：养成页顺序 = 总开关 → 日程分类（玩家最先看到的结构）→ 已勾子项各自成块；文案保持题材通用。养成并入③推进，仍用契约标题「总养成开关」。 */}
       <Section
-        g="grow"
+        g="story"
         title="总养成开关"
         target="grow-modules"
         on={isGrowEnabled(c)}
@@ -1827,7 +1856,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
 
       {isGrowEnabled(c) && (
         <Section
-          g="grow"
+          g="story"
           title="日程分类"
           on={has(c.schedule?.cats)}
           hint="只显示已启用玩法对应的分类：改名 / 说明 / 顺序 / 隐藏"
@@ -1853,23 +1882,23 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
       )}
 
       {isGrowEnabled(c) && isGrowModuleOn(c, "courses") && (
-        <Section g="grow" title="培训课程" on={has(c.trainings)} hint="学费 · 体力 · 属性收益 · 等级与解锁条件" count={c.trainings?.length || undefined}>
+        <Section g="story" title="培训课程" on={has(c.trainings)} hint="学费 · 体力 · 属性收益 · 等级与解锁条件" count={c.trainings?.length || undefined}>
           <ModTrainingsEditor builtinFame={entBase} value={c.trainings} stats={c.stats} attrs={c.customAttrs} onChange={(trainings) => setC({ trainings })} />
         </Section>
       )}
 
       {isGrowEnabled(c) && isGrowModuleOn(c, "jobs") && (
-        <Section g="grow" title="打工 · 周末活动" on={has(c.sideJobs) || has(c.weekendActs)} hint="收入 · 压力 · 属性收益 · 解锁条件" count={(c.sideJobs?.length ?? 0) + (c.weekendActs?.length ?? 0) || undefined}>
-          <ModActsEditor builtinFame={entBase} jobs={c.sideJobs} acts={c.weekendActs} stats={c.stats} attrs={c.customAttrs} onChange={(p) => setC(p)} />
+        <Section g="story" title="打工 · 周末活动" on={has(c.sideJobs) || has(c.weekendActs)} hint="收入 · 压力 · 属性收益 · 解锁条件" count={(c.sideJobs?.length ?? 0) + (c.weekendActs?.length ?? 0) || undefined}>
+          <ModActsEditor builtinFame={entBase} jobs={c.sideJobs} acts={c.weekendActs} categories={c.schedule?.cats} stats={c.stats} attrs={c.customAttrs} onChange={(p) => setC(p)} />
         </Section>
       )}
 
       {isGrowEnabled(c) && isGrowModuleOn(c, "bills") && (
         <>
-          <Section g="grow" title="固定账单" on={has(c.bills)} hint="每周 / 每 4 周自动扣款">
+          <Section g="story" title="固定账单" collapsed target="author-field-bills" on={has(c.bills)} hint="按设定周期自动扣款">
             <ModRulesEditor stats={c.stats} attrs={c.customAttrs} value={{ bills: c.bills }} showTitles={false} onChange={(p) => setC(p)} />
           </Section>
-          <Section g="grow" title="周期收入" on={has(c.income)} hint="每周结算时按条件发放 / 扣除" count={c.income?.length}>
+          <Section g="story" title="周期收入" collapsed on={has(c.income)} hint="每周结算时按条件发放 / 扣除" count={c.income?.length}>
             <ModIncomeEditor value={c.income} onChange={(income) => setC({ income })} />
           </Section>
         </>
@@ -1877,7 +1906,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
 
       <CounterNamesList names={collectCounterNames(c.gameRules, c.fixedEvents, c.events, c.storylines, c.sidelines)} />
       {isGrowEnabled(c) && isGrowModuleOn(c, "gameRules") && (
-        <Section g="grow" title="规则列表" on={has(c.gameRules)} hint="每天 / 每周检查条件 · 触发事件或记一次数" count={c.gameRules?.length || undefined}>
+        <Section g="story" title="规则列表" on={has(c.gameRules)} hint="每天 / 每周检查条件 · 触发事件或记一次数" count={c.gameRules?.length || undefined}>
           <Help>每条规则会在每天结束或每周结算时检查一次条件：满足就触发事件库里的一条事件，或给某个计数器记一次数（用来做「连续几天」「累计几次」这类判断）。显示「未挂钩事件」的规则命中后不会产生任何效果，记得展开挂上事件。</Help>
           <GameRulesEditor
             value={c.gameRules}
@@ -1901,7 +1930,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         ].filter(Boolean).join(" · ");
         if (!tuneHint) return null;
         return (
-        <Section g="grow" title="数值调节" on={has(c.tuning)} hint={tuneHint}>
+        <Section g="story" title="数值调节" collapsed on={has(c.tuning)} hint={tuneHint}>
           <ModTuningEditor
             value={c.tuning}
             stats={c.stats}
@@ -1917,9 +1946,17 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         );
       })()}
 
-      <Section g="story" title="世界书" target="world-book" on={has(c.worldBook)} hint="挂地点或人物后按需注入" count={c.worldBook?.length}>
+      <Section g="story" title="世界书" target="world-book" on={has(c.worldBook)} hint="挂地点或人物后按需注入" count={c.worldBook?.length}
+        onAdd={() => {
+          const entries = c.worldBook ?? [];
+          const entry = blankWorldBookEntry((entries[entries.length - 1]?.order ?? 90) + 10);
+          setC({ worldBook: [...entries, entry] });
+          setOpenWorldBookEntry(entry.id);
+        }}>
         <ModWorldBookEditor
           value={c.worldBook}
+          open={openWorldBookEntry}
+          setOpen={setOpenWorldBookEntry}
           onChange={(worldBook) => setC({ worldBook })}
           npcs={npcs.map((n) => ({ id: n.id, name: n.name || n.id }))}
           rooms={roomIds.map((id) => ({ id, name: rooms[id].name || id }))}
@@ -1989,7 +2026,52 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         />
       </Section>
 
-      <Section g="base" title="已添加的玩法" on={has(c.playModInstalls) || m.kind === "world" || playModRecs.length > 0} hint="想加的玩法点添加就会启用；不需要就移除" count={c.playModInstalls?.length || undefined} defaultOpen>
+      <Section g="base" title="已添加的玩法" on={has(c.playModInstalls) || m.kind === "world" || playModRecs.length > 0} count={c.playModInstalls?.length || undefined} defaultOpen>
+        {(m.kind === "world" || !m.kind) && (
+          <div className="rounded-xl border border-line bg-paper-2 px-3 py-2">
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--jade)]"
+                checked={!!c.workshop?.enabled}
+                onChange={(e) => {
+                  const enabled = e.target.checked;
+                  setC({
+                    workshop: enabled
+                      ? { enabled: true, playerCanToggle: c.workshop?.playerCanToggle !== false }
+                      : undefined,
+                  });
+                }}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-bold text-ink">开启创意工坊</span>
+                <span className="mt-0.5 block text-[11.5px] leading-relaxed text-ink-soft">
+                  允许他人为本剧创作专用玩法。
+                </span>
+              </span>
+            </label>
+            {!!c.workshop?.enabled && (
+              <label className="mt-2 flex cursor-pointer items-start gap-2.5 border-t border-line/70 pt-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--jade)]"
+                  checked={c.workshop?.playerCanToggle !== false}
+                  onChange={(e) => {
+                    setC({
+                      workshop: {
+                        enabled: true,
+                        playerCanToggle: e.target.checked,
+                      },
+                    });
+                  }}
+                />
+                <span className="min-w-0 flex-1 text-[12px] text-ink">
+                  允许玩家开局在「游玩偏好」勾选已添加的玩法
+                </span>
+              </label>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="rounded-full bg-jade px-3 py-1.5 text-[12px] font-semibold text-paper" onClick={() => setAddPlayOpen(true)}>添加玩法</button>
           <Help>
@@ -2051,9 +2133,6 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
             本剧已保存出行配置（数据仍保留）。请添加「出行与交通」后，才能继续用表单调整出行方式等。
           </p>
         )}
-        {(c.playModInstalls ?? []).length === 0 && m.kind !== "addon" && (
-          <EmptyState>还没有额外玩法。可点上方推荐的「添加」，或点「添加玩法」自己挑选。</EmptyState>
-        )}
         <ul className="space-y-2">
           {(c.playModInstalls ?? []).map((inst, i) => {
             const cat = catalogBySlug(inst.slug);
@@ -2067,6 +2146,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[13.5px] font-bold text-ink">{cat?.name || inst.slug}</span>
+                      <span className="text-[11px] text-ink-soft">{inst.boundGameFileId ? "剧本专用" : "通用"}</span>
                       <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">
                         {cat?.componentKind === "phone_app" ? "手机应用" : "玩法"}
                       </span>
@@ -2100,6 +2180,22 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
       </Section>
 
 
+
+      <Section
+        g="base"
+        title="底栏 DIY"
+        on={has(c.navTabs) || has(c.navSize) || NAV_TAB_TERMS.some(({ k }) => !!c.terms?.[k])}
+        hint="改名 · 排序 · 显隐"
+        count={c.navTabs?.filter((t) => t.on !== false).length || NAV_TAB_TERMS.filter(({ k }) => !!String(c.terms?.[k] ?? "").trim()).length || undefined}
+      >
+        <NavTabsModEditor
+          terms={c.terms}
+          features={c.features}
+          navTabs={c.navTabs}
+          navSize={c.navSize}
+          onChange={(p) => setC(p)}
+        />
+      </Section>
 
       {/* 功能注释：出行与交通为已添加玩法；加上就生效，去掉就失效，不再另做功能开关 */}
       {showPlay("travel") && (
@@ -2196,14 +2292,6 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
           emptyText="还没写舆情人设，开局不会生效。" note="需要已添加「声誉舆情包」。" />
       </Section>}
 
-      {showPlay("weeklyPaper") && <Section g="base" title="娱乐周报" hint="报头 · 副标题" on={has(c.weeklyPaper)}>
-        <div className="grid grid-cols-2 gap-2">
-          <label><span className={lbl}>报头</span><input className={inp} value={c.weeklyPaper?.masthead ?? ""} placeholder="週報" onChange={(e) => { const w = { ...c.weeklyPaper, masthead: e.target.value || undefined }; setC({ weeklyPaper: w.masthead || w.tagline ? w : undefined }); }} /></label>
-          <label><span className={lbl}>副标题</span><input className={inp} value={c.weeklyPaper?.tagline ?? ""} placeholder="可留空" onChange={(e) => { const w = { ...c.weeklyPaper, tagline: e.target.value || undefined }; setC({ weeklyPaper: w.masthead || w.tagline ? w : undefined }); }} /></label>
-        </div>
-        <Help>由已添加「周报包」提供；内容取自行业生态与本周动向。</Help>
-      </Section>}
-
       {showPlay("meals") && <Section g="base" title="每周吃什么" hint="伙食档位 · 每周花费 · 属性变化 · 解锁门槛" count={c.meals?.length || undefined} on={has(c.meals)}>
         <ModMealsEditor value={c.meals} customAttrs={c.customAttrs} onChange={(meals) => setC({ meals })} />
       </Section>}
@@ -2220,20 +2308,6 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         <Help>已添加「孕育包」即生效；此处只调孕期参数。从玩法列表移除孕育包即关闭。</Help>
         <ModPregnancyEditor value={c.pregnancy} onChange={(pregnancy) => setC({ pregnancy })} />
       </Section>}
-
-      {/* 功能注释：表白 / 婚礼 / 牵线 / 伴侣加成是游戏本体，不随玩法包安装 */}
-      <Section g="base" title="关系玩法" on={has(c.relations)} hint="表白门槛 · 婚礼费用与好感 · 伴侣加成">
-        <Help>游戏自带。留空用引擎默认。人物页按这里的门槛显示表白和婚礼。人物彼此的好感写在「② 角色」每个人的「对谁的好感」里。家人默认走亲情，可在人物页改成可攻略。</Help>
-        <ModRelationsEditor value={c.relations} hasWorkPlay={showPlay("gigs")} npcs={npcs.map((n) => ({ id: n.id, name: n.name || n.id }))}
-          keyOptions={perkKeyOptions({
-            noBuiltin: true,
-            statLabels: {},
-            statOrder: [],
-            attrs: c.customAttrs,
-            metaLabels: c.stats?.metaLabels,
-            term: (k, fb) => c.terms?.[k] ?? fb,
-          })} onChange={(relations) => setC({ relations: relations as Mod["content"]["relations"] })} />
-      </Section>
 
       <Section
         g="look"
@@ -2268,7 +2342,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
         <ModThemeEditor value={c.theme} onChange={(theme) => setC({ theme })} />
       </Section>
 
-      {/* 功能注释：音乐是世界本体，落在①基础（C1.2）；不再挂⑤美化 */}
+      {/* 功能注释：音乐是世界本体，落在①基础（C1.2）；不再挂④美化 */}
 
       <Section g="look" title="开场剧情" target="author-field-opening" on={has(c.opening)} hint="开场白标题 · 正文 · 开场页外观" count={c.opening?.page ? 1 : undefined}>
         <div data-author-field="author-field-opening" tabIndex={-1} className="space-y-3">
@@ -2285,25 +2359,6 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
 
       {/* 功能注释：「剧情美化」已下线（W-07/08），旧稿里的 lookRules 保留但不再生效 */}
 
-      <Section
-        g="look"
-        title="底栏页签"
-        on={has(c.navTabs) || has(c.navSize) || NAV_TAB_TERMS.some(({ k }) => !!c.terms?.[k])}
-        hint="图标 · 顺序 · 选中态 · 显示名 · 实时预览"
-        count={c.navTabs?.filter((t) => t.on !== false).length || NAV_TAB_TERMS.filter(({ k }) => !!String(c.terms?.[k] ?? "").trim()).length || undefined}
-      >
-        <Help>
-          档案与支线是游戏本体（头像弹窗 / 菜单剧情志），不进底栏，也不进玩法列表。
-          玩法是给本剧加的可选内容；请到「① 基础 → 已添加的玩法」里添加或移除。这里只改底栏名字和顺序。
-        </Help>
-        <NavTabsModEditor
-          terms={c.terms}
-          features={c.features}
-          navTabs={c.navTabs}
-          navSize={c.navSize}
-          onChange={(p) => setC(p)}
-        />
-      </Section>
 
       </div>
       </GroupCtx.Provider>
@@ -2386,7 +2441,8 @@ function VoiceField({ label, value, gender, sample, onChange }: { label: string;
 }
 
 /* 常用语：一句口头禅，人物档案名字下方展示并可朗读；可手写，也可按人设 AI 生成 */
-function CatchphraseField({ npc, onChange }: { npc: { name?: string; role?: string; gender?: string; age?: number; bio?: string; tags?: string[]; catchphrase?: string; ttsVoice?: string }; onChange: (v: string | undefined) => void }) {
+function NpcSpeechSettings({ npc, onChange, onVoiceChange }: { npc: { name?: string; role?: string; gender?: string; age?: number; bio?: string; tags?: string[]; catchphrase?: string; ttsVoice?: string }; onChange: (v: string | undefined) => void; onVoiceChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // 功能注释：AI 生成是异步的；回写时用最新一次渲染的 onChange，避免用点击那一刻的旧人物列表覆盖期间的其他修改（C-09）
@@ -2407,16 +2463,33 @@ function CatchphraseField({ npc, onChange }: { npc: { name?: string; role?: stri
     } catch (e) { setErr(friendlyAIError(e).text); } finally { setBusy(false); }
   };
   return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-1.5">
-        <span className="shrink-0 text-[11.5px] text-ink-soft">常用语</span>
-        <input className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2 py-1 text-[12px] text-ink outline-none focus:border-jade" value={npc.catchphrase ?? ""} maxLength={60}
-          placeholder="一句口头禅" aria-label="常用语" onChange={(e) => onChange(e.target.value || undefined)} />
-        <button type="button" disabled={busy} onClick={gen} className="shrink-0 rounded-full border border-jade px-2 py-0.5 text-[11px] font-bold text-jade transition hover:bg-jade/10 disabled:opacity-40">{busy ? "生成中…" : "AI 生成"}</button>
-        <button type="button" disabled={!npc.catchphrase?.trim()} onClick={() => speakOut(npc.catchphrase!, npc.gender, undefined, npc.ttsVoice)} aria-label="朗读常用语" title={ttsAvailable(cfg) ? "朗读（扣织梦豆）" : "未登录平台，将使用浏览器朗读"}
-          className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-jade hover:bg-jade/10 disabled:opacity-40"><IconVolume width={14} height={14} /></button>
-      </div>
-      {err && <p className="mt-0.5 truncate text-[10.5px] text-danger">{err}</p>}
+    <div className="flex min-w-0 items-center gap-1.5">
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-paper-2 px-2.5 py-2 text-left text-[12px] text-ink hover:border-jade">
+        <span className="shrink-0 font-semibold">常用语</span>
+        <span className="min-w-0 flex-1 truncate text-ink-soft">{npc.catchphrase?.trim() || "添加常用语"}</span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <button type="button" disabled={!npc.catchphrase?.trim()} onClick={() => speakOut(npc.catchphrase!, npc.gender, undefined, npc.ttsVoice)}
+        aria-label="朗读常用语" title={ttsAvailable(cfg) ? "朗读（扣织梦豆）" : "未登录平台，将使用浏览器朗读"}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line bg-paper-2 text-ink hover:border-jade disabled:opacity-40">
+        <IconVolume width={16} height={16} />
+      </button>
+      {open && (
+        <Modal title="音色与常用语" onClose={() => setOpen(false)}>
+          <div className="space-y-3">
+            <VoiceField label="音色" value={npc.ttsVoice} gender={npc.gender} sample={`我是${npc.name || "这个人"}，有事找我？`} onChange={onVoiceChange} />
+            <div className="flex items-center gap-1.5">
+              <span className="shrink-0 text-[11.5px] text-ink-soft">常用语</span>
+              <input className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2 py-1 text-[12px] text-ink outline-none focus:border-jade" value={npc.catchphrase ?? ""} maxLength={60}
+                placeholder="一句口头禅" aria-label="常用语" onChange={(e) => onChange(e.target.value || undefined)} />
+              <button type="button" disabled={busy} onClick={gen} className="shrink-0 rounded-full border border-jade px-2 py-0.5 text-[11px] font-bold text-jade transition hover:bg-jade/10 disabled:opacity-40">{busy ? "生成中…" : "AI 生成"}</button>
+            </div>
+            {err && <p role="status" className="text-[11px] text-danger">{err}</p>}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
+

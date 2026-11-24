@@ -45,12 +45,10 @@ const FixedEventsPanel = lazy(() => import("./FixedEventsPanel"));
 const PanelLoading = () => <p className="py-10 text-center text-[12px] text-ink-soft">加载中…</p>;
 const NpcKbPanel = lazyPanel(() => import("./NpcKbPanel"));
 import EditorHub from "./EditorHub";
-import PlayPrefsPicker from "./PlayPrefsPicker";
-import { playPrefsOf, POV_LABEL } from "../lib/ai";
+import { playPrefsOf } from "../lib/ai";
 import { LIVE_LOCATIONS } from "../mods/registry";
 import AllowanceWatcher from "./AllowanceWatcher";
 import { feature, getWorldStorylines, getWorldEventDates, useMods, worldGrowEnabled, worldHas } from "../mods/registry";
-import { shouldShowPlayModMenuEntry } from "../mods/playModCatalog";
 import { EDITOR_HUB_MENUS } from "../lib/editorHubMenus";
 const EndingsPanel = lazyPanel(() => import("./EndingsPanel"));
 const FactionsPanel = lazyPanel(() => import("./FactionsPanel"));
@@ -59,6 +57,8 @@ const TimelinePanel = lazyPanel(() => import("./TimelinePanel"));
 const FixedPersonPanel = lazyPanel(() => import("./FixedPersonPanel"));
 import { PathUnlockPanel } from "./PathUnlockPanel";
 import { creationCopy } from "../game/data";
+import { writingStylePresetsApi } from "../../../src/api/galgame/writingStylePresets";
+import { useAuthStore } from "../../../src/store/useAuthStore";
 const StoryQuestPanel = lazyPanel(() => import("./StoryQuestPanel"));
 import MudChrome, { menuItems, NavTabsEditor, type MudTab } from "./MudChrome";
 import ScheduleBoard from "./ScheduleBoard";
@@ -92,7 +92,7 @@ import {
   refreshCloudQuota,
   type CloudQuota,
 } from "../lib/cloudSaves";
-import { isAuthorPreview } from "../lib/authorPreview";
+import { AUTHOR_PREVIEW_AUTO_SLOT, isAuthorPreview } from "../lib/authorPreview";
 import { homeMainQuest } from "../lib/homeMainQuest";
 import { dayDateLabel } from "../game/logic";
 
@@ -113,17 +113,19 @@ type Tab = MudTab;
 /* 牌坊菜单每项的罗马音副标（仿明星养成游戏的中英双标签质感） */
 const ROMAJI: Record<string, string> = {
   home: "SHIJIE", sim: "RENWU", image: "XINGXIANG", npc: "RENMAI", actions: "YULEQUAN", phone: "SHOUJI",
-  works: "ZUOPIN", bag: "XINGNANG", finance: "MOD", theme: "MODE",
+  works: "ZUOPIN", bag: "XINGNANG", finance: "FINANCE", theme: "MODE",
 };
 
+function SettingsEnglish({ children }: { children: string }) { return <span className="text-[9.5px] font-semibold tracking-[0.2em] text-ink-soft">{children}</span>; }
+
 /* 设置里的「小分支」：一行摘要，点开才展开选项；配色跟当前皮肤美化 */
-function SettingBranch({ title, en: _en, desc, current, swatch, children, defaultOpen = false }: { title: string; en?: string; desc?: string; current: string; swatch?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
+function SettingBranch({ title, en, desc, current, swatch, children, defaultOpen = false }: { title: string; en?: string; desc?: string; current: string; swatch?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="settings-card overflow-hidden rounded-2xl border bg-paper transition">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-start gap-2 px-3.5 py-3 text-left transition hover:bg-paper-2/60 sm:gap-3">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="settings-branch-trigger flex w-full items-start gap-2 px-3.5 py-3 text-left transition hover:bg-paper-2/60 sm:gap-3">
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-bold text-ink">{title}</span>
+          <span className="flex flex-wrap items-baseline gap-x-1.5"><span className="text-[14px] font-bold text-ink">{title}</span>{en && <SettingsEnglish>{en}</SettingsEnglish>}</span>
           {desc ? <span className="mt-1 block text-[12px] leading-relaxed text-ink-soft">{desc}</span> : null}
         </span>
         <span className="settings-chip flex max-w-[42%] shrink-0 items-center gap-1 truncate rounded-full border px-2.5 py-1 text-[11.5px] font-semibold">
@@ -284,9 +286,26 @@ function BeautySummary() {
 }
 
 /* 设置页面板：界面皮肤 / 字体风格 / 版式方向（作为常驻页签内容，与其他页面同级） */
-function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; section?: "general" | "beauty"; /** @deprecated 玩家设置不再跳进完整美化 */ onBeauty?: () => void }) {
+function SettingsPanel({ bare = false, section = "general", onGuide }: { bare?: boolean; section?: "general" | "beauty"; onGuide?: () => void }) {
   const beauty = section === "beauty";
-  const { theme, setTheme, game, patchGame } = useGame();
+  const { theme, setTheme, game, patchGame, busy } = useGame();
+  const authToken = useAuthStore((state) => state.user?.token);
+  const [stylePresets, setStylePresets] = useState<Awaited<ReturnType<typeof writingStylePresetsApi.list>>>([]);
+  const [stylePresetStatus, setStylePresetStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [stylePresetRetry, setStylePresetRetry] = useState(0);
+  useEffect(() => {
+    if (beauty || !authToken) return;
+    let current = true;
+    setStylePresetStatus("loading");
+    writingStylePresetsApi.list(authToken).then((presets) => {
+      if (!current) return;
+      setStylePresets(presets);
+      setStylePresetStatus("ready");
+    }).catch(() => {
+      if (current) setStylePresetStatus("error");
+    });
+    return () => { current = false; };
+  }, [authToken, beauty, stylePresetRetry]);
   // 美化分组导航：全部 / 单组；单组时只渲染该组，分支默认展开
   const [beautyGroup, setBeautyGroup] = useState<BeautyKey>("all");
   const bg = (k: BeautyKey) => beautyGroup === "all" || beautyGroup === k;
@@ -297,7 +316,7 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
     setTheme({ ...theme, mode: resolvedDark ? "light" : "dark" });
   };
   return (
-    <div className="settings-fixed w-full pb-6">
+    <div className={`settings-fixed w-full pb-6 ${beauty ? "" : "settings-general"}`}>
       {!bare && (
         <IndustryPageHeader
           title={beauty ? "美化" : "设置"}
@@ -316,8 +335,8 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
         {/* 功能注释：玩家「游戏设置」只留皮肤风格选择；主题包/对话框/图标等仍在编辑器·美化 */}
         {!beauty && (
         <>
-        <h2 className="px-1 text-sm font-bold text-ink">界面外观</h2>
-        <SettingBranch title="皮肤" desc="切换界面的配色与卡片风格，选中后即刻应用。" current={(SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.dream)[0]} swatch={<span>{(SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.dream)[1]}</span>}>
+        <h2 className="settings-group-title">界面外观 <SettingsEnglish>APPEARANCE</SettingsEnglish></h2>
+        <SettingBranch title="皮肤" en="SKIN" desc="切换配色和卡片样式。" current={(SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.dream)[0]} swatch={(SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.dream)[1]}>
           {/* 功能注释：默认收起——标题行已显示当前皮肤，点开再选，避免一打开设置就是一大片皮肤卡 */}
           <PlayerSkinPicker skin={theme.skin ?? "cute"} onPick={(skin) => setTheme({ ...theme, skin })} />
         </SettingBranch>
@@ -333,11 +352,11 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
           className="settings-card flex w-full items-center gap-3 overflow-hidden rounded-2xl border bg-paper px-3.5 py-3 text-left transition hover:bg-paper-2/60"
         >
           <span className="min-w-0 flex-1">
-            <span className="block text-[14px] font-bold text-ink">暗色模式</span>
-            <span className="mt-1 block text-[12px] leading-relaxed text-ink-soft">降低界面亮度，适合夜间阅读。点击即可切换。</span>
+            <span className="block text-[14px] font-bold text-ink">暗色模式 <SettingsEnglish>DARK MODE</SettingsEnglish></span>
+            <span className="mt-1 block text-[12px] leading-relaxed text-ink-soft">降低界面亮度，适合夜间阅读。</span>
           </span>
-          <span className={`settings-chip flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold ${isDark ? "!border-jade !bg-jade/15 !text-jade" : ""}`}>
-            {isDark ? <IconMoon size={16} /> : <IconSun size={16} />}{isDark ? "已开启" : "已关闭"}
+          <span className="settings-mode-switch" aria-hidden="true">
+            <span>{isDark ? <IconMoon size={12} /> : <IconSun size={12} />}</span>
           </span>
         </button>
         )}
@@ -479,17 +498,6 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
             ["细节 DIY", <DialogDiyPanel />],
           ]} />
         </SettingBranch>
-        {/* 功能注释：阅读卡边框跟对话框同组——小说模式下围住中央剧情卡（含藤蔓缠绕） */}
-        <SettingBranch
-          defaultOpen={beautyGroup !== "all"}
-          title="阅读卡边框"
-          en="STORY FRAME"
-          desc="给中央剧情卡围一圈装饰：藤蔓缠绕、卷草、花窗、蕾丝等"
-          current={theme.gameFrame ? ({ vine: "藤蔓缠绕", filigree: "欧式卷草", lace: "千金蕾丝", window: "中式花窗", tarot: "星盘塔罗" } as Record<string, string>)[theme.gameFrame.style ?? ""] || "已自定" : "无"}
-          swatch={<span className="h-3 w-5 rounded-[3px] border-2 border-jade" />}
-        >
-          <FrameEditor value={theme.gameFrame} onChange={(gameFrame) => setTheme({ ...theme, gameFrame })} />
-        </SettingBranch>
         </>)}
         {bg("scene") && (<>
         <BeautyGroup no="04" title="场景" en="SCENE" desc="主界面上半部分的地点实景与对话立绘" />
@@ -510,7 +518,7 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
         </SettingBranch>
         </>)}
         {bg("cover") && (<>
-        <BeautyGroup no="06" title="封面" en="COVER" desc="玩家侧开局菜单 DIY：背景、标题、按钮、氛围特效；作品展示封面请到模组编辑器「① 基础 → 基本信息」名称上方" />
+        <BeautyGroup no="06" title="封面" en="COVER" desc="玩家侧开局菜单 DIY：背景、标题、按钮、氛围特效；作品展示封面请到模组编辑器「① 基础 → 基本信息」名称与题材下方" />
         <SettingBranch title="封面 DIY" en="COVER DIY" desc="背景图 / 视频 · 标题字与标题图 · 版式 · 按钮 · 星光花瓣特效" current={theme.cover ? (theme.cover.on === false ? "已关闭" : "已自定") : "世界封面"} swatch={<span className="h-4 w-3 rounded-[3px] bg-gradient-to-b from-[#2b1d47] to-[#e2a6d6]" />} defaultOpen={beautyGroup !== "all"}>
           <CoverDiyPanel />
         </SettingBranch>
@@ -529,8 +537,8 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
         {/* 游戏字体：常规设置页也能直接切换 8 款预设字体 */}
         {!beauty && (
         <>
-        <h2 className="px-1 pt-3 text-sm font-bold text-ink">剧情阅读</h2>
-        <SettingBranch title="剧情字体" desc="更换剧情正文的字形。展开后可以对照样字挑选。" current={theme.free?.font?.url ? "自定义字体" : (FONT_LABEL[theme.font ?? "song"] ?? "典雅宋体")} swatch={<span className="font-serif text-[12px]">字</span>}>
+        <h2 className="settings-group-title">剧情阅读 <SettingsEnglish>READING</SettingsEnglish></h2>
+        <SettingBranch title="剧情字体" en="FONT" desc="预览并更换正文的字形。" current={theme.free?.font?.url ? "自定义字体" : (FONT_LABEL[theme.font ?? "song"] ?? "典雅宋体")} swatch={<span className="font-serif text-[12px]">字</span>}>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {FONTS.map((ft) => {
               const cur = (theme.font ?? "song") === ft.id && !theme.free?.font?.url;
@@ -551,21 +559,9 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
         </>
         )}
 
-        {/* 功能注释：阅读卡边框放进玩家设置，免得到编辑器美化里翻「栏与图标」才找得到 */}
-        {!beauty && (
-        <SettingBranch
-          title="阅读卡边框"
-          desc="给剧情阅读卡加一圈装饰，可选择藤蔓、花窗或蕾丝等样式。"
-          current={theme.gameFrame ? ({ vine: "藤蔓缠绕", filigree: "欧式卷草", lace: "千金蕾丝", window: "中式花窗", tarot: "星盘塔罗" } as Record<string, string>)[theme.gameFrame.style ?? ""] || "已自定" : "无"}
-          swatch={<span className="h-3 w-5 rounded-[3px] border-2 border-jade" />}
-        >
-          <FrameEditor value={theme.gameFrame} onChange={(gameFrame) => setTheme({ ...theme, gameFrame })} />
-        </SettingBranch>
-        )}
-
         {/* 功能注释：叙事段落浅色底透明度；叠图旁白与小说内容卡共用，字色固定近黑 */}
         {!beauty && (
-        <SettingBranch title="叙事底不透明度" desc="数值越高，文字底色越实；调低可以透出更多场景。" current={`${theme.storyBgAlpha ?? 65}%`}>
+        <SettingBranch title="叙事底不透明度" en="OPACITY" desc="调低可透出更多场景。" current={`${theme.storyBgAlpha ?? 65}%`}>
           <div className="flex items-center gap-2">
             <input
               type="range"
@@ -595,23 +591,45 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
         {/* 背景音乐：上传 / 点播 */}
         {!beauty && (
         <>
-        <h2 className="px-1 pt-3 text-sm font-bold text-ink">游玩体验</h2>
-        <SettingBranch title="背景音乐" desc="打开歌单点播曲目，为当前场景搭配背景音乐。" current="歌单" swatch={<IconMusic size={16} />}>
+        <h2 className="settings-group-title">游玩体验 <SettingsEnglish>EXPERIENCE</SettingsEnglish></h2>
+        <SettingBranch title="背景音乐" en="MUSIC" desc="打开歌单点播曲目，为当前场景搭配背景音乐。" current="歌单" swatch={<IconMusic size={16} />}>
           <BgmPanel />
         </SettingBranch>
         </>
         )}
 
         {/* 功能注释：屏幕方向切换暂时隐藏，固定竖屏 */}
-        {/* 本局游玩偏好：开局时按世界观默认 / 建角所选，之后随时可改，下一回合起生效 */}
         {!beauty && game && (
-        <SettingBranch
-          title="游玩偏好"
-          desc="选择用「我」「你」或角色名字来讲故事，叙事视角从下一回合起生效。"
-          current={`${playPrefsOf(game).mode === "novel" ? "剧情模式" : "游戏模式"}${playPrefsOf(game).pov ? ` · ${POV_LABEL[playPrefsOf(game).pov!]}` : ""}`}
-        >
-          <PlayPrefsPicker value={playPrefsOf(game)} onChange={(playPrefs) => patchGame((g) => ({ ...g, playPrefs }))} />
-        </SettingBranch>
+          <SettingBranch title="文风预设" en="STYLE" desc="选择后从下一回合起影响 AI 剧情生成。" current={`${game.writingStyleIds?.length ?? 0} 项已启用`}>
+            {!authToken ? (
+              <p className="text-[12px] text-ink-soft">登录后可选择文风预设。</p>
+            ) : stylePresetStatus === "loading" ? (
+              <p role="status" className="text-[12px] text-ink-soft">正在加载文风预设…</p>
+            ) : stylePresetStatus === "error" ? (
+              <div className="flex items-center gap-2 text-[12px] text-ink-soft">
+                <span role="status">文风预设加载失败。</span>
+                <button type="button" className="ui-btn ui-btn-sm" onClick={() => setStylePresetRetry((n) => n + 1)}>重试</button>
+              </div>
+            ) : stylePresets.length === 0 ? (
+              <p className="text-[12px] text-ink-soft">暂无已启用的文风预设。</p>
+            ) : (
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {stylePresets.map((preset) => {
+                const selected = game.writingStyleIds?.includes(preset.id) ?? false;
+                return <button key={preset.id} type="button" aria-pressed={selected}
+                  disabled={busy}
+                  onClick={() => patchGame((g) => ({ ...g, writingStyleIds: g.writingStyleIds?.includes(preset.id) ? (g.writingStyleIds ?? []).filter((id) => id !== preset.id) : [...(g.writingStyleIds ?? []), preset.id] }))}
+                  className={`rounded-xl border px-3 py-2 text-left text-[12px] transition ${selected ? "border-jade bg-jade/10 text-jade" : "border-line bg-paper text-ink-soft hover:border-jade/60"}`}>
+                  <span className="block font-semibold">{preset.label}</span>
+                  {preset.hint && <span className="mt-0.5 block text-[10.5px] opacity-75">{preset.hint}</span>}
+                </button>;
+              })}
+            </div>
+            )}
+          </SettingBranch>
+        )}
+        {!beauty && onGuide && (
+          <MenuRow icon={IconSparkle} label="玩法引导" romaji="GUIDE" hint="重新查看光点、选项、行动点和推进的用法" onClick={onGuide} />
         )}
       </div>
     </div>
@@ -620,10 +638,11 @@ function SettingsPanel({ bare = false, section = "general" }: { bare?: boolean; 
 
 /* 梦幻淡紫菜单行：左侧图标胶囊 + 中英标签 + 右侧徽标（选中态渐变高亮） */
 function MenuRow({
-  icon: Icon, label, romaji, hint, active, onClick, badge, badgeTone = "muted",
+  icon: Icon, label, iconSlot = `menu:${label}`, romaji, hint, active, onClick, badge, badgeTone = "muted",
 }: {
   icon: typeof IconCamera;
   label: string;
+  iconSlot?: string;
   romaji: string;
   hint: string;
   active?: boolean;
@@ -640,30 +659,69 @@ function MenuRow({
     <button
       onClick={onClick}
       aria-current={active}
-      className={`group flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-all duration-200 ${
+      className={`game-menu-row group flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all duration-200 ${
         active
           ? "border-white/40 bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] text-white shadow-[0_8px_20px_-8px_rgba(150,110,220,0.7)]"
           : "border-line bg-paper-2/60 text-ink shadow-sm hover:-translate-y-0.5 hover:bg-paper-2/85 hover:shadow-[0_10px_22px_-12px_rgba(150,110,220,0.6)]"
       }`}
     >
       <span
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+        className={`game-menu-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] transition ${
           active ? "bg-white/25 text-white" : "bg-gradient-to-br from-jade/20 to-coral/20 text-jade-deep group-hover:from-jade/30 group-hover:to-coral/30"
         }`}
       >
-        <DiyIcon slot={`menu:${label}`} size={19}><Icon width={19} height={19} /></DiyIcon>
+        <DiyIcon slot={iconSlot} size={19}><Icon width={19} height={19} /></DiyIcon>
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-1.5">
-          <span className="truncate text-[14px] font-bold leading-tight tracking-[0.06em]">{label}</span>
+          <span className="truncate text-[15px] font-bold leading-tight tracking-[0.04em]">{label}</span>
           <span className={`text-[9.5px] font-semibold tracking-[0.2em] ${active ? "text-white/70" : "text-ink-soft"}`}>{romaji}</span>
         </span>
-        <span className={`block truncate text-[11px] ${active ? "text-white/80" : "text-ink-soft"}`}>{hint}</span>
+        <span className={`mt-0.5 block truncate text-[11.5px] ${active ? "text-white/80" : "text-ink-soft"}`}>{hint}</span>
       </span>
       {badge != null && (
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${active ? "bg-white/25 text-white" : badgeCls}`}>{badge}</span>
       )}
     </button>
+  );
+}
+
+function ItemAcquisitionNotice() {
+  const [items, setItems] = useState<{ id: string; name: string; quantity: number }[]>([]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const show = (event: Event) => {
+      const added = (event as CustomEvent<typeof items>).detail;
+      setItems((current) => {
+        const merged = new Map(current.map((item) => [item.id, item]));
+        for (const item of added) {
+          merged.set(item.id, { ...item, quantity: item.quantity + (merged.get(item.id)?.quantity ?? 0) });
+        }
+        return [...merged.values()];
+      });
+      clearTimeout(timer);
+      timer = setTimeout(() => setItems([]), 4500);
+    };
+    window.addEventListener("romance:item-acquired", show);
+    return () => { window.removeEventListener("romance:item-acquired", show); clearTimeout(timer); };
+  }, []);
+  const root = romancePortalRoot();
+  if (!root) return null;
+  return createPortal(
+    <div role="status" aria-atomic="true" className="pointer-events-none fixed inset-x-4 top-[max(4rem,env(safe-area-inset-top))] z-[120] flex justify-center">
+      {items.length > 0 && (
+        <div className="flex w-full max-w-xs items-start gap-3 rounded-2xl border border-coral/30 bg-paper px-3 py-2.5 shadow-lg motion-safe:animate-pop">
+          <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-coral/10 text-coral"><IconSpark size={18} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-semibold text-coral">已收入行囊</p>
+            {items.slice(0, 4).map((item) => (
+              <p key={item.id} className="break-words text-[13px] font-bold leading-snug text-ink">{item.name} <span className="whitespace-nowrap text-ink-soft">×{item.quantity}</span></p>
+            ))}
+            {items.length > 4 && <p className="text-[11px] text-ink-soft">另有 {items.length - 4} 种物品</p>}
+          </div>
+        </div>
+      )}
+    </div>, root,
   );
 }
 
@@ -798,6 +856,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
   const [quotaGate, setQuotaGate] = useState<string | null>(null); // 满额说明弹层
   const [schedOpen, setSchedOpen] = useState(false); // 本周日程板（全局弹窗，可从任意页直接唤出）
   const [simOpen, setSimOpen] = useState(false); // 人物档案（点左上角头像唤出的弹窗）
+  const [viewedDay, setViewedDay] = useState<number | null>(null);
   // 「世界」页场景里的「本周日程」入口直接派发事件唤出，无需先跳到人物页；关养成时忽略，避免仍弹出日程板
   useEffect(() => {
     const onSched = () => { if (worldGrowEnabled()) setSchedOpen(true); };
@@ -811,16 +870,16 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
   // 功能注释：小说模式固定三行顶栏；Studio 预览也要开，否则产品验收对不上稿
   const novelLayout = playPrefsOf(game).mode === "novel";
   const mainQuest = game.sim
-    ? homeMainQuest(game.sim, getWorldStorylines(), dayDateLabel(game.sim.day ?? 0), getWorldEventDates())
+    ? homeMainQuest(game.sim, getWorldStorylines(), dayDateLabel(game.sim.day ?? 0), getWorldEventDates(game.fixedEvents))
     : null;
   const topbarData = {
     ...topbarDataOf(game, modWorld.chain[0].name),
     note: game.world.note,
     ...(mainQuest
       ? {
-          questStep: mainQuest.waitLabel ? `${mainQuest.stepName} · ${mainQuest.waitLabel}` : mainQuest.stepName,
-          questLineName: mainQuest.lineName,
-          questDesc: mainQuest.stepDesc,
+          questStep: novelLayout ? mainQuest.stepName : mainQuest.waitLabel || mainQuest.stepName,
+          questLineName: !novelLayout && mainQuest.waitLabel ? undefined : mainQuest.lineName,
+          questDesc: mainQuest.waitLabel ? undefined : mainQuest.stepDesc,
           questWait: mainQuest.waitLabel,
           questDone: mainQuest.done,
           questTotal: mainQuest.total,
@@ -828,8 +887,16 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
         }
       : {}),
   };
+  const currentDay = game.sim?.day ?? 0;
+  const browsingDay = viewedDay ?? currentDay;
+  const browsingData = browsingDay === currentDay
+    ? topbarData
+    : { ...topbarData, date: `${dayDateLabel(browsingDay)} ${weekdayName(browsingDay)}`, week: `第 ${Math.floor(browsingDay / 7) + 1} 周` };
 
   useEffect(() => onCloudQuota(setCloudQuota), []);
+
+  const previewSave = isAuthorPreview();
+  const cloudOff = cloudOffReason(currentSaveGameId(), previewSave);
 
   const refreshSaves = async (pull = false) => {
     // 功能注释：打开面板时先拉云端（换设备继续玩）并刷新账号级配额
@@ -838,7 +905,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
       await syncCloudSaves();
       if (!cloudOffReason(gameId, isAuthorPreview())) await refreshCloudQuota(gameId).catch(() => undefined);
     }
-    const [manual, auto] = await Promise.all([listManualSaves(), getSlot(AUTO_SLOT_ID)]);
+    const [manual, auto] = await Promise.all([listManualSaves(), getSlot(isAuthorPreview() ? AUTHOR_PREVIEW_AUTO_SLOT : AUTO_SLOT_ID)]);
     setSaves(manual);
     setAutoSlot(auto);
     setCloudQuota(getCloudQuota());
@@ -846,10 +913,6 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
   const openSaves = () => { void refreshSaves().then(() => refreshSaves(true)); setEditId(null); setQuotaGate(null); setSavesOpen(true); };
   // 立即存档：把当前进度刷入自动存档槽（不占 10/20）
   const quickSave = async () => {
-    if (cloudOffReason(currentSaveGameId(), isAuthorPreview())?.reason === "not-logged-in") {
-      setQuotaGate("请先登录后使用云存档");
-      return;
-    }
     const ok = await saveNow();
     setSaveMsg(ok ? "ok" : "fail");
     setTimeout(() => setSaveMsg(null), 1800);
@@ -858,13 +921,9 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
   // 存入 / 覆盖某个手动槽；新建受账号级 quota 预检，后端仍强校验
   const saveIntoSlot = async (id: string) => {
     const off = cloudOffReason(currentSaveGameId(), isAuthorPreview());
-    if (off?.reason === "not-logged-in") {
-      setQuotaGate("请先登录后使用云存档");
-      return;
-    }
     const overwrite = saves.some((s) => s.id === id);
     const q = cloudQuota ?? getCloudQuota();
-    if (!canCreateManualCloudSave(q, overwrite)) {
+    if (!off && !canCreateManualCloudSave(q, overwrite)) {
       const qq = q ?? defaultCloudQuota();
       if (!qq.isMember && qq.used >= qq.freeLimit) {
         setQuotaGate(`云存档已满（${qq.used}/${qq.limit}）。可覆盖已有槽，或开通会员扩容至 ${qq.memberLimit} 个。`);
@@ -897,11 +956,18 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
   const SLOT_IDS = Array.from({ length: quotaView.limit }, (_, i) => `slot-${i + 1}`);
   const memberHint = nearLimitMemberHint(quotaView);
 
+  const replayGuide = () => {
+    setSetOpen(false);
+    setPanelOpen(false);
+    setTab("home");
+    window.setTimeout(() => window.dispatchEvent(new Event("star:tour")), 350);
+  };
+
   const tabNode = (t: Tab): ReactNode =>
-    t === "home" ? <HomeTab /> : t === "sim" ? <SimTab /> : t === "image" ? (feature("imageCrisis") ? <ImageTab /> : null)
+    t === "home" ? <HomeTab viewedDay={browsingDay} /> : t === "sim" ? <SimTab /> : t === "image" ? (feature("imageCrisis") ? <ImageTab /> : null)
     : t === "npc" ? <NpcTab /> : t === "actions" ? <ActionsTab />
     : t === "quest" ? <div className="mx-auto max-w-3xl px-4 py-5"><StoryQuestPanel /></div>
-    : t === "settings" ? <SettingsPanel bare onBeauty={() => setBeautyOpen(true)} /> : <Phone />;
+    : t === "settings" ? <SettingsPanel bare onGuide={replayGuide} /> : <Phone />;
 
   /* 统一功能入口：世界 / 手机为常驻底页，其余（人物 / 形象 / 人脉 / 娱乐圈）一律封装为浮层弹窗。
    * 横屏沿用右侧侧栏浮层，竖屏改以居中弹窗呈现，菜单 / 底栏 / 跨页跳转皆走此分发。 */
@@ -927,7 +993,10 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
         {/* 顶栏：名牌 + 世界状态 + 菜单，随设置里的皮肤 / 主色调换色 */}
         <TopbarView
           compact
-          data={topbarData}
+          data={browsingData}
+          viewedDay={browsingDay}
+          minViewedDay={0}
+          onViewedDayChange={setViewedDay}
           diy={look.topbarDiy}
           topbar={look.topbar}
           topbarText={look.topbarText}
@@ -940,7 +1009,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
         />
 
         {/* 主场景：真正的「世界」页顶天立地铺满 */}
-        <div className="min-h-0 flex-1">{seen.has("home") && <HomeTab />}</div>
+        <div className="min-h-0 flex-1">{seen.has("home") && <HomeTab viewedDay={browsingDay} />}</div>
         {landscape && <GameTour active />}
 
         {/* 功能页以菜单选中后的浮层呈现。 */}
@@ -961,26 +1030,17 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
     <div
       className={`app-root m-0 flex w-full flex-col overflow-hidden bg-paper p-0 text-ink ${
         authorPreviewing ? "h-full max-h-full min-h-0" : "h-screen h-[100dvh]"
-      }`}
+      }${returnHref ? " pt-[env(safe-area-inset-top)]" : ""}`}
       data-author-preview-game={authorPreviewing ? "1" : undefined}
       aria-hidden={landscape}
     >
-      {returnHref && (
-        <nav aria-label="游玩导航" className="shrink-0 border-b border-line bg-paper pt-[env(safe-area-inset-top)]">
-          <a href={returnHref} onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            window.location.replace(returnHref);
-          }} className="inline-flex min-h-11 items-center gap-1 px-3 text-sm font-semibold text-ink" aria-label="返回作品详情">
-            <IconChevronLeft size={18} aria-hidden="true" />
-            返回
-          </a>
-        </nav>
-      )}
       {/* 顶部世界动态栏：跟随全局界面皮肤；功能注释：仅「世界」Tab 显示（3.10），其它页签从自己的内容顶起 */}
       {tab === "home" && (
       <TopbarView
-        data={topbarData}
+        data={browsingData}
+        viewedDay={browsingDay}
+        minViewedDay={0}
+        onViewedDayChange={setViewedDay}
         diy={look.topbarDiy}
         topbar={look.topbar}
         topbarText={look.topbarText}
@@ -1032,12 +1092,12 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
 
       {/* 牌坊菜单：右上角下拉，收纳全部牌位 */}
       {menuOpen && createPortal(
-        <div className="fixed inset-0 z-40" role="dialog" aria-modal="true">
+        <div className="game-menu fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="游戏菜单">
           <button aria-label="关闭菜单" onClick={() => setMenuOpen(false)} className="absolute inset-0 bg-[#2b2247]/40 backdrop-blur-[3px]" />
-          <div className="absolute right-3 top-14 max-h-[calc(100dvh-5rem)] w-[min(21rem,calc(100vw-1.5rem))] animate-pop overflow-hidden rounded-[26px] border border-line bg-gradient-to-b from-paper-2/95 via-paper-2/92 to-paper-2/95 shadow-[0_28px_70px_-18px_rgba(120,90,200,0.65)] backdrop-blur-2xl">
+          <div className="absolute right-3 top-14 max-h-[calc(100dvh-5rem)] w-[min(21rem,calc(100vw-1.5rem))] animate-pop overflow-hidden rounded-[26px] border border-line bg-gradient-to-b from-paper-2/95 via-paper-2/92 to-paper-2/95 shadow-[0_24px_64px_-20px_color-mix(in_srgb,var(--ink)_45%,transparent)] backdrop-blur-2xl">
             {/* 顶部柔光装饰 */}
-            <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-coral/35 blur-3xl" aria-hidden />
-            <div className="pointer-events-none absolute -left-10 top-16 h-28 w-28 rounded-full bg-jade/35 blur-3xl" aria-hidden />
+            <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-coral/18 blur-3xl" aria-hidden />
+            <div className="pointer-events-none absolute -left-10 top-16 h-28 w-28 rounded-full bg-jade/12 blur-3xl" aria-hidden />
 
             <div className="relative max-h-[calc(100dvh-5rem)] overflow-y-auto px-3.5 py-3.5">
               {/* 标题 */}
@@ -1045,7 +1105,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
                 <IconMenu size={16} className="text-coral" />
                 <span className="text-[13px] font-black tracking-[0.18em] text-jade-deep">菜单</span>
                 <span className="text-[10.5px] font-semibold tracking-[0.22em] text-ink-soft">MENU</span>
-                <IconSpark size={14} className="ml-auto text-coral" />
+                <button type="button" aria-label="关闭菜单" onClick={() => setMenuOpen(false)} className="ml-auto grid size-8 place-items-center rounded-lg border border-line bg-paper-2 text-ink-soft hover:text-ink"><IconClose size={14} /></button>
               </div>
 
               {/* 主牌位 */}
@@ -1064,7 +1124,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
                 ))}
               </div>
 
-              {/* 收藏册：作品 / 背包 / 玩法 Mod（支票账单，按已选玩法显隐） */}
+              {/* 收藏册：作品 / 背包 / 支票与账单 */}
               <div className="my-3 flex items-center gap-2 px-1">
                 <span className="h-px flex-1 bg-gradient-to-r from-transparent to-line" />
                 <span className="text-[10px] font-bold tracking-[0.24em] text-ink-soft">COLLECTION</span>
@@ -1072,16 +1132,12 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
               </div>
               <div className="grid grid-cols-1 gap-1.5">
                 <MenuRow
-                  icon={IconSparkle} label="玩法引导" romaji="GUIDE" hint="重新看一遍：光点、选项、行动点和推进分别怎么用"
-                  onClick={() => { setMenuOpen(false); setTab("home"); window.setTimeout(() => window.dispatchEvent(new Event("star:tour")), 350); }}
-                />
-                <MenuRow
                   icon={IconSave} label="存档管理" romaji="SAVE" hint="立即存档 · 读取 / 删除历史存档"
                   onClick={() => { openSaves(); setMenuOpen(false); }}
                   badge={`${game.turnCount} 回合`} badgeTone="jade"
                 />
                 <MenuRow
-                  icon={IconFlag} label="结束游戏" romaji="FIN" hint="手动结束并生成后记与人生评级；不结束则等 AI 判定结局"
+                  icon={IconFlag} label="结束游戏" romaji="FIN" hint="生成后记与人生评级"
                   onClick={() => { setEndOpen(true); setMenuOpen(false); }}
                 />
                 {feature("career") && <MenuRow
@@ -1095,18 +1151,18 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
                   badge={`${Object.keys(game.cgUnlocked ?? {}).length}/${(game.cgs ?? []).filter((c) => c.enabled !== false).length}`} badgeTone="gold"
                 />}
                 <MenuRow
-                  icon={IconScroll} label="日记本" romaji="DIARY" hint="每周结算后主角写下的周记，可按周翻看"
+                  icon={IconScroll} label="日记本" romaji="DIARY" hint="按周翻看主角日记"
                   onClick={() => { setDiaryOpen(true); setMenuOpen(false); }}
                   badge={`${(game.weekDiaries ?? []).filter((e) => e.status === "done").length} 篇`} badgeTone="gold"
                 />
                 <MenuRow
-                  icon={IconFlag} label="剧情志" romaji="STORY" hint="支线剧情 · 收藏留存 · 一键导出"
+                  icon={IconBook} label="剧情志" romaji="STORY" hint="回看与导出支线剧情"
                   onClick={() => { setQuestOpen(true); setMenuOpen(false); }}
                   badge={`${(game.journal ?? []).length} 篇`} badgeTone="gold"
                 />
-                {shouldShowPlayModMenuEntry(feature("career"), worldHas("bills")) && (
+                {((game.sim.checks?.length ?? 0) > 0 || game.sim.lastBill) && (
                 <MenuRow
-                  icon={IconWallet} label="玩法 Mod" romaji={ROMAJI.finance} hint="周日结算 · 支票与生活账单"
+                  icon={IconWallet} label="支票与账单" iconSlot="menu:玩法 Mod" romaji={ROMAJI.finance} hint="查看每周结算与生活开支"
                   onClick={() => { setFinOpen(true); setMenuOpen(false); }}
                   badge={wallet.short(wallet.balance(game), game)} badgeTone={wallet.balance(game) < 0 ? "danger" : "jade"}
                 />
@@ -1124,6 +1180,20 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
                   icon={IconSparkle} label="游戏设置" romaji="OPTIONS" hint="界面外观 · 剧情阅读 · 游玩体验"
                   onClick={() => { setSetOpen(true); setMenuOpen(false); }}
                 />
+                {returnHref && (
+                  <a
+                    href={returnHref}
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      window.location.replace(returnHref);
+                    }}
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper/60 px-3 text-[13px] font-semibold text-ink-soft no-underline hover:border-coral/40 hover:text-coral focus-visible:outline-2 focus-visible:outline-coral"
+                  >
+                    <IconChevronLeft size={16} aria-hidden="true" />
+                    返回作品详情
+                  </a>
+                )}
               </div>
             </div>
           </div>
@@ -1132,7 +1202,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
 
       {/* 内容区：各功能封装为独立整屏界面，常驻挂载、切换保留状态 */}
       <main className="relative min-h-0 flex-1">
-        <div className={`absolute inset-0 ${tab === "home" ? "" : "hidden"}`}>{seen.has("home") && <HomeTab />}</div>
+        <div className={`absolute inset-0 ${tab === "home" ? "" : "hidden"}`}>{seen.has("home") && <HomeTab viewedDay={browsingDay} />}</div>
         <div className={`absolute inset-0 overflow-y-auto ${tab === "image" ? "" : "hidden"}`}>{seen.has("image") && feature("imageCrisis") && <ImageTab />}</div>
         <div className={`absolute inset-0 overflow-y-auto ${tab === "npc" ? "" : "hidden"}`}>{seen.has("npc") && <NpcTab />}</div>
         <div className={`absolute inset-0 overflow-y-auto ${tab === "actions" ? "" : "hidden"}`}>{seen.has("actions") && feature("industryTab") && <ActionsTab />}</div>
@@ -1145,7 +1215,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
 
         {/* 设置 · 常驻页签（皮肤 / 字体 / 版式） */}
         <div className={`absolute inset-0 overflow-y-auto ${tab === "settings" ? "" : "hidden"}`}>
-          {seen.has("settings") && <SettingsPanel onBeauty={() => setBeautyOpen(true)} />}
+          {seen.has("settings") && <SettingsPanel onGuide={replayGuide} />}
         </div>
       </main>
 
@@ -1158,6 +1228,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
       <BranchSheet />
 
       {/* 通用行动结果弹窗 */}
+      <ItemAcquisitionNotice />
       {popup && (
         <Modal panelClassName="ui-dialog-game" title={popup.scene && !popup.report ? "场景" : popup.title} onClose={() => setPopup(null)}>
           {popup.diary && !popup.report && <DiaryCard d={popup.diary} />}
@@ -1225,8 +1296,8 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
       {/* 我的作品 */}
       {worksOpen && <Works onClose={() => setWorksOpen(false)} />}
 
-      {/* 玩法 Mod · 支票与账单（仅装了对应玩法时从菜单进入） */}
-      {finOpen && <Finance onClose={() => setFinOpen(false)} />}
+      {/* 支票与账单（按玩法显隐） */}
+      {finOpen && ((game?.sim.checks?.length ?? 0) > 0 || game?.sim.lastBill) && <Finance onClose={() => setFinOpen(false)} />}
 
       {/* 逾期违约 · 制片人上门追责（挂起时强制处理，须赔付违约金了结） */}
       {game?.sim.breach && <BreachDialog />}
@@ -1247,7 +1318,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
 
       {/* 地图编辑器 · 点位 / 背景 / 物件 */}
       {mapEditOpen && (
-        <Modal title="地图编辑器 · 点位与物件" onClose={() => setMapEditOpen(false)}>
+        <Modal title="地点场景" onClose={() => setMapEditOpen(false)}>
           <Suspense fallback={<PanelLoading />}><MapEditorPanel /></Suspense>
         </Modal>
       )}
@@ -1327,7 +1398,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
         </Modal>
       )}
 
-      {setOpen && <Modal title="设置" panelClassName="ui-dialog-compact" onClose={() => setSetOpen(false)}><SettingsPanel bare onBeauty={() => { setSetOpen(false); setBeautyOpen(true); }} /></Modal>}
+      {setOpen && <Modal title="游戏设置" panelClassName="ui-dialog-compact" onClose={() => setSetOpen(false)}><SettingsPanel bare onGuide={replayGuide} /></Modal>}
       {beautyOpen && <Modal title="美化" panelClassName="ui-dialog-compact" onClose={() => setBeautyOpen(false)}><SettingsPanel bare section="beauty" /></Modal>}
       {cgOpen && (
         <Modal title="CG 图鉴" onClose={() => {
@@ -1392,29 +1463,6 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
       {/* 存档管理：云端正式档 · 账号级 10/20 手动位 · 自动档不占配额 */}
       {savesOpen && (
         <Modal panelClassName="ui-dialog-game" title="存档管理" onClose={() => { setSavesOpen(false); setQuotaGate(null); }}>
-          {/* 功能注释：标题区 — 身份角标 + 已用/上限 + 同步状态 */}
-          <div className="mb-3 rounded-2xl border border-line bg-paper-2/50 px-3.5 py-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[14px] font-bold text-ink">
-                云存档{" "}
-                <span className="tabular-nums text-ink-soft">
-                  已用 {quotaView.used} / {quotaView.limit}
-                </span>
-              </p>
-              <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ring-1 ${quotaView.isMember ? "bg-jade/12 text-jade-deep ring-jade/25" : "bg-ink-soft/10 text-ink-soft ring-line"}`}>
-                {quotaView.isMember ? "会员" : "普通"}
-              </span>
-              {!quotaView.isMember && (
-                <button type="button" className="ml-auto text-[11px] font-semibold text-jade hover:underline" onClick={() => openCloudMembership()}>
-                  扩容至 {CLOUD_MEMBER_LIMIT}
-                </button>
-              )}
-            </div>
-            <p className="mt-1 text-[11.5px] text-ink-soft">进度保存在云端，换设备可继续玩</p>
-            <CloudSaveStatus />
-            {memberHint ? <p className="mt-1 text-[11px] text-coral">{memberHint}</p> : null}
-          </div>
-
           {quotaGate && (
             <div className="mb-3 rounded-2xl border border-coral/40 bg-coral/[0.06] px-3.5 py-3" role="status">
               <p className="text-[12.5px] leading-relaxed text-ink">{quotaGate}</p>
@@ -1430,12 +1478,16 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
             </div>
           )}
 
+          <h3 className="mb-2 text-sm font-bold text-ink">本地存档</h3>
+          <p className="mb-2 text-[11.5px] text-ink-soft">
+            {previewSave ? "作者测试进度仅保存在此浏览器。" : "进度先保存到此浏览器。云端可用时，自动存档也会同步，且不占手动云存档配额。"}
+          </p>
           {/* 当前进度 → 写入自动存档（系统位） */}
           <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-jade/50 bg-jade/[0.05] p-3.5">
             <div className="min-w-0">
               <p className="text-[13.5px] font-bold text-ink">当前进度</p>
               <p className="truncate text-[11.5px] text-ink-soft">{game.world.time} · {game.world.location} · 第 {game.turnCount} 回合</p>
-              {saveMsg === "ok" && <p className="mt-0.5 text-[11px] text-jade">已写入自动存档（不占配额）</p>}
+              {saveMsg === "ok" && <p className="mt-0.5 text-[11px] text-jade">已保存到本地</p>}
               {saveMsg === "fail" && <p className="mt-0.5 text-[11px] text-danger">存档失败</p>}
             </div>
             <button
@@ -1443,12 +1495,12 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
               onClick={() => void quickSave()}
               className="flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-br from-[var(--jade)] to-[var(--coral)] px-4 py-2 text-[13px] font-semibold text-white shadow-[0_8px_20px_-8px_rgba(150,110,220,0.7)] transition hover:brightness-110"
             >
-              <IconSave width={16} height={16} /> 立即存档
+              <IconSave width={16} height={16} /> 保存进度
             </button>
           </div>
 
           {/* 自动存档：系统位 · 不占配额 */}
-          <p className="mb-2 px-0.5 text-[11px] font-bold tracking-[0.14em] text-ink-soft">自动存档（系统位 · 不占配额）</p>
+          <p className="mb-2 px-0.5 text-[11px] font-bold tracking-[0.14em] text-ink-soft">{previewSave ? "作者测试自动存档" : "本地自动存档（系统位）"}</p>
           <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-line bg-paper p-3.5">
             <div className="min-w-0">
               <p className="truncate text-[11px] text-ink-soft">
@@ -1472,9 +1524,43 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
             </div>
           </div>
 
+          {!previewSave && (
+            <section className="mt-4 border-t border-line pt-4" aria-label={cloudOff ? "本地手动存档" : "云存档"}>
+              {cloudOff ? (
+                <div className="mb-3 rounded-xl border border-line bg-paper-2/50 p-3">
+                  <p className="text-sm font-bold text-ink">云存档</p>
+                  <CloudSaveStatus />
+                  {cloudOff.kind === "off" && cloudOff.reason === "not-logged-in" && (
+                    <button type="button" className="mt-1 text-xs font-semibold text-jade" onClick={() => openCloudLogin()}>去登录</button>
+                  )}
+                </div>
+              ) : (
+          <div className="mb-3 rounded-2xl border border-line bg-paper-2/50 px-3.5 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[14px] font-bold text-ink">
+                云存档{" "}
+                <span className="tabular-nums text-ink-soft">
+                  已用 {quotaView.used} / {quotaView.limit}
+                </span>
+              </p>
+              <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ring-1 ${quotaView.isMember ? "bg-jade/12 text-jade-deep ring-jade/25" : "bg-ink-soft/10 text-ink-soft ring-line"}`}>
+                {quotaView.isMember ? "会员" : "普通"}
+              </span>
+              {!quotaView.isMember && (
+                <button type="button" className="ml-auto text-[11px] font-semibold text-jade hover:underline" onClick={() => openCloudMembership()}>
+                  扩容至 {CLOUD_MEMBER_LIMIT}
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-[11.5px] text-ink-soft">同步成功的存档可跨设备读取</p>
+            <CloudSaveStatus />
+            {memberHint ? <p className="mt-1 text-[11px] text-coral">{memberHint}</p> : null}
+          </div>
+
+              )}
           <p className="mb-2 px-0.5 text-[11px] font-bold tracking-[0.14em] text-ink-soft">
-            手动云存档 · 共 {quotaView.limit} 位
-            <span className="ml-1 font-medium tracking-normal text-ink-soft/70">（全账号共用，含其他作品）</span>
+            {cloudOff ? "本地手动存档" : `手动云存档 · 共 ${quotaView.limit} 位`}
+            {!cloudOff && <span className="ml-1 font-medium tracking-normal text-ink-soft/70">（先存本地再同步，配额全账号共用）</span>}
           </p>
           <div className="max-h-[42vh] space-y-2 overflow-y-auto pr-0.5">
             {SLOT_IDS.map((id, i) => {
@@ -1536,6 +1622,8 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
               );
             })}
           </div>
+            </section>
+          )}
         </Modal>
       )}
 

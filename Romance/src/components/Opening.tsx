@@ -11,6 +11,7 @@ import type { OpeningCopy } from "../mods/types";
 import { worldCoverImageUrl } from "./Cover";
 import { openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
 import { asModArray } from "../lib/asModArray";
+import { isAuthorPreview } from "../lib/authorPreview";
 
 const GENERIC_OPENING: OpeningCopy = {
   kicker: "Prologue · 开幕",
@@ -62,9 +63,6 @@ export default function Opening() {
     const t = setTimeout(() => setShown((n) => n + 1), shown === 0 ? 600 : 1600);
     return () => clearTimeout(t);
   }, [shown, paragraphs.length]);
-
-  const allShown = !paragraphs.length || shown >= paragraphs.length;
-  const ready = allShown || !!html || !!copy.page;
 
   const pageRef = useRef<HTMLIFrameElement>(null);
   const pageData: OpeningPageData | null = copy.page
@@ -128,8 +126,9 @@ export default function Opening() {
   if (empty) return null;
 
   if (pageData && copy.page) {
+    const previewing = isAuthorPreview();
     return (
-      <main className="relative h-dvh bg-black" aria-label="开场剧情">
+      <main className={`relative bg-black ${previewing ? "h-full" : "h-dvh"}`} aria-label="开场剧情">
         <iframe
           ref={pageRef}
           title="开场页"
@@ -138,22 +137,39 @@ export default function Opening() {
           onLoad={() => postOpening(pageRef.current?.contentWindow, pageData)}
           className="absolute inset-0 h-full w-full border-0"
         />
-        <button
-          type="button"
-          onClick={() => go("game")}
-          className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] rounded-full border border-white/25 bg-black/35 px-3.5 py-1.5 text-[12px] text-white/80 opacity-70 backdrop-blur transition hover:opacity-100"
-        >
-          {copy.cta ?? "开始"} ›
-        </button>
+        {!previewing && (
+          <button
+            type="button"
+            onClick={() => go("game")}
+            className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] rounded-full border border-white/25 bg-black/35 px-3.5 py-1.5 text-[12px] text-white/80 opacity-70 backdrop-blur transition hover:opacity-100"
+          >
+            {copy.cta ?? "开始"} ›
+          </button>
+        )}
       </main>
     );
   }
 
+  return <BuiltInOpening copy={copy} paragraphs={paragraphs} html={html} shown={shown}
+    onReveal={() => setShown(paragraphs.length)} onStart={() => go("game")} />;
+}
+
+export function BuiltInOpening({ copy, paragraphs, html, shown, onReveal, onStart, preview = false }: {
+  copy: OpeningCopy;
+  paragraphs: string[];
+  html: string;
+  shown: number;
+  onReveal?: () => void;
+  onStart?: () => void;
+  preview?: boolean;
+}) {
+  const openingTitle = copy.title ?? "开幕";
+  const ready = !!html || shown >= paragraphs.length;
   const cover = copy.video && copy.videoMode !== "full" ? "video" : copy.image ? "image" : null;
 
   return (
     <main
-      className="flex min-h-dvh items-center bg-paper px-4 pb-[max(32px,env(safe-area-inset-bottom))] pt-[max(32px,env(safe-area-inset-top))] sm:px-8"
+      className={`flex items-center bg-paper px-4 sm:px-8 ${preview ? "min-h-full py-8" : "min-h-dvh pb-[max(32px,env(safe-area-inset-bottom))] pt-[max(32px,env(safe-area-inset-top))]"}`}
       aria-label="开场剧情"
       data-opening-editor-only="1"
     >
@@ -207,7 +223,7 @@ export default function Opening() {
           {!ready ? (
             <button
               type="button"
-              onClick={() => setShown(paragraphs.length)}
+              onClick={onReveal}
               className="text-[12.5px] tracking-wide text-ink-soft transition hover:text-coral"
             >
               跳过 ›
@@ -217,7 +233,7 @@ export default function Opening() {
           ) : null}
           <button
             type="button"
-            onClick={() => go("game")}
+            onClick={onStart}
             disabled={!ready}
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-jade-deep px-7 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jade disabled:opacity-40 sm:w-auto"
           >

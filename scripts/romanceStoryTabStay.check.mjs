@@ -32,7 +32,7 @@ function sectionOpen(title) {
 }
 
 test('剧情页签保留_内容未并入基础_路由不改道', () => {
-  assert.match(panel, /k: "story", label: "④ 剧情"/);
+  assert.match(panel, /k: "story", label: "③ 推进"/);
   assert.match(sectionOpen('世界书'), /g="story"/);
   assert.match(sectionOpen('固定事件'), /g="story"/);
   assert.match(sectionOpen('剧情线'), /g="story"/);

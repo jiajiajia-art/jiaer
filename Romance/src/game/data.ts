@@ -294,11 +294,11 @@ export type WeekendAct = {
   reputation?: number;
   cgain?: Record<string, [number, number]>; // 自定义属性收益
   reqs?: GradeReq[]; // 解锁门槛（全部满足才可排）
-  cat?: "rest" | "social"; // 日程板里归入哪类（缺省：recuperate=休息调整，其余=外出社交）
+  cat?: string; // 日程板里归入哪类（缺省：recuperate=休息调整，其余=外出社交）
 };
 
 export const RAW_WEEKEND_ACTS: WeekendAct[] = [
-  { id: "freeroam", name: "自由活动", effect: "外出走走 · 可在地图上踩点探索 · 压力 -6", icon: "", cost: 0, energy: 0, stress: -6 },
+  { id: "freeroam", name: "自由活动", effect: "外出走走 · 压力 -6", icon: "", cost: 0, energy: 0, stress: -6 },
   { id: "party", name: "圈内应酬", effect: "负责人信任 +4 · 名气 +3", icon: "", cost: 2000, energy: -14, stress: 6, trust: 4, fame: 3 },
   { id: "recuperate", name: "彻底休整", effect: "压力 -16", icon: "", cost: 0, energy: 34, stress: -16 },
   { id: "meetup", name: "私下约见", effect: "压力 -12 · 负责人信任 +2 · 口碑 +1", icon: "", cost: 800, energy: -6, stress: -12, trust: 2, reputation: 1 },
@@ -896,8 +896,9 @@ export type CreationPath = {
 /* 人物线路的开局人际：选这条路径开局时，对指定固定人物直接设定 */
 export type PathNpc = {
   id: string; // 固定人物 id
-  relation?: string; // 与玩家的关系（如「恩师」「青梅竹马」），写进人物档案，AI 可读
+  relation?: string; // 旧剧本的人物关系说明
   rel?: number; // 初始好感（0~100，直接设为该值）
+  romantic?: number; // 初始爱慕
   met?: boolean; // 开局即已相识
 };
 /* 路径弹窗里可对玩家隐藏的内容块 */
@@ -1139,7 +1140,7 @@ export const NPC_PREFS: string[] = liveArray(() => npcPool().prefs);
  * 没达到任何一档时用顶层 weekly / monthly。 */
 export type BillLine = { label: string; amount: number };
 export type BillTier = { minFame: number; label?: string; weekly?: BillLine[]; monthly?: BillLine[] };
-export type BillsSlot = { weekly?: BillLine[]; monthly?: BillLine[]; tiers?: BillTier[] };
+export type BillsSlot = { weekly?: BillLine[]; monthly?: BillLine[]; cycleWeeks?: number; tiers?: BillTier[] };
 export const RAW_BILLS: BillsSlot = {
   weekly: [{ label: "生活起居", amount: 12000 }, { label: "餐饮美食", amount: 6000 }],
   monthly: [{ label: "公寓房租", amount: 35000 }, { label: "形象宣传", amount: 15000 }],
@@ -1159,9 +1160,10 @@ export const ENT_BILLS: BillsSlot = {
 export const GENERIC_BILLS: BillsSlot = {};
 export const billsSlot = (): BillsSlot => slot<BillsSlot>("bills", () => GENERIC_BILLS, () => GENERIC_BILLS);
 /** 按当前名气取实际要付的账单（有 tiers 时取已达到的最高一档） */
-export function billsFor(fame: number, b: BillsSlot = billsSlot()): { weekly: BillLine[]; monthly: BillLine[]; tier?: string } {
+export function billsFor(fame: number, b: BillsSlot = billsSlot()): { weekly: BillLine[]; monthly: BillLine[]; cycleWeeks: number; tier?: string } {
   const t = (b.tiers ?? []).filter((x) => fame >= x.minFame).sort((x, y) => y.minFame - x.minFame)[0];
-  return { weekly: t?.weekly ?? b.weekly ?? [], monthly: t?.monthly ?? b.monthly ?? [], tier: t?.label };
+  const cycleWeeks = Number.isSafeInteger(b.cycleWeeks) && b.cycleWeeks! > 0 ? b.cycleWeeks! : 4;
+  return { weekly: t?.weekly ?? b.weekly ?? [], monthly: t?.monthly ?? b.monthly ?? [], cycleWeeks, tier: t?.label };
 }
 
 /* 饮食生活（模组槽 meals；生活开销包提供，未声明 → 没有这项玩法）

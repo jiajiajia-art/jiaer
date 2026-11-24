@@ -3,13 +3,12 @@
  * 对话只改当前 kkapp 草稿（工具调用，检查通过才写入）→ 现有手机运行器预览 → 保存草稿 → 上架。
  * 保存时把应用草稿打成 phone_app 包上传组件商店（应用运行在平台 SDK 上）。
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import AppPageShell from '../components/Layout/AppPageShell';
 import { useAuthStore } from '../store/useAuthStore';
-import { isOperatorRole } from '../utils/userRoles';
 import { getImageUrl } from '../utils/constants';
 import { HOST_ADDRESS } from '../config';
 import {
@@ -18,8 +17,7 @@ import {
   type PlatformApp,
   type PlatformAppType,
 } from '../api/platform/platformAppsApi';
-import { playModStoreApi } from '../api/playMod/playModApi';
-import { buildPhoneAppKkmodPackage } from '../lib/platformAppKkmod';
+import { uploadPhoneAppDraft } from '../lib/uploadPhoneAppDraft';
 import { getAppBasePath } from '../lib/appBasePath';
 import {
   buildPhoneAppRepairUser,
@@ -42,7 +40,6 @@ import {
   normalizeThemeTagIds,
   readAppThemeTagIds,
   toggleThemeTagId,
-  validateApplicableThemesForPublish,
 } from '../lib/platformAppThemes';
 import {
   isCreatorIdentityActivated,
@@ -102,21 +99,17 @@ async function completePhoneAppChat(
   return { text, toolCalls };
 }
 
-const CreatePlatformApp: React.FC = () => {
+const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const token = useAuthStore((s) => s.user?.token);
-  const userCode = useAuthStore((s) => s.user?.user?.userCode);
-  const role = useAuthStore((s) => s.user?.user?.role);
-  const isStaff = isOperatorRole(role);
-  const [mine, setMine] = useState<PlatformApp[]>([]);
-  const [published, setPublished] = useState<PlatformApp[]>([]);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [uploadBusy, setUploadBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  /** 功能注释：书架「我的 Mod · 手机应用」点编辑会带 ?edit=appId，列表加载后自动进入该应用的编辑状态 */
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const target = searchParams.get('edit');
+  const originalContent = useRef<{ raw: unknown; text: string } | null>(null);
+  const [editLoadFailed, setEditLoadFailed] = useState(false);
+  const [editRetry, setEditRetry] = useState(0);
   const editFormRef = useRef<HTMLElement>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [brief, setBrief] = useState('');
@@ -137,8 +130,13 @@ const CreatePlatformApp: React.FC = () => {
   const previewRef = useRef<HTMLIFrameElement>(null);
   const [previewReady, setPreviewReady] = useState(0);
 
-  // 功能注释：C0.1 直链 /create/app 也要拦；未激活不进半残表单
   useEffect(() => {
+    if (target) return;
+    if (operator) {
+      setAllowed(true);
+      setGateChecked(true);
+      return;
+    }
     let cancelled = false;
     void getGameDataApi
       .getUserData({ limit: 200 })
@@ -165,38 +163,10 @@ const CreatePlatformApp: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [navigate]);
-
-  const loadMine = useCallback(async () => {
-    if (!token) {
-      setMine([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await platformAppsApi.listMine(token);
-      if (!res.success) throw new Error(res.message || t('pagesCreatePlatform.toast.loadFailed'));
-      setMine(Array.isArray(res.data) ? res.data : []);
-      if (isStaff) {
-        const pub = await platformAppsApi.listPublished(token);
-        if (pub.success && Array.isArray(pub.data)) setPublished(pub.data);
-        else setPublished([]);
-      } else setPublished([]);
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : t('pagesCreatePlatform.toast.loadMineFailed'));
-    } finally {
-      setLoading(false);
-    }
-  }, [token, isStaff]);
+  }, [navigate, operator, target]);
 
   useEffect(() => {
-    if (!allowed) return;
-    void loadMine();
-  }, [loadMine, allowed]);
-
-  useEffect(() => {
-    if (!allowed) return;
+    if (!allowed && !target) return;
     let cancelled = false;
     void gameTagsApi
       .getGameTagsTree()
@@ -210,7 +180,7 @@ const CreatePlatformApp: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [allowed]);
+  }, [allowed, target]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
@@ -252,14 +222,13 @@ const CreatePlatformApp: React.FC = () => {
       navigate('/profile');
       return;
     }
-    const userLine = brief.trim() ? `${t('pagesCreatePlatform.demandPrefix')}${brief.trim()}\n${text}` : text;
-    const hist: PhoneAppAiTurn[] = [...turns, { role: 'user', text: userLine }];
+    const hist: PhoneAppAiTurn[] = [...turns, { role: 'user', text }];
     setTurns(hist);
     setChatInput('');
     setChatBusy(true);
     try {
       const base = draftFields();
-      const system = buildPhoneAppSystemPrompt(base);
+      const system = [buildPhoneAppSystemPrompt(base), brief.trim() && `创作需求：${brief.trim()}`].filter(Boolean).join('\n\n');
       const history = hist.slice(-8).map((turn) => ({ role: turn.role, content: turn.text }));
       const first = await completePhoneAppChat(token, [
         { role: 'system' as const, content: system },
@@ -274,106 +243,82 @@ const CreatePlatformApp: React.FC = () => {
           { role: 'user' as const, content: buildPhoneAppRepairUser(judged.issues) },
         ]);
         const again = judgePhoneAppTurn(base, second);
-        judged = again.applied
-          ? again
-          : { ...again, displayText: [judged.displayText, again.displayText].filter(Boolean).join('\n\n') };
+        judged = again.applied || again.needsRepair ? again : {
+          ...again,
+          displayText: again.displayText || judged.displayText,
+        };
       }
       if (judged.applied) setForm((f) => ({ ...f, ...judged.draft, pages: undefined }));
       setTurns([...hist, {
         role: 'assistant',
-        text: judged.displayText || t('pagesCreatePlatform.toast.chatUpdated'),
+        text: judged.displayText || '这轮没有收到可应用的修改，草稿保持原样。',
       }]);
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : t('pagesCreatePlatform.toast.chatFailed'));
       setTurns(turns);
+      setChatInput(text);
     } finally {
       setChatBusy(false);
     }
   };
 
-  const startEdit = (app: PlatformApp) => {
-    setEditingId(app.appId);
-    const appType = (PLATFORM_APP_TYPE_OPTIONS.some((o) => o.value === app.type) ? app.type : 'browse') as PhoneAppFormType;
-    const contentPages =
-      app.content && typeof app.content === 'object' && Array.isArray((app.content as { pages?: unknown }).pages)
-        ? ((app.content as { pages?: PhoneAppFormDraft['pages'] }).pages as PhoneAppFormDraft['pages'])
-        : undefined;
-    // 功能注释：旧版纯文本应用打开即转成 kkapp 配置（文字放进阅读页），保存后升级为可交互应用
-    const legacyText =
-      typeof app.content === 'string'
-        ? app.content
-        : app.content && typeof app.content === 'object' && 'text' in (app.content as object)
-          ? String((app.content as { text?: string }).text || '')
-          : app.content
-            ? JSON.stringify(app.content)
-            : '';
-    const contentText = stringifyPhoneAppSpec(phoneAppSpecFromText(legacyText, appType, app.name || t('pagesCreatePlatform.defaultAppName')));
-    setForm({
-      name: app.name || '',
-      icon: app.icon || '',
-      previews: Array.isArray(app.previews) ? app.previews : [],
-      summary: app.summary || '',
-      category: app.category || '',
-      type: (PLATFORM_APP_TYPE_OPTIONS.some((o) => o.value === app.type)
-        ? app.type
-        : 'browse') as PlatformAppType,
-      contentText,
-      pages: contentPages,
-      applicableThemeTagIds: readAppThemeTagIds(app),
-    });
-  };
+  useEffect(() => {
+    if (!target) return;
+    if (!token) {
+      setEditLoadFailed(true);
+      return;
+    }
+    let cancelled = false;
+    setEditLoadFailed(false);
+
+    const loadApp = async () => {
+      try {
+        const res = operator ? await platformAppsApi.get(token, target) : await platformAppsApi.listMine(token);
+        if (cancelled) return;
+        if (!res.success) throw new Error(res.message || i18n.t('pagesCreatePlatform.toast.loadMineFailed'));
+        const app: PlatformApp | undefined = operator
+          ? res.data
+          : Array.isArray(res.data) ? res.data.find((item: PlatformApp) => item.appId === target) : undefined;
+        if (!app || app.appId !== target) throw new Error(i18n.t('pagesCreatePlatform.toast.appNotFound'));
+
+        const type = PLATFORM_APP_TYPE_OPTIONS.find((option) => option.value === app.type)?.value ?? 'browse';
+        const content = app.content;
+        const source = typeof content === 'string'
+          ? content
+          : content && typeof content === 'object' && 'text' in content && !('pages' in content)
+            ? String(content.text ?? '')
+            : content ? JSON.stringify(content) : '';
+        const contentText = stringifyPhoneAppSpec(phoneAppSpecFromText(source, type, app.name || i18n.t('pagesCreatePlatform.defaultAppName')));
+        originalContent.current = { raw: content, text: contentText };
+        setForm({
+          name: app.name || '',
+          icon: app.icon || '',
+          previews: Array.isArray(app.previews) ? app.previews : [],
+          summary: app.summary || '',
+          category: app.category || '',
+          type,
+          contentText,
+          applicableThemeTagIds: readAppThemeTagIds(app),
+        });
+        setEditingId(app.appId);
+      } catch (error: unknown) {
+        if (cancelled) return;
+        setEditLoadFailed(true);
+        toast.error(error instanceof Error ? error.message : i18n.t('pagesCreatePlatform.toast.loadMineFailed'));
+      }
+    };
+
+    void loadApp();
+    return () => { cancelled = true; };
+  }, [editRetry, operator, target, token]);
 
   useEffect(() => {
-    const target = searchParams.get('edit');
-    if (!target || loading) return;
-    const app = mine.find((a) => a.appId === target);
-    if (app) {
-      startEdit(app);
-      requestAnimationFrame(() => editFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    } else {
-      toast.error(t('pagesCreatePlatform.toast.appNotFound'));
+    if (target && editingId === target) {
+      editFormRef.current?.scrollIntoView({ block: 'start' });
     }
-    // 功能注释：只消费一次，避免保存后列表刷新时又把表单打回旧内容
-    const next = new URLSearchParams(searchParams);
-    next.delete('edit');
-    setSearchParams(next, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, mine, searchParams]);
+  }, [editingId, target]);
 
-  const resetForm = () => {
-    setEditingId(null);
-    setForm(emptyForm());
-  };
-
-  /** 功能注释：草稿写入平台应用表后，打 phone_app .kkmod 进组件商店私有测试。 */
-  const uploadPhoneAppDraft = async (app: PlatformApp) => {
-    if (!token) return;
-    setUploadBusy(true);
-    try {
-      const pkg = buildPhoneAppKkmodPackage({
-        appId: app.appId,
-        name: app.name,
-        summary: app.summary,
-        icon: app.icon,
-        type: String(app.type || 'browse'),
-        category: app.category,
-        content: app.content,
-      });
-      const res = await playModStoreApi.uploadKkmod(token, {
-        filename: `${pkg.manifest.slug}.kkmod`,
-        package: pkg,
-        engineVersion: '1.0.0',
-      });
-      if (!res.success && !res.ok) {
-        throw new Error(res.message || res.data?.message || t('pagesCreatePlatform.toast.uploadDraftFailed'));
-      }
-      toast.success(res.data?.message || res.message || t('pagesCreatePlatform.toast.uploadDraftSuccess'));
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : t('pagesCreatePlatform.toast.uploadDraftFailed'));
-    } finally {
-      setUploadBusy(false);
-    }
-  };
+  const leaveEditor = () => navigate(operator ? '/operator/components' : '/bookshelf');
 
   const save = async () => {
     if (!token) {
@@ -396,64 +341,44 @@ const CreatePlatformApp: React.FC = () => {
         summary: form.summary.trim(),
         category: form.category.trim(),
         type: form.type,
-        content: phoneAppSpecFromText(form.contentText, form.type as PhoneAppFormType, form.name.trim()),
+        content: originalContent.current?.text === form.contentText
+          ? originalContent.current.raw
+          : phoneAppSpecFromText(form.contentText, form.type as PhoneAppFormType, form.name.trim()),
         applicableThemeTagIds: normalizeThemeTagIds(form.applicableThemeTagIds),
       };
       const res = editingId
         ? await platformAppsApi.update(token, editingId, body)
         : await platformAppsApi.create(token, body);
       if (!res.success) throw new Error(res.message || t('pagesCreatePlatform.toast.saveFailed'));
-      const saved = (res.data || {}) as PlatformApp;
-      const appId = saved.appId || editingId;
-      toast.success(editingId ? t('pagesCreatePlatform.toast.saved') : t('pagesCreatePlatform.toast.savedDraft'));
-      if (appId) {
-        await uploadPhoneAppDraft({
+      const appId = res.data?.appId || editingId;
+      if (!appId) throw new Error(t('pagesCreatePlatform.toast.saveFailed'));
+      setEditingId(appId);
+      if (!operator) {
+        await uploadPhoneAppDraft(token, {
+          ...body,
           appId,
-          authorId: saved.authorId || userCode || '',
-          authorName: saved.authorName || '',
-          name: body.name,
-          icon: body.icon || '',
-          previews: body.previews || [],
-          summary: body.summary || '',
-          category: body.category || '',
-          type: body.type,
-          content: { ...body.content, applicableThemeTagIds: body.applicableThemeTagIds },
-          applicableThemeTagIds: body.applicableThemeTagIds,
-          status: saved.status || 'draft',
+          content: res.data?.content ?? body.content,
+        }).catch((error: unknown) => {
+          throw new Error((error instanceof Error && error.message) || t('pagesCreatePlatform.toast.uploadDraftFailed'));
         });
       }
-      resetForm();
-      await loadMine();
+      toast.success(target ? t('pagesCreatePlatform.toast.saved') : t('pagesCreatePlatform.toast.savedDraft'));
+      if (target) leaveEditor();
+      else {
+        setEditingId(null);
+        setForm(emptyForm());
+      }
     } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : t('pagesCreatePlatform.toast.saveFailed'));
+      toast.error((e instanceof Error && e.message) || t('pagesCreatePlatform.toast.saveFailed'));
     } finally {
       setSaving(false);
-    }
-  };
-
-  /** 功能注释：C0.2 上架前校验适用题材；以列表里最新记录为准，不再额外请求详情 */
-  const publish = async (appId: string) => {
-    if (!token) return;
-    const target = mine.find((a) => a.appId === appId);
-    const themeError = validateApplicableThemesForPublish(target ? readAppThemeTagIds(target) : []);
-    if (themeError) {
-      toast.error(themeError);
-      return;
-    }
-    try {
-      const res = await platformAppsApi.publish(token, appId);
-      if (!res.success) throw new Error(res.message || t('pagesCreatePlatform.toast.publishFailed'));
-      toast.success(t('pagesCreatePlatform.toast.published'));
-      await loadMine();
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : t('pagesCreatePlatform.toast.publishFailed'));
     }
   };
 
   // 功能注释：实时预览——表单（对话生成 / 手改）一变就把最新配置推给 Romance 预览页，用游戏内同一套渲染器
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (e.origin === window.location.origin && (e.data as { type?: string } | null)?.type === 'kkapp-preview-ready') setPreviewReady((n) => n + 1);
+      if (e.source === previewRef.current?.contentWindow && e.origin === window.location.origin && (e.data as { type?: string } | null)?.type === 'kkapp-preview-ready') setPreviewReady((n) => n + 1);
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
@@ -472,22 +397,26 @@ const CreatePlatformApp: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [previewReady, form.contentText, form.type, form.name, t]);
 
-  const unpublish = async (appId: string) => {
-    if (!token) return;
-    try {
-      const res = await platformAppsApi.unpublish(token, appId);
-      if (!res.success) throw new Error(res.message || t('pagesCreatePlatform.toast.unpublishFailed'));
-      toast.success(t('pagesCreatePlatform.toast.unpublishedDraft'));
-      await loadMine();
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : t('pagesCreatePlatform.toast.unpublishFailed'));
-    }
-  };
-
-  if (!gateChecked || !allowed) {
+  if (target ? editingId !== target : !gateChecked || !allowed) {
     return (
       <AppPageShell hideBottomNav shellClassName={styles.pageRoot} mainClassName={styles.main}>
-        <p className={styles.hint}>{gateChecked ? t('pagesCreatePlatform.creatorIdentityLocked') : t('pagesCreatePlatform.checkingCreatorIdentity')}</p>
+        <p className={styles.hint}>
+          {t(target
+            ? editLoadFailed ? 'pagesCreatePlatform.toast.loadMineFailed' : 'pagesCreatePlatform.loading'
+            : gateChecked ? 'pagesCreatePlatform.creatorIdentityLocked' : 'pagesCreatePlatform.checkingCreatorIdentity')}
+        </p>
+        {target && (
+          <div className={styles.row}>
+            {editLoadFailed && token && (
+              <button type="button" className={styles.btnGhost} onClick={() => setEditRetry((attempt) => attempt + 1)}>
+                {t('bookshelfUi.myMods.retry')}
+              </button>
+            )}
+            <button type="button" className={styles.btnGhost} onClick={leaveEditor}>
+              {t('pagesCreatePlatform.cancelEdit')}
+            </button>
+          </div>
+        )}
       </AppPageShell>
     );
   }
@@ -496,7 +425,7 @@ const CreatePlatformApp: React.FC = () => {
     <AppPageShell hideBottomNav shellClassName={styles.pageRoot} mainClassName={styles.main}>
       <h1 className={styles.title}>{t('pagesCreatePlatform.title')}</h1>
       <p className={styles.hint}>
-        {t('pagesCreatePlatform.intro', { userCode: userCode || t('pagesCreatePlatform.loginRequiredParen') })}
+        {t('pagesCreatePlatform.intro')}
       </p>
 
       <div className={styles.workspace}>
@@ -529,7 +458,7 @@ const CreatePlatformApp: React.FC = () => {
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
             placeholder={t('pagesCreatePlatform.chatPlaceholder')}
-            disabled={chatBusy}
+            disabled={chatBusy || saving}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
@@ -540,7 +469,7 @@ const CreatePlatformApp: React.FC = () => {
           <button
             type="button"
             className={styles.btnPrimary}
-            disabled={chatBusy || !chatInput.trim()}
+            disabled={chatBusy || saving || !chatInput.trim()}
             onClick={() => void sendChat(chatInput)}
           >
             {t('pagesCreatePlatform.send')}
@@ -686,13 +615,13 @@ const CreatePlatformApp: React.FC = () => {
           <button
             type="button"
             className={styles.btnPrimary}
-            disabled={saving || uploadBusy}
+            disabled={saving || chatBusy}
             onClick={() => void save()}
           >
-            {saving || uploadBusy ? t('pagesCreatePlatform.saveUploadBusy') : editingId ? t('pagesCreatePlatform.saveUploadEdit') : t('pagesCreatePlatform.saveUploadNew')}
+            {operator ? t(saving ? 'pagesCreatePlatform.saveUploadBusy' : 'common.save') : saving ? t('pagesCreatePlatform.saveUploadBusy') : editingId ? t('pagesCreatePlatform.saveUploadEdit') : t('pagesCreatePlatform.saveUploadNew')}
           </button>
-          {editingId ? (
-            <button type="button" className={styles.btnGhost} onClick={resetForm}>
+          {target ? (
+            <button type="button" className={styles.btnGhost} disabled={saving} onClick={leaveEditor}>
               {t('pagesCreatePlatform.cancelEdit')}
             </button>
           ) : null}
@@ -712,77 +641,6 @@ const CreatePlatformApp: React.FC = () => {
       </aside>
       </div>
 
-      {isStaff ? (
-        <section className={styles.card}>
-          <h2 className={styles.cardTitle}>{t('pagesCreatePlatform.opsPublishedTitle')}</h2>
-          <p className={styles.hint}>{t('pagesCreatePlatform.opsPublishedHint')}</p>
-          {published.map((app) => (
-            <div key={`pub-${app.appId}`} className={styles.listItem}>
-              {app.icon ? (
-                <img className={styles.iconPreview} src={getImageUrl(app.icon)} alt="" />
-              ) : (
-                <span className={styles.iconPreview} />
-              )}
-              <div className={styles.meta}>
-                <p className={styles.metaName}>{app.name}</p>
-                <p className={styles.metaSub}>
-                  {app.summary || t('pagesCreatePlatform.noSummary')} · {app.authorName || app.authorId}
-                </p>
-              </div>
-              <button type="button" className={styles.btnGhost} onClick={() => startEdit(app)}>
-                {t('pagesCreatePlatform.edit')}
-              </button>
-            </div>
-          ))}
-        </section>
-      ) : null}
-
-      <section className={styles.card}>
-        <h2 className={styles.cardTitle}>{t('pagesCreatePlatform.myAppsTitle')}</h2>
-        {loading ? <p className={styles.empty}>{t('pagesCreatePlatform.loading')}</p> : null}
-        {!loading && mine.length === 0 ? (
-          <p className={styles.empty}>{t('pagesCreatePlatform.emptyApps')}</p>
-        ) : null}
-        {mine.map((app) => (
-          <div key={app.appId} className={styles.listItem}>
-            {app.icon ? (
-              <img className={styles.iconPreview} src={getImageUrl(app.icon)} alt="" />
-            ) : (
-              <span className={styles.iconPreview} />
-            )}
-            <div className={styles.meta}>
-              <p className={styles.metaName}>{app.name}</p>
-              <p className={styles.metaSub}>
-                {app.summary || t('pagesCreatePlatform.noSummary')} · {app.authorId}
-                {readAppThemeTagIds(app).length ? ` · ${t('pagesCreatePlatform.themeCountSummary', { count: readAppThemeTagIds(app).length })}` : ` · ${t('pagesCreatePlatform.noApplicableThemes')}`}
-              </p>
-            </div>
-            <span className={app.status === 'published' ? styles.badgeOn : styles.badge}>
-              {app.status === 'published' ? t('pagesCreatePlatform.statusPublished') : t('pagesCreatePlatform.statusDraft')}
-            </span>
-            <button type="button" className={styles.btnGhost} onClick={() => startEdit(app)}>
-              {t('pagesCreatePlatform.edit')}
-            </button>
-            <button
-              type="button"
-              className={styles.btnGhost}
-              disabled={uploadBusy}
-              onClick={() => void uploadPhoneAppDraft(app)}
-            >
-              {t('pagesCreatePlatform.uploadDraft')}
-            </button>
-            {app.status === 'published' ? (
-              <button type="button" className={styles.btnGhost} onClick={() => void unpublish(app.appId)}>
-                {t('pagesCreatePlatform.unpublish')}
-              </button>
-            ) : (
-              <button type="button" className={styles.btnBlue} onClick={() => void publish(app.appId)}>
-                {t('pagesCreatePlatform.publish')}
-              </button>
-            )}
-          </div>
-        ))}
-      </section>
     </AppPageShell>
   );
 };

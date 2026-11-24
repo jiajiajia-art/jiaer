@@ -301,6 +301,12 @@ export function healRoomsBeforeSave(content: ModContent): string[] {
 
 /** 功能注释：保存前一次自愈；返回说明文案供顶栏轻提示（世界书未挂依赖不再自愈停用） */
 export function healModBeforeSave(content: ModContent): string[] {
+  const bills = content.bills as unknown;
+  if (Array.isArray(bills)) {
+    content.bills = { weekly: bills };
+  } else if (bills === null) {
+    delete content.bills;
+  }
   return [
     ...healMissingContentIds(content),
     ...healStartMoney(content),
@@ -358,6 +364,7 @@ export function humanizeSaveError(raw: string): string {
   if (roomObj) return `地点「${roomObj[1]}」数据格式不对，请打开地点栏检查或重新保存`;
   const wb = s.match(/^世界书「(.+)」未挂地点或人物，不能保存$/);
   if (wb) return `世界书「${wb[1]}」还没挂地点或人物`;
+  if (/content\.bills 须为对象/.test(s)) return "账单配置格式异常，请到「养成 → 固定账单」检查后保存";
   if (/startMoney/.test(s)) return "开局资金须为非负数字（可填 0）";
   const branches = s.match(/^content\.gameRules\[(\d+)\]\.branches/);
   if (branches) return `「玩法规则」第 ${Number(branches[1]) + 1} 条的分支格式不对`;
@@ -369,6 +376,7 @@ export function humanizeSaveError(raw: string): string {
 export function resolveSaveErrorJump(raw: string): SaveErrorJump | null {
   const s = String(raw || "");
   if (s.includes("世界书")) return { group: "story", target: "world-book" };
+  if (/bills|账单/.test(s)) return { group: "grow", target: "author-field-bills" };
   if (/gameRules|玩法规则/.test(s)) return { group: "grow", target: "grow-modules" };
   if (/opening|开场剧情/.test(s)) return { group: "look", target: "author-field-opening" };
   if (/^rooms\.|地点/.test(s)) return { group: "base", target: "author-field-rooms" };

@@ -14,7 +14,7 @@ const shell = readFileSync(join(root, 'Romance/src/components/PlayModCreateShell
 
 test('玩法对话页不叠创建世界', () => {
   const app = readFileSync(join(root, 'Romance/src/App.tsx'), 'utf8');
-  assert.match(app, /!shouldOpenPlayModCreate\(\) && \(shouldOpenWorldGenWizard\(\) \|\| shouldResumeWorldGenSession\(\)\)/);
+  assert.match(app, /!shouldOpenPlayModCreate\(\) && !readPlayerPlayBoot\(\)\.mode && \(shouldOpenWorldGenWizard\(\) \|\| shouldResumeWorldGenSession\(\)\)/);
   assert.match(app, /worldGenOpen && !playModCreateOpen/);
   assert.match(app, /clearWorldGenQuery\(\)/);
 });

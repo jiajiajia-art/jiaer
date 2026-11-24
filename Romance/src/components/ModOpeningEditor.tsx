@@ -74,7 +74,7 @@ export function ModCoverEditor({
   workSummary?: string;
   /** 功能注释：作品级画风 / 负面词与保存回调，封面生图三层提示词共用 */
   imageGen?: WorkImageGenBinding;
-  /** 功能注释：名称等简单字段并进封面右侧 */
+  /** 功能注释：简介 / 系统提示词等跟在封面卡下方（名称与题材已提到封面上方） */
   panelExtra?: import("react").ReactNode;
 }) {
   const c = value ?? {};
@@ -93,7 +93,6 @@ export function ModCoverEditor({
         onChange={(v) => onChange(clean(fromDiy({ ...c, mode: undefined, html: undefined, htmlUI: undefined }, v)))}
         cvText={{ title: workTitle, intro: workSummary }}
         workTitle={workTitle}
-        workSummary={workSummary}
         imageGen={imageGen}
         panelExtra={panelExtra}
         previewCv={fromDiy({ ...c, title: undefined, kicker: undefined, subtitle: undefined, intro: undefined }, toDiy(c))}

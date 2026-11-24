@@ -9,6 +9,19 @@ import { readFileSync } from 'node:fs';
 
 const romance = join(dirname(fileURLToPath(import.meta.url)), '../Romance/src');
 
+test('模组清洗保留评级维度的指标来源对象', async () => {
+  const { sanitizeModStrings } = await import(pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href);
+  const dim = { id: 'skill', label: '学业', icon: 'star', src: { kind: 'metric', key: 'c:skill' }, full: 100 };
+  const oldDim = { ...dim, src: undefined };
+  const clean = sanitizeModStrings({
+    id: 'world', name: '作品', version: '1.0.0',
+    world: { content: { gradeDims: [oldDim, dim] } },
+  });
+  assert.deepEqual(clean.world.content.gradeDims[1].src, dim.src);
+  assert.equal(clean.world.content.gradeDims[0].src, undefined);
+  assert.deepEqual(sanitizeModStrings(clean), clean);
+});
+
 test('sanitizeModStrings_对象型label_terms_prompt_须收成字符串', async () => {
   const mod = await import(pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href);
   const dirty = {

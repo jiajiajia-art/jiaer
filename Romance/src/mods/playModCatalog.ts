@@ -34,6 +34,7 @@ export type PlayModEditorPanelId =
   | "phoneApp";
 
 export type PlayModInstallConfig = {
+  boundGameFileId?: string;
   modId: string;
   slug: string;
   versionPinned: string;
@@ -57,6 +58,7 @@ export type PlayModInstallConfig = {
 };
 
 export type LocalPlayModCatalogItem = {
+  boundGameFileId?: string;
   id: string;
   slug: string;
   name: string;
@@ -380,6 +382,7 @@ export function catalogBySlug(slug: string) {
 export function makeInstallFromCatalog(item: LocalPlayModCatalogItem, sortOrder = 0): PlayModInstallConfig {
   return {
     modId: item.id,
+    ...(item.boundGameFileId ? { boundGameFileId: item.boundGameFileId } : {}),
     slug: item.slug,
     versionPinned: item.version,
     installedAt: new Date().toISOString(),
@@ -482,10 +485,20 @@ export function shouldAutoAttachEntPacks(worldId: string | undefined | null): bo
 export function resolveInstallAddonModIds(
   installs: PlayModInstallConfig[] | undefined,
   isAddonAvailable: (modId: string) => boolean,
+  /** 功能注释：开局游玩偏好勾选覆盖；key 为 slug 或 modId，缺省仍看 install.enabled */
+  playerOverrides?: Record<string, boolean> | null,
 ): string[] {
   const out: string[] = [];
   for (const inst of Array.isArray(installs) ? installs : []) {
-    if (!inst || typeof inst !== "object" || inst.enabled === false) continue;
+    if (!inst || typeof inst !== "object") continue;
+    const over =
+      playerOverrides &&
+      (Object.prototype.hasOwnProperty.call(playerOverrides, inst.slug) ||
+        Object.prototype.hasOwnProperty.call(playerOverrides, inst.modId));
+    const enabled = over
+      ? !!(playerOverrides![inst.slug] ?? playerOverrides![inst.modId])
+      : inst.enabled !== false;
+    if (!enabled) continue;
     const cat = catalogBySlug(inst.slug) ?? catalogBySlug(inst.modId);
     if (inst.componentKind === "phone_app" || cat?.componentKind === "phone_app") continue;
     const candidates = [cat?.romanceAddonId, inst.slug, inst.modId].filter(

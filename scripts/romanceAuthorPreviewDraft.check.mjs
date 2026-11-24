@@ -18,7 +18,8 @@ test('openPreview_传clean后的当前表单_不读已保存库', () => {
   assert.ok(openAt >= 0);
   const open = panel.slice(openAt, panel.indexOf('useEffect(() => { if (!savedTip)', openAt));
   assert.match(open, /const out = clean\(\)/);
-  assert.match(open, /requestAuthorPreview\(out/);
+  assert.match(open, /prepareModForSave\(out\)/);
+  assert.match(open, /requestAuthorPreview\(prepared/);
   assert.doesNotMatch(open, /importModJson\(|modById\(|getWorld\(/);
   // 功能注释：注释须写明「保存与否都走同一路径」
   assert.match(open, /保存与否都走同一路径|当前表单/);
@@ -47,8 +48,8 @@ test('registry_预览同步selection且保护applied', () => {
   assert.doesNotMatch(begin, /write\(K_SEL|write\(K_APPLIED/);
   assert.match(end, /selection\s*=\s*authorPreviewRestore\.selection/);
   assert.match(end, /write\(K_SEL/);
-  assert.match(commit, /if \(authorPreviewMod\)/);
-  assert.match(activate, /if \(authorPreviewMod\?\.kind === "world"\)/);
+  assert.match(commit, /if \(authorPreviewSelection\)/);
+  assert.match(activate, /if \(authorPreviewSelection\) return/);
 });
 
 test('GameContext_每次预览须清空旧测试档', () => {
@@ -64,10 +65,8 @@ test('GameContext_每次预览须清空旧测试档', () => {
   );
 });
 
-test('ModEditorPanel_返回设定须确认未保存修改', () => {
+test('ModEditorPanel_返回书架前写入本机草稿', () => {
   const panel = read('components/ModEditorPanel.tsx');
-  assert.match(panel, /const backToWizard = async/);
-  assert.match(panel, /有未保存的修改/);
-  assert.match(panel, /void backToWizard\(\)/);
-  assert.doesNotMatch(panel, /onClick=\{onBackToWizard\}/);
+  assert.match(panel, /draft\.prepareToLeave\(\);\s*onReturnToBookshelf\(\)/);
+  assert.match(read('App.tsx'), /onReturnToBookshelf=\{\(\) => leaveToPlatform\("\/bookshelf"\)\}/);
 });

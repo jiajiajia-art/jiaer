@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { IconCamera, IconClose, IconSpark } from "../lib/icons";
+import { IconCamera, IconClose } from "../lib/icons";
 import { romancePortalRoot } from "../lib/romancePortalRoot";
 import AvatarLibraryPicker from "./AvatarLibraryPicker";
 import { takenAvatarKeys } from "../game/avatarPools";
@@ -74,7 +74,7 @@ export function Modal({ title, onClose, children, footer, panelClassName, heavyB
         <div className="ui-sheet-head-bar z-10 rounded-t-[var(--radius-ui-lg)]">
           <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5 sm:px-5">
             <h3 className="ui-title flex min-w-0 items-center gap-2 truncate sm:text-[17px]">
-              {titleIcon === false ? null : (titleIcon ?? <IconSpark size="md" className="shrink-0 text-coral" />)}
+              {titleIcon === false ? null : (titleIcon ?? <span aria-hidden className="ui-dialog-brand-icon" style={{ backgroundImage: `url("${import.meta.env.BASE_URL}data/assets/LOGO.png")` }} />)}
               {title}
             </h3>
             {locked ? null : (
@@ -96,7 +96,7 @@ export function Modal({ title, onClose, children, footer, panelClassName, heavyB
 }
 
 /* —— 头像（点击打开头像选择：本地上传 / 创作者头像库 / 系统头像库） —— */
-export function Avatar({ src, name, size = 48, onPick, editable = true, square = true, avatarSlot, excludeAvatars }: { src?: string; name: string; size?: number; onPick?: (dataUrl: string) => void; editable?: boolean; square?: boolean; avatarSlot?: import("../lib/types").AvatarSlot | null; excludeAvatars?: readonly string[] }) {
+export function Avatar({ src, name, size = 48, onPick, editable = true, uploadDirectly = false, square = true, avatarSlot, excludeAvatars, appearance, fallback }: { src?: string; name: string; size?: number; onPick?: (dataUrl: string) => void; editable?: boolean; uploadDirectly?: boolean; square?: boolean; avatarSlot?: import("../lib/types").AvatarSlot | null; excludeAvatars?: readonly string[]; appearance?: React.ComponentProps<typeof AvatarLibraryPicker>["appearance"]; fallback?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   const [lib, setLib] = useState(false);
   const [broken, setBroken] = useState(false);
@@ -113,7 +113,7 @@ export function Avatar({ src, name, size = 48, onPick, editable = true, square =
   return (
     <>
     <Tag
-      {...(editable ? { type: "button" as const, onClick: () => (onPick ? setLib(true) : ref.current?.click()) } : {})}
+      {...(editable ? { type: "button" as const, onClick: () => (onPick && !uploadDirectly ? setLib(true) : ref.current?.click()) } : {})}
       className={`group relative flex shrink-0 overflow-hidden ${square ? "" : "rounded-full"} border border-line bg-gradient-to-br from-jade/25 to-coral/15 ${editable ? "cursor-pointer" : "cursor-default"}`}
       style={{ width: size, height: size, ...(square ? { borderRadius: Math.max(6, Math.round(size * 0.18)) } : {}) }}
       aria-label={editable ? `更换${name}的头像` : name}
@@ -122,7 +122,7 @@ export function Avatar({ src, name, size = 48, onPick, editable = true, square =
         <img src={(src) || undefined} alt="" className={`h-full w-full object-cover ${square ? "object-center" : ""}`} onError={() => setBroken(true)} />
       ) : (
         <span className="flex h-full w-full items-center justify-center font-serif font-bold text-jade" style={{ fontSize: size * 0.42 }}>
-          {initial}
+          {fallback ?? initial}
         </span>
       )}
       {/* 功能注释：相机标仅精细指针悬停或键盘聚焦时出现；触屏点一下会粘住 :hover，不能用 group-hover 常显 */}
@@ -147,7 +147,7 @@ export function Avatar({ src, name, size = 48, onPick, editable = true, square =
     {/* 弹窗经 portal 渲染，但 React 事件仍沿组件树冒泡：拦住，免得点遮罩又触发外层按钮 */}
     {lib && onPick && (
       <span className="contents" onClick={(e) => e.stopPropagation()}>
-        <AvatarLibraryPicker name={name} current={src} slot={avatarSlot}
+        <AvatarLibraryPicker name={name} current={src} slot={avatarSlot} appearance={appearance}
           taken={takenAvatarKeys((excludeAvatars ?? []).map((avatar) => ({ avatar })), src)}
           onPick={(url) => { onPick(url); setLib(false); }}
           onUpload={() => { setLib(false); ref.current?.click(); }}

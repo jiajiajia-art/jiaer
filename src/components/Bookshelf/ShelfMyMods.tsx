@@ -11,6 +11,8 @@ import shelf from './Bookshelf.module.css';
 import styles from './ShelfMyMods.module.css';
 import { playModStoreApi } from '../../api/playMod/playModApi';
 import { platformAppsApi, type PlatformApp } from '../../api/platform/platformAppsApi';
+import { uploadPhoneAppDraft } from '../../lib/uploadPhoneAppDraft';
+import { readAppThemeTagIds, validateApplicableThemesForPublish } from '../../lib/platformAppThemes';
 import { getImageUrl } from '../../utils/constants';
 import toast from 'react-hot-toast';
 import { PLAY_MOD_CREATE_LOCKED, PLAY_MOD_CREATE_LOCKED_HINT } from '../../../Romance/src/lib/playModCreate';
@@ -47,6 +49,7 @@ type Row = {
   icon?: string;
   updatedAt: string;
   editPath: string;
+  app?: PlatformApp;
 };
 
 function formatUpdated(v: string | undefined, t: TFn): string {
@@ -94,6 +97,7 @@ function appRows(items: PlatformApp[], t: TFn): Row[] {
       icon: a.icon || undefined,
       updatedAt: String(a.updatedAt || a.createdAt || ''),
       editPath: phoneAppEditPath(a.appId),
+      app: a,
     };
   });
 }
@@ -208,6 +212,35 @@ const ShelfMyMods: React.FC<Props> = ({ token, keyword, kind, onKindChange, onBe
     }
   };
 
+  const runAppAction = async (app: PlatformApp, action: 'upload' | 'publish' | 'unpublish') => {
+    if (actionId) return;
+    const themeError = action === 'publish' ? validateApplicableThemesForPublish(readAppThemeTagIds(app)) : '';
+    if (themeError) {
+      toast.error(themeError);
+      return;
+    }
+    const failureKey = action === 'upload' ? 'uploadDraftFailed' : `${action}Failed`;
+    setActionId(app.appId);
+    try {
+      if (action === 'upload') {
+        await uploadPhoneAppDraft(token, app);
+        toast.success(t('pagesCreatePlatform.toast.uploadDraftSuccess'));
+      } else {
+        const res = await platformAppsApi[action](token, app.appId);
+        if (!res.success) throw new Error(res.message || '');
+        const status = action === 'publish' ? 'published' : 'draft';
+        setRows((current) => current.map((row) => row.app?.appId === app.appId
+          ? appRows([{ ...row.app, ...res.data, status }], t)[0]
+          : row));
+        toast.success(t(action === 'publish' ? 'pagesCreatePlatform.toast.published' : 'pagesCreatePlatform.toast.unpublishedDraft'));
+      }
+    } catch (error: unknown) {
+      toast.error((error instanceof Error && error.message) || t(`pagesCreatePlatform.toast.${failureKey}`));
+    } finally {
+      setActionId(null);
+    }
+  };
+
   const kindSwitch = (
     <div className={styles.kindSwitch} role="tablist" aria-label={t('bookshelfUi.myMods.contentTypeAria')}>
       {(['play', 'app'] as ShelfModKind[]).map((k) => (
@@ -301,11 +334,32 @@ const ShelfMyMods: React.FC<Props> = ({ token, keyword, kind, onKindChange, onBe
                   <button
                     type="button"
                     className={`${shelf.primaryButton} ${styles.editBtn}`}
+                    disabled={kind === 'app' && actionId !== null}
                     onClick={() => go(r.editPath)}
                     aria-label={t('bookshelfUi.myMods.editAria', { name: r.name })}
                   >
                     {t('bookshelfUi.myMods.edit')}
                   </button>
+                  {kind === 'app' && r.app && (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.reviewBtn}
+                        disabled={actionId !== null}
+                        onClick={() => r.app && void runAppAction(r.app, 'upload')}
+                      >
+                        {t('pagesCreatePlatform.uploadDraft')}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.withdrawBtn}
+                        disabled={actionId !== null}
+                        onClick={() => r.app && void runAppAction(r.app, r.group === 'published' ? 'unpublish' : 'publish')}
+                      >
+                        {t(r.group === 'published' ? 'pagesCreatePlatform.unpublish' : 'pagesCreatePlatform.publish')}
+                      </button>
+                    </>
+                  )}
                   {kind === 'play' && canSubmitPlayMod(r.rawStatus) ? (
                     <button
                       type="button"

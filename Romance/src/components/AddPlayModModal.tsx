@@ -22,7 +22,7 @@ import {
 import { listPublishedPlayMods, reportPlayModInstall, type PlayModStoreItem } from "../lib/playModStore";
 import { playModInstallBlock } from "../mods/playModGuard";
 
-type ShelfTab = "推荐" | "最新" | "最热" | "免费" | "已购买" | "已安装";
+type ShelfTab = "通用" | "剧本专用" | "推荐" | "最新" | "最热" | "免费" | "已购买" | "已安装";
 
 type Props = {
   installs: PlayModInstallConfig[];
@@ -62,7 +62,6 @@ function PlayModPreview({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-const PAGE_SIZE = 8;
 
 /** 功能注释：远程图标用 <img>；官方切图用内联 SVG；都没有时显示名称首字 */
 function PlayModIcon({ url, svg, name, size }: { url: string | null; svg?: string; name: string; size: "md" | "lg" }) {
@@ -185,6 +184,9 @@ export default function AddPlayModModal({
     // 功能注释：只展示玩法；phone_app 归应用商店，不进本列表
     // 功能注释：关系玩法已进游戏本体，商店里的同名包不再列出
     let rows = catalog.filter((x) => x.componentKind === "gameplay" && x.slug !== "pack-relations" && x.slug !== "pm-pack-relations" && x.name !== "关系玩法");
+    rows = rows.filter((x) => !x.boundGameFileId || x.boundGameFileId === gameFileId);
+    if (tab === "通用") rows = rows.filter((x) => !x.boundGameFileId);
+    if (tab === "剧本专用") rows = rows.filter((x) => !!x.boundGameFileId);
     if (tab === "免费") rows = rows.filter((x) => !x.priceKk);
     if (tab === "已安装") rows = rows.filter((x) => installed.has(x.slug));
     if (tab === "已购买") rows = rows.filter((x) => x.purchased);
@@ -198,18 +200,14 @@ export default function AddPlayModModal({
       rows = [...rows].sort((a, b) => Date.parse(b.publishedAt || "0") - Date.parse(a.publishedAt || "0"));
     }
     return rows;
-  }, [catalog, tab, installed, recommendInfo]);
-
-  // 功能注释：列表分页，每页 8 个；切页签回到第 1 页
-  const [page, setPage] = useState(1);
-  useEffect(() => { setPage(1); }, [tab]);
-  const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const pageRows = list.slice((Math.min(page, pageCount) - 1) * PAGE_SIZE, Math.min(page, pageCount) * PAGE_SIZE);
+  }, [catalog, tab, installed, recommendInfo, gameFileId]);
 
   const detail = detailSlug ? catalogBySlug(detailSlug) : null;
   // 功能注释：互斥 / 平台版本不兼容 → 不可添加（置灰 + 原因）
+  const scopeBlock = (item: LocalPlayModCatalogItem) =>
+    item.boundGameFileId && item.boundGameFileId !== gameFileId ? "该玩法只适用于绑定的剧本" : null;
   const blockOf = (item: LocalPlayModCatalogItem) =>
-    installed.has(item.slug) ? null : playModInstallBlock(item, [...installed], catalogBySlug);
+    scopeBlock(item) ?? (installed.has(item.slug) ? null : playModInstallBlock(item, [...installed], catalogBySlug));
 
   const installLocal = async (slug: string) => {
     const item = catalogBySlug(slug);
@@ -232,7 +230,7 @@ export default function AddPlayModModal({
     {
       const slugs = installs.map((x) => x.slug);
       for (const row of chain) {
-        const why = playModInstallBlock(row, slugs, catalogBySlug);
+        const why = scopeBlock(row) ?? playModInstallBlock(row, slugs, catalogBySlug);
         if (why) { toast.error(row.slug === item.slug ? why : `依赖「${row.name}」无法添加：${why}`); return; }
         slugs.push(row.slug);
       }
@@ -300,7 +298,7 @@ export default function AddPlayModModal({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[15px] font-bold text-ink">{detail.name}</span>
-                  <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">玩法</span>
+                  <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">{detail.boundGameFileId ? "剧本专用" : "通用"}</span>
                   <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">
                     {detail.priceKk ? `${detail.priceKk} KK` : "免费"}
                   </span>
@@ -346,7 +344,7 @@ export default function AddPlayModModal({
             {/* 功能注释：保留货架筛选；去掉「全部/玩法/手机应用」与搜索框 */}
             <div className="border-b border-line px-4 py-2">
               <div className="flex flex-wrap gap-1.5">
-                {(["推荐", "最新", "最热", "免费", "已购买", "已安装"] as ShelfTab[]).map((t) => (
+                {(["推荐", "通用", "剧本专用", "最新", "最热", "免费", "已购买", "已安装"] as ShelfTab[]).map((t) => (
                   <button
                     key={t}
                     type="button"
@@ -360,7 +358,7 @@ export default function AddPlayModModal({
                 ))}
               </div>
             </div>
-            <ul className="ui-dialog-body space-y-2 px-4 py-3" aria-busy={loading}>
+            <ul key={tab} className="ui-dialog-body space-y-2 px-4 py-3" aria-busy={loading}>
               {loading && (
                 <li className="py-10 text-center text-[12px] text-ink-soft">正在加载玩法商店…</li>
               )}
@@ -377,7 +375,7 @@ export default function AddPlayModModal({
                   {tab === "已安装" ? "本作品还没有添加玩法" : tab === "已购买" ? "还没有购买过玩法" : "暂时还没有上架的玩法"}
                 </li>
               )}
-              {!loading && !loadError && pageRows.map((item) => {
+              {!loading && !loadError && list.map((item) => {
                 const on = installed.has(item.slug);
                 const blocked = blockOf(item);
                 const depNames = missingPlayModDepNames(item, installs, catalogBySlug);
@@ -401,7 +399,7 @@ export default function AddPlayModModal({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[13px] font-bold text-ink">{item.name}</span>
-                        <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">玩法</span>
+                        <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">{item.boundGameFileId ? "剧本专用" : "通用"}</span>
                         <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">
                           {item.priceKk ? `${item.priceKk} KK` : "免费"}
                         </span>
@@ -434,13 +432,6 @@ export default function AddPlayModModal({
                 );
               })}
             </ul>
-            {!loading && !loadError && pageCount > 1 && (
-              <div className="mt-3 flex items-center justify-center gap-3 text-[12px] text-ink-soft">
-                <button type="button" className="rounded-full border border-line px-3 py-1 disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>上一页</button>
-                <span className="tabular-nums">{Math.min(page, pageCount)} / {pageCount}</span>
-                <button type="button" className="rounded-full border border-line px-3 py-1 disabled:opacity-40" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>下一页</button>
-              </div>
-            )}
           </>
         )}
       </div>

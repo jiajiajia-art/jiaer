@@ -132,7 +132,7 @@ function LoadReportBanner() {
   );
 }
 
-export default function AuthorPreviewPlayShell({ children }: { children: ReactNode }) {
+export default function AuthorPreviewPlayShell({ children, scrollOpening }: { children: ReactNode; scrollOpening: boolean }) {
   const session = useSyncExternalStore(subscribeAuthorPreview, getAuthorPreviewSession, () => null);
   const boot = useSyncExternalStore(subscribeAuthorPreviewBoot, getAuthorPreviewBoot, () => ({ status: "idle" as const }));
   const missing = session?.mod ? authorPreviewMissingLabels(session.mod) : [];
@@ -167,7 +167,10 @@ export default function AuthorPreviewPlayShell({ children }: { children: ReactNo
     <div className="author-preview-play flex h-full min-h-0 flex-col overflow-hidden" data-author-preview-play="1">
       <MissingBanner labels={[...new Set([...missing, ...warnList.map((w) => w.replace(/^缺少「|」$/g, ""))])]} />
       {boot.status === "ready" ? <LoadReportBanner /> : null}
-      <div className="min-h-0 flex-1 overflow-hidden [&_.app-root]:h-full [&_.app-root]:max-h-full">
+      <div
+        key={scrollOpening ? "opening" : "play"}
+        className={`min-h-0 flex-1 overscroll-y-contain [-webkit-overflow-scrolling:touch] [&_.app-root]:h-full [&_.app-root]:max-h-full ${scrollOpening ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}${scrollOpening ? " [&_.app-root]:h-auto [&_.app-root]:max-h-none [&_.app-root]:overflow-visible" : ""}`}
+      >
         <PreviewErrorBoundary onRetry={retry} onBack={back}>
           <div className="h-full min-h-0">{body}</div>
         </PreviewErrorBoundary>

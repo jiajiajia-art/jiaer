@@ -31,6 +31,7 @@ export type PlatformPlayToolDef = {
 };
 
 export type PlatformPlayCompleteOpts = {
+  sampling?: import("./sampling").Sampling;
   timeoutMs?: number;
   signal?: AbortSignal;
   max_tokens?: number;
@@ -88,6 +89,7 @@ export async function completePlayViaPlatform(
       signal,
       body: JSON.stringify({
         messages,
+        sampling: opts.sampling,
         max_tokens: opts.max_tokens || 4000,
         ...(opts.tools?.length
           ? {
@@ -236,6 +238,7 @@ export async function streamPlayViaPlatform(
       signal: ctl.signal,
       body: JSON.stringify({
         messages,
+        sampling: opts.sampling,
         max_tokens: opts.max_tokens || 4000,
         stream: true,
         ...aiRouteBody("text"),

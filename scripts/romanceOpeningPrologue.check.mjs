@@ -58,7 +58,7 @@ test('ModEditorPanel_开场可编辑标题与正文及外观', () => {
   assert.match(panel, /\.\.\.\(c\.opening \?\? \{\}\),\s*page/);
   // 功能注释：底部不再挂「首次/开局可触发事件」脚注
   const openingAt = panel.indexOf('title="开场剧情"');
-  const lookAt = panel.indexOf('title="底栏页签"', openingAt);
+  const lookAt = panel.indexOf('</Section>', openingAt);
   assert.doesNotMatch(panel.slice(openingAt, lookAt), /首次\s*\/\s*开局可触发事件|④ 剧情 → 固定事件/);
   // 简洁表单只显示正文相关输入
   const ed = readFileSync(join(romance, 'components/ModOpeningEditor.tsx'), 'utf8');

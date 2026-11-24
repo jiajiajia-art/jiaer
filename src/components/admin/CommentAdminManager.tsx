@@ -36,12 +36,6 @@ const machineHint = (raw: string | null | undefined): string => {
     return '机器没把握，请你看一眼';
 };
 
-const emptyCommentText = (comment: PendingCommentItem): string => {
-    const score = Number(comment.rating_value);
-    if (score > 0) return `没有写评论，只打了 ${score} 分。`;
-    return '这条没有写评论，只是打了分。';
-};
-
 interface CommentAdminManagerProps {
     fileId?: string;
 }
@@ -69,8 +63,10 @@ const CommentAdminManager: React.FC<CommentAdminManagerProps> = ({ fileId }) => 
             const response = await commentsApi.listPending(page, pageSize, 'pending', fileId);
             const data = response.data.data;
             if (data) {
-                setComments(data.list || []);
-                setTotal(data.total || 0);
+                // 兼容旧接口或旧数据：评分记录没有正文时不属于评论审核队列。
+                const list = (data.list || []).filter((item) => Boolean(item.comment_content?.trim()));
+                setComments(list);
+                setTotal(Math.max(0, Number(data.total || 0) - ((data.list || []).length - list.length)));
             }
         } catch (error) {
             toast.error(getApiErrorMessage(error, '评论列表加载失败'));
@@ -179,7 +175,7 @@ const CommentAdminManager: React.FC<CommentAdminManagerProps> = ({ fileId }) => 
                                                             </span>
                                                         </>
                                                     ) : (
-                                                        <span className={styles.commentEmpty}>{emptyCommentText(comment)}</span>
+                                                        <span className={styles.commentEmpty}>机器检测记录</span>
                                                     )}
                                                     <span className={styles.commentMeta}>
                                                         {comment.nickname || '匿名用户'} · {comment.game_title || '未关联作品'}
@@ -308,7 +304,7 @@ const CommentAdminManager: React.FC<CommentAdminManagerProps> = ({ fileId }) => 
                                 <p className={styles.detailQuoteText}>{detailComment.comment_content}</p>
                             </blockquote>
                         ) : (
-                            <p className={styles.commentEmpty}>{emptyCommentText(detailComment)}</p>
+                            <p className={styles.commentEmpty}>机器检测记录</p>
                         )}
 
                         <dl className={styles.detailMeta}>

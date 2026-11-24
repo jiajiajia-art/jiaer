@@ -225,8 +225,10 @@ function App() {
           <Route path="/operator/locations" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/location-assets" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/audio-library" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/writing-style-presets" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/art-styles" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/components" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/components/app" element={<OperatorRoute><CreatePlatformApp operator /></OperatorRoute>} />
           <Route path="/operator/play-mods" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/ai-model-center" element={<Navigate to="/operator/ai-model-center/usage" replace />} />
           <Route path="/operator/ai-model-center/models" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />

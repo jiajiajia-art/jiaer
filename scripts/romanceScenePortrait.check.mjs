@@ -48,7 +48,7 @@ test('ImagePicker与地点编辑器启用scenePortrait裁切与生图', () => {
 test('LocationHero_矮横幅铺满_不用contain', () => {
   const home = read('components/HomeTab.tsx');
   const start = home.indexOf('function LocationHero(');
-  const end = home.indexOf('/* 人物档案卡', start);
+  const end = home.indexOf('/* 世界 Tab', start);
   assert.ok(start >= 0 && end > start, '找不到 LocationHero');
   const hero = home.slice(start, end);
   assert.match(hero, /aspect-\[16\/10\]/);

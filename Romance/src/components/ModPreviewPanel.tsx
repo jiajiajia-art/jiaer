@@ -120,10 +120,10 @@ export default function ModPreviewPanel({ modContent, baseContent, onPlaytest, p
           <>
             {list(c.titles).length > 0 && (
               <Card title="头衔" sub={`${list(c.titles).length} 个`}>
-                <ul className="space-y-1.5">
+                <ul className="wg-title-list space-y-1.5">
                   {list(c.titles).map((t) => (
                     <li key={s(t.id)} className="text-[11.5px]">
-                      <span className="font-semibold">{s(t.name)}</span>{t.tier ? <span className="ml-1 text-[10.5px] text-gold">{s(t.tier)}</span> : null}
+                      <span className="font-semibold">{s(t.name)}</span>{t.tier ? <span className="wg-title-tier ml-1 text-[10.5px] text-gold" data-tier={s(t.tier)}>{s(t.tier)}</span> : null}
                       <div className="mt-0.5 flex flex-wrap gap-1">{isRec(t.req) ? Object.entries(t.req).map(([k, v]) => <Chip key={k}><Metric k={k} /> ≥ {n(v)}</Chip>) : null}</div>
                     </li>
                   ))}

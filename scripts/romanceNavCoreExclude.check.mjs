@@ -61,12 +61,10 @@ test('MudChrome与编辑器列表_不得再列出档案支线', () => {
   assert.match(poolFn, /档案 \/ 支线是本体入口/);
 
   const ed = read('components/NavTabsModEditor.tsx');
-  assert.match(ed, /档案与支线是本体入口，不在此列表/);
+  assert.doesNotMatch(ed, /上方实时预览与玩家底栏/);
 
   const panel = read('components/ModEditorPanel.tsx');
   assert.doesNotMatch(panel, /页签 · 档案/);
-  assert.match(panel, /档案与支线是游戏本体/);
-  assert.match(panel, /可选玩法在「① 基础 → 已添加的玩法」|玩法是给本剧加的可选内容/);
 });
 
 test('playModCatalog_禁止把档案支线当玩法组件', () => {

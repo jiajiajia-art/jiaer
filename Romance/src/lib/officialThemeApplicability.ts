@@ -13,9 +13,13 @@ export const OFFICIAL_PLAY_MOD_THEME_CODES: Readonly<Record<string, readonly The
   "pack-pregnancy": ["universal"],
   "pack-transport": ["universal"],
   "pack-titles": ["universal"],
-  "pack-career": ["modern"],
-  "pack-image": ["modern"],
+  // 功能注释：事业经营包编辑器支持改叫法/分类，可适配多题材；装上即有通用底稿，不锁死现代
+  "pack-career": ["universal"],
+  // 功能注释：声誉包已按题材注入现代/古代种子人设，可多题材安装
+  "pack-image": ["universal"],
+  // 功能注释：周报默认偏现代公共舆论；古代世界安装时提示题材不一致
   "pack-paper": ["modern"],
+  // 功能注释：座驾默认现代车型底稿，但编辑器 AI 可按古代/仙侠生成；古代安装提示不一致，不阻断
   "pack-cars": ["modern"],
   "pack-living": ["modern"],
 });
@@ -40,7 +44,7 @@ export function classifyThemeTagLabel(labelOrCode: string): ThemeApplicabilityCo
   const t = String(labelOrCode || "").trim().toLowerCase();
   if (!t) return null;
   if (/现代|都市|娱乐|当代|modern|urban/.test(t)) return "modern";
-  if (/古代|仙侠|宫斗|玄幻|武侠|ancient|xianxia|historical/.test(t)) return "ancient";
+  if (/古代|古风|历史|宫廷|侯门|仙侠|宫斗|玄幻|武侠|ancient|xianxia|historical|court/.test(t)) return "ancient";
   if (/通用|全题材|universal|all/.test(t)) return "universal";
   return null;
 }

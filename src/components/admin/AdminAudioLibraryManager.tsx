@@ -190,8 +190,8 @@ export default function AdminAudioLibraryManager() {
           </label>
         </div>
         <div className={styles.formRow}>
-          <span className={styles.label}>作者库兰号</span>
-          <input className={styles.input} value={form.authorKul} onChange={(e) => setForm((f) => ({ ...f, authorKul: e.target.value }))} placeholder="如：0761481355" />
+          <span className={styles.label}>作者编号</span>
+          <input className={styles.input} value={form.authorKul} onChange={(e) => setForm((f) => ({ ...f, authorKul: e.target.value }))} placeholder="输入作者编号" />
         </div>
         <div className={styles.formRow}>
           <label className={styles.label} htmlFor="audio-library-tags">平台分类</label>
@@ -218,7 +218,7 @@ export default function AdminAudioLibraryManager() {
       </div>
 
       <div className={styles.toolbar}>
-        <input className={styles.input} style={{ maxWidth: 240 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索名称 / 库兰号 / 标签" />
+        <input className={styles.input} style={{ maxWidth: 240 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索名称 / 作者编号 / 标签" />
         <select className={styles.input} style={{ maxWidth: 160 }} value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}>
           <option value="">全部类型</option>
           {KIND_OPTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
@@ -240,7 +240,7 @@ export default function AdminAudioLibraryManager() {
                 {item.audioUrl ? <audio controls preload="none" src={getImageUrl(item.audioUrl)} style={{ width: '100%' }} /> : null}
                 <p className={styles.meta}>{item.description || '（无说明）'}{item.durationSec ? ` · ${fmtDur(item.durationSec)}` : ''}</p>
                 <p className={styles.meta}>
-                  {item.authorKul ? `库兰 ${item.authorKul}` : '未填库兰号'}
+                  {item.authorKul ? `作者编号 ${item.authorKul}` : '未填写作者编号'}
                   {item.tags?.length ? ` · ${item.tags.join('、')}` : ''}
                 </p>
                 <div className={styles.actions}>

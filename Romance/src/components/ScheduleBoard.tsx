@@ -20,7 +20,7 @@ import { StatusMark } from "../lib/icons";
 /* ═══ 可排入日程的活动：分类定义与编辑器共用 game/scheduleCats ═══ */
 type PlanCat = ScheduleCatId;
 const catCfg = () => resolveScheduleCats(getWorldSlot("schedule")?.cats, (k) => T(k));
-const weekendCat = (w: WeekendAct): PlanCat => w.cat ?? (w.id === "recuperate" ? "rest" : "social");
+const weekendCat = (w: WeekendAct): PlanCat => w.cat && catCfg().meta[w.cat] ? w.cat : (w.id === "recuperate" ? "rest" : "social");
 
 /* 排入槽位的一件事：解码 schedule 字符串为可展示信息（名称/分类/开销/压力）。 */
 type ActInfo = { id: string; name: string; cat: PlanCat; note: string; fee: number; stress: number; dot: string };
@@ -28,7 +28,7 @@ type ActInfo = { id: string; name: string; cat: PlanCat; note: string; fee: numb
 function describeAct(s: GameState, id: string | null): ActInfo | null {
   if (!id) return null;
   const meta = catCfg().meta;
-  const dot = (c: PlanCat) => meta[c].dot;
+  const dot = (c: PlanCat) => meta[c]?.dot ?? meta.social.dot;
   if (id === "rest") {
     const rs = restStressValue();
     return { id, name: "休息", cat: "rest", note: rs == null ? "放空一段时间（本作品未设置减压效果）" : "缓解压力、调整状态", fee: 0, stress: rs == null ? 0 : -rs, dot: dot("rest") };
@@ -417,9 +417,12 @@ export default function ScheduleBoard({ open, onClose }: { open: boolean; onClos
               )}
             </div>
             <p className="mt-2 text-[10.5px] leading-relaxed text-ink-soft">今天是{weekdayName(s.day)}。逐日结算日程，期间每周照常周结算，遇到结局会停下。</p>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-ink-soft">每项日程按当天结算。课程看能力与等级门槛，打工看解锁条件，收费项目会扣款，压力和收益会在推进时落地。已过去的日期不能改排。</p>
           </div>
         );
       })()}
     </Modal>
   );
 }
+
+

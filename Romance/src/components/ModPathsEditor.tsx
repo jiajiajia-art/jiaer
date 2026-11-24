@@ -124,7 +124,7 @@ export default function ModPathsEditor({ creation, identities, world, npcs = [],
   creation?: CreationCopy; identities?: Option[]; world: string;
   npcs?: { id: string; name: string }[]; // 可配开局人际 / 预设主角的固定人物
   rooms?: { id: string; name: string }[]; // 可选的开局地点
-  events?: { id: string; name: string }[]; // 事件库（绑定开局事件）
+  events?: { id: string; name: string }[]; // 事件库（线路依赖与 AI 生成）
   endings?: { id: string; title: string }[]; // 结局（跨周目解锁条件）
   storylines?: RouteStoryline[]; // 主线（关联后按节点顺序生成路线图）
   statsValue?: import("../game/data").StatsSlot; attrsValue?: import("../lib/types").AttrDef[]; // 全局属性池来源（正在编辑的模组）
@@ -178,7 +178,7 @@ export default function ModPathsEditor({ creation, identities, world, npcs = [],
       const forbidBlock = String(getWorld().content.prompt?.extraRules ?? "").trim();
       const raw = await complete(cfg, [
         { role: "system", content: "你是女性向模拟游戏的剧情与数值策划。只输出 JSON，不要任何解释或代码块标记。" },
-        { role: "user", content: `为下面的世界观设计「人物线路」，并一并生成相关人物完整资料。\n世界观：${world}\n${forbidBlock ? `${forbidBlock}\n以上禁止项不得出现在线路或人物资料中。\n` : ""}本世界已有的属性名（fixed / choose / fx.attr / fx.reputation 的 name 必须从这里选，禁止手填野名）：${attrOpts.map((a) => a.label).join("、") || pool.join("、") || "无"}\n${platformNpcTagsPromptLine()}\n输出格式：{"paths":[{"id":"英文id","name":"路径名","tag":"短标签","blurb":"卖点","about":"开局处境","fixed":["属性名"],"choose":["属性名"],"fx":{"attr":[{"name":"属性名","val":整数}],"favor":[{"target":"人物名","val":整数}],"reputation":[{"name":"词条","val":整数}],"note":"概括"},"hero":"人物id或空","room":"地点id或空","eventId":"事件id或空","memory":"前置记忆"}],"npcs":[{"id":"与hero或favor对应的英文id","name":"有姓有名如沈晚晴","role":"身份/称号","kind":"roam","home":"地点id","roam":[],"gender":"男|女|其他","age":整数,"bio":"约300字活人小传，贴合世界观","tags":["标签"],"relation":"与主角关系","metStart":true}]}\n要求：3~5 条路径；每条涉及的关键人物都必须出现在 npcs 里且 name/gender/age/bio 齐全；name 须有姓有名（禁止太皇太后/厨娘等纯身份），身份写到 role；kind 一律 "roam"；bio 约 300 字禁止空着；favor.target 用人物名；fixed/choose 只能填上方已有属性名。\n已有人物（可沿用 id）：${peopleOpts.map((n) => `${n.id}=${n.name}`).join("，") || "无"}\n地点：${rooms.map((r) => `${r.id}=${r.name}`).join("，") || "无"}\n事件：${events.map((e) => `${e.id}=${e.name}`).join("，") || "无"}` },
+        { role: "user", content: `为下面的世界观设计「人物线路」，并一并生成相关人物完整资料。\n世界观：${world}\n${forbidBlock ? `${forbidBlock}\n以上禁止项不得出现在线路或人物资料中。\n` : ""}本世界已有的属性名（fixed / choose / fx.attr / fx.reputation 的 name 必须从这里选，禁止手填野名）：${attrOpts.map((a) => a.label).join("、") || pool.join("、") || "无"}\n${platformNpcTagsPromptLine()}\n输出格式：{"paths":[{"id":"英文id","name":"路径名","tag":"短标签","blurb":"卖点","about":"开局处境","fixed":["属性名"],"choose":["属性名"],"fx":{"attr":[{"name":"属性名","val":整数}],"favor":[{"target":"人物名","val":整数}],"reputation":[{"name":"词条","val":整数}],"note":"概括"},"hero":"人物id或空","room":"地点id或空","eventId":"事件id或空","memory":"前置记忆"}],"npcs":[{"id":"与hero或favor对应的英文id","name":"有姓有名如沈晚晴","role":"身份/称号","kind":"roam","home":"地点id","roam":[],"gender":"男|女|其他","age":整数,"bio":"约300字活人小传，贴合世界观","tags":["标签"],"relation":"与主角关系","metStart":true}]}\n要求：3~5 条路径；blurb 和 about 共用一句不超过 40 字的开局简介；自定义人设、随机角色等由玩家建角的线路，hero 必须留空；每条涉及的关键人物都必须出现在 npcs 里且 name/gender/age/bio 齐全；name 须有姓有名（禁止太皇太后/厨娘等纯身份），身份写到 role；kind 一律 "roam"；bio 约 300 字禁止空着；favor.target 用人物名；fixed/choose 只能填上方已有属性名。\n已有人物（可沿用 id）：${peopleOpts.map((n) => `${n.id}=${n.name}`).join("，") || "无"}\n地点：${rooms.map((r) => `${r.id}=${r.name}`).join("，") || "无"}\n事件：${events.map((e) => `${e.id}=${e.name}`).join("，") || "无"}` },
       ]);
       const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as {
         paths?: (Partial<CreationPath> & { fx?: unknown })[];
@@ -261,22 +261,28 @@ export default function ModPathsEditor({ creation, identities, world, npcs = [],
 
       {paths.map((p, i) => {
         const b = idOf(p.id);
+        const blurb = String(p.blurb ?? "");
+        const about = String(p.about ?? "");
+        const description = blurb === about ? about : [blurb, about].filter((text) => text.trim()).join("\n\n");
         return (
           <div key={p.id + i} className="space-y-1.5 rounded-xl border border-line bg-paper-2 p-2">
             <div className="flex items-center gap-1.5">
               <input className={`${inp} ${String(p.name ?? "").trim() ? "" : "!border-danger"}`} value={String(p.name ?? "")} placeholder="路径名（如：科班出道）" onChange={(e) => { const name = e.target.value; commit(paths.map((x, j) => (j === i ? { ...x, name } : x)), ids.some((o) => o.id === p.id) ? ids.map((o) => (o.id === p.id ? { ...o, name } : o)) : [...ids, { ...b, name }]); }} />
-              <input className={`${inp} !w-28 shrink-0`} value={String(p.tag ?? "")} placeholder="标签" onChange={(e) => setPath(i, { tag: e.target.value })} />
-              <button
-                type="button"
-                className={`${btn} shrink-0 ${p.open ? "!border-jade bg-jade/10 !text-jade" : "!border-coral/50 bg-coral/10 !text-coral"}`}
-                onClick={() => setPath(i, { open: !p.open })}
-              >
-                {p.open ? <><IconCheck size={14} /> 已解锁</> : <><IconLock size={14} /> 未解锁</>}
-              </button>
-              <button className={`${btn} shrink-0`} onClick={() => remove(i)} aria-label="删除"><IconClose size={14} /></button>
+              <input className={`${inp} min-w-0 !w-28`} value={String(p.tag ?? "")} aria-label="路线标签" placeholder="标签（选填）" onChange={(e) => setPath(i, { tag: e.target.value })} />
+              <button type="button" className={`${btn} shrink-0`} onClick={() => remove(i)} aria-label="删除"><IconClose size={14} /></button>
             </div>
-            {!p.open && (
-              <div className="space-y-1.5 rounded-lg border border-dashed border-coral/40 bg-coral/[0.04] p-2">
+            <div className="space-y-1.5 rounded-lg border border-line bg-paper/60 p-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-ink">路线解锁</span>
+                <button
+                  type="button"
+                  className={`${btn} shrink-0 ${p.open ? "!border-jade bg-jade/10 !text-jade" : "!border-coral/50 bg-coral/10 !text-coral"}`}
+                  onClick={() => setPath(i, { open: !p.open })}
+                >
+                  {p.open ? <><IconCheck size={14} /> 已解锁</> : <><IconLock size={14} /> 未解锁</>}
+                </button>
+              </div>
+              {!p.open && (
                 <PathLockCondsEditor
                   value={Array.isArray(p.lockConds) ? p.lockConds : []}
                   pools={{ ...depPools, routes: depPools.routes.filter((o) => o.id !== p.id) }}
@@ -288,10 +294,12 @@ export default function ModPathsEditor({ creation, identities, world, npcs = [],
                     });
                   }}
                 />
-              </div>
-            )}
-            <textarea rows={2} className={inp} value={String(p.blurb ?? "")} placeholder="线路简介（卡片上显示，仅给玩家看）" onChange={(e) => setPath(i, { blurb: e.target.value })} />
-            <textarea rows={3} className={inp} value={String(p.about ?? "")} placeholder="展开详情：开局处境（第二人称「你」，仅给玩家看）" onChange={(e) => setPath(i, { about: e.target.value })} />
+              )}
+            </div>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink">路线说明</span>
+              <textarea rows={2} className={inp} value={description} placeholder="一句话介绍开局处境" onChange={(e) => setPath(i, { blurb: e.target.value, about: e.target.value })} />
+            </label>
             <AttrNamePick
               title="锁定属性"
               hint="选中的属性使用固定初始值"
@@ -301,53 +309,20 @@ export default function ModPathsEditor({ creation, identities, world, npcs = [],
             />
             <div className="space-y-1.5 rounded-lg border border-line/70 bg-paper p-2">
               <p className="text-[11px] text-ink-soft"><b className="font-semibold text-ink">开局状态</b></p>
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                <label className="text-[10.5px] text-ink-soft">预设主角
-                  <select
-                    className={`${inp} mt-0.5`}
-                    value={p.hero ?? (p.heroCustom ? "__custom" : "")}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === "__custom") setPath(i, { hero: undefined, heroCustom: p.heroCustom ?? { name: "" } });
-                      else setPath(i, { hero: v || undefined, heroCustom: undefined });
-                    }}
-                  >
-                    <option value="">玩家自建</option>
-                    <option value="__custom">新建主角</option>
-                    {p.hero && !npcs.some((x) => x.id === p.hero) && <option value={p.hero}>{p.hero}（已失效）</option>}
-                    {npcs.length > 0 && (
-                      <optgroup label="已有人物">
-                        {npcs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                      </optgroup>
-                    )}
-                  </select>
-                </label>
-                <label className="text-[10.5px] text-ink-soft">开局地点
-                  <select className={`${inp} mt-0.5`} value={p.room ?? ""} onChange={(e) => setPath(i, { room: e.target.value || undefined })}>
-                    <option value="">地图默认起点</option>
-                    {p.room && !rooms.some((x) => x.id === p.room) && <option value={p.room}>{p.room}（已失效）</option>}
-                    {rooms.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </select>
-                </label>
-              </div>
-              {!p.hero && p.heroCustom && (
-                <div className="grid grid-cols-1 gap-1.5 rounded-lg border border-dashed border-line bg-paper-2/60 p-2 sm:grid-cols-[1fr_5rem_5rem]">
-                  <input className={`${inp} ${p.heroCustom.name?.trim() ? "" : "!border-danger"}`} value={p.heroCustom.name ?? ""} placeholder="主角姓名（必填）" onChange={(e) => setPath(i, { heroCustom: { ...p.heroCustom!, name: e.target.value } })} />
-                  <input className={inp} type="number" min={0} value={p.heroCustom.age ?? ""} placeholder="年龄" onChange={(e) => setPath(i, { heroCustom: { ...p.heroCustom!, age: e.target.value ? Number(e.target.value) : undefined } })} />
-                  <input className={inp} value={p.heroCustom.gender ?? ""} placeholder="性别" onChange={(e) => setPath(i, { heroCustom: { ...p.heroCustom!, gender: e.target.value || undefined } })} />
-                  <textarea rows={2} className={`${inp} sm:col-span-3`} value={p.heroCustom.bio ?? ""} placeholder="主角简介：身份、性格、处境（开局写进主角档案，玩家仍可微调）" onChange={(e) => setPath(i, { heroCustom: { ...p.heroCustom!, bio: e.target.value || undefined } })} />
-                </div>
-              )}
-              <details className="rounded-lg border border-line/70 px-2 py-1.5">
-                <summary className="cursor-pointer text-[11px] font-semibold text-ink">更多开局设置</summary>
-                <div className="mt-2 space-y-2">
-                  <label className="block text-[10.5px] text-ink-soft">专属前置记忆（写进主角档案 · 仅文案，AI 可读）
-                    <textarea rows={2} className={`${inp} mt-0.5`} value={p.memory ?? ""} placeholder="如：三年前在雨夜救过一只流浪猫，至今记得那家便利店" onChange={(e) => setPath(i, { memory: e.target.value || undefined })} />
-                  </label>
-                  <EventPick value={p.eventId} events={events} onChange={(eventId) => setPath(i, { eventId })} />
-                  <PathRouteEditor path={p} storylines={storylines} onChange={(patch) => setPath(i, patch)} />
-                </div>
-              </details>
+              <label className="block text-[10.5px] text-ink-soft">开局地点
+                <select className={`${inp} mt-0.5`} value={p.room ?? ""} onChange={(e) => setPath(i, { room: e.target.value || undefined })}>
+                  <option value="">地图默认起点</option>
+                  {p.room && !rooms.some((x) => x.id === p.room) && <option value={p.room}>{p.room}（已失效）</option>}
+                  {rooms.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </label>
+              <label className="block text-[10.5px] text-ink-soft">线路开局提示词
+                <textarea rows={2} className={`${inp} mt-0.5`} value={p.event ?? ""} placeholder="首场要发生什么" onChange={(e) => setPath(i, { event: e.target.value || undefined })} />
+              </label>
+              <label className="block text-[10.5px] text-ink-soft">专属前置记忆
+                <textarea rows={2} className={`${inp} mt-0.5`} value={p.memory ?? ""} placeholder="如：三年前救过一只流浪猫" onChange={(e) => setPath(i, { memory: e.target.value || undefined })} />
+              </label>
+              <PathRouteEditor path={p} storylines={storylines} onChange={(patch) => setPath(i, patch)} />
             </div>
             <PathNpcsEditor value={Array.isArray(p.npcs) ? p.npcs : []} npcs={npcs} onChange={(v) => setPath(i, { npcs: v.length ? v : undefined })} />
             {hasLegacy(b) && (
@@ -438,7 +413,7 @@ export function PathLockCondsEditor({ value, pools, onChange }: {
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-ink-soft">
-          <b className="font-semibold text-ink">解锁条件</b> · 按玩家<b className="font-semibold text-ink">以往的游戏记录</b>判定（跨周目），全部满足后这条线路才会出现在开局选择里
+          <b className="font-semibold text-ink">解锁条件</b> · 跨周目判定，满足全部条件后解锁
         </p>
         <select
           className={`${inp} !w-auto max-w-[13rem]`}
@@ -478,7 +453,7 @@ export function PathLockCondsEditor({ value, pools, onChange }: {
           </div>
         );
       })}
-      {!list.length && <p className="text-[10.5px] text-ink-soft/80">（无条件 = 一直锁着，只能手动改成「已解锁」）</p>}
+      {!list.length && <p className="text-[10.5px] text-ink-soft/80">未设条件时需手动解锁</p>}
       {hint ? <p className="text-[10.5px] text-coral/90">玩家会看到：{hint}</p> : null}
     </div>
   );
@@ -554,15 +529,15 @@ export function RouteFxEditor({ label, onLabel, value, npcs, relationOf, onChang
   );
 }
 
-/* 路径的开局人际：每条路径对固定人物设不同的初始关系 / 好感 / 是否相识 */
+/* 线路关系网：设置好感、爱慕与开局相识状态。 */
 function PathNpcsEditor({ value, npcs, onChange }: { value: PathNpc[]; npcs: { id: string; name: string }[]; onChange: (v: PathNpc[]) => void }) {
   const set = (i: number, p: Partial<PathNpc>) => onChange(value.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const unused = npcs.filter((n) => !value.some((v) => v.id === n.id));
   return (
     <div className="space-y-1 rounded-lg border border-line/70 bg-paper p-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] text-ink-soft"><b className="font-semibold text-ink">开局人际</b> · 选这条路径时与固定人物的初始关系（写进人物档案，AI 可读）</p>
-        <button type="button" className={`${btn} shrink-0`} disabled={!unused.length} onClick={() => onChange([...value, { id: unused[0].id, relation: "", met: true }])}>＋ 人物</button>
+        <p className="text-[11px] font-semibold text-ink">关系网</p>
+        <button type="button" className={`${btn} shrink-0`} disabled={!unused.length} onClick={() => onChange([...value, { id: unused[0].id, met: true }])}>＋ 人物</button>
       </div>
       {!npcs.length && <p className="text-[10.5px] text-ink-soft">本世界还没有固定人物，先在「固定人物」里添加。</p>}
       {value.map((n, i) => (
@@ -571,10 +546,13 @@ function PathNpcsEditor({ value, npcs, onChange }: { value: PathNpc[]; npcs: { i
             {!npcs.some((x) => x.id === n.id) && <option value={n.id}>{n.id}（已失效）</option>}
             {npcs.filter((x) => x.id === n.id || !value.some((v) => v.id === x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
-          <input className={`${inp} !w-auto min-w-[7rem] flex-1`} value={n.relation ?? ""} placeholder="关系（如：恩师 / 青梅竹马）" onChange={(e) => set(i, { relation: e.target.value || undefined })} />
           <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">好感
             <input type="number" min={0} max={100} className={`${inp} !w-14`} value={n.rel ?? ""} placeholder="默认"
               onChange={(e) => set(i, { rel: e.target.value === "" ? undefined : Math.max(0, Math.min(100, num(e.target.value))) })} />
+          </label>
+          <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">爱慕
+            <input type="number" min={0} max={100} className={`${inp} !w-14`} value={n.romantic ?? ""} placeholder="默认"
+              onChange={(e) => set(i, { romantic: e.target.value === "" ? undefined : Math.max(0, Math.min(100, num(e.target.value))) })} />
           </label>
           <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">
             <input type="checkbox" checked={!!n.met} onChange={(e) => set(i, { met: e.target.checked || undefined })} />已相识

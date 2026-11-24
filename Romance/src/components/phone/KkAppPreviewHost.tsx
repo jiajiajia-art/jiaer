@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { KkAppView, type KkAppRuntime } from "./KkAppRenderer";
-import { kkSandboxApply, kkSandboxCond, kkSandboxInit, kkSandboxRead, normalizeKkApp, type KkAppSpec, type KkSandbox } from "../../mods/kkmod/phoneApp";
+import { collectKkAppMetrics, kkSandboxApply, kkSandboxCond, kkSandboxInit, kkSandboxRead, normalizeKkApp, type KkAppSpec, type KkSandbox } from "../../mods/kkmod/phoneApp";
 
 export const KKAPP_PREVIEW_QUERY = "kkappPreview";
 export const isKkAppPreviewRoute = () => {
@@ -53,7 +53,8 @@ export default function KkAppPreviewHost() {
   }), [box, runs]);
 
   const reset = () => { setBox(kkSandboxInit(spec)); setRuns({}); setViewKey((k) => k + 1); };
-  const metrics = Object.keys(box.metrics);
+  // 预览面板只展示当前应用实际引用的指标，避免每个应用都出现一整套默认属性。
+  const metrics = spec ? collectKkAppMetrics(spec) : [];
 
   return (
     <div className="flex min-h-screen flex-col items-center gap-3 bg-[#eef0f4] px-3 py-4 text-[#181818]">
@@ -68,7 +69,7 @@ export default function KkAppPreviewHost() {
         </div>
       </div>
 
-      <section className="w-[320px] rounded-2xl bg-white px-3 py-2.5 shadow-sm" aria-label="沙盒数值">
+      {metrics.length > 0 && <section className="w-[320px] rounded-2xl bg-white px-3 py-2.5 shadow-sm" aria-label="沙盒数值">
         <div className="mb-1.5 flex items-center gap-2">
           <b className="text-[12.5px]">沙盒数值</b>
           <span className="text-[11px] text-black/45">第 {box.day} 天 · 不写存档</span>
@@ -84,7 +85,7 @@ export default function KkAppPreviewHost() {
             </label>
           ))}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

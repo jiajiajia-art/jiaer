@@ -3,7 +3,7 @@
  */
 
 export const START_DATE_RE = /^\d{4}\.\d{2}\.\d{2}$/;
-export const START_DATE_YEAR_MIN = 1800;
+export const START_DATE_YEAR_MIN = 100;
 export const START_DATE_YEAR_MAX = 2200;
 
 export type StartDateParts = { year: number; month: number; day: number };

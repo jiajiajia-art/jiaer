@@ -63,7 +63,7 @@ function stylePackPreview(packId: string): { ready: boolean; groups: { id: strin
 function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return (
     <label className={`${chk} ${on ? "bg-ink text-paper ring-ink" : "bg-ink/75 text-paper/90 ring-ink/40 hover:bg-ink hover:text-paper"}`}>
-      <input type="checkbox" className="accent-jade" checked={on} onChange={(e) => onChange(e.target.checked)} />{label}
+      <input type="checkbox" className="order-2 h-4 w-4 shrink-0 accent-jade" checked={on} onChange={(e) => onChange(e.target.checked)} />{label}
     </label>
   );
 }
@@ -88,7 +88,7 @@ export default function ModAvatarPoolsEditor({ value, onChange, confirm }: {
   const [busy, setBusy] = useState<string | null>(null);
   const files = useRef<Record<string, HTMLInputElement | null>>({});
 
-  // 展开后同步跨剧本头像库（别的剧本 / 别的标签页改过也能跟上）
+  // 选择本作品可用的个人头像池（别的剧本 / 别的标签页改过也能跟上）
   useEffect(() => {
     if (!open) return;
     const sync = () => setLib(readAvatarPools());
@@ -210,17 +210,17 @@ export default function ModAvatarPoolsEditor({ value, onChange, confirm }: {
   };
 
   return (
-    <div className="space-y-4 rounded-xl border border-line bg-paper-2 p-3">
+    <div className="space-y-3">
       {/* 功能注释：私库/公库说明与 avatarVariant 变量名不对创作者展示；池名后台仍作 avatarVariant 匹配 */}
       {/* —— 匹配：本剧私库/公库先后 + 通用兜底（随模组保存，不写平台全局） —— */}
-      <div className="space-y-2">
-        <div className="flex items-baseline gap-2">
-          <span className={sub}>匹配优先级</span>
-          <span className="text-[11px] text-ink-soft">仅对本剧生效</span>
+      <div className="space-y-3 rounded-xl border border-line bg-paper-2/50 p-3.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+          <span className={sub}>头像来源</span>
+          <span className="text-[11px] text-ink-soft">仅作用于当前作品</span>
         </div>
         <div>
-          <span className="mb-1 block text-[11px] text-ink-soft">库来源顺序</span>
-          <div className="inline-flex rounded-lg border border-line bg-paper p-0.5 text-[12px] font-bold" role="radiogroup" aria-label="库来源顺序">
+
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 text-[12px] font-semibold" role="radiogroup" aria-label="库来源顺序">
             {([
               { id: "private" as const, label: "私人库优先" },
               { id: "public" as const, label: "公共库优先" },
@@ -231,40 +231,40 @@ export default function ModAvatarPoolsEditor({ value, onChange, confirm }: {
                 role="radio"
                 aria-checked={resolved.prefer === o.id}
                 onClick={() => setMatchPrefer(o.id)}
-                className={`rounded-md px-3 py-1.5 transition ${resolved.prefer === o.id ? "bg-coral/15 text-coral ring-1 ring-coral/35" : "text-ink-soft hover:text-ink"}`}
+                className={`rounded-lg px-3 py-2.5 transition ${resolved.prefer === o.id ? "bg-jade text-white shadow-sm" : "text-ink-soft hover:bg-paper-2 hover:text-ink"}`}
               >
                 {o.label}
               </button>
             ))}
           </div>
         </div>
-        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-ink">
+        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-line/60 pt-3 text-[12px] text-ink">
           <input
             type="checkbox"
             className="accent-jade"
             checked={resolved.allowUniversalFallback}
             onChange={(e) => setAllowUniversal(e.target.checked)}
           />
-          启用「通用」头像作为兜底
+          使用通用头像兜底
         </label>
       </div>
 
       {/* —— 私库：本机头像池 + 本剧开关 —— */}
-      <div className="space-y-2 border-t border-line/70 pt-3">
+      <div className="space-y-2 rounded-xl border border-line bg-paper p-3.5">
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
-          className="flex w-full items-center gap-2 text-left">
+          className="flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 text-left">
           <span className={sub}>我的头像池</span>
           {/* 功能注释：深色底状态徽标，替代浅底浅字「未配置」看不清 */}
-          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${picked.length ? "bg-ink text-paper" : "bg-ink/80 text-paper/95"}`}>
+          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${picked.length ? "bg-jade/10 text-jade" : "bg-paper-2 text-ink-soft"}`}>
             {picked.length ? `已选 ${picked.length} 个` : "未选择"}
           </span>
-          <span className="min-w-0 flex-1 truncate text-right text-[11px] text-ink-soft">{open ? `本机共 ${lib.length} 个池` : "展开后同步跨剧本头像库"}</span>
-          <span className={`text-[12px] text-ink-soft transition ${open ? "rotate-90" : ""}`} aria-hidden>›</span>
+          <span className="order-last w-full text-[11px] leading-relaxed text-ink-soft">{open ? `本机共 ${lib.length} 个池` : "选择本作品可用的个人头像池"}</span>
+          <span className={`ml-auto text-[16px] text-ink-soft transition ${open ? "rotate-90" : ""}`} aria-hidden>›</span>
         </button>
         {open && (
           <div className="space-y-2.5">
             <div>
-              <p className="mb-1.5 text-[11px] text-ink-soft">玩家选用哪些池（可多选）。没勾的池，玩家选头像时看不到。</p>
+            <p className="mb-1.5 text-[11px] text-ink-soft">配置玩家可使用的头像池，可同时启用多个。未启用的头像池不会出现在玩家端。</p>
               {lib.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label="选择本剧让玩家使用的头像池">
                   {lib.map((p) => {
@@ -283,7 +283,7 @@ export default function ModAvatarPoolsEditor({ value, onChange, confirm }: {
                   })}
                 </div>
               ) : (
-                <p className="rounded-lg border border-dashed border-line px-3 py-2 text-[12px] text-ink-soft">当前没有可选的池。先在下面新建，上传同一类人物的头像（建议正方形、脸在上半部），再点池名选用。</p>
+                <p className="rounded-lg border border-dashed border-line px-3 py-2 text-[12px] text-ink-soft">暂无可用头像池。请先创建头像池并上传同类角色素材，再启用对应头像池。</p>
               )}
             </div>
             <div className="flex gap-1.5">
@@ -334,21 +334,21 @@ export default function ModAvatarPoolsEditor({ value, onChange, confirm }: {
       </div>
 
       {/* —— 官方风格库：默认收起，点标题展开后再勾选 —— */}
-      <div className="space-y-2 border-t border-line/70 pt-3">
+      <div className="space-y-2 rounded-xl border border-line bg-paper p-3.5">
         <button type="button" onClick={() => setPublicOpen((o) => !o)} aria-expanded={publicOpen}
-          className="flex w-full items-center gap-2 text-left">
+          className="flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 text-left">
           <span className={sub}>官方风格库</span>
-          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${selectedStyleCount ? "bg-ink text-paper" : "bg-ink/80 text-paper/95"}`}>
+          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${selectedStyleCount ? "bg-jade/10 text-jade" : "bg-paper-2 text-ink-soft"}`}>
             {selectedStyleCount ? `已选 ${selectedStyleCount} 个` : "未选择"}
           </span>
-          <span className="min-w-0 flex-1 truncate text-right text-[11px] text-ink-soft">
-            {publicOpen ? "勾选本剧要用的风格，玩家和抽图都只走这些" : `点此选择${styles.map((s) => s.label).slice(0, 3).join(" / ") || "官方风格库"}`}
+          <span className="order-last w-full text-[11px] leading-relaxed text-ink-soft">
+            {publicOpen ? "勾选本剧要用的风格，玩家和抽图都只走这些" : `选择${styles.map((s) => s.label).slice(0, 3).join(" / ") || "官方风格库"}`}
           </span>
-          <span className={`text-[12px] text-ink-soft transition ${publicOpen ? "rotate-90" : ""}`} aria-hidden>›</span>
+          <span className={`ml-auto text-[16px] text-ink-soft transition ${publicOpen ? "rotate-90" : ""}`} aria-hidden>›</span>
         </button>
         {publicOpen && (
           <div className="space-y-2">
-            <p className="text-[11px] leading-relaxed text-ink-soft">只选画风。人物的性别和年龄会在这些图里自动对上。</p>
+            <p className="text-[11px] leading-relaxed text-ink-soft">选择本作品采用的官方画风。系统将依据角色性别与年龄自动匹配素材。</p>
             <div className="grid gap-2 sm:grid-cols-2">
               {styles.map((c) => {
                 return (

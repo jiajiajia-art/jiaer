@@ -2,14 +2,16 @@
  * 生成世界 · 两次串联真实 AI 生成管线。
  * 禁止用定时器或本地模板冒充生成；默认走平台 /api/romance/world-gen/complete（运营 LLM + 积分），
  * 不读局内「AI 配置」个人 Key。
- * 核心默认：第 1 次=基调+世界书+规则+开局时间+建角+线路；第 2 次=5人物+10地点+5固定事件+结局。
+ * 核心默认：第 1 次=基调+世界书+规则+开局时间+建角；第 2 次=5人物+10地点+5固定事件+结局。
  * 两次严格串联，禁止并行；进度按勾选细项展示明细；缺字段兜底或整批失败，禁止假完成。
  */
 import { healGeneratedWorldMaps } from "./worldMaps.ts";
+import { fixedEventWritingGuide, worldBookWritingGuide } from "./presets/writingPresets.ts";
 import type { AIConfig } from "./types.ts";
 import type { Mod, ModContent } from "../mods/types.ts";
 import {
   formatWorldGenForbidBlock,
+  migrateWorldGenStepIds,
   isWorldGenCoreStep,
   summarizeWorldGenDescription,
   WORLD_DESC_SUMMARY_TARGET,
@@ -72,6 +74,7 @@ import {
   worldGenStepRunningDetail,
   WORLD_GEN_NPCS_COUNT,
   WORLD_GEN_ROOMS_COUNT,
+  WORLD_GEN_SCRIPT_TONE_SCOPE,
   type WorldGenLeanLimits,
 } from "./worldGenProgressDetail.ts";
 
@@ -123,7 +126,7 @@ export {
  */
 export const WORLD_GEN_PARALLEL_LIMIT = 1;
 
-/** 功能注释：第 1 次生成大类 id（基调+世界书+规则+开局时间+建角+线路） */
+/** 功能注释：第 1 次生成大类 id（基调+世界书+规则+开局时间+建角） */
 export const WORLD_GEN_PHASE1_BATCH_ID = "phase1Foundation";
 
 /**
@@ -166,13 +169,12 @@ export function worldGenModuleMaxTokens(moduleId: string): number {
 }
 
 /**
- * 功能注释：大类一次请求的 token 上限。人物与线路等多项合并需要更大输出；仍受后端 16000 封顶。
+ * 功能注释：大类一次请求的 token 上限。人物等多项合并需要更大输出；仍受后端 16000 封顶。
  */
 export function worldGenBatchMaxTokens(stepIds: readonly string[]): number {
   const ids = stepIds.map((id) => String(id || "").trim()).filter(Boolean);
   if (!ids.length) return 4000;
   // 功能注释：两次串联大包需要一次写满多字段，顶满后端上限
-  if (ids.includes("prompt") && ids.includes("hub:paths")) return 16000;
   // 功能注释：人物地点 / 事件剧情已拆成两次，各自 10000 足够写完且不易超时
   if (
     ids.includes("npcs") && ids.includes("rooms")
@@ -181,7 +183,7 @@ export function worldGenBatchMaxTokens(stepIds: readonly string[]): number {
     return 10000;
   }
   if (ids.some((id) => id === "fixedEvents" || id === "storylines")) return 8000;
-  if (ids.length >= 3 || ids.some((id) => id === "npcs" || id === "hub:paths" || id === "hub:book" || id === "prompt")) {
+  if (ids.length >= 3 || ids.some((id) => id === "npcs" || id === "hub:book" || id === "prompt")) {
     return 12000;
   }
   if (ids.length >= 2) return 8000;
@@ -372,7 +374,7 @@ export type WorldGenBatchCategory = {
 };
 
 export const WORLD_GEN_BATCH_CATEGORIES: readonly WorldGenBatchCategory[] = Object.freeze([
-  // 功能注释：第 1 次串联请求——基调+世界书+规则+开局时间+建角+线路
+  // 功能注释：第 1 次串联请求——基调+世界书+规则+开局时间+建角
   Object.freeze({
     id: WORLD_GEN_PHASE1_BATCH_ID,
     name: "基础设定",
@@ -383,7 +385,6 @@ export const WORLD_GEN_BATCH_CATEGORIES: readonly WorldGenBatchCategory[] = Obje
       "travelTime",
       "creation",
       "startResources",
-      "hub:paths",
     ]),
   }),
   // 功能注释：第 2 次串联请求——人物 + 地点（人物 home 须指向同批地点，必须同批）
@@ -450,7 +451,7 @@ export type WorldGenBatch = {
  */
 export function resolveWorldGenBatches(selectedStepIds: readonly string[]): WorldGenBatch[] {
   const want = new Set(
-    selectedStepIds.map((id) => String(id || "").trim()).filter(Boolean),
+    migrateWorldGenStepIds(selectedStepIds),
   );
   const placed = new Set<string>();
   const out: WorldGenBatch[] = [];
@@ -508,7 +509,7 @@ export function stepIdsForWorldGenBatch(
   selectedStepIds: readonly string[] = [],
 ): string[] {
   const want = new Set(
-    selectedStepIds.map((id) => String(id || "").trim()).filter(Boolean),
+    migrateWorldGenStepIds(selectedStepIds),
   );
   const id = String(batchId || "").trim();
   if (!id) return [];
@@ -543,7 +544,6 @@ export const WORLD_GEN_DEPENDENCY_WAVES: readonly (readonly string[])[] = Object
     "travelTime",
     "startResources",
     "creation",
-    "hub:paths",
   ]),
   Object.freeze([
     "rooms",
@@ -877,6 +877,14 @@ export function sanitizeWorldGenBatchPatch(
 ): Record<string, unknown> {
   const ids = stepIds.map((id) => String(id || "").trim()).filter(Boolean);
   let shaped = sanitizeWorldGenPatchShape(patch);
+  if (shaped.creation && typeof shaped.creation === "object" && !Array.isArray(shaped.creation)) {
+    const creation = { ...shaped.creation } as Record<string, unknown>;
+    // 功能注释：保留 paths 给跨批回填 hero/room；只剥页面文案与旧 pathPicker 开关
+    delete creation.pathTitle;
+    delete creation.pathIntro;
+    delete creation.pathPicker;
+    shaped.creation = creation;
+  }
   // 功能注释：人物批先自愈身份占位名，再走跨引用与软校验
   if (ids.includes("npcs")) {
     shaped = healWorldGenNpcNamesInPatch(shaped);
@@ -1179,8 +1187,7 @@ export function progressHasStaleChunkFailure(p: WorldGenProgress | null | undefi
 const MODULE_FIELD_HINT: Record<string, string> = {
   "hub:rules": "worldRules[{id,name,options?}]、gameRules[{id,name,branches?}]：每条必须带稳定非空 id（小写英文/数字/-_），禁止只写文案不写 id",
   "hub:book": "worldBook[{id,title,keywords,content,enabled}]：第1次只写标题/关键词/正文，不要写 bindRooms/bindNpcs（挂靠在人物地点写出后再填），不要写 constant。keywords 必须是人名、地名、势力名这类专名（至少 2 字），禁止用「的」「她」「世界」这类每句都会出现的词。条数见瘦身配额；正文宜短，只写这条关键词该带出的设定，不要写属性数值。系统提示词只写在同批 prompt.scriptTone，勿再写 worldIntro",
-  "hub:paths": "creation.paths[]、identities[]：线路条数见配额；第1次生成写出线路骨架（线路只写 id/name/tag/blurb/about；hero 与 room 在第2次人物地点写出后回填，每名人物只当一条线路主角，对不上的线路按顺序分给未占用人物；若设定有组织/势力，同批写 creation.startFactions[{id,name}] 作为唯一势力名单，设定没有组织就不要写势力名单；不要写 pathTitle、pathIntro、formTitle、formIntro、identityLabel、fixedAge、parentNote、seedDescription 或 paths[].formIntro；这些留空，建角页用游戏默认句）",
-  travelTime: "startDate（必填，YYYY.MM.DD，须贴合本世界观时代，如现代都市 2019.09.01、民国 1935.03.12；禁止留空；缺日期时服务端会本地兜底）、travel（apPerTurn / advanceUnit / advanceDays；换地点扣点与日程叙事字数内置，勿写 apPerMove / advanceWords / advanceStory / play.ageAuto）",
+  travelTime: "startDate（必填，YYYY.MM.DD，须贴合本世界观时代；缺日期时本地兜底）、datePrefix（可选，故事明确采用年号或公元前时，填写对应的纪年文字，最多 16 字，日期另写在 startDate）、travel（apPerTurn / advanceUnit / advanceDays；换地点扣点与日程叙事字数内置，勿写 apPerMove / advanceWords / advanceStory / play.ageAuto）",
   opening: "opening{kicker?,title?,subtitle?,paragraphs:[至少2段开场白],waiting?,cta?}：必须写 paragraphs（每段按瘦身配额，贴合本世界观；可用占位 {name}{school}{money}{parents}）；不要写 page/html 自定义开场页代码；title/waiting/cta 可简短",
   navTabs: "navTabs[]、navSize",
   phoneAppsCfg: "phoneAppsCfg[]",
@@ -1189,8 +1196,8 @@ const MODULE_FIELD_HINT: Record<string, string> = {
   audioRefs: "audioRefs[]（只写作品音频库已有 id，可空，勿编造）",
   platformAudioRefs: "platformAudioRefs[]（只写 platform: 前缀的平台曲目 id，可空，勿编造；不要写入 bgm 或 audioRefs）",
   avatars: "avatars{pools?,match?}（不要写 stylePacks 或 publicRandom；官方风格库由创作者在编辑器勾选，性别年龄由前端按人物自动匹配）",
-  creation: `customAttrs[]：建议约 2–4 条数值属性（参考 ${WORLD_GEN_CUSTOM_ATTRS_COUNT}），每条必有明确 label（禁止「未命名」/空名）、desc、id/min/max/init；条数可少可多，禁止为凑数补空壳；勿单独生成 fameTiers；不要预填空壳属性。creation.fields / creation.builtin（系统字段固定为姓名/性别/年龄/生日，只能改显示名；creation.fields 仅按作品明确需要生成）`,
-  npcs: `npcs[{id,name,role,kind,home,roam,bio,appearancePrompt?,gender,age,tags?,relation?,affTo?:[{id,value}]（此人对该人物的好感，-100~100，有方向，没有就省略）,metStart?,wxStart?,factionId?,pathId?}]：建议约 2–6 名（参考 ${WORLD_GEN_NPCS_COUNT}）；每名必须有完整真实姓名 name（禁止「夜班房客」「店员」「厨娘」等身份占位当姓名——身份写到 role 或 bio）、gender、age、bio；name 与身份必须贴合本作品的世界观、地域与时代：中式古风 / 现代中国用中文名（如沈晚晴），西幻 / 中世纪 / 欧美乡村题材用西式名（如 Arthur、艾琳·霍克），日式题材用日式名；改编或同人作品（如星露谷、某部动漫）优先使用原作角色与原作名字，不得混入与原作无关、风格不搭的人物，也不得给西式世界起中文名；另写 appearancePrompt（形象提示词：性别年龄感/发型五官服装，不含关系剧情）；home 必须是同批 rooms 的 id（写成地名时按名对回 id，对不上整批重试，禁止清空 home）；设定里到处走动才标 roam 并列出可出现地点 id；factionId 只能填本作品势力名单 id，无组织则省略；pathId 填该人物对应的第1次线路 id（线路主角）；age 为单个整数且须与开局日期同一时代；设定无人物关系时不要写 metStart/wxStart；不要写 summary；不要写 works/代表作除非设定明确是演艺圈`,
+  creation: `customAttrs[]：建议约 2–4 条数值属性（参考 ${WORLD_GEN_CUSTOM_ATTRS_COUNT}），每条必有明确 label（禁止「未命名」/空名）、desc、id/min/max/init；条数可少可多，禁止为凑数补空壳；勿单独生成 fameTiers；不要预填空壳属性。如有势力，写入 creation.startFactions[{id,name}]；禁止生成开局线路。creation.fields / creation.builtin（系统字段固定为姓名/性别/年龄/生日，只能改显示名；creation.fields 仅按作品明确需要生成）`,
+  npcs: `npcs[{id,name,role,kind,home,roam,bio,appearancePrompt?,gender,age,tags?,relation?,affTo?:[{id,value}]（此人对该人物的好感，-100~100，有方向，没有就省略）,metStart?,wxStart?,factionId?}]：建议约 2–6 名（参考 ${WORLD_GEN_NPCS_COUNT}）；每名必须有完整真实姓名 name（禁止「夜班房客」「店员」「厨娘」等身份占位当姓名——身份写到 role 或 bio）、gender、age、bio；name 与身份必须贴合本作品的世界观、地域与时代：中式古风 / 现代中国用中文名（如沈晚晴），西幻 / 中世纪 / 欧美乡村题材用西式名（如 Arthur、艾琳·霍克），日式题材用日式名；改编或同人作品（如星露谷、某部动漫）优先使用原作角色与原作名字，不得混入与原作无关、风格不搭的人物，也不得给西式世界起中文名；另写 appearancePrompt（形象提示词：性别年龄感/发型五官服装，不含关系剧情）；home 必须是同批 rooms 的 id（写成地名时按名对回 id，对不上整批重试，禁止清空 home）；设定里到处走动才标 roam 并列出可出现地点 id；factionId 只能填本作品势力名单 id，无组织则省略；age 为单个整数且须与开局日期同一时代；设定无人物关系时不要写 metStart/wxStart；不要写 summary；不要写 works/代表作除非设定明确是演艺圈`,
   relations: "relations{confess?,wedding?,bridge?:{off?,perDay?},partnerPerks?}（游戏本体，直接写；未写的字段用引擎默认。勿写介绍认识/三人同行/撮合/劝和/挑拨等 bridge.modes 预置）",
   contacts: "contacts{stages:[{id,label,min,tone?}]}（嵌人物上方；禁止写 metrics/卡片数值；禁止 groups/orgs/stage.groups）",
   startResources: "startMoney（非负数字）、moneyLabel（货币名称，如 元/灵石/星币，必填，开局页与局内文案共用）",
@@ -1204,11 +1211,11 @@ const MODULE_FIELD_HINT: Record<string, string> = {
   startWeather: "weather",
   rooms: `worldMaps[{id,name}]、rooms{id:{name,desc必填非空（进入后给玩家读的文字）,scenePrompt?（画面描述：空间陈设光线，与 desc 分开）,mapId,parent?,exits?,bg?,bgm?}}、startRoom：${ROOM_TREE_RULES}；建议约 3–8 个地点（参考 ${WORLD_GEN_ROOMS_COUNT}）；不要写 locations[]；startRoom 必须是 rooms 里的 id`,
   travel: "travel{}、cars[]",
-  prompt: `prompt{scriptTone}（系统提示词只写世界观：时代、地点、人物身份与关系、文风、禁忌、开局画面。建议 ${SCRIPT_TONE_TARGET_MIN}–${SCRIPT_TONE_TARGET_MAX} 字，硬上限 ${SCRIPT_TONE_MAX}。禁止写入属性点数、好感、行动点、金钱数额、名气、等级、概率、面板格式和 JSON 字段；这些由引擎另管。禁止「约 700 字」截短，禁止留空或只贴创作者原文）；并在同级 manifest.description 写约 100 字玩家可见简介`,
+  prompt: `prompt{scriptTone}（系统提示词只写世界观。${WORLD_GEN_SCRIPT_TONE_SCOPE}。建议 ${SCRIPT_TONE_TARGET_MIN}–${SCRIPT_TONE_TARGET_MAX} 字，硬上限 ${SCRIPT_TONE_MAX}。禁止写入属性点数、好感、行动点、金钱数额、名气、等级、概率、面板格式和 JSON 字段；这些由引擎另管。禁止「约 700 字」截短，禁止留空或只贴创作者原文）；并在同级 manifest.description 写约 100 字玩家可见简介`,
   lore: "worldBook[]（旧详细设定已并入世界书：title/content/keywords；挂靠见人物地点之后）",
   festivals: "worldBook[]（旧节日已并入世界书）",
   cover: "cover{}",
-  fixedEvents: `fixedEvents[]：建议约 2–5 条完整叙事事件（参考 ${WORLD_GEN_FIXED_EVENTS_COUNT}）；每条必有 id/name/prompt（≥20字）/effects（建议 1–3 条，纯剧情事件可省略；key 必须写建角属性 id（不要写中文名）、人物 id 或地点 id，建角里没有 fame 就不要写 fame）/trigger；可含 time/conds/nextIds/openingPrompt（是否作开局提示词）/choices（仅当需要玩家选择）；nextIds 只能指向本次事件 id；不要写 events[]；同批另写 opening{title?,paragraphs:[至少2段开局叙事]}（开场与固定事件都要生成）；条目变多时缩短每条正文，不要为凑数写空事件`,
+  fixedEvents: `fixedEvents[]：建议约 2–5 条完整叙事事件（参考 ${WORLD_GEN_FIXED_EVENTS_COUNT}）；每条必有 id/name/prompt（≥20字）/effects（建议 1–3 条，纯剧情事件可省略；key 必须写建角属性 id（不要写中文名）、人物 id 或地点 id，建角里没有 fame 就不要写 fame）/trigger；name 用口语短名（如「月钱不够分了」），禁止「甲·乙」间隔号双标题与刀锋/底牌/锦绣类隐喻堆名；prompt 写现场动作对白，禁止眼底闪过/空气凝固/命运齿轮等套话；可含 time/conds/nextIds/openingPrompt（是否作开局提示词）/choices（仅当需要玩家选择）；nextIds 只能指向本次事件 id；不要写 events[]；同批另写 opening{title?,paragraphs:[至少2段开局叙事]}（开场与固定事件都要生成）；条目变多时缩短每条正文，不要为凑数写空事件`,
   storylines: "storylines[]（仅 1 条主线，nodes 须有 name/desc，conds 每条格式：属性 {kind:\"metric\",key:\"<建角属性id>\",op:\"gte\",value:数字}、关系 {kind:\"rel\",key:\"<人物id>\",op:\"gte\",value:数字}、地点 {kind:\"location\"|\"visited\",key:\"<地点id>\"}、事件 {kind:\"event\",key:\"<固定事件id>\"}、天数 {kind:\"time\",unit:\"day\",op:\"gte\",value:数字}；每个节点至少 1 条，优先用「已触发某固定事件」串起剧情；conds 只能用本作品属性/人物/地点/事件 id；没有合法条件就留空重试该节点，禁止自动补名气条件、禁止 rewards）；可含 unlockIds 指向已写出的固定事件；endings[]、timeLimit、gradeDims；禁止写 sidelines（支线留给创作者手建）",
   lookRules: "lookRules[]",
   playModInstalls: "playModInstalls[]（可空）",
@@ -1350,7 +1357,7 @@ export function extractManifestDescription(raw: string): string | undefined {
 
 /**
  * 功能注释：已生成内容的上下文，供第 2 次读到第 1 次的 id。
- * 系统提示词必须完整带上（禁止截成 600 字摘要）；含建角属性 / 货币 / 世界书标题 / 势力 / 线路 / 开局日期。
+ * 系统提示词必须完整带上（禁止截成 600 字摘要）；含建角属性 / 货币 / 世界书标题 / 势力 / 开局日期。
  */
 export function buildGeneratedContext(mod: Mod, max = 12000): string {
   const c = mod.content ?? {};
@@ -1394,11 +1401,6 @@ export function buildGeneratedContext(mod: Mod, max = 12000): string {
   if (typeof c.startDate === "string" && c.startDate.trim()) {
     bits.push(`开局日期：${c.startDate.trim()}`);
   }
-  if (Array.isArray(c.creation?.paths) && c.creation!.paths!.length) {
-    bits.push(`人物线路：${c.creation!.paths!.map((p) => `${p.id}=${p.name}`).join("、")}`);
-  } else {
-    bits.push("人物线路：（无）");
-  }
   if (c.rooms && typeof c.rooms === "object") {
     bits.push(`地点：${Object.entries(c.rooms as Record<string, { name?: string }>).map(([id, r]) => `${id}=${r?.name || id}`).join("、") || "（无）"}`);
   }
@@ -1420,6 +1422,12 @@ export function buildGeneratedContext(mod: Mod, max = 12000): string {
   }
   if (Array.isArray(c.endings) && c.endings.length) {
     bits.push(`结局：${(c.endings as { id?: string; title?: string }[]).map((e) => e.title || e.id).join("、")}`);
+  }
+  const paths = asModArray<{ id?: string; name?: string }>((c.creation as { paths?: unknown } | undefined)?.paths);
+  if (paths.length) {
+    bits.push(`人物线路：${paths.map((p) => `${p.id}=${p.name || p.id}`).join("、")}`);
+  } else {
+    bits.push("人物线路：（无）");
   }
   if (Array.isArray(c.fixedEvents) && c.fixedEvents.length) {
     bits.push(`固定事件：${(c.fixedEvents as { id?: string; name?: string }[]).slice(0, 12).map((e) => e.name || e.id).join("、")}`);
@@ -1576,7 +1584,7 @@ function progressLabel(
  */
 export function makeInitialProgress(moduleIds: readonly string[]): WorldGenProgress {
   const want = [
-    ...new Set(moduleIds.map((id) => String(id || "").trim()).filter(Boolean)),
+    ...new Set(migrateWorldGenStepIds(moduleIds)),
   ];
   const batches = resolveWorldGenBatches(want);
   const batchIdByStep = new Map<string, string>();
@@ -1708,6 +1716,8 @@ function buildWorldGenBatchMessages(opts: {
       content: `你是文字模拟游戏的模组设计师。只输出一个 JSON 对象，不要解释、不要 Markdown 说明。
 JSON 形如：{"content":{ ...本大类相关字段... }${needPrompt ? `,"manifest":{"description":"约${WORLD_DESC_SUMMARY_TARGET}字简介"}` : ""}}。
 当前是「${phaseTitle}」：同类字段合并一次产出；数组条目必须带稳定 id（小写英文/数字/-_）；不要输出未要求的大段无关字段。
+${stepIds.includes("fixedEvents") ? fixedEventWritingGuide : ""}
+${stepIds.some((id) => id === "hub:book" || id === "lore" || id === "festivals") ? worldBookWritingGuide : ""}
 ${engineStyleHint(engineId)}`,
     },
     {
@@ -1728,7 +1738,7 @@ ${ctx || "（尚无其它模组）"}
 ${leanBlock}
 
 要求：内容须能被编辑器继续手改；地点/人物 id 与上下文已有 id 对齐；不要编造无法访问的外链大图。
-${needPrompt ? `本批必须：1) content.prompt.scriptTone 只写世界观（时代、地点、人物身份与关系、文风、禁忌、开局画面；建议 ${SCRIPT_TONE_TARGET_MIN}–${SCRIPT_TONE_TARGET_MAX} 字，硬上限 ${SCRIPT_TONE_MAX}，少于 ${SCRIPT_TONE_TARGET_MIN} 字视为偏短；禁止写入属性点数、好感、行动点、金钱数额、名气、等级、概率、面板格式和 JSON 字段；禁止「约 700 字」截短，禁止留空或只粘贴上方「故事设定」原文）；2) manifest.description 写约 ${WORLD_DESC_SUMMARY_TARGET} 字玩家可见简介。\n` : ""}${stepIds.includes("travelTime") ? `本批必须写 content.startDate，格式严格 YYYY.MM.DD（例 2024.03.15），按上方故事设定与已生成上下文的时代/人物年龄选取，禁止留空、禁止中文日期、禁止只写 travel 不写 startDate（缺日期时本地会兜底，但仍应尽量写出）。\n` : ""}${stepIds.includes("creation") ? `本批 customAttrs 建议约 2–4 条：每条有贴合本世界观的中文名称与 desc，禁止「未命名」或空壳凑数；少了或多了都可以。\n` : ""}${stepIds.includes("startResources") ? `本批必须写 content.startMoney（非负）与 content.moneyLabel（货币名，如 元/灵石），禁止只写金额不写货币名。\n` : ""}${stepIds.includes("fixedEvents") ? `本批 fixedEvents 建议约 2–5 条完整叙事事件：每条含 name、prompt（≥20字），有数值变化时写 effects（key 必须用上方建角属性/人物关系/地点的 id，不要写中文名）；可含 openingPrompt（开局提示词勾选）；需要选择才写 choices；nextIds 只能指向本次事件 id；不要写 events[]。\n` : ""}${stepIds.includes("rooms") ? `本批 rooms 建议约 3–8 个地点：每条含 name 与非空 desc；写 startRoom（须为 rooms 内 id）；不要写 locations[]。\n地点树规则：${ROOM_TREE_RULES}。\n` : ""}${stepIds.includes("npcs") ? `${platformNpcTagsPromptLine()}\n本批 npcs 建议约 2–6 名；每条必须含有名有姓的 name、gender、age、bio、appearancePrompt；home 必须是同批 rooms id；设定无组织则不要写 factionId；设定无人物关系则不要写 metStart/wxStart。` : ""}${stepIds.includes("storylines") ? `\n本批须写 1 条主线 storylines[]（节点含 name/desc；conds 每条格式：属性 {kind:"metric",key:"<建角属性id>",op:"gte",value:数字}、关系 {kind:"rel",key:"<人物id>",op:"gte",value:数字}、地点 {kind:"location"|"visited",key:"<地点id>"}、事件 {kind:"event",key:"<固定事件id>"}、天数 {kind:"time",unit:"day",op:"gte",value:数字}；每个节点至少 1 条，优先用「已触发某固定事件」串起剧情；禁止自动补名气）与 endings[]；禁止写 sidelines。\n` : ""}${stepIds.includes("npcs") || stepIds.includes("rooms") ? `\n世界书挂靠：人物与地点写出后，可另写 worldBook:[{id,bindRooms,bindNpcs}]（id 取上方「世界书」已有 id；bindRooms/bindNpcs 只能填本批 rooms/npcs 的 id，对不上的会被删除；不写则按名称自动回填）。\n事件效果与主线条件的属性 key 只能来自上方「建角属性」id，人物/地点只能用本批或上方「已生成上下文」里的 id；上方「势力：无」时不要写势力；设定没有好感恋爱时不要写 rel 效果。\n` : ""}`,
+${needPrompt ? `本批必须：1) content.prompt.scriptTone 只写世界观（${WORLD_GEN_SCRIPT_TONE_SCOPE}；建议 ${SCRIPT_TONE_TARGET_MIN}–${SCRIPT_TONE_TARGET_MAX} 字，硬上限 ${SCRIPT_TONE_MAX}；禁止写入属性点数、好感、行动点、金钱数额、名气、等级、概率、面板格式和 JSON 字段；禁止「约 700 字」截短，禁止留空或只粘贴上方「故事设定」原文）；2) manifest.description 写约 ${WORLD_DESC_SUMMARY_TARGET} 字玩家可见简介。\n` : ""}${stepIds.includes("travelTime") ? `本批必须写 content.startDate，格式严格 YYYY.MM.DD（例 2024.03.15），按上方故事设定与已生成上下文的时代/人物年龄选取，禁止留空、禁止中文日期、禁止只写 travel 不写 startDate（缺日期时本地会兜底，但仍应尽量写出）。\n` : ""}${stepIds.includes("creation") ? `本批 customAttrs 建议约 2–4 条：每条有贴合本世界观的中文名称与 desc，禁止「未命名」或空壳凑数；少了或多了都可以。\n` : ""}${stepIds.includes("startResources") ? `本批必须写 content.startMoney（非负）与 content.moneyLabel（货币名，如 元/灵石），禁止只写金额不写货币名。\n` : ""}${stepIds.includes("fixedEvents") ? `本批 fixedEvents 建议约 2–5 条完整叙事事件：每条含 name、prompt（≥20字）；name 用口语短名，禁止「甲·乙」间隔号双标题与刀锋/底牌类隐喻堆名；prompt 写现场动作对白，禁止眼底闪过/空气凝固等套话；有数值变化时写 effects（key 必须用上方建角属性/人物关系/地点的 id，不要写中文名）；可含 openingPrompt（开局提示词勾选）；需要选择才写 choices；nextIds 只能指向本次事件 id；不要写 events[]。\n` : ""}${stepIds.includes("rooms") ? `本批 rooms 建议约 3–8 个地点：每条含 name 与非空 desc；写 startRoom（须为 rooms 内 id）；不要写 locations[]。\n地点树规则：${ROOM_TREE_RULES}。\n` : ""}${stepIds.includes("npcs") ? `${platformNpcTagsPromptLine()}\n本批 npcs 建议约 2–6 名；每条必须含有名有姓的 name、gender、age、bio、appearancePrompt；home 必须是同批 rooms id；设定无组织则不要写 factionId；设定无人物关系则不要写 metStart/wxStart。` : ""}${stepIds.includes("storylines") ? `\n本批须写 1 条主线 storylines[]（节点含 name/desc；conds 每条格式：属性 {kind:"metric",key:"<建角属性id>",op:"gte",value:数字}、关系 {kind:"rel",key:"<人物id>",op:"gte",value:数字}、地点 {kind:"location"|"visited",key:"<地点id>"}、事件 {kind:"event",key:"<固定事件id>"}、天数 {kind:"time",unit:"day",op:"gte",value:数字}；每个节点至少 1 条，优先用「已触发某固定事件」串起剧情；禁止自动补名气）与 endings[]；禁止写 sidelines。\n` : ""}${stepIds.includes("npcs") || stepIds.includes("rooms") ? `\n世界书挂靠：人物与地点写出后，可另写 worldBook:[{id,bindRooms,bindNpcs}]（id 取上方「世界书」已有 id；bindRooms/bindNpcs 只能填本批 rooms/npcs 的 id，对不上的会被删除；不写则按名称自动回填）。\n事件效果与主线条件的属性 key 只能来自上方「建角属性」id，人物/地点只能用本批或上方「已生成上下文」里的 id；上方「势力：无」时不要写势力；设定没有好感恋爱时不要写 rel 效果。\n` : ""}`,
     },
   ];
 }

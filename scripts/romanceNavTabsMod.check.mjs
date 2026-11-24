@@ -12,7 +12,7 @@ const romance = join(root, 'Romance/src');
 
 test('ModEditorPanel_底栏页签应挂载NavTabsModEditor实时预览', () => {
   const panel = readFileSync(join(romance, 'components/ModEditorPanel.tsx'), 'utf8');
-  assert.match(panel, /title="底栏页签"/);
+  assert.match(panel, /title="底栏 DIY"/);
   assert.match(panel, /NavTabsModEditor/);
   assert.match(panel, /navTabs=\{c\.navTabs\}/);
   assert.match(panel, /navSize=\{c\.navSize\}/);
@@ -26,7 +26,7 @@ test('NavTabsModEditor_应置顶实机同款预览并支持拖拽与显隐', () 
   assert.match(ed, /显示|隐藏/);
   assert.match(ed, /NAV_MAX_LABEL/);
   assert.match(ed, /navConfigWarnings/);
-  assert.match(ed, /完整试玩请用编辑器顶部「预览」/);
+  assert.match(ed, /点页签看选中态/);
   // 预览区块须排在可拖拽列表（cursor-grab）之前
   const previewIdx = ed.indexOf('底栏实时预览');
   const listIdx = ed.indexOf('cursor-grab');

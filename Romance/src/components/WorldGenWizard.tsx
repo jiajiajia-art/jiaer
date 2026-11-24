@@ -116,11 +116,11 @@ class EditorTrimBoundary extends Component<
   { crashed: boolean }
 > {
   state = { crashed: false };
-  static getDerivedStateFromError(error: Error) {
-    return isTrimCrash(error) ? { crashed: true } : null;
+  static getDerivedStateFromError() {
+    return { crashed: true };
   }
   componentDidCatch(error: Error) {
-    if (!isTrimCrash(error)) return;
+    if (!isTrimCrash(error)) throw error;
     try {
       demoteWorldGenSessionToStep1(this.props.s1);
     } catch {
@@ -142,6 +142,7 @@ class EditorTrimBoundary extends Component<
 
 type Props = {
   onBack: () => void;
+  onReturnToBookshelf: () => void;
   /** 保存/关闭编辑器后回调（上层可清状态）；savedName 有值表示已保存 */
   onComplete: (mod: Mod, draft: WorldGenDraft, savedName?: string) => void;
 };
@@ -213,7 +214,7 @@ function bootFromSession() {
   };
 }
 
-export default function WorldGenWizard({ onBack, onComplete }: Props) {
+export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete }: Props) {
   const boot = useMemo(() => bootFromSession(), []);
   const [step, setStep] = useState<1 | 2>(boot.step);
   const [s1, setS1] = useState<WorldGenStep1>(boot.s1);
@@ -247,8 +248,6 @@ export default function WorldGenWizard({ onBack, onComplete }: Props) {
   });
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState<WorldGenProgress | null>(null);
-  /** 功能注释：已完成项可点开查看生成结果摘要 */
-  const [expandedSummaryIds, setExpandedSummaryIds] = useState<Set<string>>(() => new Set());
   /** 功能注释：生成本批开始时间；ETA 用 deadline 每秒倒计，进度变化时按速率重标定 */
   const genStartedAtRef = useRef<number>(0);
   const etaDeadlineRef = useRef<number>(0);
@@ -1082,7 +1081,6 @@ export default function WorldGenWizard({ onBack, onComplete }: Props) {
                 </li>
               );
               return [head, ...g.rows.map((m) => {
-              const summaryOpen = expandedSummaryIds.has(m.id);
               return (
               <li
                 key={m.id}
@@ -1098,28 +1096,6 @@ export default function WorldGenWizard({ onBack, onComplete }: Props) {
                   <span className="font-semibold text-ink">{m.name}</span>
                   {m.status === "running" && m.detail ? (
                     <span className="world-gen-mod-detail mt-0.5 block text-[11px] text-ink-soft">{m.detail}</span>
-                  ) : null}
-                  {m.status === "done" && m.summary ? (
-                    <button
-                      type="button"
-                      className="world-gen-mod-summary-toggle mt-0.5 block text-left text-[11px] text-jade"
-                      aria-expanded={summaryOpen}
-                      onClick={() => {
-                        setExpandedSummaryIds((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(m.id)) next.delete(m.id);
-                          else next.add(m.id);
-                          return next;
-                        });
-                      }}
-                    >
-                      {summaryOpen ? "收起生成摘要" : "查看生成摘要"}
-                    </button>
-                  ) : null}
-                  {m.status === "done" && m.summary && summaryOpen ? (
-                    <span className="world-gen-mod-summary mt-1 block rounded-lg border border-jade/25 bg-jade/5 px-2 py-1.5 text-[11px] leading-relaxed text-ink">
-                      {m.summary}
-                    </span>
                   ) : null}
                   {m.error ? <span className="mt-0.5 block text-[11px] text-danger">{m.error}</span> : null}
                 </span>
@@ -1238,12 +1214,7 @@ export default function WorldGenWizard({ onBack, onComplete }: Props) {
               onClose={(savedName) => {
                 onComplete(modRef.current ?? mod, draft, savedName);
               }}
-              onBackToWizard={() => {
-                setEditorDraftChoice(null);
-                setEditorBootGroup(undefined);
-                setStep(1);
-                schedulePersist();
-              }}
+              onReturnToBookshelf={onReturnToBookshelf}
             />
           </Suspense>
         </EditorTrimBoundary>

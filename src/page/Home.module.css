@@ -915,16 +915,22 @@
         width: 100%;
         min-width: auto;
         height: 100vh;
+        height: 100dvh;
         background-size: cover;
         background-attachment: fixed;
-        padding-bottom: 90px;
+        /* 为固定底栏留出空间，页脚随主内容滚动。 */
+        display: flex;
+        flex-direction: column;
+        padding-bottom: calc(80px + env(safe-area-inset-bottom));
         overflow: hidden;
         position: relative;
     }
 
     .mainContent {
+        flex: 1 1 auto;
+        min-height: 0;
         flex-direction: column;
-        height: calc(100vh - 50px);
+        height: auto;
         overflow-y: auto;
         overflow-x: hidden;
     }

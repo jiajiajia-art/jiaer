@@ -7,7 +7,7 @@ import { Avatar, Modal } from "./ui";
 import { CARS, TITLES, carById, resaleValue } from "../game/data";
 import { carShopId, locOf, transportOn, TRANSPORT } from "../game/mud";
 import Backpack from "./Backpack";
-import { feature, term } from "../mods/registry";
+import { feature, term, worldPersonById } from "../mods/registry";
 import { IconCamera, IconCheck } from "../lib/icons";
 import {
   dossierAttrPct,
@@ -87,6 +87,9 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
   );
 
   if (!game || !game.sim || !p) return null;
+  const bio = p.description?.trim()
+    || (game.sim.hero ? worldPersonById(game.sim.hero)?.bio?.trim() : undefined)
+    || p.background?.trim();
   const s = game.sim;
   const defs = game.attrDefs ?? [];
   const changedLabels = new Set(lastChanges.map((c) => c.replace(/\s*[+-]?\d+$/, "").replace(/好感.*/, "").trim()));
@@ -112,7 +115,7 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
         {/* ═══ 头卡：左头像 · 右名字 / 年龄·性别·生日·星座 ═══ */}
         <section className="ui-card px-3.5 py-3.5">
           <div className="flex items-start gap-3">
-            <Avatar src={p.avatar} name={p.name} size={64} square excludeAvatars={game?.npcs.map((n) => n.avatar)} onPick={setPlayerAvatar} />
+            <Avatar src={p.avatar} name={p.name} appearance={{ gender: p.gender, age: p.age, role: p.identity }} size={64} square excludeAvatars={game?.npcs.map((n) => n.avatar)} onPick={setPlayerAvatar} />
             <div className="min-w-0 flex-1 pt-0.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="min-w-0 truncate text-[20px] font-black tracking-wide text-ink">{p.name}</h2>
@@ -141,6 +144,12 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
               {factLine ? <p className="mt-1 text-[12px] leading-snug text-ink-soft">{factLine}</p> : null}
             </div>
           </div>
+          {bio && (
+            <div className="mt-3 border-t border-line pt-3">
+              <h3 className="text-[12px] font-bold text-ink">人物小传</h3>
+              <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-soft">{bio}</p>
+            </div>
+          )}
         </section>
 
         {/* ═══ 属性：每行「深色名 + 深色当前值 + 下方通栏深色进度条」；不展示满值；行底分隔线加深 ═══ */}

@@ -29,6 +29,8 @@ import {
   WRITING_STYLE_GROUP_LABELS,
   type WritingStylePresetGroupId,
 } from '../../../lib/galgame/writingStylePresets';
+import { writingStylePresetsApi } from '../../../api/galgame/writingStylePresets';
+import type { WritingStylePreset } from '../../../lib/galgame/writingStylePresets';
 import { NPC_PROFILE_FIELD_GENERATION_COST } from '../../../utils/constants';
 import { refreshAuthUserPoints } from '../../../lib/auth/refreshUserPoints';
 import {
@@ -193,7 +195,23 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
   }, [isOpen, view, importTab, authUser?.token]);
 
   const panelItems = useMemo(() => worldBookEntriesToPanelItems(entries), [entries]);
-  const presetGroups = useMemo(() => groupWritingStylePresets(), []);
+  const [presets, setPresets] = useState<WritingStylePreset[] | null>(null);
+  const [presetLoadFailed, setPresetLoadFailed] = useState(false);
+  const presetToken = authUser?.token;
+  useEffect(() => {
+    if (!isOpen || view !== 'writingStyle') return;
+    setPresets(null);
+    setPresetLoadFailed(!presetToken);
+    if (!presetToken) return;
+    let current = true;
+    writingStylePresetsApi.list(presetToken).then((data) => {
+      if (current) setPresets(data);
+    }).catch(() => {
+      if (current) setPresetLoadFailed(true);
+    });
+    return () => { current = false; };
+  }, [isOpen, view, presetToken]);
+  const presetGroups = useMemo(() => groupWritingStylePresets(presets ?? []), [presets]);
   const currentRoute = openingRoutes.find((r) => r.id === currentOpeningRouteId);
   const pendingRoute = openingRoutes.find((r) => r.id === pendingRouteId);
 
@@ -870,7 +888,12 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
 
         {view === 'writingStyle' ? (
           <div>
-            {(Object.keys(presetGroups) as WritingStylePresetGroupId[]).map((groupId) => (
+            {presetLoadFailed ? <p role="alert">文风预设加载失败，请重新打开文风设定。</p>
+              : presets === null ? <p role="status">正在加载文风预设…</p>
+              : presets.length === 0 ? <p>暂无启用的文风预设。</p> : null}
+            {(Object.keys(presetGroups) as WritingStylePresetGroupId[])
+              .filter((groupId) => presetGroups[groupId].length > 0)
+              .map((groupId) => (
               <section key={groupId} className={styles.sectionBlock}>
                 <h4 className={styles.sectionTitle}>{WRITING_STYLE_GROUP_LABELS[groupId]}</h4>
                 {presetGroups[groupId].map((preset) => {
@@ -884,6 +907,7 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
                       <button
                         type="button"
                         className={`${styles.switch} ${on ? styles.switchOn : ''}`}
+                        aria-label={preset.label}
                         aria-pressed={on}
                         disabled={saving}
                         onClick={() => void setToggle(preset.id, !on)}

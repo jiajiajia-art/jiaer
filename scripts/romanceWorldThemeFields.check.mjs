@@ -89,7 +89,9 @@ test('ModEditorPanel_基本信息挂WorldThemeFields_并向玩法商店和手机
   assert.match(fields, /data-author-field="author-field-theme"/);
   assert.match(fields, /题材 \*/);
   assert.match(fields, /data-world-theme-tag/);
-  assert.match(fields, /只能勾选|平台题材/);
+  assert.match(fields, /平台题材/);
+  assert.match(fields, /<select[\s\S]*?aria-label="平台题材（单选）"/);
+  assert.doesNotMatch(fields, /flex flex-wrap gap-1\.5/);
   assert.doesNotMatch(fields, /直接填写即可/);
   const theme = read('lib/worldTheme.ts');
   assert.match(theme, /override: hint\.commsSkin/);

@@ -71,7 +71,8 @@ test('NpcTab_人物档案同布局_不硬编码粉金渐变卡', () => {
   assert.doesNotMatch(npcTab, /title="个人能力"/);
   assert.match(npcTab, /BondMeterRow/);
   assert.match(npcTab, /compact/);
-  assert.match(npcTab, /title="履历"/);
+  assert.doesNotMatch(npcTab, /title="履历"/);
+  assert.match(npcTab, /<ProfileMemory pid=\{pid\} button/);
   assert.match(npcTab, /title="表白"/);
   assert.match(npcTab, /约 TA 单独见面聊聊/);
   assert.doesNotMatch(npcTab, /资料 · 能力/);

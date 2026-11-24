@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { HOST_ADDRESS } from '../config';
 import { useAuthStore } from '../store/useAuthStore';
-import { useGameStore } from '../store/gameStore';
 import { useDailyTaskStore } from '../store/dailyTaskStore';
 import { trackingApi } from '../api/statistics/trackingApi';
 import { acquireGameDurationTracking } from '../lib/durationTrackingGate';
@@ -33,90 +32,79 @@ const postGameDurationWithKeepalive = async (
 
 export const useGameDurationTracking = (gameFileId?: string) => {
     const { user } = useAuthStore();
-    const pendingSecondsRef = useRef(0);
     const isVisibleRef = useRef(!document.hidden);
-    const isReportingRef = useRef(false);
-    const tickTimerRef = useRef<number | null>(null);
-    const gameFileIdRef = useRef(gameFileId);
-
-    useEffect(() => {
-        gameFileIdRef.current = gameFileId;
-    }, [gameFileId]);
+    const gameId = String(gameFileId || '').trim();
+    const token = user?.token;
+    const tracking = useMemo(() => ({ pending: 0, reporting: false, active: false }), [gameId, token]);
 
     // 有有效 gameFileId 时占用门闩，让平台心跳暂停
     useEffect(() => {
-        const gameId = String(gameFileId || useGameStore.getState().fileId || '').trim();
         if (!gameId) return undefined;
         return acquireGameDurationTracking();
-    }, [gameFileId]);
-
-    const resolveGameFileId = (): string | null => {
-        const explicit = String(gameFileIdRef.current || '').trim();
-        if (explicit) return explicit;
-        const fromStore = String(useGameStore.getState().fileId || '').trim();
-        return fromStore || null;
-    };
+    }, [gameId]);
 
     const syncPending = (nextValue: number) => {
-        pendingSecondsRef.current = Math.max(0, Math.floor(nextValue));
-        useDailyTaskStore.getState().setPendingSeconds('game', pendingSecondsRef.current);
+        tracking.pending = Math.max(0, Math.floor(nextValue));
+        if (tracking.active) useDailyTaskStore.getState().setPendingSeconds('game', tracking.pending);
     };
 
     const addPending = (deltaSeconds: number) => {
         const safeDelta = Math.max(0, Math.floor(deltaSeconds));
         if (!safeDelta) return;
-        syncPending(pendingSecondsRef.current + safeDelta);
+        syncPending(tracking.pending + safeDelta);
     };
 
     const flush = async (isPageUnload = false) => {
-        if (isReportingRef.current) return;
-        const gameId = resolveGameFileId();
-        const secondsToReport = pendingSecondsRef.current;
+        if (tracking.reporting) return;
+        const secondsToReport = Math.min(tracking.pending, REPORT_INTERVAL_SECONDS);
         if (!gameId || secondsToReport < 1) return;
-        if (secondsToReport > MAX_TASK_SECONDS) return;
 
-        isReportingRef.current = true;
+        tracking.reporting = true;
         useDailyTaskStore.getState().markFlushStarted();
-        syncPending(0);
+        syncPending(tracking.pending - secondsToReport);
 
+        let reported = false;
         try {
             if (isPageUnload) {
-                await postGameDurationWithKeepalive(secondsToReport, gameId, user?.token);
+                await postGameDurationWithKeepalive(secondsToReport, gameId, token);
             } else {
                 const response = await trackingApi.analyticsEnd({
                     durationSeconds: secondsToReport,
                     gameFileId: gameId,
                 });
-                useDailyTaskStore.getState().syncFromPayload(response.data.data);
+                if (tracking.active) useDailyTaskStore.getState().syncFromPayload(response.data.data);
             }
+            reported = true;
         } catch {
             addPending(secondsToReport);
         } finally {
             useDailyTaskStore.getState().markFlushSettled();
-            isReportingRef.current = false;
+            tracking.reporting = false;
+            if (reported && !tracking.active && tracking.pending > 0) void flush(true);
         }
     };
 
     useEffect(() => {
+        if (!gameId) return;
+        tracking.active = true;
         const tick = () => {
             if (!isVisibleRef.current) return;
-            if (!resolveGameFileId()) return;
 
-            addPending(1);
-            if (pendingSecondsRef.current >= REPORT_INTERVAL_SECONDS) {
+            if (tracking.pending < MAX_TASK_SECONDS) addPending(1);
+            if (tracking.pending >= REPORT_INTERVAL_SECONDS) {
                 void flush(false);
             }
         };
 
-        tickTimerRef.current = window.setInterval(tick, 1000);
+        const timer = window.setInterval(tick, 1000);
 
         return () => {
-            if (tickTimerRef.current) {
-                window.clearInterval(tickTimerRef.current);
-            }
-            void flush(false);
+            window.clearInterval(timer);
+            void flush(true);
+            tracking.active = false;
+            useDailyTaskStore.getState().setPendingSeconds('game', 0);
         };
-    }, []);
+    }, [tracking]);
 
     useEffect(() => {
         const handleVisibilityChange = () => {
@@ -132,7 +120,7 @@ export const useGameDurationTracking = (gameFileId?: string) => {
         return () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
-    }, []);
+    }, [tracking]);
 
     useEffect(() => {
         const handleBeforeUnload = () => {
@@ -148,5 +136,5 @@ export const useGameDurationTracking = (gameFileId?: string) => {
             window.removeEventListener('beforeunload', handleBeforeUnload);
             window.removeEventListener('pagehide', handlePageHide);
         };
-    }, [user?.token]);
+    }, [tracking]);
 };

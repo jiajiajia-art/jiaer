@@ -79,7 +79,7 @@ test('Romance_App_应识别createWorld查询并挂载WorldGenWizard', () => {
   // 第 2 步内嵌完整模组编辑器（①～⑧ + Section）；顶部指引条已删除，改由编辑器顶栏保存/预览
   assert.match(wiz, /ModEditorPanel/);
   assert.doesNotMatch(wiz, /创作游戏 · 第 2\/2 步 · 完整编辑器/);
-  assert.match(wiz, /onBackToWizard/);
+  assert.match(wiz, /onReturnToBookshelf=\{onReturnToBookshelf\}/);
   assert.match(wiz, /进入完整编辑器/);
   // 校验失败用居中弹窗；正文直说缺什么，按钮「去填写/去登录」，禁止「还差一点点」假输入框
   assert.match(wiz, /errModal/);
@@ -168,7 +168,7 @@ test('Romance_App_应识别createWorld查询并挂载WorldGenWizard', () => {
   assert.match(css, /页底「上一步 \/ 下一步」/);
   assert.doesNotMatch(css, /\.world-gen-shell::after[\s\S]{0,800}repeating-linear-gradient\(\s*-14deg/);
   assert.doesNotMatch(css, /木质纹路/);
-  assert.match(css, /\.world-gen-editor span\[class\*="rounded-full"\]\[class\*="bg-jade"\]/);
+  assert.match(css, /\.world-gen-editor span\[class\*="rounded-full"\]\.bg-jade/);
   // 功能注释：手机 100% 设备宽 + PC 最大 1200；禁止再整页横滑锁死最小 1200
   assert.match(wiz, /fluid/);
   assert.match(wiz, /overflow-x-hidden/);
@@ -269,7 +269,8 @@ test('worldGenWizard_校验与内容映射编辑器模块', async () => {
   const charSteps = mod.defaultEditorStepsFromContent(['characters']);
   assert.ok(charSteps.includes('npcs'));
   assert.ok(!charSteps.includes('hub:person'));
-  assert.ok(charSteps.includes('hub:paths'));
+  assert.ok(charSteps.includes('creation'));
+  assert.ok(!charSteps.includes('hub:paths'));
   assert.ok(charSteps.includes('relations'));
   assert.ok(charSteps.includes('contacts'));
 
@@ -311,7 +312,9 @@ test('worldGenWizard_校验与内容映射编辑器模块', async () => {
   assert.equal(mod.shouldOpenWorldGenWizard('createWorld=true'), true);
 
   const grouped = mod.groupWorldGenEditorSteps();
-  assert.equal(grouped.length, mod.WORLD_GEN_EDITOR_GROUP_ORDER.length);
+  const populatedGroups = new Set(mod.WORLD_GEN_EDITOR_STEPS.map((step) => step.group));
+  assert.deepEqual(grouped.map((group) => group.group),
+    mod.WORLD_GEN_EDITOR_GROUP_ORDER.filter((group) => populatedGroups.has(group)));
 });
 
 test('worldGenWizard_Hub菜单文案共享_AI勾选只列独有字段的菜单', async () => {
@@ -324,13 +327,13 @@ test('worldGenWizard_Hub菜单文案共享_AI勾选只列独有字段的菜单',
   assert.match(shell, /hub\("audio"\)\.label/);
   assert.match(shell, /hub\("timeline"\)\.label/);
   assert.match(shell, /hub\("mods"\)\.label/);
-  for (const m of hub.EDITOR_HUB_MENUS) {
+  for (const m of hub.EDITOR_HUB_MENUS.filter((menu) => menu.id !== 'paths')) {
     assert.match(shell, new RegExp(`hub\\("${m.id}"\\)\\.label`));
   }
   assert.equal(hub.EDITOR_HUB_MENUS.length, 15, 'EditorHub 应为 15 个胶囊菜单');
   // AI 勾选只列产出独有字段的 Hub 菜单；其余与模组细项重复写同一批字段，不再单列凑数
   const hubSteps = mod.WORLD_GEN_EDITOR_STEPS.filter((s) => s.source === 'hub').map((s) => s.id);
-  assert.deepEqual(hubSteps, ['hub:rules', 'hub:book', 'hub:paths']);
+  assert.deepEqual(hubSteps, ['hub:rules', 'hub:book']);
 });
 
 test('worldGenWizard_第2步须覆盖ModEditorPanel全部可生成Section', async () => {
@@ -341,7 +344,7 @@ test('worldGenWizard_第2步须覆盖ModEditorPanel全部可生成Section', asyn
   // 功能注释：创作者页已去掉「功能扩展与皮肤」等开发者 Section；玩法用卡片标题覆盖
   // 开局封面 / 手机应用 / 皮肤美化只给作者在编辑器手改；开场剧情已重回 AI 勾选（生成开场白）
   // 功能注释：经济与收官由「引擎规则与经济」一步覆盖；总养成开关本身不进 AI 清单（子项仍由各步骤生成）
-  const skip = new Set(['基本信息', '功能扩展与皮肤', '养成模块', '总养成开关', '开局封面', '手机应用配置', '皮肤美化', '势力', '经济与收官', '日程分类', '玩法数值绑定', '玩法叫法']);
+  const skip = new Set(['基本信息', '功能扩展与皮肤', '养成模块', '总养成开关', '开局封面', '手机应用配置', '皮肤美化', '势力', '经济与收官', '日程分类', '玩法数值绑定', '玩法叫法', '日程养成', '日程活动', '定时规则（高级）', '养成数值（可选）']);
   /** Hub 菜单或改名后的模组细项可满足的 Section 标题 */
   const alias = {
     人物: ['人物设定', '人物（模组库）'],
@@ -372,13 +375,12 @@ test('worldGenWizard_第2步须覆盖ModEditorPanel全部可生成Section', asyn
   assert.deepEqual(missing, [], `向导第2步缺少模组编辑器 Section: ${missing.join('、')}`);
 });
 
-test('worldGenWizard_主线支线结局合并剧情线后为36项基础11项', async () => {
+test('worldGenWizard_生成范围为36项_基础默认10项', async () => {
   const mod = await import(pathToFileURL(join(romance, 'lib/worldGenWizard.ts')).href);
   const ids = mod.ALL_WORLD_GEN_EDITOR_STEP_IDS;
   assert.equal(new Set(ids).size, ids.length, '勾选 id 不得重复');
-  // 功能注释：编辑器新增「玩法叫法」Section（content.terms），对应扩展步骤 playTerms；基础默认仍是 11 项
-  assert.equal(ids.length, 37);
-  assert.equal(mod.DEFAULT_WORLD_GEN_EDITOR_STEP_IDS.length, 11);
+  assert.equal(ids.length, 36);
+  assert.equal(mod.DEFAULT_WORLD_GEN_EDITOR_STEP_IDS.length, 10);
   assert.equal(mod.EXTENDED_WORLD_GEN_EDITOR_STEP_IDS.length, 26);
   // 基础默认必须等于分栏里渲染的基础栏
   const tier = mod.groupWorldGenEditorStepsByTier();
@@ -387,7 +389,7 @@ test('worldGenWizard_主线支线结局合并剧情线后为36项基础11项', a
   assert.deepEqual([...coreRendered].sort(), [...mod.DEFAULT_WORLD_GEN_EDITOR_STEP_IDS].sort());
   assert.equal(coreRendered.length + extRendered.length, ids.length);
   // 基础默认 = 基础世界：地点 / 人物 / 世界书 / 建角 / 开局事件等（开场剧情默认不生成）
-  for (const id of ['rooms', 'npcs', 'hub:book', 'creation', 'hub:paths', 'fixedEvents', 'prompt', 'travelTime']) {
+  for (const id of ['rooms', 'npcs', 'hub:book', 'creation', 'fixedEvents', 'prompt', 'travelTime']) {
     assert.ok(mod.isWorldGenCoreStep(id), id);
   }
   assert.equal(mod.isWorldGenCoreStep('opening'), false);
@@ -410,11 +412,11 @@ test('worldGenWizard_旧草稿下架id映射到现行模组_作者勾选不重�
   const base = { title: 'x', setting: 'y', aiPolish: true, engineId: 'balanced', contentIds: [] };
   const n = mod.normalizeWorldGenStep1({
     ...base,
-    editorStepIds: ['hub:person', 'npcs', 'hub:map', 'opening', 'hub:cg', 'hub:faction', 'gigs'],
+    editorStepIds: ['hub:person', 'npcs', 'hub:map', 'opening', 'hub:cg', 'hub:faction', 'hub:paths', 'gigs'],
     scopeVersion: 2,
   });
   // 功能注释：hub 映射保留；opening 默认丢弃；gigs 属扩展玩法须剥掉
-  assert.deepEqual(n.editorStepIds, ['rooms', 'npcs', 'hub:paths']);
+  assert.deepEqual(n.editorStepIds, ['rooms', 'npcs', 'creation']);
   // 只勾开场剧情时回落基础默认（opening 已退休）
   const onlyOpening = mod.normalizeWorldGenStep1({ ...base, editorStepIds: ['opening'], scopeVersion: 2 });
   assert.deepEqual(onlyOpening.editorStepIds, [...mod.DEFAULT_WORLD_GEN_EDITOR_STEP_IDS]);

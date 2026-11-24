@@ -143,7 +143,7 @@ export function editorNavList(
     const cfg = navTabs?.find((c) => c.id === id);
     return {
       id,
-      label: cfg?.label ?? "",
+      label: navText(cfg?.label),
       placeholder: base.label,
       on: shown.includes(id),
     };

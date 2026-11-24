@@ -10,6 +10,10 @@ export const SCENE_PORTRAIT_RATIO = SCENE_PORTRAIT_WIDTH / SCENE_PORTRAIT_HEIGHT
 export const SCENE_PORTRAIT_HINT = "图片会自动裁成竖版，方便手机全屏显示";
 export const SCENE_PORTRAIT_GEN_SIZE = `${SCENE_PORTRAIT_WIDTH}x${SCENE_PORTRAIT_HEIGHT}`;
 
+export function isScenePortraitRatio(width: number, height: number): boolean {
+  return width > 0 && height > 0 && width * 16 === height * 9;
+}
+
 /** 功能注释：严格校验像素尺寸（生图目标 / 回归用）。 */
 export function isScenePortraitSize(width: number, height: number): boolean {
   return width === SCENE_PORTRAIT_WIDTH && height === SCENE_PORTRAIT_HEIGHT;

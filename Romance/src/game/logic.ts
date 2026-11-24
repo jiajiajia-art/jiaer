@@ -1062,9 +1062,9 @@ export function settleWeek(s: GameState, customTimeLimit = false): WeekResult {
   }
 
   // 固定收支（本周明细逐项列账，供「账单」HTML 呈现）
-  const monthEnd = n.week % 4 === 0;
   // 账单条目来自模组槽 bills，按本周名气取档（娱乐圈：新人普通开销 → 越红开销越高）
   const bills = billsFor(n.fame);
+  const monthEnd = bills.monthly.length > 0 && n.week % bills.cycleWeeks === 0;
   const billLines: { label: string; amount: number }[] = [
     ...(bills.weekly ?? []).map((b) => ({ label: b.label, amount: b.amount })),
     ...(monthEnd ? (bills.monthly ?? []).map((b) => ({ label: b.label, amount: b.amount })) : []),
@@ -1369,8 +1369,7 @@ const startMs = (): number => {
 };
 /* 开局日期展示：「2005.01.03」 */
 export function startDateLabel(): string {
-  const { y, m, d } = dayParts(0);
-  return `${y}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")}`;
+  return dayDateLabel(0);
 }
 /* 第 N 周第 k 天（0=周一）对应的本地 Date（展示用） */
 export function weekLocalDate(week: number, k = 0): Date {
@@ -1384,14 +1383,16 @@ export const dayStartMin = (): number => TRAVEL.dayStartMinute ?? 480;
 export const dayEndMin = (): number => TRAVEL.dayEndMinute ?? 1380;
 /* 开局时刻：与每日起始对齐（作者不可再配几点几分） */
 export const startClockMin = (): number => Math.min(47 * 60, dayStartMin());
-// 把当日分钟数格式化为 时段 HH:MM（跨过 24:00 后按「次日」显示，语义上就是该歇了）
+// 每个行动点代表一个时段，推进约三小时。用于剧情行动与地点行动的统一时间流逝。
+export const actionSlotMinutes = 180;
+// 把当日分钟数格式化为五段时段 HH:MM
 export function clockLabel(min: number): string {
   const total = Math.max(0, Math.round(min));
   const next = total >= 1440;
   const h = Math.floor(total / 60) % 24;
   const m = total % 60;
   const hhmm = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-  const period = next ? "深夜" : h < 6 ? "凌晨" : h < 11 ? "上午" : h < 13 ? "正午" : h < 18 ? "下午" : h < 23 ? "晚上" : "深夜";
+  const period = next || h < 5 ? "晚上" : h < 8 ? "早晨" : h < 11 ? "上午" : h < 14 ? "中午" : h < 18 ? "傍晚" : "晚上";
   return `${period} ${hhmm}`;
 }
 
@@ -1410,7 +1411,7 @@ export function dayParts(day: number): { y: number; m: number; d: number; dow: n
 
 export function dayDateLabel(day: number): string {
   const { y, m, d } = dayParts(day);
-  return `${y}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")}`;
+  return `${String(y).padStart(4, "0")}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")}`;
 }
 
 export function weekDate(week: number): string {
@@ -1763,11 +1764,11 @@ function applyCgain(n: GameState, cgain: Record<string, [number, number]> | unde
 
 /** 本周周日账单预估（只读，镜像周结算的固定开销 + 伙食 + 前期减免），供日程面板提前展示扣款明细 */
 export function previewWeekBill(s: GameState): WeekBill {
-  const monthEnd = s.week % 4 === 0;
   const bills = billsFor(s.fame);
+  const monthEnd = bills.monthly.length > 0 && s.week % bills.cycleWeeks === 0;
   const lines: { label: string; amount: number }[] = [
     ...(bills.weekly ?? []).map((b) => ({ label: b.label, amount: b.amount })),
-    ...(monthEnd ? (bills.monthly ?? []).map((b) => ({ label: `${b.label}（月末）`, amount: b.amount })) : []),
+    ...(monthEnd ? bills.monthly : []),
   ];
   const meal = mealOf(s.meal);
   if (meal) lines.push({ label: `伙食 · ${meal.name}`, amount: meal.cost });

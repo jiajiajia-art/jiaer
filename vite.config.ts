@@ -199,9 +199,11 @@ export default defineConfig(({ mode }) => {
               : [],
           }
         : {
+            // 功能注释：勿写死 host=localhost。本机常以 --host 127.0.0.1 启动，
+            // 写 localhost 时浏览器会连 ::1，而服务只听 127.0.0.1 → HMR WS「closed without opened」。
+            // 省略 host 则客户端跟当前页 hostname（127.0.0.1 / localhost）一致。
             hmr: {
               protocol: 'ws',
-              host: 'localhost',
               port: 5173,
               clientPort: 5173,
             },

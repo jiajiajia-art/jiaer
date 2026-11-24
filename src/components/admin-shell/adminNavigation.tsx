@@ -215,7 +215,7 @@ const operatorGroups = (isAdmin: boolean, badges: Record<string, number>, t: TFu
         label: t('adminUi.nav.items.assetCenter'),
         path: '/operator/avatars',
         icon: <PictureOutlined />,
-        matches: (pathname) => ['/operator/avatars', '/operator/locations', '/operator/location-assets', '/operator/audio-library', '/operator/art-styles'].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)),
+        matches: (pathname) => ['/operator/avatars', '/operator/locations', '/operator/location-assets', '/operator/audio-library', '/operator/art-styles', '/operator/writing-style-presets'].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)),
       },
       {
         key: 'components',
@@ -226,13 +226,11 @@ const operatorGroups = (isAdmin: boolean, badges: Record<string, number>, t: TFu
       },
       {
         key: 'messages',
-        label: t('adminUi.nav.items.messagesHub', { defaultValue: '消息中心' }),
+        label: '消息与事务',
         path: '/operator/messages/feedback',
         icon: <CommentOutlined />,
-        matches: (pathname) => pathname.startsWith('/operator/messages') || pathname.startsWith('/operator/feedback'),
+        matches: (pathname) => pathname.startsWith('/operator/messages') || pathname.startsWith('/operator/feedback') || pathname.startsWith('/operator/business-coop') || pathname.startsWith('/operator/game-issues'),
       },
-      { key: 'businessCoop', label: t('adminUi.nav.items.businessCoop'), path: '/operator/business-coop', icon: <TeamOutlined /> },
-      { key: 'gameIssues', label: t('adminUi.nav.items.gameIssues'), path: '/operator/game-issues', icon: <AlertOutlined /> },
     ],
   },
 ];

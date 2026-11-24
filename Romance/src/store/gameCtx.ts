@@ -16,7 +16,7 @@ export type StartOpts = {
   playPrefs?: import("../lib/types").PlayPrefs;
   startDate?: string;
   pathNpcs?: import("../game/data").PathNpc[];
-  route?: Pick<import("../game/data").CreationPath, "id" | "hero" | "heroCustom" | "room" | "memory" | "event" | "eventId" | "fx">;
+  route?: Pick<import("../game/data").CreationPath, "id" | "hero" | "heroCustom" | "room" | "memory" | "event" | "eventId" | "fx"> & Partial<Pick<import("../game/data").CreationPath, "name" | "about">>;
   factions?: import("../game/data").StartFaction[];
   joined?: string[];
   /** 功能注释：建角页已掷的自定义属性开局值；有则开局沿用，避免预览与入局再掷不一致 */

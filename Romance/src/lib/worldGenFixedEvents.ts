@@ -114,6 +114,18 @@ export function coerceWorldGenFixedEventPrompt(raw: Record<string, unknown>): st
 }
 
 /**
+ * 功能注释：削掉「主题·诗意副标题」AI 双标题，只留前半场次名（如「中馈之争·月钱袋里的刀」→「中馈之争」）。
+ */
+export function softenAiFixedEventName(name: string): string {
+  const t = asTrimmedString(name);
+  if (!t) return "";
+  const m = t.match(/^(.+?)\s*[·•‧∙⋅—–]\s*.+$/u);
+  if (!m) return t;
+  const left = asTrimmedString(m[1]);
+  return left.length >= 2 ? left : t.replace(/\s*[·•‧∙⋅—–]\s*/u, "");
+}
+
+/**
  * 功能注释：单条固定事件——必须有名称、提示词；属性变化可选（纯叙事事件合法）；强制时间自动触发；剥掉选项。
  */
 export function normalizeWorldGenFixedEvent(
@@ -122,7 +134,7 @@ export function normalizeWorldGenFixedEvent(
 ): Record<string, unknown> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
-  const name = asTrimmedString(r.name) || asTrimmedString(r.title);
+  const name = softenAiFixedEventName(asTrimmedString(r.name) || asTrimmedString(r.title));
   const prompt = coerceWorldGenFixedEventPrompt(r);
   const effects = normalizeWorldGenFixedEffects(r.effects);
   if (!name || prompt.length < MIN_PROMPT_CHARS) return null;

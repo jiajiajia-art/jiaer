@@ -83,6 +83,10 @@ export function sanitizeCreationBuiltin(
     }
     if (field.key === "gender") {
       const options = normalizeGenderOptions(raw.options);
+      if (next.value && !options.includes(next.value)) {
+        delete next.value;
+        delete next.locked;
+      }
       // 功能注释：只有额外自定义性别时才写入 options，避免每个作品都冗余存 ["男","女"]
       if (options.length > 2) next.options = options;
     }

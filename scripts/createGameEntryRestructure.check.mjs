@@ -35,7 +35,7 @@ test('CreateType_二级弹窗文案_SDK归平台禁止产出专属', () => {
   const phoneHint = tsx.match(/title="手机应用"[\s\S]*?hint="([^"]+)"/)?.[1] ?? '';
   assert.match(desc, /都运行在平台 SDK 上/);
   // 功能注释：玩法 Mod 的 hint 现为表达式（含锁定态文案），直接在源码中断言主文案
-  assert.match(tsx, /可以是新地点、游戏内页面，或填进已有玩法格子的数据/);
+  assert.match(tsx, /对话生成玩法叠加包/);
   assert.match(phoneHint, /供游戏世界里的手机安装。用平台 SDK/);
   for (const piece of [desc, tsx.match(/title="玩法 Mod"[\s\S]*?hint=\{[\s\S]*?\}/)?.[0] ?? '', phoneHint]) {
     assert.doesNotMatch(piece, /并产出专属 SDK|产出 SDK|专属 SDK/);
@@ -71,11 +71,14 @@ test('PlayModCreateShell_复用工坊玩法模式并上传kkmod', () => {
 
 test('CreatePlatformApp_对话生成与phone_app_SDK', () => {
   const page = read('src/page/CreatePlatformApp.tsx');
+  const upload = read('src/lib/uploadPhoneAppDraft.ts');
   assert.match(page, /手机应用/);
   assert.match(page, /创作应用/);
   assert.match(page, /data-phone-app-ai/);
-  assert.match(page, /buildPhoneAppKkmodPackage/);
-  assert.match(page, /uploadKkmod/);
+  // 功能注释：打包上传抽到 uploadPhoneAppDraft，页面与书架共用，避免两处各写一遍
+  assert.match(page, /uploadPhoneAppDraft/);
+  assert.match(upload, /buildPhoneAppKkmodPackage/);
+  assert.match(upload, /uploadKkmod/);
   assert.match(page, /play\/complete|completePhoneAppChat/);
   assert.match(page, /judgePhoneAppTurn/);
   assert.match(page, /phoneAppEditTools/);

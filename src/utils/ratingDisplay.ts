@@ -2,9 +2,9 @@
  * 功能注释：玩家侧评分展示规则（对齐 TapTap / 豆瓣式做法）
  * - 用户打分为 1–5 星，后端 rating_avg 为五星制平均分；
  * - 对外展示换算为十分制：平均星数 × 2，保留 1 位小数；
- * - 评分人数不足 RATING_MIN_COUNT 时不展示分数，显示「暂无评分」，禁止写死默认分。
+ * - 评分人数不足 RATING_MIN_COUNT 时仅展示人数，无人评分时显示「暂无评分」。
  */
-export const RATING_MIN_COUNT = 1;
+export const RATING_MIN_COUNT = 5;
 
 export type RatingDisplay =
   | { hasScore: true; score: string; count: number }

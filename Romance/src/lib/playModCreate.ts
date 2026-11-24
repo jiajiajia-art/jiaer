@@ -1,10 +1,17 @@
 /** 功能注释：平台「创作游戏 → 玩法 Mod」入口查询参数。 */
 export const PLAY_MOD_CREATE_QUERY = "createPlayMod";
 
-/** 功能注释：创作玩法 Mod 暂时测试中。改成 false 即重新开放入口与对话工坊。 */
-export const PLAY_MOD_CREATE_LOCKED = true;
+/**
+ * 功能注释：玩法 Mod 创作入口。false = 开放（须创作者身份 + 选择已开启创意工坊的目标世界）。
+ * 若需临时关入口，改回 true。
+ */
+export const PLAY_MOD_CREATE_LOCKED = false;
 
 export const PLAY_MOD_CREATE_LOCKED_HINT = "玩法 Mod 暂时测试中，暂不开放创作。";
+
+/** 功能注释：创作页说明——须先在目标作品编辑器开启创意工坊 */
+export const PLAY_MOD_CREATE_WORKSHOP_HINT =
+  "对话生成玩法叠加包。请先在目标游戏世界编辑器开启「创意工坊」，再在此选择该世界后创作。";
 
 export function shouldOpenPlayModCreate(
   search = typeof location !== "undefined" ? location.search : "",

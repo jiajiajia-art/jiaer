@@ -138,7 +138,7 @@ export default function WeekReportCard({ report: r, changes, diary, bill, earned
       {/* 收支账单：解释资金为什么变了 */}
       {showBill && (
         <section>
-          <p className={head}>本周收支{bill!.monthEnd ? " · 含月度账单" : ""}</p>
+          <p className={head}>本周收支{bill!.monthEnd ? " · 含周期账单" : ""}</p>
           <div className="ui-card px-3 py-1.5 text-[12.5px]">
             {!!earned && <div className="flex justify-between py-1"><span className="text-ink-soft">本周进账</span><span className="font-mono font-semibold text-jade">+{yuan(earned)}</span></div>}
             {bill!.lines.map((l, i) => (

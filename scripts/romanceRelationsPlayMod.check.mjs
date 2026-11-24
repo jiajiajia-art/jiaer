@@ -10,12 +10,15 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const romance = join(root, 'Romance/src');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
-test('关系玩法_在基础区直接配置', () => {
+test('关系玩法_并入基础区的建角设置', () => {
   const panel = read('Romance/src/components/ModEditorPanel.tsx');
   const wizard = read('Romance/src/lib/worldGenWizard.ts');
 
   assert.doesNotMatch(panel, /showPlay\("relations"\)/);
-  assert.match(panel, /g="base"[\s\S]{0,120}title="关系玩法"/);
+  const creation = panel.match(/title="建角"[\s\S]*?<\/Section>/)?.[0] ?? '';
+  assert.match(creation, /<ModRelationsEditor value=\{c\.relations\} moneyLabel=\{c\.moneyLabel\}/);
+  assert.match(creation, /attrs: c\.customAttrs/);
+  assert.doesNotMatch(panel, /title="关系玩法"/);
   assert.doesNotMatch(panel, /g="role"[\s\S]{0,80}title="关系玩法"/);
   assert.match(wizard, /id:\s*"relations",\s*group:\s*"① 基础"/);
   assert.doesNotMatch(wizard, /id:\s*"relations",\s*group:\s*"② 角色"/);

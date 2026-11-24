@@ -20,7 +20,9 @@ type RatingSummary = NonNullable<
 >['ratingsComments']['summary'];
 import { useAuthStore, authModalStore } from '../../store/useAuthStore';
 import { getImageUrl } from '../../utils/constants';
-import { copyTextToClipboard } from '../../utils/clipboard';
+import ReportSheet from '../Report/ReportSheet';
+import { getApiErrorCode } from '../../utils/error';
+import { resolveRatingDisplay } from '../../utils/ratingDisplay';
 import styles from './GameRating.module.css';
 
 interface Props {
@@ -113,15 +115,38 @@ const StarRating: React.FC<{
   );
 };
 
+function CommentPlayDuration({ seconds }: { seconds: RatingItem['play_duration_seconds'] }) {
+  const { t, i18n } = useTranslation();
+  const duration = Number(seconds);
+  if (!Number.isFinite(duration) || duration <= 0) return <span className={styles.playDuration}>{t('gameRating.notPlayed')}</span>;
+
+  const minutes = Math.floor(duration / 60);
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  const formatUnit = (value: number, unit: 'hour' | 'minute') =>
+    new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'unit', unit }).format(value);
+  const formatted = hours > 0
+    ? [formatUnit(hours, 'hour'), remainingMinutes > 0 ? formatUnit(remainingMinutes, 'minute') : ''].filter(Boolean).join(' ')
+    : formatUnit(minutes, 'minute');
+
+  return (
+    <span className={styles.playDuration}>
+      {duration > 0 && minutes === 0
+        ? t('gameRating.playDurationUnderMinute')
+        : t('gameRating.playDuration', { duration: formatted })}
+    </span>
+  );
+}
+
 const CommentCard: React.FC<{
   comment: RatingItem;
   onReply: (comment: RatingItem) => void;
   onLike: (comment: RatingItem) => void;
   onDelete: (comment: RatingItem) => void;
-  onCopy: (comment: RatingItem) => void;
+  onReport: (comment: RatingItem) => void;
   isLiking: boolean;
-  isOwner: boolean;
-}> = ({ comment, onReply, onLike, onDelete, onCopy, isLiking, isOwner }) => {
+  canDelete: boolean;
+}> = ({ comment, onReply, onLike, onDelete, onReport, isLiking, canDelete }) => {
   const { t } = useTranslation();
   const currentLanguage = i18n.language;
   const displayName = getDisplayName(comment.nickname, getAnonymousUserLabel(currentLanguage));
@@ -197,6 +222,7 @@ const CommentCard: React.FC<{
             <div className={styles.commentMeta}>
               <div className={styles.commentUserInfo}>
                 <span className={styles.commentNickname}>{displayName}</span>
+                <CommentPlayDuration seconds={comment.play_duration_seconds} />
                 {comment.is_owner === 1 && <span className={styles.ownerBadge}>{t('gameRating.owner')}</span>}
                 {comment.review_status === 'pending' && (
                   <span className={styles.pendingBadge}>{t('gameRating.pendingReview')}</span>
@@ -214,7 +240,7 @@ const CommentCard: React.FC<{
                   type="button"
                   className={`${styles.actionBtn} ${styles.menuBtn}`}
                   onClick={() => setMenuOpen((prev) => !prev)}
-                  aria-label={t('gameRating.copyComment')}
+                  aria-label={t('gameRating.reportComment')}
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                 >
@@ -226,13 +252,13 @@ const CommentCard: React.FC<{
                       type="button"
                       className={styles.menuItem}
                       onClick={() => {
-                        onCopy(comment);
+                        onReport(comment);
                         setMenuOpen(false);
                       }}
                     >
-                      {t('gameRating.copyComment')}
+                      {t('gameRating.reportComment')}
                     </button>
-                    {isOwner && (
+                    {canDelete && (
                       <button
                         type="button"
                         className={`${styles.menuItem} ${styles.menuItemDanger}`}
@@ -258,7 +284,9 @@ const CommentCard: React.FC<{
               </button>
             </div>
           </div>
-          <div className={styles.commentContent}>{comment.comment_content}</div>
+          {comment.comment_content?.trim() && (
+            <div className={styles.commentContent}>{comment.comment_content}</div>
+          )}
           <div className={styles.commentFooter}>
             <div className={styles.commentFooterMeta}>
               <div className={styles.commentTime}>{formatDate(comment.created_at, currentLanguage)}</div>
@@ -285,6 +313,7 @@ const CommentCard: React.FC<{
                   <div className={styles.replyBody}>
                     <div className={styles.replyUserInfo}>
                       <span className={`${styles.replyNickname} ${reply.parent_nickname && !reply.parent_rating_id?.startsWith('rating') ? styles.replyNicknameLimited : ''}`} title={displayName}>{replyDisplayName}</span>
+                      <CommentPlayDuration seconds={reply.play_duration_seconds} />
                       {reply.parent_nickname && !reply.parent_rating_id?.startsWith('rating') && (
                         <>
                           <svg className={styles.replyArrowIcon} viewBox="0 0 1024 1024" width="16" height="16">
@@ -308,6 +337,14 @@ const CommentCard: React.FC<{
                       <button type="button" className={styles.replyTextBtn} onClick={() => onReply(reply)}>
                         {t('gameRating.reply')}
                       </button>
+                      <button type="button" className={styles.replyTextBtn} onClick={() => onReport(reply)}>
+                        {t('gameRating.reportComment')}
+                      </button>
+                      {canDelete && (
+                        <button type="button" className={styles.replyTextBtn} onClick={() => onDelete(reply)}>
+                          {t('gameRating.deleteComment')}
+                        </button>
+                      )}
                     </div>
                   </div>
                   <button
@@ -360,6 +397,8 @@ const GameRating: React.FC<Props> = ({ fileId, mode = 'full', onRatingChange, on
   const [loading, setLoading] = useState(true);
   const [userRating, setUserRating] = useState<UserRating>(null);
   const [comments, setComments] = useState<RatingItem[]>([]);
+  const [reportTargetId, setReportTargetId] = useState('');
+  const canDelete = user?.user?.role === 'admin';
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<RatingSummary>({ average: 0, total: 0 });
   const [page, setPage] = useState(1);
@@ -517,15 +556,6 @@ const GameRating: React.FC<Props> = ({ fileId, mode = 'full', onRatingChange, on
     }
   }, [checkAuth, fetchRatings, t]);
 
-  const handleCopy = useCallback(async (comment: RatingItem) => {
-    try {
-      await copyTextToClipboard(comment.comment_content);
-      toast.success(t('gameRating.commentCopied'));
-    } catch {
-      toast.error(t('gameRating.copyFailed'));
-    }
-  }, [t]);
-
   const submitReply = async () => {
     if (!replyText.trim()) return;
 
@@ -594,7 +624,9 @@ const GameRating: React.FC<Props> = ({ fileId, mode = 'full', onRatingChange, on
     } catch (error) {
       console.error('Failed to submit rating:', error);
       const riskyResult = isRiskyContentError(error);
-      if (riskyResult.isRisky) {
+      if (getApiErrorCode(error) === 'RATING_PLAY_TIME_REQUIRED') {
+        toast.error(t('gameDetail.ratingPlayTimeRequired'));
+      } else if (riskyResult.isRisky) {
         toast.error(t('gameRating.submitFailedRisky'));
       } else {
         toast.error(t('gameRating.submitFailed'));
@@ -685,9 +717,9 @@ const GameRating: React.FC<Props> = ({ fileId, mode = 'full', onRatingChange, on
               onReply={handleReply}
               onLike={handleLike}
               onDelete={handleDelete}
-              onCopy={handleCopy}
+              onReport={(target) => { if (checkAuth()) setReportTargetId(target.rating_id); }}
               isLiking={likingIds.has(comment.rating_id)}
-              isOwner={String(user?.user?.userId) === comment.user_id}
+              canDelete={canDelete}
             />
           ))}
           {hasMore && (
@@ -700,12 +732,13 @@ const GameRating: React.FC<Props> = ({ fileId, mode = 'full', onRatingChange, on
     </>
   );
 
+  const publicRating = resolveRatingDisplay(summary.average, summary.total);
   return (
     <div className={styles.container} data-mode={mode}>
       {!isCommentsMode ? (
         <div className={styles.summarySection}>
           <div className={styles.summaryLeft}>
-            <div className={styles.averageScore}>{summary.average > 0 ? summary.average.toFixed(1) : '0.0'}</div>
+            {publicRating.hasScore && <div className={styles.averageScore}>{publicRating.score}</div>}
             <div className={styles.totalCount}>{t('gameRating.totalReviews', { count: summary.total })}</div>
           </div>
           {!showInput && !userRating && (
@@ -801,6 +834,7 @@ const GameRating: React.FC<Props> = ({ fileId, mode = 'full', onRatingChange, on
         ) : null}
         {commentsListBody}
       </div>
+      <ReportSheet isOpen={Boolean(reportTargetId)} onClose={() => setReportTargetId('')} targetType="post" targetId={reportTargetId} />
     </div>
   );
 };

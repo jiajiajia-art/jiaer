@@ -77,7 +77,7 @@ export default function ImagePicker({
   const [broken, setBroken] = useState(false)
   useEffect(() => { setBroken(false) }, [src])
   const show = Boolean(src) && !broken
-  const portraitHint = scenePortrait ? SCENE_PORTRAIT_HINT : hint
+  const portraitHint = hint ?? (scenePortrait ? SCENE_PORTRAIT_HINT : undefined)
   // 功能注释：地点场景用「生图」替换「链接」；封面等仍可同时有生图+链接
   const genOpts: ImagePickerAiGen | undefined = aiGen
     ?? (scenePortrait

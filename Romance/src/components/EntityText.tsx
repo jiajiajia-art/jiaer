@@ -2,7 +2,7 @@ import PersonProfile from "./PersonProfile";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { useGame } from "../store/gameCtx";
 import { Modal, Chip } from "./ui";
-import { exitsOf, locOf, mobsHere, roomBgOf, roomStatus } from "../game/mud";
+import { locOf, mobsHere, roomBgOf, roomStatus } from "../game/mud";
 import { spotBackground, spotName } from "../game/mapedits";
 import { getWorldItems, getWorldLocations, getWorldMap, worldItemById } from "../mods/registry";
 
@@ -72,7 +72,7 @@ function EntityDetail({ refr, onClose }: { refr: EntityRef; onClose: () => void 
   return null;
 }
 
-/* 地点详情：实景横幅 + 状态 · 功能标签 · 今日可做（行动名 + 效果拆成胶囊）· 此刻在场 · 关键人物线索 · 相邻出口 · 舆图点亮状态 */
+/* 地点详情：实景横幅 + 状态 · 功能标签 · 今日可做（行动名 + 效果拆成胶囊）· 此刻在场 · 关键人物线索 · 舆图点亮状态 */
 function LocDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { game } = useGame();
   const open = useOpenEntity();
@@ -94,7 +94,6 @@ function LocDetail({ id, onClose }: { id: string; onClose: () => void }) {
     return i < 0 ? [a, [] as string[]] : [a.slice(0, i).trim(), a.slice(i + 1).split(/[、，,；;]/).map((x) => x.trim()).filter(Boolean)];
   })();
   const present = lit && s ? mobsHere(s, id, game.npcs).filter((p) => p.present) : [];
-  const exits = exitsOf(id);
   const tone = rs?.kind === "open" ? "var(--jade)" : rs?.kind === "event" ? "var(--coral)" : "var(--gold)";
   return (
     <Modal panelClassName="ui-dialog-game" title={title} onClose={onClose}>
@@ -157,23 +156,6 @@ function LocDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <p className="rounded-xl bg-gold/[0.08] px-3 py-2 text-[12px] leading-relaxed text-ink/80">
             <span className="mr-1 font-bold text-gold">人物线索</span>{loc.hint}
           </p>
-        )}
-
-        {exits.length > 0 && (
-          <section>
-            <p className="mb-1.5 text-[11.5px] font-bold text-ink">相邻出口</p>
-            <div className="flex flex-wrap gap-1.5">
-              {exits.map((e) => {
-                const known = (s?.visited ?? []).includes(e.to);
-                return (
-                  <button key={e.to} type="button" onClick={() => open({ type: "loc", id: e.to })}
-                    className={`rounded-full border px-2.5 py-0.5 text-[11.5px] transition hover:border-jade hover:text-jade ${known ? "border-line bg-paper text-ink" : "border-dashed border-line text-ink-soft"}`}>
-                    {e.name}{!known && " ·未到访"}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
         )}
 
         <p className={`flex items-center gap-2 border-t border-line/60 pt-2.5 text-[11.5px] ${lit ? "text-ink-soft" : "text-gold"}`}>

@@ -219,6 +219,8 @@ html[data-romance] .mud-shell,
 html[data-romance] .mud-shell *,
 html[data-romance] .app-topbar,
 html[data-romance] .app-topbar *,
+html[data-romance] .game-menu,
+html[data-romance] .game-menu *,
 html[data-romance] .ui-overlay,
 html[data-romance] .ui-overlay * {
   font-family: var(--font-serif) !important;
@@ -1506,6 +1508,94 @@ html[data-romance].skin-bloody .settings-fixed .settings-card {
   border-color: color-mix(in srgb, var(--coral) 28%, var(--line));
 }
 
+.game-menu-row:not([aria-current="true"]) {
+  background: color-mix(in srgb, var(--paper-2) 86%, var(--paper));
+}
+.game-menu-row:not([aria-current="true"]):hover {
+  border-color: color-mix(in srgb, var(--jade) 38%, var(--line));
+}
+.game-menu-row:focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: -2px;
+}
+.game-menu-icon {
+  border: 1px solid color-mix(in srgb, var(--jade) 10%, transparent);
+  box-shadow: 0 5px 12px -8px color-mix(in srgb, var(--jade) 45%, transparent);
+}
+.settings-general {
+  background: none;
+}
+.settings-general .settings-group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block-start: 1.15rem;
+  padding-inline: 0.25rem;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.settings-general .settings-group-title:first-child {
+  margin-block-start: 0;
+}
+.settings-group-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+html[data-romance] .settings-fixed.settings-general .settings-card {
+  border-color: var(--line);
+  background: var(--paper-2);
+  box-shadow: 0 8px 20px -17px color-mix(in srgb, var(--ink) 45%, transparent);
+}
+html[data-romance] .settings-fixed.settings-general .settings-card:hover {
+  border-color: color-mix(in srgb, var(--jade) 36%, var(--line));
+}
+.settings-general .settings-branch-trigger {
+  align-items: center;
+}
+.settings-general .settings-chip {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--paper-2) 89%, var(--jade));
+  color: var(--ink);
+}
+.settings-general .settings-card-body {
+  background: color-mix(in srgb, var(--paper-2) 95%, var(--jade));
+}
+.settings-general .settings-branch-trigger:focus-visible,
+.settings-general [data-dark-toggle]:focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: -3px;
+}
+.settings-mode-switch {
+  display: flex;
+  width: 2.75rem;
+  flex: none;
+  padding: 0.1875rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 88%, var(--ink));
+}
+.settings-mode-switch > span {
+  display: grid;
+  width: 1.125rem;
+  height: 1.125rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--paper-2);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 22%, transparent);
+  transition: transform 160ms ease;
+}
+[data-dark-toggle][aria-pressed="true"] .settings-mode-switch {
+  border-color: var(--jade);
+  background: var(--jade);
+}
+[data-dark-toggle][aria-pressed="true"] .settings-mode-switch > span {
+  transform: translateX(1.125rem);
+}
+
 /* 对话面板 · 选项按钮：悬停浮起 + 主色柔光描边，随皮肤取色 */
 .option-btn:hover {
   border-color: color-mix(in srgb, var(--jade) 60%, var(--line));
@@ -1645,6 +1735,36 @@ html[data-romance][class] .phone-os :is(*, input, textarea, button, select) {
   font-style: normal;
   font-size: var(--story-font-size, 15px);
   color: var(--story-ink);
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+
+.ui-dialog-brand-icon {
+  display: inline-block;
+  width: 27px;
+  height: 23px;
+  flex-shrink: 0;
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: auto 23px;
+}
+
+.novel-read-card .scene-prose-scroll {
+  scrollbar-gutter: stable both-edges;
+}
+
+.novel-read-card .scene-prose-inner {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 76ch;
+  margin-inline: auto;
+  padding-inline: clamp(12px, 2vw, 24px);
+}
+
+.novel-read-card :is(.dlg-bubble, .dlg-bubble-me) {
+  font-size: var(--story-font-size, 15px);
+  overflow-wrap: anywhere;
+  line-break: strict;
 }
 /* 局内顶栏与底栏使用当前剧情字体，和场景内容保持一致。 */
 html[data-romance] :is(.app-root, .landscape-world) :is(.app-topbar, .mud-chrome),
@@ -1658,6 +1778,7 @@ html[data-romance] :is(.app-root, .landscape-world) :is(.app-topbar, .mud-chrome
    正文 / 台词 / 选项 / 灵感同一字重，避免旁白细、台词粗、选项又一套。 */
 .story-prose, .story-prose *, .story-action, .story-speech, .story-narration-panel, .story-narration-panel *,
 .dlg-bubble, .dlg-bubble *, .dlg-bubble-me, .dlg-bubble-me *, .story-thought, .story-thought *,
+.dlg-name, .dlg-name *,
 .option-btn, .option-btn *,
 #action-ideas, #action-ideas :where(*) {
   font-family: var(--font-serif) !important;
@@ -1672,10 +1793,19 @@ html[data-romance] :is(.app-root, .landscape-world) :is(.app-topbar, .mud-chrome
 /* 功能注释：行动输入跟剧情正文字体；人脉页是局内面板但属 UI 壳，跟平台字，不进游戏字体 */
 .action-capsule input,
 .action-capsule textarea,
-.story-input {
+.story-input,
+.story-input::placeholder {
   font-family: var(--font-serif) !important;
-  font-weight: 400;
+  font-weight: 400 !important;
   font-style: normal;
+  font-synthesis: none;
+}
+.scene-prose-scroll :is(.story-prose, .dlg-bubble, .dlg-bubble-me, .dlg-name, .story-thought),
+.scene-prose-scroll :is(.story-prose, .dlg-bubble, .dlg-bubble-me, .dlg-name, .story-thought) * {
+  font-weight: 400 !important;
+  font-synthesis: none;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
 }
 .option-btn {
   font-size: var(--story-font-size, 15px);
@@ -1793,14 +1923,14 @@ html.nav-label-c .nav-txt-on { color: var(--nav-label) !important; }
     /* 功能注释：勿写 overflow:hidden——会裁掉路径卡圆角阴影；弹窗的纵向滚动由 .ui-dialog-body 负责 */
   }
   /* 功能注释：统一弹窗框——可用宽度直接撑到 1000px（生图等宽内容不再卡在 86vw）；
-   * 高度随内容（标题/说明/按钮排完即结束），过高时只在 .ui-dialog-body 内滚动。 */
+   * 高度随内容（标题/说明/按钮排完即结束），过高时封顶 85% 视口，只在 .ui-dialog-body 内滚动。 */
   .ui-dialog {
     display: flex; flex-direction: column;
     width: min(1000px, calc(100vw - 24px));
     min-width: 0;
     max-width: 1000px;
     height: auto; min-height: 0;
-    max-height: min(90vh, 90dvh);
+    max-height: min(85vh, 85dvh);
     overflow: hidden;
   }
   .ui-dialog > * { flex-shrink: 0; }
@@ -1813,10 +1943,17 @@ html.nav-label-c .nav-txt-on { color: var(--nav-label) !important; }
     max-height: 85vh;
     max-height: 85dvh;
   }
+  /* 功能注释：建角弹窗内容区与底栏略收——表单字段多时减少「空一大截」感 */
   .ui-dialog.ui-dialog-create > .ui-dialog-body {
     flex: 0 1 auto;
     overflow-anchor: none;
+    padding: 8px 14px 12px;
   }
+  @media (min-width: 640px) {
+    .ui-dialog.ui-dialog-create > .ui-dialog-body { padding-inline: 16px; }
+  }
+  .ui-dialog.ui-dialog-create .ui-sheet-head-bar .flex { padding-top: 10px; padding-bottom: 6px; }
+  .ui-dialog.ui-dialog-create .ui-sheet-foot { padding-top: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   /* 功能注释：游戏尺寸——玩家游玩时的弹窗（场景、人物资料、背包、存档、确认等）：比工具弹窗窄，四周露出游戏画面，过高时内部滚动 */
   .ui-dialog.ui-dialog-game {
     width: min(520px, calc(100vw - 40px));
@@ -2637,6 +2774,11 @@ html[data-mode="dark"] .world-gen-shell .world-gen-polish-desc {
   .world-gen-editor select {
     font-size: 16px !important;
   }
+  /* 条件编辑器是工具栏式控件，窄屏仍保持紧凑，避免每个选择框撑成整行。 */
+  .world-gen-editor .fixed-cond-row :is(input, textarea, select) {
+    font-size: 12.5px !important;
+    line-height: 1.25 !important;
+  }
 }
 .world-gen-editor [class*="bg-paper-2"] {
   background-color: var(--wg-sheet-2) !important;
@@ -2747,7 +2889,7 @@ html[data-romance] button.wg-ai-action {
   opacity: 1 !important;
 }
 /* 功能注释：开局日期下拉必须浅底深字；禁止被暗色回退写死成黑底看不清 */
-.world-gen-editor .start-date-panel {
+.world-gen-editor .start-date-panel-shell {
   background: var(--wg-sheet) !important;
   color: var(--ink) !important;
 }
@@ -2759,18 +2901,19 @@ html[data-romance] button.wg-ai-action {
 }
 .world-gen-editor button[class*="border-jade"] {
   border-color: color-mix(in srgb, var(--jade) 55%, transparent) !important;
-  color: var(--coral) !important;
 }
-.world-gen-editor [class*="bg-jade/"] {
-  background-color: color-mix(in srgb, var(--jade) 22%, transparent) !important;
-  color: var(--coral) !important;
+.world-gen-editor :is([class^="bg-jade/"], [class*=" bg-jade/"]) {
+  background-color: color-mix(in srgb, var(--jade) 12%, var(--wg-sheet)) !important;
+}
+.world-gen-editor :is(.text-jade, .text-jade-deep) {
+  color: var(--ink) !important;
 }
 
 /*
  * 功能注释：功能开关等 pill 轨道是 span.bg-jade / span.bg-line，不是 button；
  * 仅在 world-gen-editor 内对齐酒红暗色，局内编辑器不受影响。
  */
-.world-gen-editor span[class*="rounded-full"][class*="bg-jade"],
+.world-gen-editor span[class*="rounded-full"].bg-jade,
 .world-gen-editor button[role="switch"][class*="bg-jade"] {
   background-color: var(--jade) !important;
   background-image: none !important;
@@ -2781,15 +2924,42 @@ html[data-romance] button.wg-ai-action {
   background-color: color-mix(in srgb, var(--ink) 14%, transparent) !important;
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.world-gen-editor span[class*="rounded-full"][class*="bg-white"]:not(.wg-tab-count),
-.world-gen-editor span[class*="rounded-full"][class*="bg-paper"]:not([class*="bg-paper-2"]):not(.wg-tab-count) {
+.world-gen-editor button > span.absolute.rounded-full:is(.bg-white, .bg-paper) {
   background-color: color-mix(in srgb, var(--ink) 92%, var(--paper)) !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
-/* 功能注释：选中页签的已填数量须深字白底；开关滑块规则会把带 bg-white 的圆角 span 刷成白底，数字若仍是白色就看不见。 */
-.world-gen-editor button[aria-pressed="true"] .wg-tab-count.is-on {
-  background-color: var(--wg-sheet) !important;
-  color: #6e1228 !important;
+/* 编辑器的小型操作控件共用界面字体，切换状态时保持字重一致。 */
+.world-gen-editor :is(
+  .mod-editor-root button.rounded-full:not([role="switch"]),
+  .mod-editor-root button[aria-pressed],
+  .mod-editor-root .cover-bg-only-body label.cursor-pointer,
+  .wg-preview-tabs [role="tab"],
+  button.wg-chip
+) {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+}
+.world-gen-editor .mod-editor-root .mod-editor-chrome button[aria-pressed] {
+  font-weight: 700;
+}
+.mod-editor-root :is(.wg-field-count, .wg-tab-count) {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.mod-editor-root .wg-field-count {
+  font-weight: 600;
+}
+/* 计数徽标使用成对的前景色和底色，避免主题分别覆盖两者。 */
+.mod-editor-root .wg-tab-count {
+  background-color: #6e1228;
+  color: #fff;
+  font-weight: 700;
+}
+.mod-editor-root button[aria-pressed="true"] .wg-tab-count {
+  background-color: #fff;
+  color: #6e1228;
 }
 
 /* Codex 风格（封面助手）：中性黑白灰，去掉主题色与渐变，只作用于 .codex-ui 内部 */
@@ -3495,53 +3665,31 @@ html:not([data-bubble]) .dialogue-panel .dlg-bubble, html[data-bubble="soft"] .d
   color: var(--wg-muted);
 }
 
-/* 功能注释：对话生成玩法顶栏。窄屏标题另起一行，宽屏同一行；禁止 nowrap 把标题顶出屏幕。 */
 .wg-play-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.28rem;
-  min-width: 0;
-  margin-bottom: 0.45rem;
-}
-.wg-play-head-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.15rem 0.7rem;
+  gap: 0.3rem 0.55rem;
   min-width: 0;
-}
-.wg-play-head .world-gen-kicker {
-  flex: 0 1 auto;
-  min-width: 0;
-  letter-spacing: 0.04em;
-}
-.wg-play-head .world-gen-title {
-  flex: 1 1 11rem;
-  min-width: min(100%, 8.5rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.wg-play-head .world-gen-lead {
-  margin-top: 0;
-  max-width: none;
+  margin-bottom: 0.35rem;
 }
 
-/* 功能注释：操作条。窄屏两个选择器各占一行，按钮另起一行均分；宽屏回到一行。 */
 .wg-play-bar {
   display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
   min-width: 0;
-  border-radius: 1rem;
-  border: 1px solid color-mix(in srgb, var(--line) 92%, #b87882);
-  background: color-mix(in srgb, var(--paper-2) 72%, transparent);
-  padding: 0.55rem 0.65rem;
 }
 .wg-play-bar-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.4rem;
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
   min-width: 0;
+}
+.wg-play-bar-fields > .wg-play-field {
+  flex: 1 1 8rem;
 }
 .wg-play-field {
   display: flex;
@@ -3561,10 +3709,9 @@ html:not([data-bubble]) .dialogue-panel .dlg-bubble, html[data-bubble="soft"] .d
 }
 .wg-play-bar-actions > button {
   display: inline-flex;
-  flex: 1 1 5.5rem;
   align-items: center;
   justify-content: center;
-  min-height: 2rem;
+  white-space: nowrap;
 }
 .wg-play-meta {
   display: flex;
@@ -3575,7 +3722,6 @@ html:not([data-bubble]) .dialogue-panel .dlg-bubble, html[data-bubble="soft"] .d
   padding: 0 0.1rem;
 }
 .wg-play-meta-line {
-  flex: 1 1 12rem;
   min-width: 0;
   margin: 0;
   font-size: 12px;
@@ -3598,27 +3744,7 @@ html:not([data-bubble]) .dialogue-panel .dlg-bubble, html[data-bubble="soft"] .d
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-@media (min-width: 520px) and (max-width: 839px) {
-  .wg-play-bar-fields {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
 @media (min-width: 840px) {
-  .wg-play-bar {
-    flex-direction: row;
-    align-items: center;
-  }
-  .wg-play-bar-fields {
-    flex: 1 1 auto;
-    grid-template-columns: minmax(0, 1.35fr) minmax(9.5rem, 1fr);
-  }
-  .wg-play-bar-actions {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
-  }
-  .wg-play-bar-actions > button {
-    flex: 0 0 auto;
-  }
   .world-gen-editor .wg-play-meta [role="note"] {
     flex: 0 0 auto;
     white-space: nowrap;
@@ -3659,6 +3785,88 @@ html:not([data-bubble]) .dialogue-panel .dlg-bubble, html[data-bubble="soft"] .d
 }
 .world-gen-editor .wg-chat-panel {
   min-height: 7rem;
+}
+
+/* 玩法生成页的纸面层级与窄屏节奏 */
+.world-gen-editor.wg-play-create {
+  background:
+    radial-gradient(110% 32% at 50% 0%, color-mix(in srgb, var(--wg-wine, #a8283c) 9%, transparent), transparent 72%),
+    var(--paper);
+}
+.world-gen-editor.wg-play-create .wg-play-head {
+  padding: 0.15rem 0.15rem 0.2rem;
+}
+.world-gen-editor.wg-play-create .world-gen-back {
+  border-radius: 999px;
+  padding: 0.28rem 0.62rem;
+  background: color-mix(in srgb, var(--wg-wine, #a8283c) 8%, var(--paper-2));
+  color: var(--wg-wine-deep, #8e2135);
+  transition: transform .15s ease, background .15s ease;
+}
+.world-gen-editor.wg-play-create .world-gen-back:hover {
+  transform: translateX(-2px);
+  background: color-mix(in srgb, var(--wg-wine, #a8283c) 15%, var(--paper-2));
+}
+.world-gen-editor.wg-play-create .world-gen-title {
+  margin: 0;
+  font-size: 1rem;
+}
+.world-gen-editor.wg-play-create .world-gen-title::before,
+.world-gen-editor.wg-play-create .world-gen-kicker::before {
+  display: none;
+}
+.world-gen-editor.wg-play-create .wg-play-bar-actions > button {
+  min-height: 1.75rem;
+  padding: 0.18rem 0.6rem;
+  font-size: 12px;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.world-gen-editor.wg-play-create .wg-play-bar-actions > button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px -12px rgba(110, 28, 42, .8);
+}
+.world-gen-editor.wg-play-create .wg-play-meta {
+  padding: 0.1rem 0.25rem;
+}
+.world-gen-editor.wg-play-create .wg-preview-tabs,
+.world-gen-editor.wg-play-create .codex-ui > .flex.items-center {
+  box-shadow: 0 8px 18px -18px rgba(110, 28, 42, .7);
+}
+.world-gen-editor.wg-play-create .wg-draft-card {
+  background: color-mix(in srgb, var(--paper) 88%, var(--paper-2));
+  border-radius: 1.15rem;
+  box-shadow: 0 12px 28px -24px var(--wg-wine);
+}
+.wg-play-create .wg-title-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .45rem;
+}
+.wg-play-create .wg-title-list > li {
+  margin: 0;
+  padding: .55rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--paper-2);
+  overflow-wrap: anywhere;
+}
+.wg-play-create .wg-title-tier {
+  display: inline-block;
+  padding: .05rem .35rem;
+  border-radius: .35rem;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--ink-soft);
+}
+.wg-play-create .wg-title-tier[data-tier="黄金"] {
+  color: light-dark(#855710, #e8ba65);
+}
+.wg-play-create .wg-title-tier[data-tier="钻石"] {
+  color: light-dark(#615096, #c2acf4);
+}
+@media (max-width: 520px) {
+  .world-gen-editor.wg-play-create {
+    padding-inline: 0.7rem;
+  }
 }
 
 .world-gen-card {
@@ -4271,15 +4479,14 @@ html:not([data-bubble]) .dialogue-panel .dlg-bubble, html[data-bubble="soft"] .d
 .start-date-trigger.is-open .start-date-trigger-unit {
   color: color-mix(in srgb, var(--jade, var(--color-jade, #a8283c)) 80%, var(--ink, #17171a));
 }
-.start-date-panel {
+.start-date-panel-shell {
   position: absolute;
   z-index: 40;
   top: calc(100% + 4px);
   left: 0;
   min-width: 100%;
-  max-height: 11.5rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  width: max-content;
+  min-width: max(100%, 9rem);
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--jade, var(--color-jade, #a8283c)) 22%, var(--line, #ecdcdb));
   background: var(--paper, var(--fl-surface, #ffffff));
@@ -4287,13 +4494,47 @@ html:not([data-bubble]) .dialogue-panel .dlg-bubble, html[data-bubble="soft"] .d
     0 14px 32px -16px color-mix(in srgb, var(--ink, #17171a) 28%, transparent),
     0 0 0 1px color-mix(in srgb, var(--line, #ecdcdb) 70%, transparent);
   padding: 0.28rem;
+}
+.start-date-panel {
+  max-height: 11.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.2rem;
 }
-.start-date-part:first-child .start-date-panel {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  min-width: 12.5rem;
+.start-date-panel--year .start-date-panel {
+  grid-template-columns: repeat(3, minmax(3.1rem, max-content));
+  font-variant-numeric: tabular-nums;
+}
+.start-date-panel--day {
+  right: 0;
+  left: auto;
+}
+.start-date-entry {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.28rem;
+}
+.start-date-entry input {
+  min-width: 0;
+  width: 5rem;
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.25rem 0.35rem;
+}
+.start-date-entry input[aria-invalid="true"] {
+  outline: 1px solid var(--danger);
+}
+.start-date-entry button {
+  flex: none;
+  padding-inline: 0.25rem;
+  color: var(--ink);
+  font-size: 12px;
+}
+.start-date-entry button:disabled {
+  opacity: 0.45;
 }
 .start-date-opt {
   border-radius: 6px;
@@ -4500,4 +4741,88 @@ html[data-romance] .world-gen-editor :is(input, textarea)::placeholder {
 }
 @media (prefers-reduced-motion: reduce) {
   .glow-pin::after { animation: none; }
+}
+
+/* 当面交谈沿用游戏弹窗尺寸，传讯世界使用暖纸与朱砂。 */
+html[data-romance] .ui-sheet.talk-panel[data-letter] {
+  --ink: #382a22;
+  --ink-soft: #69564a;
+  --paper: #f8efdf;
+  --paper-2: #fff8ec;
+  --line: #d8c2a7;
+  --jade: #884236;
+  --jade-deep: #76372d;
+  --coral: #98503d;
+  --fl-on-primary: #fff8ec;
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-line: var(--line);
+  --color-jade: var(--jade);
+  --color-jade-deep: var(--jade-deep);
+  --color-coral: var(--coral);
+  background: linear-gradient(155deg, #fff8ec, #f3e4d0);
+  border: 1px solid #d8bd9c;
+  border-top: 3px solid var(--jade);
+  border-radius: 18px;
+  box-shadow: 0 20px 60px #291b1852;
+}
+
+.ui-dialog.talk-panel > .dialogue-scroll {
+  overflow-x: hidden;
+}
+
+.talk-panel[data-letter] h3 {
+  font-family: "Noto Serif SC", "Songti SC", SimSun, serif;
+}
+
+.talk-panel[data-letter] .talk-opening {
+  background: linear-gradient(135deg, #fff9ef, #f6ead7);
+}
+
+.talk-panel[data-letter] .dlg-bubble-me {
+  background: var(--jade);
+  color: var(--fl-on-primary);
+}
+
+.talk-panel .talk-composer {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.talk-panel .talk-composer:focus-within {
+  border-color: var(--jade);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--jade) 18%, transparent);
+}
+
+html[data-romance] .talk-panel .talk-composer .talk-input {
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+}
+
+/* 剧情志使用当前皮肤的书册目录与剧情卡片。 */
+.quest-album-layout { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 18px; align-items: start; }
+.quest-album-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.quest-album-nav button { min-height: 46px; border-radius: 8px; }
+.quest-album-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.quest-album-card { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 5px 18px color-mix(in srgb, var(--ink) 5%, transparent); }
+.quest-album-art { position: relative; display: grid; place-items: center; height: 130px; overflow: hidden; color: var(--coral); background: radial-gradient(ellipse at 40% 30%, color-mix(in srgb, var(--coral) 20%, var(--paper)), var(--paper-2)); }
+.quest-album-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; mask-image: linear-gradient(#000 65%, transparent); }
+.quest-album-art h3 { position: absolute; inset: auto 10px 8px; margin: 0; padding: 7px 10px; text-align: center; font-size: 15px; font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--paper) 90%, transparent); border-block: 1px solid var(--line); }
+.quest-album-card-body { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-height: 170px; padding: 14px; }
+.quest-album-condition { font-size: 11px; color: var(--ink-soft); }
+.quest-album-condition p { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--coral); }
+.quest-album-description { flex: 1; font-size: 13px; line-height: 1.8; color: var(--ink); }
+.quest-album-state { align-self: center; padding: 4px 20px; font-size: 11px; border: 1px solid var(--line); border-radius: 5px; }
+.quest-album-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 12px 0; color: var(--ink-soft); font-size: 12px; }
+@media (min-width: 1000px) { .quest-album-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .quest-album-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-inline: 0; }
+  .quest-album-nav { position: static; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .quest-album-grid { gap: 10px; }
+  .quest-album-art { height: 115px; }
+  .quest-album-card-body { padding: 12px; }
 }

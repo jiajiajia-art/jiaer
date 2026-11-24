@@ -1,3 +1,4 @@
+import { setExternalPause, yieldBgm } from "../../game/audioEngine";
 /* 云音乐引擎：用 Web Audio 合成真实可听的旋律（原创曲、无版权素材）。 */
 
 const N = {
@@ -151,11 +152,18 @@ function emit() { state = { ...state }; listeners.forEach((f) => f()); }
 
 export function getPlayerState() { return state; }
 export function subscribePlayer(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
-export function playIdx(i: number) { getSynth().play(TRACKS[i]); state = { idx: i, playing: true }; emit(); }
+setExternalPause("phone", () => {
+  if (!state.playing) return;
+  _synth?.pause();
+  state = { ...state, playing: false };
+  emit();
+});
+
+export function playIdx(i: number) { yieldBgm("phone"); getSynth().play(TRACKS[i]); state = { idx: i, playing: true }; emit(); }
 export function togglePlay() {
   const s = getSynth();
   if (state.playing) { s.pause(); state = { ...state, playing: false }; }
-  else { if (s.elapsed() > 0 && s.duration > 0 && s.elapsed() < s.duration - 0.05) s.resume(); else s.play(TRACKS[state.idx]); state = { ...state, playing: true }; }
+  else { yieldBgm("phone"); if (s.elapsed() > 0 && s.duration > 0 && s.elapsed() < s.duration - 0.05) s.resume(); else s.play(TRACKS[state.idx]); state = { ...state, playing: true }; }
   emit();
 }
 export function nextTrack() { playIdx((state.idx + 1) % TRACKS.length); }

@@ -4,7 +4,6 @@ import { weekLocalDate } from "../game/logic";
 import { Modal } from "./ui";
 import Check from "./Check";
 import Bill from "./Bill";
-import { liveTerm as T } from "../mods/live";
 
 /* 第 N 周的周日日期（第 1 周周一 = 2005.01.03） */
 function sundayDate(week: number): string {
@@ -12,16 +11,16 @@ function sundayDate(week: number): string {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/* 玩法 Mod · 支票与账单：周日结算的演艺进账支票与生活账单。菜单「玩法 Mod」入口（仅装了对应玩法时显示）。 */
+/* 周日结算的演艺进账支票与生活账单。 */
 export default function Finance({ onClose }: { onClose: () => void }) {
   const { game } = useGame();
-  if (!game) return null;
+  if (!game || (!(game.sim.checks?.length) && !game.sim.lastBill)) return null;
 
   const s = game.sim;
   const p = game.player;
 
   return (
-    <Modal title="玩法 Mod · 支票与账单" onClose={onClose}>
+    <Modal title="支票与账单" onClose={onClose}>
       <div className="mb-3 flex items-baseline justify-between border-b border-dashed border-line pb-2">
         <span className="text-[12.5px] text-ink-soft">当前资金</span>
         <span className={`text-[16px] font-bold tabular-nums ${wallet.balance(s) < 0 ? "text-danger" : "text-jade"}`}>{wallet.fmt(wallet.balance(s))}</span>
@@ -46,18 +45,8 @@ export default function Finance({ onClose }: { onClose: () => void }) {
               />
             </div>
           ))
-        ) : (
-          <p className="rounded-sm border border-dashed border-line px-3 py-2.5 text-[12.5px] text-ink-soft">
-            暂无{T("gig")}支票。接取{T("gig")}后，开机前的周日会收到「签约定金」，按时拍完则于杀青周日收到「拍毕尾款」。
-          </p>
-        )}
-        {s.lastBill ? (
-          <Bill bill={s.lastBill} payer={p.name} />
-        ) : (
-          <p className="rounded-sm border border-dashed border-line px-3 py-2.5 text-[12.5px] text-ink-soft">
-            尚未产生生活账单。每周日会结算房租、饮食与日常开销。
-          </p>
-        )}
+        ) : null}
+        {s.lastBill && <Bill bill={s.lastBill} payer={p.name} />}
       </div>
     </Modal>
   );

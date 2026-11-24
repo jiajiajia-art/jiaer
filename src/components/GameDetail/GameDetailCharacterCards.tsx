@@ -109,14 +109,13 @@ const GameDetailCharacterCards: React.FC<Props> = ({ fileId }) => {
             <h3 className={styles.title}>{t('gameDetail.characterCards')}</h3>
             <p className={styles.hint}>{t('gameDetail.characterCardsHint')}</p>
             <div className={styles.rail}>
-                {cards.map((card, index) => (
+                {cards.map((card) => (
                     <button
                         key={card.id}
                         type="button"
                         className={styles.card}
                         onClick={() => setOpenedId(card.id)}
                     >
-                        <span className={styles.rank}>{index + 1}</span>
                         <div className={styles.portrait}>
                             <Portrait card={card} />
                         </div>

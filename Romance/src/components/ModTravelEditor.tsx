@@ -33,9 +33,9 @@ export default function ModTravelEditor({ value, rooms, onChange, part }: { valu
   const sample = modes.length ? modes : PRESET;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {pace && (
-          <label className="block max-w-40 text-[11px] text-ink-soft">
+          <label className="block max-w-[15rem] text-[11px] font-semibold text-ink-soft">
             每回合行动点
             <input
               type="number"
@@ -70,7 +70,7 @@ export default function ModTravelEditor({ value, rooms, onChange, part }: { valu
         const amount = isDay ? (t.advanceDays ?? 1) : (t.advanceCount ?? 1);
         const amountMax = isDay ? 30 : 12;
         return (
-          <div className="space-y-1.5 rounded-xl border border-line bg-paper-2 p-2.5">
+          <div className="space-y-1 rounded-xl border border-line bg-paper-2 p-2">
             <p className="text-[12px] font-bold text-ink">
               默认推进节奏{" "}
               <span className="font-normal text-ink-soft">局内可改</span>

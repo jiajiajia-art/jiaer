@@ -3,6 +3,62 @@
  */
 export type StepParseFail = "no-json" | "truncated" | "invalid";
 
+const REPLY_SECTION = /^\s*(?:#{1,6}\s*)?(?:\*{1,2})?[【\[]\s*([^】\]\n]+)\s*[】\]]\s*(?:\*{1,2})?\s*[:：]?\s*$/;
+const UI_SECTIONS = new Set(["游戏信息", "剧情选项", "行动选项", "可选行动", "可选", "选项"]);
+
+const STATUS_LINE = /^\s*(?:#{1,6}\s*)?\*{0,2}\s*(?:[【\[]\s*)?(当前时间|当前地点|当前天气)\s*[】\]]?\s*[:：]\s*(.*)$/;
+const STATUS_NOTE = /^\s*[〔【\[(（]\s*注\s*[:：]/;
+
+export function splitReplyStatus(text: string) {
+  const world: { time?: string; location?: string; weather?: string } = {};
+  let afterStatus = false;
+  let inStatusNote = false;
+  const prose = text.split("\n").filter((line) => {
+    const match = STATUS_LINE.exec(line);
+    if (!match) {
+      if (inStatusNote || (afterStatus && STATUS_NOTE.test(line))) {
+        inStatusNote = !/[〕】\]）)]\s*$/.test(line);
+        return false;
+      }
+      if (line.trim()) afterStatus = false;
+      return true;
+    }
+    afterStatus = true;
+    inStatusNote = /〔\s*注\s*[:：]/.test(match[2]) && !match[2].includes("〕");
+    const value = match[2].split(/[】\]〔]|\s+[(（]\s*注\s*[:：]/, 1)[0].replace(/\*{1,2}$/, "").trim();
+    if (value) {
+      const key = match[1] === "当前时间" ? "time" : match[1] === "当前地点" ? "location" : "weather";
+      world[key] = value;
+    }
+    return false;
+  }).join("\n");
+  return { prose, world };
+}
+
+/** 过滤模型输出的游戏面板，保留独立的剧情正文。 */
+export function splitReplyUiSections(text: string): { prose: string; hasUiSections: boolean } {
+  const { lines, hasUiSections } = filterReplyUiSections(text.split("\n"), (line) => line);
+  return { prose: lines.join("\n").trim(), hasUiSections };
+}
+
+export function filterReplyUiSections<T>(entries: T[], textOf: (entry: T) => string | undefined) {
+  let inUiSection = false;
+  let hasUiSections = false;
+  const lines = entries.filter((entry) => {
+    const line = textOf(entry);
+    if (line === undefined) return true;
+    const heading = REPLY_SECTION.exec(line)?.[1].trim();
+    if (heading && UI_SECTIONS.has(heading)) {
+      inUiSection = true;
+      hasUiSections = true;
+    } else if (heading === "剧情正文" || heading === "正文") {
+      inUiSection = false;
+    }
+    return !inUiSection;
+  });
+  return { lines, hasUiSections };
+}
+
 /* 本地容错：去掉 // 与 /* *\/ 注释（不碰字符串里的内容）、尾逗号 */
 export function cleanJsonLoose(src: string): string {
   let out = "", inStr = false, esc = false;

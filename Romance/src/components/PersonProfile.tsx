@@ -1,5 +1,5 @@
 import { npcFactionOf, setNpcFaction, syncFactions } from "../game/factions";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { relOf, canConfess } from "../game/relations";
 import { canRomance, romanceFixedOff, isFamilyNpc, hasPartner } from "../game/logic";
 import { romanticCapOf } from "../worlds/star2005/content";
@@ -17,14 +17,15 @@ import {
   ProfileTabs,
   affiliationOf,
   relationRefsOf,
+  ProfileMemory,
 } from "./personFields";
 
 /**
  * 功能注释：人物档案弹窗主体——上下两块，色/描边/圆角一律读皮肤变量。
  * 上：头像 + 名 + 可攻略 + 身份标签 + 爱慕/好感；下：资料 / 情感 页签。
  */
-export default function PersonProfile({ pid, name, known = true, showEncounterName = false, showEncounterAvatar = false }: { pid: string; name?: string; known?: boolean; showEncounterName?: boolean; showEncounterAvatar?: boolean }) {
-  const { game, commitGame, setRomanceable, setRelValue, simContact, simConfess, busy } = useGame();
+export default function PersonProfile({ pid, name, known = true, encounterLabel = "陌生人", showEncounterAvatar = false, children }: { pid: string; name?: string; known?: boolean; encounterLabel?: string; showEncounterAvatar?: boolean; children?: ReactNode }) {
+  const { game, commitGame, setNpcAvatar, setRomanceable, setRelValue, simContact, simConfess, busy } = useGame();
   const [resumeHint, setResumeHint] = useState(false);
   if (!game) return null;
   const s = game.sim;
@@ -44,6 +45,7 @@ export default function PersonProfile({ pid, name, known = true, showEncounterNa
   // 功能注释：所属势力只读作者在人物卡选的真实势力，不从身份文字推断
   const fac = npcFactionOf(pid, wp?.factionId);
   const catchphrase = known ? wp?.catchphrase?.trim() : undefined;
+  const mood = n?.mood == null ? undefined : moodLine({ mood: n.mood, affinity: aff });
   const factionList = (game?.factions ?? []).filter((f) => f.name?.trim());
   const romanceOn = canRomance(s, pid);
   const romanceFixed = romanceFixedOff(s, pid);
@@ -61,25 +63,31 @@ export default function PersonProfile({ pid, name, known = true, showEncounterNa
 
   if (!known) {
     return (
-      <div className="flex flex-col gap-3 pt-1">
-        <section className="rounded-[var(--radius-ui-lg)] border border-line bg-paper p-3.5 shadow-[var(--shadow-ui)]">
+      <div className={children ? "space-y-2.5 rounded-[var(--radius-ui-lg)] border border-line bg-paper p-3.5 shadow-[var(--shadow-ui)]" : "flex flex-col gap-3 pt-1"}>
+        <section className={children ? undefined : "rounded-[var(--radius-ui-lg)] border border-line bg-paper p-3.5 shadow-[var(--shadow-ui)]"}>
           <div className="flex items-start gap-3.5">
             {showEncounterAvatar && n?.avatar ? (
-              <Avatar src={n.avatar} name={showEncounterName ? nm : "？"} size={72} editable={false} />
+              <Avatar
+                src={n.avatar}
+                name={encounterLabel}
+                size={72}
+                editable={false}
+              />
             ) : (
               <div className="flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-ui)] border border-dashed border-line bg-paper-2">
                 <p className="font-serif text-[28px] font-black text-ink-soft/60">？</p>
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="font-serif text-[22px] font-black text-ink">{showEncounterName && nm ? nm : "？？？"}</p>
+              <p className="font-serif text-[22px] font-black text-ink">{encounterLabel}</p>
               <Chip tone="gold">尚未结识</Chip>
             </div>
           </div>
         </section>
-        <p className="rounded-[var(--radius-ui)] border border-line bg-paper/70 px-3.5 py-2.5 text-[13px] leading-[22px] text-ink/85">
-          {showEncounterName ? "这位人物已经在剧情中登场。点击「结识」后可查看人物档案。" : "你还没结识这位人物。见面并结识后可查看人物档案。"}
+        <p className={`text-[13px] leading-[22px] text-ink/85 ${children ? "" : "rounded-[var(--radius-ui)] border border-line bg-paper/70 px-3.5 py-2.5"}`}>
+          {showEncounterAvatar ? "点击「结识」后可查看人物档案。" : "你还没结识这位人物。见面并结识后可查看人物档案。"}
         </p>
+        {children}
       </div>
     );
   }
@@ -90,16 +98,20 @@ export default function PersonProfile({ pid, name, known = true, showEncounterNa
   };
 
   return (
-    <div className="flex flex-col gap-3 pt-1">
+    <div className="space-y-2.5 rounded-[var(--radius-ui-lg)] border border-line bg-paper p-3.5 shadow-[var(--shadow-ui)]">
       {/* ═══ 上块：人物卡 ═══ */}
-      <section className="rounded-[var(--radius-ui-lg)] border border-line bg-paper p-3.5 shadow-[var(--shadow-ui)]">
+      <section>
         <div className="flex items-start gap-3.5">
           <div className="flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-ui)] border border-line bg-paper-2">
-            {avatar ? (
-              <img src={avatar} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <p className="font-serif text-[28px] font-black text-coral">{nm.slice(0, 1)}</p>
-            )}
+            <Avatar
+              src={avatar}
+              name={nm}
+              size={72}
+              editable={Boolean(n)}
+              onPick={n ? (dataUrl) => setNpcAvatar(pid, dataUrl) : undefined}
+              uploadDirectly={!showEncounterAvatar}
+              appearance={{ age, role: n?.identity }}
+            />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -198,7 +210,7 @@ export default function PersonProfile({ pid, name, known = true, showEncounterNa
       </section>
 
       {/* ═══ 下块：资料 / 情感 ═══ */}
-      <section className="rounded-[var(--radius-ui-lg)] border border-line bg-paper p-3 shadow-[var(--shadow-ui)]">
+      <section>
         <ProfileTabs
           tabs={[
             {
@@ -223,39 +235,43 @@ export default function PersonProfile({ pid, name, known = true, showEncounterNa
                       子女: refText(rels.子女),
                     }}
                     noParents={rels.noParents}
+                    compact={showEncounterAvatar}
                   />
-                  <ProfileGroup title="关系经营">
-                    <div className={`grid grid-cols-1 gap-2 py-2.5 ${relationsPlayOn ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-                      <ActionTile
-                        icon={IconSend}
-                        tone="coral"
-                        title={busy ? "生成中…" : "私下联系"}
-                        sub="约 TA 单独见面聊聊"
-                        onClick={() => simContact(pid, nm)}
-                        disabled={busy}
-                      />
-                      <ActionTile
-                        icon={IconScroll}
-                        title="履历"
-                        sub="生平往来"
-                        onClick={() => setResumeHint(true)}
-                      />
-                      {relationsPlayOn && (
-                        <ActionTile
-                          icon={IconHeart}
-                          tone="coral"
-                          title="表白"
-                          sub="与TA关系更进一步"
-                          onClick={() => {
-                            if (confess.ok) simConfess(pid, nm);
-                          }}
-                          disabled={!confess.ok || busy || !romanceOn}
-                        />
-                      )}
-                    </div>
-                  </ProfileGroup>
-                  {n?.mood != null && (
-                    <p className="mt-1 text-[12px] text-ink-soft">{moodLine({ mood: n.mood, affinity: aff })}</p>
+                  {!showEncounterAvatar && (
+                    <>
+                      <ProfileGroup title="关系经营" compact>
+                        <div className={`grid grid-cols-1 gap-2 py-0 ${relationsPlayOn ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+                          <ActionTile
+                            icon={IconSend}
+                            tone="coral"
+                            title={busy ? "生成中…" : "私下联系"}
+                            sub="约 TA 单独见面聊聊"
+                            onClick={() => simContact(pid, nm)}
+                            disabled={busy}
+                          />
+                          <ActionTile
+                            icon={IconScroll}
+                            title="履历"
+                            sub="生平往来"
+                            onClick={() => setResumeHint(true)}
+                          />
+                          {relationsPlayOn && (
+                            <ActionTile
+                              icon={IconHeart}
+                              tone="coral"
+                              title="表白"
+                              sub="与TA关系更进一步"
+                              onClick={() => {
+                                if (confess.ok) simConfess(pid, nm);
+                              }}
+                              disabled={!confess.ok || busy || !romanceOn}
+                            />
+                          )}
+                        </div>
+                      </ProfileGroup>
+                      <div className="mt-2"><ProfileMemory pid={pid} button /></div>
+                      {mood && <p className="mt-1 text-[12px] text-ink-soft">{mood}</p>}
+                    </>
                   )}
                 </div>
               ),
@@ -263,6 +279,8 @@ export default function PersonProfile({ pid, name, known = true, showEncounterNa
           ]}
         />
       </section>
+
+      {children}
 
       {resumeHint && (
         <Modal panelClassName="ui-dialog-game" title={`${nm} · 履历`} onClose={() => setResumeHint(false)}>

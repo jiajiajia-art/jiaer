@@ -991,7 +991,7 @@ const GameDetail: React.FC = () => {
                 toast.error(t('gameDetail.missingCustomAppId'));
                 return;
             }
-            navigate(`/customif/${appId}`);
+            navigate(`/customif/${appId}`, { state: { fileId } });
             return;
         }
 
@@ -1776,7 +1776,9 @@ const GameDetail: React.FC = () => {
                                 </span>
                             ) : (
                                 <span className={`${styles.ratingBadge} ${styles.ratingBadgeEmpty}`}>
-                                    {t('gameDetail.ratingNone')}
+                                    {ratingDisplay.count > 0
+                                        ? t('gameDetail.ratingCount', { count: ratingDisplay.count })
+                                        : t('gameDetail.ratingNone')}
                                 </span>
                             )}
                         </div>

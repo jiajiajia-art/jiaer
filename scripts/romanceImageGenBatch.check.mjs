@@ -160,7 +160,7 @@ test('runBatchWith_中止后剩余标aborted_进行中的失败也记aborted', a
 test('imageGenBatch_对外入口仍绑定平台生图网关', () => {
   const src = read('lib/imageGenBatch.ts');
   assert.match(src, /generatePlatformImage\(\.\.\.args\)/);
-  assert.match(src, /saveWorkImage\(url, true\)/);
+  assert.match(src, /saveWorkImage\(url, true, undefined,/);
   assert.match(src, /runBatchWith\(generateCloudScene/);
   assert.match(src, /retryFailedBatchWith\(generateCloudScene/);
 });
@@ -187,15 +187,19 @@ test('ModRoomTreeEditor_挂载批量生图并一次commit回写', () => {
   assert.match(src, /import ModBatchImageGen from "\.\/ModBatchImageGen"/);
   assert.match(src, /<ModBatchImageGen[^>]*imageGen=\{imageGen\}/);
   assert.match(src, /applyBatchPatch\(allRooms, maps, patch\)/);
-  // 功能注释：批量生图已移到地点区底部、跨两栏铺开，空态与正常态共用同一处
+  // 功能注释：地点区按容器宽度分栏，批量生图用 col-span-full 跨满当前栏，空态与正常态共用同一处
   assert.equal((src.match(/\{batchPanel\}/g) ?? []).length, 1, '只挂一处，空态与正常态共用');
-  assert.match(src, /sm:col-span-2">\{batchPanel\}/);
+  assert.match(src, /@\[340px\]:grid-cols-/);
+  assert.match(src, /col-span-full">\{batchPanel\}/);
 });
 
-test('单张与批量生图上传云端后回填，跳过素材库写入', () => {
+test('单张与批量生图上传后使用云端地址入库', () => {
   const gen = read('components/AiImageGen.tsx');
-  assert.match(gen, /await saveWorkImage\(url, scenePortrait\)/);
+  assert.match(gen, /await saveWorkImage\(url, scenePortrait, undefined,/);
   assert.match(gen, /onPickRef\.current\(cloudUrl\)/);
+  const save = read('lib/saveWorkImage.ts');
+  assert.match(save, /const url = await uploadLocationImageFile\(file\)/);
+  assert.match(save, /upsertRomanceCloudAsset\(\{ url,/);
   for (const path of ['components/AiImageGen.tsx', 'components/ImagePicker.tsx', 'components/ModBatchImageGen.tsx']) {
     assert.doesNotMatch(read(path), /rememberImageAsset|addTempAsset|keepAsset|saveAssets|rememberArtStyleSample/);
   }

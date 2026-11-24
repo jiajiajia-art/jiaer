@@ -32,7 +32,8 @@ export function setAuthorAudio(list: AudioAsset[] | undefined) {
   if (n === author) return;
   author = n; bump();
 }
-export const useAudioLib = () => { useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => ver); return audioLibrary(); };
+export const subscribeAudioLib = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export const useAudioLib = () => { useSyncExternalStore(subscribeAudioLib, () => ver); return audioLibrary(); };
 
 /* —— MOD 注入 —— */
 export function modAudio(m: Mod): AudioAsset[] {
@@ -56,9 +57,7 @@ export function audioLibrary(): Map<string, AudioAsset> {
   if (cache) return cache;
   const m = new Map<string, AudioAsset>();
   for (const a of author) if (a?.id) m.set(a.id, a);
-  for (const id of activeModIds()) {
-    const mod = allMods().find((x) => x.id === id);
-    if (!mod) continue;
+  for (const mod of getWorld().chain) {
     for (const a of modAudio(mod)) {
       const cur = m.get(a.id);
       if (!cur || (a.override && !cur._mod)) m.set(a.id, a);

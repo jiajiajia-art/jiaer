@@ -12,11 +12,45 @@ import { remember } from "./npcKnowledge";
 import { findNpc } from "../lib/npcIdentity";
 import { mobsHere } from "./mud";
 import { entertainmentPlayOn } from "../mods/registry";
+import { weekdayName } from "./logic";
 
 const ACTS_MAX = 40;
 const NET_MAX = 30;
 const MAILS_MAX = 80;
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
+
+/** 从存档原始聊天取证，包含旧存档及模型漏写摘要的回复。 */
+export function privateChatRecall(g: GameState, participants: readonly string[]): string {
+  const known = new Map(g.npcs.map((npc) => [npc.id, npc.name]));
+  const day = g.sim.day ?? 0;
+  const weekday = weekdayName(day);
+  const shortDay = weekday.slice(-1);
+  const dayMention = /^[一二三四五六日天]$/.test(shortDay)
+    ? new RegExp(`(?:周|星期|礼拜)${shortDay === "日" || shortDay === "天" ? "[日天]" : shortDay}`)
+    : null;
+  const blocks: string[] = [];
+  for (const thread of g.phone?.threads ?? []) {
+    const id = thread.personId;
+    if (thread.kind !== "private" || !id || !known.has(id)) continue;
+    const messages = thread.msgs.filter((m) => m.role === "npc" || (m.role === "me" && m.status !== "sending" && m.status !== "unread" && m.status !== "busy"));
+    const due = messages.slice(-100).filter((m) => {
+      const sentDay = Math.floor(m.gt / 1440);
+      return (day - sentDay >= 0 && day - sentDay <= 7 && dayMention?.test(m.text))
+        || (day - sentDay === 1 && m.text.includes("明天"))
+        || (day - sentDay === 2 && m.text.includes("后天"));
+    }).slice(-3);
+    if (!messages.length) continue;
+    const relevant = participants.includes(id);
+    if (!relevant && !due.length) continue;
+    const selected = new Set([...due, ...messages.slice(relevant ? -8 : -3)]);
+    const block = `◆ ${known.get(id)}与主角的私聊（仅双方知情）\n${messages.filter((m) => selected.has(m)).map((m) => `[${m.label}] ${m.role === "me" ? "主角" : known.get(id)}：${clip(m.text, 200)}`).join("\n")}`;
+    if (due.length) blocks.unshift(block);
+    else blocks.push(block);
+  }
+  return blocks.length
+    ? `【手机私聊与线下约定】今天是${weekday}。以下是已发生的通讯记录。按消息日期、时间、地点核对双方确认的约定及后续改期、取消。约定到期时，即使对方不在场，也应结合当前时间与地点，让相关人员赴约、联系或给出合乎剧情的交代。尚未到时只需记得；提议不等于确认，勿把约定写成已经履行。其他角色不得无故知道私聊内容。\n${blocks.slice(0, 8).join("\n")}`
+    : "";
+}
 
 /* ───────────── 手机操作流水 ───────────── */
 

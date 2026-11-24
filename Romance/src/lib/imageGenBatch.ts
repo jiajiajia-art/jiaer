@@ -4,6 +4,7 @@
  * 队列逻辑在 imageGenBatchCore.ts（可注入生图函数单测）；本文件只绑定平台生图网关。
  */
 import { saveWorkImage } from "./saveWorkImage";
+import toast from "react-hot-toast";
 import { generatePlatformImage } from "./platformImageGen.ts";
 import {
   retryFailedBatchWith,
@@ -22,7 +23,9 @@ export type {
 const generateCloudScene: typeof generatePlatformImage = async (...args) => {
   const url = await generatePlatformImage(...args);
   args[3]?.signal?.throwIfAborted();
-  return saveWorkImage(url, true);
+  return saveWorkImage(url, true, undefined, () => {
+    toast.error("批量图片已生成，素材库保存失败");
+  });
 };
 
 /** 功能注释：顺序跑队列；abort 后剩余标 aborted；失败项保留可重试 */

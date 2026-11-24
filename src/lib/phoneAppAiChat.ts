@@ -105,7 +105,7 @@ ${kkAppPromptSpec()}
 1. 先用中文说明本轮改了什么、还缺什么（不超过 80 字）。不要在正文里贴配置。
 2. 有改动时调用 ${PHONE_APP_EDIT_TOOL_NAME}。只传变化：name、summary、category、type，以及 app.home、app.theme、app.pages（同 id 整页替换）、app.removePages。
 3. 积木 kind 只能是 header、text、notice、stats、list、feed、chat、buttons、divider。按钮必须带 action；go 只能指向已有页面或本轮一起提交的页面 id。
-4. 只追问、不改草稿时不要调用工具。
+4. 首次生成时优先做出一个可操作的首页。有多个页面时，把入口和目标页一起提交，从首页能点到目标，返回用运行器已有的导航。修改页面时保留该页未要求改变的积木。只有缺失信息会改变核心功能时才追问，追问时不要调用工具。
 若接口不支持工具：改为输出一个 \`\`\`json 代码块，字段与工具参数相同，不要再写 contentText 或另一套 pages。`;
 }
 
@@ -461,6 +461,11 @@ export function judgePhoneAppTurn(draft: PhoneAppFormDraft, turn: PhoneAppModelT
     };
   }
   const next = applyPhoneAppAiPatch(draft, patch);
+  if (next.name === draft.name && next.summary === draft.summary && next.category === draft.category
+      && next.type === draft.type && JSON.stringify(phoneAppSpecFromText(next.contentText, next.type, next.name))
+        === JSON.stringify(phoneAppSpecFromText(draft.contentText, draft.type, draft.name))) {
+    return { draft, applied: false, needsRepair: false, issues: [], summary: '', displayText: '这轮生成的配置与当前草稿相同。' };
+  }
   const summary = summarizePhoneAppEdit(draft, next);
   return {
     draft: next,

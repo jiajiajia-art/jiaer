@@ -19,6 +19,7 @@ import { friendlyAIError } from "../lib/aiError";
 import { applyBonus, attrLabelOf } from "../game/data";
 import { carShopId, allRooms } from "../game/mud";
 import { syncChildNpcs } from "../game/pregnancy";
+import { withPlaySampling } from "../lib/sampling";
 import { getWorldStartRoom, worldLocOf } from "../mods/registry";
 import {
   DEFAULT_WORLD, activateWorld, saveAddons, feature, getWorldEventGroups, getOpeningDirective, getWorld, getWorldId, getWorldStorylines, getWorldSidelines, getWorldEventDates, term,
@@ -56,9 +57,11 @@ import {
   complete,
   compressMemory,
   displayText,
+  hasReplyUiSections,
   withReplyOptions,
   extractStep,
   parseStepDetailed,
+  withReplyStatus,
   buildStepRepairMessages,
   isConfigured,
   mockEpilogue,
@@ -107,6 +110,7 @@ import {
   weekDate,
   dowOf,
   weekdayName,
+  actionSlotMinutes,
   weddingBlocked,
   divorce,
   weddingCost,
@@ -116,7 +120,7 @@ import {
 import { gossipTick, kbOf, remember } from "../game/npcKnowledge";
 import { findNpc } from "../lib/npcIdentity";
 import { cleanLegacyNpcArtifacts, meetPerson, withNewcomers } from "../game/npcIntro";
-import { addAutoSpot, isArrivalBoilerplate, isFormalPlaceName, samePlaceName } from "../lib/newLocation";
+import { addAutoSpot, isFormalPlaceName, samePlaceName } from "../lib/newLocation";
 import { preloadPlatformAvatarPools } from "../lib/avatarPreload";
 import { assetIdForAvatarUrl, fillMissingAvatars, takenAvatarKeys } from "../game/avatarPools";
 import { getWorldNpcs } from "../mods/registry";
@@ -259,7 +263,7 @@ function withSideOutcome(g: GameState, title: string, text: string): GameState {
 }
 
 export function GameProvider({ children }: { children: ReactNode }) {
-  const [cfg, setCfgState] = useState<AIConfig>(defaultConfig);
+  const [savedCfg, setCfgState] = useState<AIConfig>(defaultConfig);
   const [theme, setThemeState] = useState<ThemePref>(defaultTheme);
   // 功能注释：进游戏不再进封面开始菜单；直接建角，完成后进开幕
   const [screen, setScreen] = useState<Screen>("create");
@@ -269,6 +273,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     window.dispatchEvent(new CustomEvent("romance:screen", { detail: screen }));
   }, [screen]);
   const [game, setGame] = useState<GameState | null>(null);
+  const cfg = useMemo(() => withPlaySampling(savedCfg, "story"), [savedCfg]);
   // 功能注释：存档 npcs 偶发非数组；先收成数组再 flatMap，禁止建角/预览挂载时 is not iterable
   const npcGender = useMemo(() => {
     if (!game) return {};
@@ -537,7 +542,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // 持久化：立即更新内存态，并（若开启自动存档）以 300ms 防抖异步写入 localforage。
   // localforage 写入是异步且带全局异常兜底的，因此这里同步返回 true 表示「已受理」。
-  const persist = useCallback((g0: GameState): boolean => {
+  const persist = useCallback((g0: GameState, restoring = false): boolean => {
     // 音频指令：正式游玩时交给播放器（按存档 + 序号去重，只执行一次），然后从状态里摘掉，不写进存档
     let s0 = g0;
     if (s0.sim.audioQ?.length) {
@@ -566,6 +571,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
     syncFactions(s);
     gameRef.current = s;
     setGame(s);
+    if (!restoring && prevSame && screenRef.current === "game" && prevSame.sim.bag !== s.sim.bag) {
+      const counts = new Map<string, number>();
+      for (const id of prevSame.sim.bag ?? []) counts.set(id, (counts.get(id) ?? 0) - 1);
+      for (const id of s.sim.bag ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
+      const items = [...counts].flatMap(([id, quantity]) => {
+        if (quantity <= 0) return [];
+        const item = itemById(id) ?? findCustomItem(s, id) ?? s.storyItems?.[id] ?? s.itemMemo?.[id];
+        return [{ id, name: item?.name || id, quantity }];
+      });
+      if (items.length) window.dispatchEvent(new CustomEvent("romance:item-acquired", { detail: items }));
+    }
     if (autosaveOnRef.current) autosaveDebounced(s);
     if (cp) void writeCheckpoint(cp, s);
     return true;
@@ -634,7 +650,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         lastTurnRef.current = { base, input, hideInput };
         // hideInput：开场序章等「幕后导演指令」只驱动 AI 生成，不作为玩家气泡显示给玩家
         if (!hideInput) {
-          const playerTurn: Turn = { id: uid(), role: "player", room: base.sim?.room, segments: [{ kind: "narration", text: input }], ts: Date.now() };
+          const playerTurn: Turn = { id: uid(), role: "player", day: base.sim?.day ?? 0, room: base.sim?.room, segments: [{ kind: "narration", text: input }], ts: Date.now() };
           working = { ...base, story: [...base.story, playerTurn] };
           setGame(working);
         }
@@ -706,19 +722,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setBusy(true);
         setLive(`${displayText(full)}${STATE_REPAIR_MARK}`);
         try {
-          const fixed = parseStepDetailed(await complete(cfg, buildStepRepairMessages(msgs, full, parsed.reason ?? "no-json"), 40_000));
+          const fixed = parseStepDetailed(await complete(withPlaySampling(cfg, "structured"), buildStepRepairMessages(msgs, full, parsed.reason ?? "no-json"), 40_000));
           if (fixed.step) parsed = fixed;
         } catch { /* 补全失败，按解析失败处理 */ }
       }
-      const step = parsed.step && withReplyOptions(parsed.step, full);
+      const step = parsed.step && withReplyStatus(withReplyOptions(parsed.step, full), full);
       const prose = displayText(full) || (step?.narration ?? "");
-      if (!step && !oocTurn) {
+      const missingStory = !prose && !step?.dialogue?.length && hasReplyUiSections(full);
+      if ((!step || missingStory) && !oocTurn) {
         setBusy(false);
         setLive("");
-        const why = parsed.reason === "truncated" ? "输出在状态块写到一半时中断了（多见于长篇剧情）"
+        const why = missingStory ? "这次回复没有可显示的剧情正文"
+          : parsed.reason === "truncated" ? "输出在状态块写到一半时中断了（多见于长篇剧情）"
           : parsed.reason === "invalid" ? "状态块格式有误，无法读取"
           : "这次没有输出状态块";
-        const fe = { title: "状态没解析成功", text: lock?.item ? `${why}。点「重试」再生成一次。` : `${why}，选项、人物、地点都没有更新，本回合也没有结算任何数值。点「重新生成」再来一次。`, preview: prose.slice(0, 1600) };
+        const fe = { title: missingStory ? "剧情没解析成功" : "状态没解析成功", text: lock?.item ? `${why}。点「重试」再生成一次。` : `${why}，本回合未结算。请点「重新生成」。`, preview: prose.slice(0, 1600) };
         if (asPopup || preSettled) {
           setPopup({ title: fe.title, segments: [...(prose ? proseToSegments(prose) : []), { kind: "system", text: fe.text + itemRetryHint }], changes: [], retry: { input, hideInput, journalMeta, preSettled, lock, popupTitle } });
         } else {
@@ -927,7 +945,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       // 功能注释：心事只保留代码判定在场的人（AI 写了不在场者的心事一律丢弃）
       const presentNames = new Set(presentNpcIds(next).map((id) => next.npcs.find((n) => n.id === id)?.name).filter(Boolean));
       const thoughts = (step?.thoughts ?? []).filter((t) => t?.name && t?.text && presentNames.has(t.name)).map((t) => ({ name: t.name, text: t.text }));
-      const aiTurn: Turn = { id: uid(), role: "ai", room: next.sim?.room, ...(movedTo ? { scene: movedTo } : {}), segments, raw: full, ts: Date.now(), ...(thoughts.length ? { thoughts } : {}), ...newcomers };
+      const aiTurn: Turn = { id: uid(), role: "ai", day: next.sim?.day ?? base.sim?.day ?? 0, room: next.sim?.room, ...(movedTo ? { scene: movedTo } : {}), segments, raw: full, ts: Date.now(), ...(thoughts.length ? { thoughts } : {}), ...newcomers };
       const withStory = { ...next, story: [...next.story, aiTurn] };
       persist(withStory);
       {
@@ -1056,20 +1074,27 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (m.money) g = wallet.add(g, Math.max(-wallet.balance(g), m.money)); // 资金不扣成负数；绑了自定义货币时记到该属性
         for (const [id, v] of Object.entries(fx.attrs ?? {})) { const d = g.attrDefs?.find((x) => x.id === id); if (d && v) g = setCustomAttr(g, d, customAttrValue(g, d) + v); }
       }
-      // 人物线路的开局人际：关系写进人物档案，好感直接设值，可设为开局即相识
+      // 线路关系网：写入开局好感、爱慕和相识状态。
       // 功能注释：pathNpcs 可能是 AI 脏对象；非数组按空，禁止 .filter 崩开局
       const pn = (Array.isArray(opts?.pathNpcs) ? opts.pathNpcs : opts?.pathNpcs ? [opts.pathNpcs] : []).filter((n) => n.id);
       if (pn.length) {
         const rel = { ...g.sim.rel };
+        const relations = { ...g.sim.relations };
         const met = new Set(g.sim.metPeople ?? []);
         for (const n of pn) {
           if (typeof n.rel === "number" && Number.isFinite(n.rel)) rel[n.id] = Math.max(-100, Math.min(affinityCapOf(n.id), Math.round(n.rel)));
+          if (typeof n.romantic === "number" && Number.isFinite(n.romantic)) {
+            relations[n.id] = {
+              ...(relations[n.id] ?? blankRel()),
+              romantic: Math.max(0, Math.min(romanticCapOf(n.id), Math.round(n.romantic))),
+            };
+          }
           if (n.met) met.add(n.id);
         }
         const byId = new Map(pn.map((n) => [n.id, n]));
         g = {
           ...g,
-          sim: { ...g.sim, rel, metPeople: [...met] },
+          sim: { ...g.sim, rel, relations, metPeople: [...met] },
           npcs: g.npcs.map((x) => { const r = byId.get(x.id)?.relation?.trim(); return r ? { ...x, relation: r } : x; }),
         };
       }
@@ -1106,6 +1131,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
         const hid = heroNpc.id;
         const rel = { ...g.sim.rel };
         delete rel[hid];
+        const explicit = new Set(pn.filter((n) => typeof n.rel === "number" && Number.isFinite(n.rel)).map((n) => n.id));
+        for (const npc of g.npcs) {
+          if (npc.id === hid || explicit.has(npc.id)) continue;
+          const profile = PERSON_BY_ID[npc.id];
+          const value = profile?.affTo?.find((row) => row.id === hid && Number.isFinite(row.value))?.value;
+          if (value === undefined || profile?.init !== undefined) continue;
+          rel[npc.id] = Math.max(-100, Math.min(affinityCapOf(npc.id), Math.round(value + (rel[npc.id] ?? 0))));
+        }
         // TA 在关系网里与他人的关系，转成那些人「与你」的关系（玩家没在线路人际里另行设定时）
         const edges = g.relNet?.edges ?? [];
         const KIND_LABEL = { partner: "恋人", ex: "前任", parent: "亲人", other: "旧识" } as const;
@@ -1115,17 +1148,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
           if (other) toYou.set(other, e.note?.trim() || (e.kind === "parent" ? (e.a === hid ? "子女" : "父母") : KIND_LABEL[e.kind]));
         }
         const set = new Set(pn.filter((n) => n.relation?.trim()).map((n) => n.id));
-        g = {
+        g = syncSimToPlayer({
           ...g,
           player: {
             ...g.player,
             avatar: g.player.avatar || heroNpc.avatar,
+            description: g.player.description?.trim() ? g.player.description : heroNpc.bio?.trim() || "",
             extra: [...g.player.extra.filter((e) => e.label !== "预设主角"), { label: "预设主角", value: heroNpc.name }],
           },
           sim: { ...g.sim, hero: hid, rel, metPeople: (g.sim.metPeople ?? []).filter((id) => id !== hid), mobs: Object.fromEntries(Object.entries(g.sim.mobs ?? {}).filter(([id]) => id !== hid)) },
           npcs: g.npcs.filter((n) => n.id !== hid).map((n) => (toYou.has(n.id) && !set.has(n.id) ? { ...n, relation: toYou.get(n.id)! } : n)),
           ...(g.relNet ? { relNet: { ...g.relNet, edges: edges.filter((e) => e.a !== hid && e.b !== hid) } } : {}),
-        };
+        });
       }
       // 人物线路 · 自建预设主角：不占用已有人物，只把档案写进主角
       const heroCustom = !heroNpc ? route?.heroCustom : undefined;
@@ -1135,6 +1169,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           player: {
             ...g.player,
             avatar: g.player.avatar || heroCustom.avatar || g.player.avatar,
+            description: g.player.description?.trim() ? g.player.description : heroCustom.bio?.trim() || "",
             extra: [...g.player.extra.filter((e) => e.label !== "预设主角"), { label: "预设主角", value: heroCustom.name.trim() }],
           },
         };
@@ -1209,6 +1244,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         location: g.world.location,
         locationDesc: openRoom?.desc,
         routeEvent,
+        route: route && { name: route.name, about: route.about },
         game: g,
         storylines: getWorldStorylines(),
         directive: getOpeningDirective(DEFAULT_OPENING_DIRECTIVE),
@@ -1270,7 +1306,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setLive(`（小剧场「${fmt.label}」开演中……）`);
     try {
       // 功能注释：小剧场要原样拿到 html 代码块，不能先过 displayText（它会剥掉代码块）
-      const raw = await complete(cfg, buildMessages(g, buildTheaterDirective(fmt.id, topic, castNamesNow)), 120_000);
+      const raw = await complete(withPlaySampling(cfg, "creative"), buildMessages(g, buildTheaterDirective(fmt.id, topic, castNamesNow)), 120_000);
       const parsed = parseTheaterOutput(raw);
       const html = fmt.id === "text" ? "" : parsed.html;
       const prose = fmt.id === "text" || !html ? displayText(parsed.prose).trim() : "";
@@ -1323,7 +1359,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         // 对话分支触发：选了这个选项的后续事件入队，本回合结束后上演
         const queued = queueChoiceTriggers(chosen, g.fixedEvents ?? [], ev.id, choice.id);
         const choiceCost = asPopup ? 0 : apPerAct();
-        const next = choiceCost > 0 ? { ...queued, ap: Math.max(0, tripPoints(g.sim) - choiceCost) } : queued;
+        const next = choiceCost > 0 ? { ...queued, ap: Math.max(0, tripPoints(g.sim) - choiceCost), clockMin: (g.sim.clockMin ?? 480) + actionSlotMinutes } : queued;
         if (choiceCost > 0) changes.push(`行动点 -${choiceCost}`);
         g = commitSimRef.current?.(next) ?? g;
         const note = changes.length ? `（已由代码结算：${changes.join("、")}）` : "";
@@ -1338,7 +1374,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           setPopup({ title: "行动点不足", segments: [{ kind: "system", text: `这次行动需要 ${actCost} 个行动点，你只剩 ${tripPoints(g.sim)} 点了。推进到下一回合就会回满。` }], changes: [] });
           return;
         }
-        const paid = { ...g.sim, ap: tripPoints(g.sim) - actCost };
+        const paid = { ...g.sim, ap: tripPoints(g.sim) - actCost, clockMin: (g.sim.clockMin ?? 480) + actionSlotMinutes };
         g = commitSimRef.current?.(paid) ?? { ...g, sim: paid };
         simLockRef.current = { keys: ["ap"], rel: [], cattrs: [], stats: [] }; // 已扣的行动点不让 AI 改回
       }
@@ -1554,7 +1590,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setCanRetry(false);
     setLive("");
     lastTurnRef.current = { base: snap.base, input: snap.input, hideInput: snap.hideInput };
-    return persist({ ...snap.after, updatedAt: Date.now() });
+    return persist({ ...snap.after, updatedAt: Date.now() }, true);
   }, [busy, persist]);
 
   // 弹窗行动失败后「重新触发」：用弹窗里存下的原参数重发；已先行结算的事件剔除失败留档，避免重复
@@ -1709,6 +1745,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       world: {
         ...g.world,
         time: `第 ${nextSim.week} 周 · ${dayDateLabel(nextSim.day)} ${weekdayName(nextSim.day)}`,
+        sceneTime: nextSim.day === g.sim?.day ? g.world.sceneTime : undefined,
         location: spotName(g, nextSim.room) || locOf(nextSim.room)?.name || g.world.location,
       },
     });
@@ -2274,22 +2311,25 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!parsedB.step) {
       setLive(`${displayText(full)}${STATE_REPAIR_MARK}`);
       try {
-        const fixed = parseStepDetailed(await complete(cfg, buildStepRepairMessages(branchMsgs, full, parsedB.reason ?? "no-json"), 40_000));
+        const fixed = parseStepDetailed(await complete(withPlaySampling(cfg, "structured"), buildStepRepairMessages(branchMsgs, full, parsedB.reason ?? "no-json"), 40_000));
         if (fixed.step) parsedB = fixed;
       } catch { /* 按失败处理 */ }
     }
     const step = parsedB.step && withReplyOptions(parsedB.step, full);
-    if (!step) {
+    const prose = displayText(full);
+    if (!step || (!prose && !step.narration && !step.dialogue?.length && hasReplyUiSections(full))) {
       setBusy(false);
       setLive("");
       if (!br.turns.length) persist({ ...base, branch: undefined, sim: { ...base.sim, ap: tripPoints(base.sim) + br.cost } });
       else persist(base);
-      const prose = displayText(full);
-      setPopup({ title: "状态没解析成功", segments: [...(prose ? proseToSegments(prose) : []), { kind: "system", text: `这一段的状态没能读取，未结算任何数值${br.turns.length ? "，已撤回这次行动，可以再试一次" : `，已退回进入支线扣的 ${br.cost} 个行动点`}。` }], changes: [] });
+      setPopup({ title: "剧情没解析成功", segments: [...(prose ? proseToSegments(prose) : []), { kind: "system", text: `这次剧情没能读取，未结算任何数值${br.turns.length ? "。请重新提交这次行动" : `，已退回进入支线扣的 ${br.cost} 个行动点。请重新进入支线`}。` }], changes: [] });
       return;
     }
-    let segments: Segment[] = proseToSegments(displayText(full));
+    let segments: Segment[] = proseToSegments(prose);
     if (!segments.length && step.narration) segments = proseToSegments(step.narration);
+    if (!segments.length) {
+      for (const d of step.dialogue ?? []) segments.push({ kind: "dialogue", speaker: d.speaker, text: d.text });
+    }
     if (step.system) segments.push({ kind: "system", text: step.system });
     const appliedB = applyStep(working, step);
     const changes = appliedB.changes;
@@ -2505,13 +2545,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const apCost = local ? 0 : apPerMove();
     if (!canPay(g.sim, fee)) return [shortOf(g.sim, fee, "路费")]; // 统一扣费规则：主动消费不透支
     if (tripPoints(g.sim) < apCost) return [`行动点不够了：换地点要 ${apCost} 点，你只剩 ${tripPoints(g.sim)} 点。推进到下一回合就会回满。`];
-    // 踩地图（探索新地点）需当前时段安排的是「自由活动」；已知地点随时可回访
     const firstArrival = !(g.sim.visited ?? []).includes(roomId);
-    const dow = dowOf(g.sim.day ?? 0);
-    const roamingNow = (g.sim.schedule ?? [])[dow] === "freeroam";
-    if (plan.explore && !roamingNow && !local) {
-      return [`今天（${weekdayName(g.sim.day)}）手头另有安排——把当天日程排成「自由活动」，才能出门踩点探索新地方。`];
-    }
     const visited = firstArrival ? [...(g.sim.visited ?? []), roomId] : g.sim.visited;
     const discoveredAt = firstArrival ? { ...(g.sim.discoveredAt ?? {}), [roomId]: g.sim.day } : g.sim.discoveredAt;
     const moved: SimState = {
@@ -2529,22 +2563,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const head = `${plan.explore ? "你摸索着来到" : "你来到"}${locName}（${via}${cost}）。${plan.explore ? "这处地方在地图上点亮了。" : ""}`;
     // 首次踏入触发一次性场景剧情（内容池提供），随抵达一并呈现
     const intro = firstArrival ? introOf(roomId) : undefined;
-    // 功能注释：抵达后正文要有可读描写；「你来到了「X」」样板句只进 AI 提示词，不进玩家可见正文（3.5）
-    const descFlavor = (() => {
-      if (intro) return undefined;
-      const fromSpot = spotDesc(g, roomId)?.trim();
-      const fromRoom = (roomDesc(roomId) || "").trim();
-      const raw = fromSpot || fromRoom || "";
-      if (raw && !/新地点/.test(raw) && !isArrivalBoilerplate(raw, locName) && !isArrivalBoilerplate(raw)) return raw;
-      const present = mobsHere({ ...moved, mobs: beat.mobs }, roomId, g.npcs)
-        .filter((p) => p.present)
-        .map((p) => p.name)
-        .filter(Boolean)
-        .slice(0, 3);
-      if (present.length) return `${locName}里，${present.join("、")}还在。空气与陈设都带着此地特有的气息。`;
-      return `${locName}安静地摊开在你面前。四周的陈设与光影，都在提醒你：故事换了舞台。`;
-    })();
-    const lines = [head, ...(intro ? ["" + intro] : descFlavor ? [descFlavor] : []), ...beat.events.map((e) => e.text)];
+    const lines = [head, ...(intro ? [intro] : []), ...beat.events.map((e) => e.text)];
     // —— 同行：邀约成立时，同行者随你一并抵达，路上相处升温 ——
     let mobs = beat.mobs;
     const merge: Partial<SimState> = {};
@@ -2573,7 +2592,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       simLockRef.current = lockOf(g.sim, landed.sim); // 交通费 / 行动点等已结算，AI 不得改动
       void runTurn(
         landed,
-        `【抵达】主角刚来到「${locName}」。${roomHint ? `地点设定：${roomHint.slice(0, 200)}。` : ""}${present.length ? `此刻在场：${present.join("、")}。` : "此刻没有熟人在场。"}${intro ? `（首次到访剧情已呈现，请自然承接，勿重复）` : ""}\n请写一段进入此地的场景剧情：环境氛围与细节、在场人物此刻在做什么（可以主动搭话），以及这里能做的事，给出 3~4 个后续行动选项。交通费与行动点已由系统结算，不要改动；world.location 保持「${locName}」，不要转场。`,
+        `【抵达】主角刚来到「${locName}」。${roomHint ? `地点设定（供取材）：${roomHint.slice(0, 200)}。` : ""}${present.length ? `此刻在场：${present.join("、")}。` : "此刻没有熟人在场。"}${intro ? `（首次到访剧情已呈现，请自然承接，勿重复）` : ""}\n接着刚才的剧情写抵达后发生的事，用动作、对话或主角的感知带出一两个相关环境细节。不要复述抵达提示或单独介绍地点。给出 3~4 个贴合眼前局面的行动选项。交通费与行动点已由系统结算，不要改动；world.location 保持「${locName}」，不要转场。`,
         false,
         true,
         undefined,
@@ -2988,7 +3007,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       return;
     }
     simLockRef.current = lockOf(g.sim, merged.sim); // 已结算数值锁定，AI 不得重复改动
-    void runTurn(merged, `【婚礼仪式】主角与${name}今天举行婚礼，正式结为夫妻（本世界婚姻制度：${worldRuleLabel("marriage", ruleOf("marriage"))}）。请完整演绎仪式：场地布置、宾客与亲友到场、誓词交换、交换戒指、亲吻与祝酒，写出两人的心绪与在场亲友的反应；${name}的台词要贴合 TA 的性格与你们的过往。数值已由系统结算，不要改动金钱；给 ${name} 写 npc_changes（relation 改为「配偶」，affinity_delta 可 +5~10）。`, true, false, { kind: "spot", srcId: `wedding-${pid}`, title: `与${name}的婚礼`, seed: `与${name}结为夫妻`, location: loc, when }, true);
+    void runTurn(merged, `【婚礼仪式】主角与${name}今天举行婚礼，正式结为夫妻（本世界婚姻制度：${worldRuleLabel("marriage", ruleOf("marriage"))}）。按作品时代、礼俗和两人的身份演绎关键仪式，用现场动作与对白写出两人的心绪。只写有依据能到场的人，${name}的回应要贴合其性格与两人的过往。婚姻关系、费用和其他数值已由系统结算，按已结算结果演绎。`, true, false, { kind: "spot", srcId: `wedding-${pid}`, title: `与${name}的婚礼`, seed: `与${name}结为夫妻`, location: loc, when }, true);
   }, [busy, cfg, commitSim, persist, runTurn]);
 
   // —— 离婚：按「离婚权限」判定，结算由引擎完成，AI 只演绎 ——

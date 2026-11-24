@@ -220,11 +220,11 @@ export function ProfileRow({ label, children }: { label: string; children?: Reac
   );
 }
 
-export function ProfileGroup({ title, children }: { title: string; children: ReactNode }) {
+export function ProfileGroup({ title, children, compact = false }: { title: string; children: ReactNode; compact?: boolean }) {
   return (
-    <section className="mb-4">
-      <p className="mb-2 px-0.5 text-[13px] font-bold tracking-wide text-ink">{title}</p>
-      <div className="rounded-[var(--radius-ui)] border border-line bg-paper-2/80 px-3 py-1.5 shadow-[var(--shadow-ui)]">{children}</div>
+    <section className="mb-0">
+      <p className="mb-0 px-0.5 text-[13px] font-bold tracking-wide text-ink">{title}</p>
+      {compact ? children : <div className="rounded-[var(--radius-ui)] border border-line bg-paper-2/80 px-3 py-1.5 shadow-[var(--shadow-ui)]">{children}</div>}
     </section>
   );
 }
@@ -255,16 +255,16 @@ const EMOTION_COLS: { key: RelationKey; label: string }[] = [
   { key: "父母", label: "父母" },
   { key: "子女", label: "子女" },
 ];
-export function ProfileRelations({ values, noParents }: { values: Partial<Record<RelationKey, ReactNode>>; noParents?: boolean }) {
+export function ProfileRelations({ values, noParents, compact = false }: { values: Partial<Record<RelationKey, ReactNode>>; noParents?: boolean; compact?: boolean }) {
   return (
-    <section className="mb-4">
-      <p className="mb-1.5 text-[13px] font-bold text-ink">情感关系</p>
-      <div className="grid grid-cols-3 gap-2 rounded-[var(--radius-ui)] border border-line bg-paper px-1 py-2.5 shadow-[var(--shadow-ui)]">
+    <section className="mb-0">
+      <p className="mb-0 text-[13px] font-bold text-ink">情感关系</p>
+      <div className={`grid grid-cols-3 gap-2 rounded-[var(--radius-ui)] border border-line bg-paper px-1 ${compact ? "py-1" : "py-2.5"} shadow-[var(--shadow-ui)]`}>
         {EMOTION_COLS.map(({ key, label }) => {
           const empty = isEmpty(values[key]);
           const none = key !== "父母" ? NO_RELATION : noParents ? "无（已明确设定）" : "未知";
           return (
-            <div key={key} className="flex min-h-[52px] flex-col items-center justify-center gap-1 px-1.5 text-center">
+            <div key={key} className={`flex ${compact ? "min-h-[40px] gap-0.5" : "min-h-[52px] gap-1"} flex-col items-center justify-center px-1.5 text-center`}>
               <span className="text-[11px] font-semibold text-ink-soft">{label}</span>
               <span className="min-w-0 break-words text-[12.5px] font-bold leading-snug text-ink">
                 {empty ? <span className="font-normal text-ink-soft">{none}</span> : values[key]}

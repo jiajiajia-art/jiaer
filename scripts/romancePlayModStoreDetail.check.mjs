@@ -30,7 +30,7 @@ test('AddPlayModModal_点条目进详情且添加按钮含依赖文案', () => {
   assert.match(modal, /aria-label=\{`查看「\$\{item\.name\}」详情`\}/);
   // 功能注释：货架筛选保留；分类切换与搜索去掉
   assert.match(modal, /推荐.*最新.*最热.*免费.*已购买.*已安装|ShelfTab/);
-  assert.match(modal, /\["推荐", "最新", "最热", "免费", "已购买", "已安装"\]/);
+  assert.match(modal, /\["推荐", "通用", "剧本专用", "最新", "最热", "免费", "已购买", "已安装"\]/);
   assert.doesNotMatch(modal, /placeholder="搜索玩法/);
   assert.doesNotMatch(modal, /setKind/);
 });

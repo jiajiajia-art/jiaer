@@ -6,6 +6,7 @@ import { feature, term, useMods, worldGrowEnabled } from "../mods/registry";
 import type { TermKey } from "../mods/types";
 import { IconPin, IconHeart, IconCamera, IconUser, IconSparkle, IconBook, IconClock } from "../lib/icons";
 import { liveTerm as T } from "../mods/live";
+import { isAncientComm } from "../lib/commSkin";
 import { contactsCfg, contactsTitle } from "../game/contacts";
 import { navSizesFor, resolveNavSlots, type NavPoolItem } from "../lib/navTabsConfig";
 
@@ -111,11 +112,12 @@ export function menuItems() {
 /* 底栏可选牌位（渲染与编辑器共用；按模组功能开关过滤）。
  * 功能注释：档案 / 支线是本体入口（头像弹窗 · 菜单剧情志），不进可配置底栏、也不进玩法 Mod。 */
 export function navPool(): { id: MudTab; label: string; glyph: GlyphName }[] {
+  const phoneLabel = term("tabPhone", "手机");
   return ([
     { id: "home", glyph: "world", label: term("tabWorld", "世界"), on: true },
     { id: "actions", glyph: "star", label: term("tabIndustry", "娱乐圈"), on: feature("industryTab") },
     { id: "npc", glyph: "people", label: contactsTitle(), on: true },
-    { id: "phone", glyph: "book", label: term("tabPhone", "手机"), on: feature("phone") },
+    { id: "phone", glyph: "book", label: phoneLabel === "手机" && isAncientComm() ? "传讯" : phoneLabel, on: feature("phone") },
     { id: "image", glyph: "camera", label: term("tabImage", "形象"), on: feature("imageCrisis") },
     { id: "settings", glyph: "gear", label: "设置", on: true },
   ] as { id: MudTab; glyph: GlyphName; label: string; on: boolean }[]).filter((x) => x.on).map(({ id, label, glyph }) => ({ id, label, glyph }));

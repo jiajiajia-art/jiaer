@@ -50,7 +50,7 @@ test('STAT_ORDER_order须asModArray', () => {
 test('EndingsPanel_脏conds缺kind不得直接读', () => {
   const src = read('components/EndingsPanel.tsx');
   assert.match(src, /typeof \(c as \{ kind\?: unknown \}\)\.kind === \"string\"/);
-  assert.match(src, /!d\.src \|\| typeof d\.src\.kind !== \"string\"/);
+  assert.match(src, /const dims = validGradeDims\(modMode \? gradeDimsValue : game\?\.gradeDims\)/);
 });
 
 test('ZODIACS_缺from_to须回退引擎表', () => {
@@ -182,7 +182,7 @@ test('sanitize_须清洗startFactions与dependencies', () => {
 test('BgmPanel与audioLib_bgm须asModArray', () => {
   const bgm = read('components/BgmPanel.tsx');
   const audio = read('game/audioLib.ts');
-  assert.match(bgm, /asModArray<ModTrack>\(m\.content\.bgm\)/);
+  assert.match(bgm, /audioLibrary\(\)\.values\(\)/);
   assert.match(audio, /asModArray<.*>\(m\.content\?\.bgm\)/);
   assert.doesNotMatch(bgm, /\(m\.content\.bgm \?\? \[\]\)\.map/);
   assert.doesNotMatch(audio, /\(m\.content\?\.bgm \?\? \[\]\)\.filter/);

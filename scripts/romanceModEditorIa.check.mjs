@@ -13,8 +13,8 @@ const panel = readFileSync(join(root, 'Romance/src/components/ModEditorPanel.tsx
 test('ModEditorPanel_应取消开局设定区块与开场一级分类', () => {
   assert.doesNotMatch(panel, /title="开局设定"/);
   assert.doesNotMatch(panel, /label: "⑥ 开场"/);
-  assert.match(panel, /k: "look", label: "⑤ 美化"/);
-  assert.match(panel, /label: "④ 剧情"/);
+  assert.match(panel, /k: "look", label: "④ 美化"/);
+  assert.match(panel, /label: "③ 推进"/);
   assert.doesNotMatch(panel, /label: "⑤ 玩法 Mod"/);
   assert.doesNotMatch(panel, /k: "play"/);
   assert.doesNotMatch(panel, /label: "④ 世界"/);
@@ -78,7 +78,7 @@ test('ModEditorPanel_字段应按系统归入唯一入口', () => {
   assert.doesNotMatch(panel, /title="开局封面"/);
   const openingAt = panel.indexOf('title="开场剧情"');
   assert.match(panel.slice(Math.max(0, openingAt - 40), openingAt), /g="look"/);
-  const openingSec = panel.slice(openingAt, panel.indexOf('title="底栏页签"', openingAt));
+  const openingSec = panel.slice(openingAt, panel.indexOf('</Section>', openingAt));
   assert.match(openingSec, /开场页外观/);
   assert.match(openingSec, /OpeningStyleStudio/);
   assert.match(openingSec, /<ModOpeningEditor value=\{c\.opening\} compact/);

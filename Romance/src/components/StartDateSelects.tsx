@@ -2,18 +2,21 @@
  * 功能注释：开局日期用网站风格的 div 下拉（酒红选中态），禁止原生 <select>/<input type=date>。
  * 拼成 YYYY.MM.DD；年/月/日可改，留空表示未设。
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   clampStartDateParts,
   daysInMonth,
   formatStartDate,
   parseStartDateParts,
   startDateYearOptions,
+  START_DATE_YEAR_MIN,
+  START_DATE_YEAR_MAX,
   type StartDateParts,
 } from "../lib/startDateFields";
 
 type Props = {
   value?: string;
+  prefix?: ReactNode;
   onChange: (next: string | undefined) => void;
   /** 透传给根节点，供作者必填定位 */
   "data-author-field"?: string;
@@ -46,6 +49,16 @@ function DatePartPicker({
   panelId: string;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
+  const [typed, setTyped] = useState("");
+  const min = part === "year" ? START_DATE_YEAR_MIN : 1;
+  const max = part === "year" ? START_DATE_YEAR_MAX : options.length;
+  const typedNumber = Number(typed);
+  const canApply = typed !== "" && typedNumber >= min && typedNumber <= max;
+  const applyTyped = () => {
+    if (!canApply) return;
+    setTyped("");
+    onPick(typedNumber);
+  };
 
   useEffect(() => {
     if (!open || selected == null || !listRef.current) return;
@@ -64,7 +77,10 @@ function DatePartPicker({
         aria-controls={panelId}
         disabled={disabled}
         onClick={() => {
-          if (!disabled) onToggle();
+          if (!disabled) {
+            setTyped("");
+            onToggle();
+          }
         }}
       >
         <span className="start-date-trigger-num">{display}</span>
@@ -73,6 +89,27 @@ function DatePartPicker({
       {open ? (
         <div
           id={panelId}
+          className={`start-date-panel-shell start-date-panel--${part}`}
+        >
+          <div className="start-date-entry">
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label={`手动输入${label}（${min}–${max}）`}
+              aria-invalid={typed !== "" && !canApply}
+              placeholder={`${min}–${max}`}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  applyTyped();
+                }
+              }}
+            />
+            <button type="button" disabled={!canApply} onClick={applyTyped}>确定</button>
+          </div>
+          <div
           ref={listRef}
           className="start-date-panel"
           role="listbox"
@@ -88,19 +125,23 @@ function DatePartPicker({
                 data-opt={opt.value}
                 aria-selected={on}
                 className={`start-date-opt${on ? " is-on" : ""}`}
-                onClick={() => onPick(opt.value)}
+                onClick={() => {
+                  setTyped("");
+                  onPick(opt.value);
+                }}
               >
                 {opt.text}
               </button>
             );
           })}
+          </div>
         </div>
       ) : null}
     </div>
   );
 }
 
-export default function StartDateSelects({ value, onChange, "data-author-field": authorField }: Props) {
+export default function StartDateSelects({ value, prefix, onChange, "data-author-field": authorField }: Props) {
   const uid = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<OpenPart>(null);
@@ -157,6 +198,7 @@ export default function StartDateSelects({ value, onChange, "data-author-field":
       className="start-date-selects"
       data-author-field={authorField}
     >
+      {prefix}
       <DatePartPicker
         part="year"
         label="年"

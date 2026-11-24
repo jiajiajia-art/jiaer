@@ -34,9 +34,9 @@ test('玩法并入基础_删除功能开关与独立玩法页', () => {
   assert.doesNotMatch(panel, /title="功能开关"/);
   assert.doesNotMatch(panel, /label: "⑤ 玩法 Mod"/);
   assert.doesNotMatch(panel, /k: "play"/);
-  assert.match(panel, /k: "look", label: "⑤ 美化"/);
+  assert.match(panel, /k: "look", label: "④ 美化"/);
   assert.match(sectionOpen('已添加的玩法'), /g="base"/);
-  for (const title of ['底栏页签', '手机应用配置', '皮肤美化']) {
+  for (const title of ['手机应用配置', '皮肤美化']) {
     assert.match(sectionOpen(title), /g="look"/);
     assert.doesNotMatch(sectionOpen(title), /g="base"/);
   }
@@ -45,8 +45,9 @@ test('玩法并入基础_删除功能开关与独立玩法页', () => {
   const create = panel.indexOf('title="建角"');
   const loc = panel.indexOf('title="地点"');
   const playList = panel.indexOf('title="已添加的玩法"');
-  const pathSec = panel.indexOf('title="人物线路"');
-  assert.ok(avatar >= 0 && avatar < create && create < pathSec && pathSec < loc && loc < playList, '头像→建角→人物线路→地点→已添加的玩法');
+  // 功能注释：人物线路并入建角，基础页顺序不再单独插「人物线路」Section
+  assert.doesNotMatch(panel, /title="人物线路"/);
+  assert.ok(avatar >= 0 && avatar < create && create < loc && loc < playList, '头像→建角→地点→已添加的玩法');
   const baseBetween = panel.slice(avatar, loc);
   assert.doesNotMatch(baseBetween, /title="已添加的玩法"|title="底栏页签"|title="手机应用配置"|title="开局封面"|title="皮肤美化"/);
   const basic = panel.slice(panel.indexOf('title="基本信息"'), panel.indexOf('title="时间与推进"'));
@@ -58,7 +59,7 @@ test('玩法并入基础_删除功能开关与独立玩法页', () => {
 });
 
 test('玩法配置区块在基础页_时间推进的行动点留在基础', () => {
-  for (const title of ['出行与交通', '座驾', '通告库', '经纪合约', '影视项目', '行业生态', '舆情人设', '娱乐周报', '每周吃什么', '孕育']) {
+  for (const title of ['出行与交通', '座驾', '通告库', '经纪合约', '影视项目', '行业生态', '舆情人设', '每周吃什么', '孕育']) {
     assert.match(sectionOpen(title), /g="base"/);
   }
   assert.match(sectionOpen('时间与推进'), /g="base"/);
@@ -69,12 +70,14 @@ test('玩法配置区块在基础页_时间推进的行动点留在基础', () =
   // 功能注释：「剧情美化」已下线（W-07/08），lookRules 仅留档
   assert.doesNotMatch(panel, /title="剧情美化"/);
   assert.match(panel, /「剧情美化」已下线/);
-  assert.match(sectionOpen('底栏页签'), /g="look"/);
+  assert.match(sectionOpen('底栏 DIY'), /g="base"/);
+  assert.match(panel, /title="已添加的玩法"[\s\S]*?<\/Section>\s*<Section\s+g="base"\s+title="底栏 DIY"/);
   assert.match(sectionOpen('手机应用配置'), /g="look"/);
   const baseCount = panel.slice(panel.indexOf('base: n('), panel.indexOf('role: n('));
   assert.match(baseCount, /apPerTurn/);
   assert.match(baseCount, /playModInstalls/);
-  assert.doesNotMatch(baseCount, /phoneAppsCfg|navTabs/);
+  assert.match(baseCount, /navTabs/);
+  assert.doesNotMatch(baseCount, /phoneAppsCfg/);
   assert.doesNotMatch(panel, /play: n\(/);
 });
 
@@ -94,7 +97,7 @@ test('添加玩法即启用_无卡片启用开关与功能开关写入', () => {
 test('向导清单与编辑器同一归类_功能开关下线', async () => {
   const mod = await import(pathToFileURL(join(romance, 'lib/worldGenWizard.ts')).href);
   assert.ok(!mod.WORLD_GEN_EDITOR_STEPS.some((s) => s.id === 'features'));
-  for (const id of ['travel', 'gigs', 'pregnancy', 'meals', 'playModInstalls']) {
+  for (const id of ['travel', 'gigs', 'pregnancy', 'meals', 'playModInstalls', 'navTabs']) {
     const step = mod.WORLD_GEN_EDITOR_STEPS.find((s) => s.id === id);
     assert.equal(step?.group, '① 基础', id);
   }
@@ -102,9 +105,9 @@ test('向导清单与编辑器同一归类_功能开关下线', async () => {
   for (const id of ['cover', 'phoneAppsCfg', 'theme']) {
     assert.ok(!mod.WORLD_GEN_EDITOR_STEPS.some((s) => s.id === id), id);
   }
-  for (const id of ['navTabs', 'lookRules', 'bgm', 'audioRefs', 'opening']) {
+  for (const id of ['lookRules', 'bgm', 'audioRefs', 'opening']) {
     const step = mod.WORLD_GEN_EDITOR_STEPS.find((s) => s.id === id);
-    assert.equal(step?.group, '⑤ 美化', id);
+    assert.equal(step?.group, '④ 美化', id);
   }
   assert.ok(mod.WORLD_GEN_EDITOR_STEPS.some((s) => s.id === 'opening'));
   assert.equal(mod.WORLD_GEN_EDITOR_STEPS.find((s) => s.id === 'avatars')?.group, '① 基础');
@@ -187,9 +190,9 @@ test('线上编辑器_创建世界五页签且基础含玩法无功能开关', {
     assert.equal(await page.getByText('功能开关', { exact: true }).count(), 0);
     assert.equal(await page.getByText('行业主页签（人气榜 / 机遇）', { exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: /⑤ 玩法 Mod/ }).count(), 0);
-    assert.equal(await page.getByText('底栏页签', { exact: true }).count(), 0);
-    await tab(/⑤ 美化/).click();
-    for (const label of ['手机应用配置', '皮肤美化', '音乐', '开场剧情', '底栏页签']) {
+    await page.getByText('底栏 DIY', { exact: true }).waitFor();
+    await tab(/④ 美化/).click();
+    for (const label of ['手机应用配置', '皮肤美化', '音乐', '开场剧情']) {
       await page.getByText(label, { exact: true }).first().waitFor();
     }
     if (coverDeployed) {
@@ -197,11 +200,11 @@ test('线上编辑器_创建世界五页签且基础含玩法无功能开关', {
     }
     assert.equal(await page.getByText('功能开关', { exact: true }).count(), 0);
     assert.equal(await page.getByText('时间与推进', { exact: true }).count(), 0);
-    await tab(/④ 剧情/).click();
+    await tab(/③ 推进/).click();
     await page.waitForTimeout(400);
     // 功能注释：点④必须停在剧情（世界书/固定事件/剧情线），禁止跳回①基础；开场剧情已在⑤美化
     const pressed = (await page.locator('button[aria-pressed="true"]').allInnerTexts()).join(' ');
-    assert.match(pressed, /④ 剧情/);
+    assert.match(pressed, /③ 推进/);
     assert.doesNotMatch(pressed, /① 基础/);
     await page.getByText('世界书', { exact: true }).first().waitFor({ timeout: 8_000 });
     await page.getByText('固定事件', { exact: true }).first().waitFor({ timeout: 5_000 });

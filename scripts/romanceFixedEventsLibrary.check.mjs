@@ -85,18 +85,18 @@ test('FixedEventsPanel_空库不渲染全部导入_模组走resolveModEventLibra
   assert.match(src, /modMode\s*\n\s*\? resolveModEventLibrary/);
 });
 
-test('FixedEventsPanel_事件编辑去掉选项与结束关键词_保留链与关键词触发', () => {
+test('FixedEventsPanel_事件编辑移除支线提示时限后续事件事件链与关键词', () => {
   const panel = read('components/FixedEventsPanel.tsx');
   const advanced = read('components/EventAdvanced.tsx');
-  // 功能注释：编辑器不再露出「事件选项 / 结束关键词」整块；关键词触发与事件链保留
   assert.doesNotMatch(panel, /label="事件选项/);
   assert.doesNotMatch(panel, /label="结束关键词/);
   assert.doesNotMatch(panel, /＋ 添加选项/);
   assert.doesNotMatch(panel, /ChoicesEditor|ChoiceAdvanced/);
   assert.doesNotMatch(panel, /placeholder="如：婚礼落幕、宾客散尽"/);
   assert.doesNotMatch(panel, /每回合持续.*结束词/);
-  assert.match(panel, /label="事件链（可不填）"/);
-  assert.match(panel, /label="关键词触发（可不填）"/);
-  assert.match(panel, /ChainEditor/);
+  assert.doesNotMatch(panel, /玩家看到的提示与时限|后续事件（触发后激活|事件链（可不填）|关键词触发（可不填）|ChainEditor/);
+  assert.doesNotMatch(advanced, /ChainEditor/);
+  assert.match(panel, /触发后的属性变化/);
+  assert.match(panel, /开局提示词/);
   assert.doesNotMatch(advanced, /ChoiceAdvanced|隐藏分支/);
 });

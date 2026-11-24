@@ -186,6 +186,12 @@ const AiUsageDashboard: React.FC = () => {
   const [aggregateSortOrder, setAggregateSortOrder] = useState<AggregateSortOrder>('descend');
   const [appliedFilters, setAppliedFilters] = useState<AiBillingUsageFilters>(DEFAULT_FILTERS);
   const [summary, setSummary] = useState<AiBillingUsageSummary>(EMPTY_SUMMARY);
+  const [trendScene, setTrendScene] = useState('');
+  const [trendModel, setTrendModel] = useState('');
+  const [filteredTrend, setFilteredTrend] = useState<AiBillingUsageSummary['trend']>([]);
+  const [trendLoading, setTrendLoading] = useState(false);
+  const [trendError, setTrendError] = useState('');
+  const [trendRetry, setTrendRetry] = useState(0);
   const [attempts, setAttempts] = useState<AiBillingUsageAttempt[]>([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 10 as PageSize, total: 0 });
   const [summaryLoading, setSummaryLoading] = useState(false);
@@ -245,6 +251,31 @@ const AiUsageDashboard: React.FC = () => {
     });
     void loadAttempts(DEFAULT_FILTERS, 1, 10);
   }, [loadAttempts, loadSummary]);
+
+  React.useEffect(() => {
+    setTrendError('');
+    if (!trendScene && !trendModel) {
+      setTrendLoading(false);
+      return;
+    }
+    let active = true;
+    setFilteredTrend([]);
+    setTrendLoading(true);
+    void aiModelCenterApi.listUsage({
+      ...DEFAULT_FILTERS,
+      scene: trendScene || undefined,
+      modelId: trendModel || undefined,
+      aggregateFrom: DEFAULT_FILTERS.from,
+      aggregateTo: DEFAULT_FILTERS.to,
+    }).then((response) => {
+      if (active) setFilteredTrend(response.data.data?.trend ?? []);
+    }).catch((error) => {
+      if (active) setTrendError(getApiErrorMessage(error, '趋势加载失败'));
+    }).finally(() => {
+      if (active) setTrendLoading(false);
+    });
+    return () => { active = false; };
+  }, [trendScene, trendModel, trendRetry]);
 
   const resolveDraftFilters = useCallback((): AiBillingUsageFilters | null => {
     const timeRange = period === 'custom' ? customRange : resolveUsagePresetRange(period);
@@ -348,15 +379,16 @@ const AiUsageDashboard: React.FC = () => {
     ? (overview.succeededCalls / overview.totalCalls) * 100
     : 0;
   const avgCostMicro = overview.totalCalls > 0 ? Math.round(overview.platformCostMicroYuan / overview.totalCalls) : 0;
-  const hasUserCharge = summary.trend.some((row) => typeof row.userChargeMicroYuan === 'number');
-  const trendData = useMemo(() => summary.trend.map((row) => ({
+  const trendRows = trendScene || trendModel ? filteredTrend : summary.trend;
+  const hasUserCharge = trendRows.some((row) => typeof row.userChargeMicroYuan === 'number');
+  const trendData = useMemo(() => trendRows.map((row) => ({
     ...row,
     platformCostYuan: Number(formatMicroYuan(row.platformCostMicroYuan)),
     ...(typeof row.userChargeMicroYuan === 'number' ? {
       userChargeYuan: Number(formatMicroYuan(row.userChargeMicroYuan)),
       marginYuan: Number(formatMicroYuan(row.userChargeMicroYuan - row.platformCostMicroYuan)),
     } : {}),
-  })), [summary.trend]);
+  })), [trendRows]);
   const sceneRows = summary.sceneBreakdown ?? [];
   const unbilledRows = summary.unbilledByReason ?? [];
   const userRows = summary.userRanking ?? [];
@@ -575,7 +607,7 @@ const AiUsageDashboard: React.FC = () => {
       <Spin spinning={summaryLoading}>
         <section aria-label="用量总览" className={styles.section}>
           <div className={styles.sectionTitle}><h3>总览</h3><span>默认近 7 天的所有上游调用尝试</span></div>
-          <Row gutter={[16, 16]}>
+          <Row gutter={[10, 10]}>
             <Col xs={24} sm={12} xl={6}><Card className={styles.metric}><Statistic title="总调用次数" value={overview.totalCalls} /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card className={styles.metric}><Statistic title="成功率" value={successRate} precision={1} suffix="%" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card className={styles.metric}><Statistic title="失败 / 未完整交付 / 取消" value={unsuccessfulCalls} /></Card></Col>
@@ -604,11 +636,11 @@ const AiUsageDashboard: React.FC = () => {
         </section>
 
         {sceneRows.length ? <section aria-label="按用途拆分" className={styles.section}>
-          <div className={styles.sectionTitle}><h3>按用途</h3><span>点卡片查看该用途的调用明细</span></div>
+          <div className={styles.sectionTitle}><h3>按用途</h3><span>点卡片筛选趋势，再点一次取消</span></div>
           <div className={styles.sceneGrid}>
             {[...sceneRows].sort((a, b) => b.platformCostMicroYuan - a.platformCostMicroYuan).map((r) => {
               const share = overview.platformCostMicroYuan > 0 ? (r.platformCostMicroYuan / overview.platformCostMicroYuan) * 100 : 0;
-              return <button key={r.scene} type="button" className={styles.sceneCard} onClick={() => drillDown(`用途「${sceneLabel(r.scene)}」`, { scene: r.scene })}>
+              return <button key={r.scene} type="button" className={styles.sceneCard} aria-pressed={trendScene === r.scene} onClick={() => setTrendScene((current) => current === r.scene ? '' : r.scene)}>
                 <span className={styles.sceneName}>{sceneLabel(r.scene)}</span>
                 <span className={styles.sceneCost}>¥ {formatMicroYuan(r.platformCostMicroYuan)}</span>
                 <span className={styles.sceneBar}><span style={{ width: `${Math.min(100, share).toFixed(1)}%` }} /></span>
@@ -619,7 +651,24 @@ const AiUsageDashboard: React.FC = () => {
         </section> : null}
         <section className={styles.chartGrid}>
           <Card title={hasUserCharge ? '调用量、成本与毛利趋势' : '调用量与平台成本趋势'} className={styles.chartCard} extra={<span className={styles.tableHint}>点某一天查看当天明细</span>}>
-            {trendData.length ? <div role="img" aria-label="按日期展示调用次数和平台成本趋势" className={styles.chart}>
+            <div className={styles.trendFilters}>
+              <label>用途<Select
+                aria-label="趋势用途"
+                value={trendScene}
+                onChange={setTrendScene}
+                options={[{ value: '', label: '全部用途' }, ...sceneRows.map((row) => ({ value: row.scene, label: sceneLabel(row.scene) }))]}
+              /></label>
+              <label>模型<Select
+                aria-label="趋势模型"
+                showSearch
+                optionFilterProp="label"
+                value={trendModel}
+                onChange={setTrendModel}
+                options={[{ value: '', label: '全部模型' }, ...summary.modelRanking.map((row) => ({ value: row.modelId, label: row.modelId }))]}
+              /></label>
+            </div>
+            <Spin spinning={trendLoading}>
+            {trendError ? <Alert type="error" showIcon message={trendError} action={<Button onClick={() => setTrendRetry((count) => count + 1)}>重试</Button>} /> : trendData.length ? <div role="img" aria-label="按日期展示调用次数和平台成本趋势" className={styles.chart}>
               <ResponsiveContainer width="100%" height={280}>
                 <LineChart
                   data={trendData}
@@ -628,7 +677,10 @@ const AiUsageDashboard: React.FC = () => {
                   onClick={(state) => {
                     const label = (state as { activeLabel?: string | number } | null)?.activeLabel;
                     const range = typeof label === 'string' ? dayRange(label) : null;
-                    if (range) drillDown(`日期 ${label}`, range);
+                    if (range) drillDown(
+                      [`日期 ${label}`, trendScene && sceneLabel(trendScene), trendModel].filter(Boolean).join(' · '),
+                      { ...range, scene: trendScene || undefined, modelId: trendModel || undefined },
+                    );
                   }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-text)" />
@@ -644,8 +696,9 @@ const AiUsageDashboard: React.FC = () => {
                 </LineChart>
               </ResponsiveContainer>
             </div> : <Empty description="暂无趋势数据" />}
+            </Spin>
           </Card>
-          <Card title="模型调用排行" className={styles.chartCard} extra={<span className={styles.tableHint}>点柱子查看明细</span>}>
+          <Card title="模型调用排行" className={styles.chartCard} extra={<span className={styles.tableHint}>点柱子筛选趋势</span>}>
             {callRanking.length ? <div role="img" aria-label="按模型展示调用次数排行" className={styles.chart}>
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={callRanking} layout="vertical" margin={{ top: 8, right: 12, left: 28, bottom: 4 }}>
@@ -653,7 +706,7 @@ const AiUsageDashboard: React.FC = () => {
                   <XAxis type="number" allowDecimals={false} />
                   <YAxis type="category" dataKey="name" width={108} tick={{ fill: 'var(--color-text-secondary)', fontSize: 12 }} />
                   <ChartTooltip />
-                  <Bar isAnimationActive={false} dataKey="callCount" name="调用次数" fill="var(--color-accent)" radius={[0, 6, 6, 0]} cursor="pointer" onClick={(d) => { const id = (d as { payload?: { modelId?: string } })?.payload?.modelId; if (id) drillDown(`模型 ${id}`, { modelId: id }); }} />
+                  <Bar isAnimationActive={false} dataKey="callCount" name="调用次数" fill="var(--color-accent)" radius={[0, 6, 6, 0]} cursor="pointer" onClick={(d) => { const id = (d as { payload?: { modelId?: string } })?.payload?.modelId; if (id) setTrendModel((current) => current === id ? '' : id); }} />
                 </BarChart>
               </ResponsiveContainer>
             </div> : <Empty description="暂无排行数据" />}
@@ -761,7 +814,7 @@ const AiUsageDashboard: React.FC = () => {
         </Card>
       </Spin>
 
-      <Card className={styles.filterCard} bordered={false}>
+      <Card className={styles.filterCard} variant="borderless">
         <div className={styles.sectionHead}>
           <div><h3>明细筛选</h3><p>仅影响下方调用明细；总览、趋势、排行和聚合统计保持默认近 7 天范围。</p></div>
           <Button onClick={refresh} loading={attemptLoading}>刷新明细</Button>

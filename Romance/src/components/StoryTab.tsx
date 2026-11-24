@@ -13,18 +13,32 @@ import { resolveSpeakerLabel, sameSpeakerLabel } from "../lib/speakerLabel";
 import { openPerson } from "./NpcTab";
 import { openCloudRecharge } from "../lib/cloudSaves";
 
+export function useStoryScroll(gameId?: string) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  useEffect(() => { following.current = true; }, [gameId]);
+  return {
+    scrollRef,
+    following,
+    onScroll: (event: React.UIEvent<HTMLDivElement>) => {
+      const el = event.currentTarget;
+      following.current = el.scrollHeight - el.clientHeight - el.scrollTop <= 24;
+    },
+  };
+}
+
 /* 流式实时文本：单独订阅 LiveCtx，AI 逐帧吐字只重渲染这一小块，
  * 并让它自己把滚动容器滚到底，避免整页跟着刷新。 */
 /** 功能注释：叠图旁白半透明底；小说内容卡用普通段落（plain）；对白仍走气泡 */
-export function LiveNarration({ scrollRef, overlay, plain }: { scrollRef: RefObject<HTMLDivElement | null>; overlay?: boolean; plain?: boolean }) {
+export function LiveNarration({ scrollRef, following, overlay, plain }: { scrollRef: RefObject<HTMLDivElement | null>; following: RefObject<boolean>; overlay?: boolean; plain?: boolean }) {
   const rawLive = useLive();
   const { game } = useGame();
   // 功能注释：状态补全中只是后台处理，不属于剧情；剥离标记后在正文下方单独提示（B-03）
   const { text: live, repairing } = splitStateRepair(rawLive);
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [rawLive, scrollRef]);
+    if (el && following.current) el.scrollTop = el.scrollHeight;
+  }, [rawLive, scrollRef, following]);
   // 阶段 / 构思提示原样显示；正文一边流式输出一边解析成旁白与对话框
   const status = /^（[^）\n]*…… \d+s）/.test(live);
   const segs = useMemo(() => (live && !status ? proseToSegments(live) : []), [live, status]);
@@ -52,7 +66,7 @@ export function LiveNarration({ scrollRef, overlay, plain }: { scrollRef: RefObj
           <span className="typing-dot">●</span>
           <span className="typing-dot" style={{ animationDelay: "0.2s" }}>●</span>
           <span className="typing-dot" style={{ animationDelay: "0.4s" }}>●</span>
-          <span className="ml-1">正在整理本回合的选项与状态…</span>
+          <span className="ml-1">正在生成选项…</span>
         </p>
       ) : null}
     </div>
@@ -191,6 +205,11 @@ function SegmentView({ s, npcs, tightTop, cont, player, overlay, plain }: {
     );
   if (s.kind === "system")
     return (
+      plain ? (
+        <aside className="rounded-xl border border-line bg-paper-2 px-3 py-2 text-[13px] leading-relaxed text-ink whitespace-pre-line [overflow-wrap:anywhere]">
+          <StatText text={s.text} />
+        </aside>
+      ) : (
       <div className={`flex items-center justify-center gap-2.5 text-gold/80 ${tightTop ? "-mt-2" : ""}`}>
         <span className="h-px w-6 shrink-0 bg-gradient-to-r from-transparent to-gold/30" aria-hidden />
         <span className="text-center text-[12px] font-mono leading-snug tracking-wide">
@@ -198,6 +217,7 @@ function SegmentView({ s, npcs, tightTop, cont, player, overlay, plain }: {
         </span>
         <span className="h-px w-6 shrink-0 bg-gradient-to-l from-transparent to-gold/30" aria-hidden />
       </div>
+      )
     );
   // 人物对话：真实对话框——头像 + 名字 + 气泡；主角的台词靠右。
   // cont=同一人连续发言：省略头像与名字，气泡紧贴上一条
@@ -207,14 +227,14 @@ function SegmentView({ s, npcs, tightTop, cont, player, overlay, plain }: {
   const npc = me ? undefined : who.npc;
   const showName = who.label;
   const npcBubble = plain
-    ? "dlg-bubble relative w-fit max-w-full rounded-[var(--radius-ui)] rounded-bl-[var(--radius-ui-sm)] border border-line bg-paper-2 px-3.5 py-2 text-[15px] leading-relaxed text-ink shadow-[var(--shadow-ui)]"
-    : "dlg-bubble relative w-fit max-w-full rounded-2xl rounded-bl-md border border-white/60 bg-white/70 px-3.5 py-2 text-[14px] leading-relaxed text-ink shadow-[0_4px_14px_-8px_var(--dream-glow,rgba(0,0,0,0.15))] backdrop-blur-sm";
+    ? "dlg-bubble relative w-fit max-w-full rounded-[var(--radius-ui)] rounded-tl-[5px] border border-line/70 bg-paper px-4 py-2.5 text-[15px] leading-[1.75] text-ink shadow-[0_5px_14px_-10px_var(--coral)]"
+    : "dlg-bubble relative w-fit max-w-full rounded-2xl rounded-bl-md border border-coral/20 bg-paper/95 px-4 py-2.5 text-[15px] leading-[1.75] text-ink shadow-[0_5px_16px_-8px_var(--dream-glow,rgba(0,0,0,0.2))] backdrop-blur-sm";
   const meBubble = plain
     ? "dlg-bubble-me max-w-[82%] rounded-[var(--radius-ui)] rounded-br-[var(--radius-ui-sm)] bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-3.5 py-2 text-[15px] leading-relaxed text-paper-2 shadow-[var(--shadow-ui)]"
-    : "dlg-bubble-me max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-3.5 py-2 text-[14px] leading-relaxed text-white shadow-sm";
+    : "dlg-bubble-me max-w-[86%] rounded-2xl rounded-br-md bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-4 py-2.5 text-[15px] leading-[1.75] text-white shadow-sm";
   if (me)
     return (
-      <div className={`flex items-end justify-end gap-2 ${cont ? "-mt-2" : ""}`}>
+      <div className={`flex items-end justify-end gap-2 ${cont ? "-mt-1.5" : ""}`}>
         <div className={meBubble}>
           <SpeechWithActions text={s.text} />
         </div>
@@ -222,11 +242,11 @@ function SegmentView({ s, npcs, tightTop, cont, player, overlay, plain }: {
       </div>
     );
   return (
-    <div className={`flex items-start gap-2 ${cont ? "-mt-2" : ""}`}>
-      {cont ? <span className="w-8 shrink-0" /> : <SpeakerAvatar name={showName} src={npc?.avatar || undefined} />}
-      <div className="min-w-0 max-w-[82%]">
+    <div className={`flex items-start gap-2.5 ${cont ? "-mt-1.5" : ""}`}>
+      {cont ? <span className="w-10 shrink-0" /> : <SpeakerAvatar name={showName} src={npc?.avatar || undefined} />}
+      <div className="min-w-0 max-w-[88%]">
         {!cont && (
-          <p className={`dlg-name flex h-8 items-center pl-1 text-[12.5px] font-semibold leading-none ${plain ? "text-ink-soft" : "text-jade/80"}`}>
+          <p className={`dlg-name mb-1.5 flex min-h-5 items-center pl-0.5 text-[13px] font-semibold leading-snug ${plain ? "text-ink-soft" : "text-coral/90"}`}>
             <EntityText text={showName} />
           </p>
         )}
@@ -360,7 +380,7 @@ export function ErrorBanner({ error }: { error: { title: string; text: string; p
   );
 }
 
-/** 功能注释：AI 回合下方的操作条——最新回合可「换一版」重新生成；更早的回合可「回溯到这里」（之后的进度丢弃）。
+/** 功能注释：有快照的 AI 回合可回溯，最新回合还可重新生成。
  * 只对本次会话里成功落地、留有快照的回合显示。 */
 export function TurnActions({ turnId, latest }: { turnId: string; latest: boolean }) {
   const { snapIds, rerollTurn, rewindTo, busy } = useGame();
@@ -370,7 +390,17 @@ export function TurnActions({ turnId, latest }: { turnId: string; latest: boolea
   return (
     <div className="mt-1.5 flex flex-wrap justify-end gap-1.5">
       {confirmEl}
-      {latest ? (
+      <button
+        type="button"
+        className={btn}
+        onClick={async () => {
+          if (await confirm("回溯到这一回合？之后的剧情、数值、地点、记忆和任务进度都会撤销，且无法恢复。想保留当前进度请先手动存档。")) rewindTo(turnId);
+        }}
+      >
+        <IconUndo width={12} height={12} aria-hidden />
+        回溯
+      </button>
+      {latest && (
         <button
           type="button"
           className={btn}
@@ -379,18 +409,7 @@ export function TurnActions({ turnId, latest }: { turnId: string; latest: boolea
           }}
         >
           <IconRefresh width={12} height={12} aria-hidden />
-          换一版
-        </button>
-      ) : (
-        <button
-          type="button"
-          className={btn}
-          onClick={async () => {
-            if (await confirm("回溯到这一回合？之后的剧情、数值、地点、记忆和任务进度都会撤销，且无法恢复。想保留当前进度请先手动存档。")) rewindTo(turnId);
-          }}
-        >
-          <IconUndo width={12} height={12} aria-hidden />
-          回溯到这里
+          重新生成
         </button>
       )}
     </div>
@@ -401,16 +420,33 @@ export { SpeakerAvatar };
 /** 功能注释：连续发言按解析后的全名判断，别名与档案名算同一人 */
 const sameSpeaker = (a: Segment | undefined, b: Segment | undefined, npcs: Npc[], playerName: string) =>
   a?.kind === "dialogue" && b?.kind === "dialogue" && sameSpeakerLabel(a.speaker, b.speaker, npcs, playerName);
+
+function readingSegments(segments: Segment[]): Segment[] {
+  const seen = new Set<string>();
+  return segments.flatMap((segment): Segment[] => {
+    if (segment.kind !== "system" && !(segment.kind === "dialogue" && /^系统\s*[·•・：:]\s*\S/.test(segment.speaker))) {
+      return [segment];
+    }
+    const text = segment.kind === "dialogue"
+      ? `【${segment.speaker.replace(/^系统\s*[·•・：:]\s*/, "").trim()}】 ${segment.text}`
+      : segment.text;
+    const key = text.replace(/\s+/g, "");
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ kind: "system", text }];
+  });
+}
+
 export function Segments({ segments: raw, npcs, playerAvatar, playerName, overlay, plain }: {
   segments: Segment[]; npcs: Npc[]; playerAvatar: string; playerName: string; overlay?: boolean; plain?: boolean;
 }) {
-  const segments = repairSegments(raw);
+  const segments = repairSegments(plain ? readingSegments(raw) : raw);
   // 乱码拦截：把所有文字拼起来判断，命中则整段替换为「重新生成」提示。
   const joined = segments.map((s) => s.text).join("\n");
   if (looksGarbled(joined)) return <GarbleNotice />;
   if (looksTruncatedNarrative(joined)) return <TruncatedNotice />;
   return (
-    <div className="space-y-3">
+    <div className={plain ? "space-y-3.5" : "space-y-3"}>
       {segments.map((s, i) => (
         <SegmentView key={i} s={s} npcs={npcs} tightTop={segments[i - 1]?.kind === "system"} cont={sameSpeaker(segments[i - 1], s, npcs, playerName)} player={{ name: playerName, avatar: playerAvatar }} overlay={overlay} plain={plain} />
       ))}
@@ -548,12 +584,12 @@ export default function StoryTab() {
   const freeInput = rulesOf(game).interact.freeInput;
   const [input, setInput] = useState("");
   const [custom, setCustom] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const { scrollRef, following, onScroll } = useStoryScroll(game?.id);
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [game?.story.length, busy]);
+    if (el && following.current) el.scrollTop = el.scrollHeight;
+  }, [game?.id, game?.story.length, busy, scrollRef, following]);
 
   if (!game) return null;
   const lastAiId = [...game.story].reverse().find((t) => t.role === "ai" && !t.error)?.id;
@@ -567,7 +603,7 @@ export default function StoryTab() {
 
   return (
     <div className="flex h-full flex-col">
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+      <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
         <div className="mx-auto max-w-2xl space-y-6">
           {game.story.length === 0 && !busy && (
             null
@@ -601,7 +637,7 @@ export default function StoryTab() {
           })}
 
           {/* 流式实时文本（独立订阅，不牵动整页） */}
-          {busy && <LiveNarration scrollRef={scrollRef} />}
+          {busy && <LiveNarration scrollRef={scrollRef} following={following} />}
         </div>
       </div>
 
