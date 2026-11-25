@@ -8,6 +8,8 @@ import type {
   ExternalDeveloperItemDefinition,
 } from '../../api/externalSdkApi';
 import { externalSdkApi } from '../../api/externalSdkApi';
+import { HOST_ADDRESS } from '../../config';
+import { getAppBasePath } from '../../lib/appBasePath';
 import { getApiErrorMessage } from '../../utils/error';
 import styles from './DeveloperExternalGames.module.css';
 
@@ -59,6 +61,19 @@ function serializeConfig(config: {
   });
 }
 
+function resolveAbsoluteBaseUrl(configuredBase: string, origin: string): string {
+  const base = String(configuredBase || '').trim();
+  if (!origin) return base.replace(/\/+$/, '');
+  return new URL(base || '/', origin).href.replace(/\/+$/, '');
+}
+
+export function resolveIntegrationEnvironment(origin = typeof window !== 'undefined' ? window.location.origin : '') {
+  return {
+    apiBaseUrl: resolveAbsoluteBaseUrl(HOST_ADDRESS, origin),
+    frontendBaseUrl: resolveAbsoluteBaseUrl(getAppBasePath(), origin),
+  };
+}
+
 export function buildIntegrationInfoText(
   app: ExternalDeveloperApp,
   appSecret: string,
@@ -71,6 +86,7 @@ export function buildIntegrationInfoText(
   const capabilities = config?.capabilities ?? defaultCapabilities(app);
   const aiScenes = config?.aiScenes ?? app.aiScenes ?? [];
   const items = config?.items ?? app.items ?? [];
+  const environment = resolveIntegrationEnvironment();
   const capabilityText = capabilities.map((key) => `- ${CAPABILITY_OPTIONS.find((option) => option.key === key)?.label || key} (${key})`).join('\n') || '- 无';
   const sceneText = aiScenes.filter((scene) => scene.enabled).map((scene) => [
     `- sceneCode: ${scene.sceneCode}`,
@@ -82,6 +98,11 @@ export function buildIntegrationInfoText(
 
   return [
     `外部游戏: ${app.name}`,
+    '当前 Funloom 环境:',
+    `FUNLOOM_API_BASE_URL=${environment.apiBaseUrl}`,
+    `FUNLOOM_FRONTEND_BASE_URL=${environment.frontendBaseUrl}`,
+    ...(app.webhookUrl ? [`FUNLOOM_WEBHOOK_URL=${app.webhookUrl}`] : []),
+    '',
     `FUNLOOM_APP_ID=${app.appId}`,
     `FUNLOOM_APP_SECRET=${appSecret}`,
     '',
