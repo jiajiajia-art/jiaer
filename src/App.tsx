@@ -69,6 +69,8 @@ import PointsDetails from './page/PointsDetails';
 import EarnPoints from './page/EarnPoints';
 import Document from './page/Document';
 import DeveloperExternalGames from './page/external/DeveloperExternalGames';
+import ExternalAppConfigPage from './page/external/ExternalAppConfigPage';
+import ExternalAppDataPage from './page/external/ExternalAppDataPage';
 import HostedGames from './page/HostedGames';
 import DeveloperOrdinaryGames from './page/DeveloperOrdinaryGames';
 import DeveloperHostedGames from './page/DeveloperHostedGames';
@@ -205,6 +207,8 @@ function App() {
           <Route path="/create/withdraw-records" element={<WithdrawRecords />} />
           <Route path="/asset/details" element={<AssetDetails />} />
           <Route path="/developer/external-games" element={<DeveloperExternalGames />} />
+          <Route path="/developer/external-games/:appId/config" element={<ExternalAppConfigPage />} />
+          <Route path="/developer/external-games/:appId/data" element={<ExternalAppDataPage />} />
           <Route path="/developer/hosted-games" element={<HostedGames />} />
           <Route path="/developer/ordinary-games" element={<DeveloperOrdinaryGames />} />
           <Route path="/developer/hosted-games/manage" element={<DeveloperHostedGames />} />

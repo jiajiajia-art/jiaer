@@ -1253,3 +1253,418 @@
 .pageRoot .statusText {
   color: var(--color-info);
 }
+
+.listPanel {
+  overflow: hidden;
+}
+
+.listPanelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.listPanelHeader > div {
+  min-width: 0;
+}
+
+.listMessage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px 22px;
+}
+
+.gameTable {
+  overflow-x: auto;
+}
+
+.gameTableHeader,
+.gameRow {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.35fr) minmax(84px, .55fr) minmax(180px, 1.2fr) minmax(110px, .7fr) minmax(360px, 2.1fr);
+  gap: 14px;
+  align-items: center;
+  min-width: 920px;
+  padding: 14px 22px;
+}
+
+.gameTableHeader {
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.gameTableHeader > :nth-child(2) {
+  justify-self: center;
+  text-align: center;
+}
+
+.gameRow {
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.gameRow > :nth-child(2) {
+  justify-self: center;
+  text-align: center;
+}
+
+.gameRow .statusPill {
+  min-width: 76px;
+  justify-content: center;
+}
+
+.gameCell {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gameCell strong {
+  overflow-wrap: anywhere;
+  color: var(--color-primary-fg);
+  font-size: 15px;
+}
+
+.gameCell span {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.actionButton {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  padding: 0 10px;
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.actionButton:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-2));
+  color: var(--color-primary-fg);
+}
+
+.actionButton:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.dangerButton {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+  color: var(--color-primary-fg);
+}
+
+.transferInline {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.transferInline input {
+  min-height: 34px;
+  flex: 1 1 220px;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  padding: 0 10px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.transferInline input:focus {
+  border-color: var(--color-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.pageState,
+.detailPanel {
+  display: grid;
+  gap: 16px;
+}
+
+.pageState {
+  padding: 22px;
+}
+
+.detailPanel {
+  overflow: hidden;
+}
+
+.detailPanel > .configEditor {
+  padding: 0 22px 22px;
+  border-top: 0;
+}
+
+.dataWorkspace {
+  display: grid;
+  gap: 0;
+}
+
+.dataWorkspace > .panelHeader {
+  padding: 0 0 20px;
+  border-bottom: 0;
+}
+
+.dataWorkspace > .panelHeader h2 {
+  font-size: 24px;
+}
+
+.dataTabs {
+  margin-top: 2px;
+  padding: 14px 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.dataTabs .dataChipButton {
+  min-height: 38px;
+  border-radius: 10px;
+  padding: 0 14px;
+  transition: transform 160ms ease, border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.dataTabs .dataChipButton:hover {
+  transform: translateY(-1px);
+}
+
+.dataTabs .dataChipButton:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
+  outline-offset: 2px;
+}
+
+.dataWorkspace > [role='tabpanel'] {
+  padding-top: 24px;
+}
+
+.dataWorkspace .linksPanel {
+  gap: 18px;
+  border-top: 0;
+  padding-top: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dataWorkspace .linksPanelHeader {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+}
+
+.dataWorkspace .linksPanelHeader strong {
+  font-size: 17px;
+}
+
+.dataWorkspace .dataOverview {
+  gap: 16px;
+}
+
+.dataWorkspace .metricStrip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dataWorkspace .metricItem,
+.dataWorkspace .chartPanel,
+.dataWorkspace .linkTable,
+.dataWorkspace .dataTable {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dataWorkspace .metricItem {
+  min-height: 84px;
+  border: 0;
+  border-right: 1px solid var(--color-border);
+  padding: 8px 18px 8px 0;
+}
+
+.dataWorkspace .metricItem + .metricItem {
+  padding-left: 18px;
+}
+
+.dataWorkspace .metricItem:last-child {
+  border-right: 0;
+}
+
+.dataWorkspace .chartPanel {
+  min-height: 180px;
+  border: 0;
+  padding: 0 0 0 18px;
+}
+
+.dataWorkspace .linkTable,
+.dataWorkspace .dataTable {
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  border-left: 0;
+  border-right: 0;
+}
+
+.dataWorkspace .linkTableHead,
+.dataWorkspace .dataTableHead {
+  background: transparent;
+}
+
+.dataWorkspace .linkTableHead,
+.dataWorkspace .linkRow,
+.dataWorkspace .dataTableHead,
+.dataWorkspace .dataRow {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.dataWorkspace .notice {
+  border: 0;
+  background: transparent;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.dataChipButton[data-active='true'] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface-2));
+  color: var(--color-primary-fg);
+}
+
+.modalBackdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--color-shadow) 62%, transparent);
+}
+
+.modal {
+  width: min(560px, 100%);
+  max-height: min(760px, calc(100vh - 48px));
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--color-shadow) 36%, transparent);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.modalHeader h2 {
+  margin: 0;
+  color: var(--color-primary-fg);
+  font-size: 20px;
+}
+
+.modalHeader p {
+  margin: 8px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.modal .createForm {
+  padding: 22px;
+}
+
+.modalActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .gameTableHeader {
+    display: none;
+  }
+
+  .gameRow {
+    min-width: 0;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .rowActions {
+    justify-content: flex-start;
+  }
+
+  .listPanelHeader {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .listPanelHeader .refreshButton {
+    align-self: flex-end;
+  }
+
+  .transferInline {
+    grid-column: auto;
+  }
+
+  .modalBackdrop {
+    padding: 12px;
+  }
+
+  .modal {
+    max-height: calc(100vh - 24px);
+  }
+
+  .dataWorkspace > .panelHeader h2 {
+    font-size: 21px;
+  }
+
+  .dataTabs {
+    gap: 8px;
+  }
+
+  .dataTabs .dataChipButton {
+    flex: 1 1 calc(50% - 8px);
+    justify-content: center;
+  }
+
+  .dataWorkspace .metricItem {
+    min-height: 72px;
+    padding-right: 12px;
+  }
+
+  .dataWorkspace .metricItem + .metricItem {
+    padding-left: 12px;
+  }
+
+  .dataWorkspace .chartPanel {
+    padding: 18px 0 0;
+  }
+}

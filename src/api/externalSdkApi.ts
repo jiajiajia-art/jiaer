@@ -116,6 +116,11 @@ export interface UpdateDeveloperAppResponse {
   webhookSecret?: string;
 }
 
+export interface DeleteDeveloperAppResponse {
+  appId: string;
+  status: 'deleted';
+}
+
 export interface ExternalDeveloperAppUserLink {
   appId: string;
   funloomUserId: string;
@@ -316,6 +321,11 @@ export const externalSdkApi = {
   createDeveloperApp: (data: CreateDeveloperAppRequest) =>
     openapiApi.post<OpenApiResponse<CreateDeveloperAppResponse>>('/developer/apps', data),
 
+  deleteDeveloperApp: (appId: string) =>
+    openapiApi.delete<OpenApiResponse<DeleteDeveloperAppResponse>>(
+      `/developer/apps/${encodeURIComponent(appId)}`,
+    ),
+
   bindDeveloperAppSecret: (appId: string, appSecret: string) =>
     openapiApi.put<OpenApiResponse<{ appId: string; secretAvailable: boolean }>>(
       `/developer/apps/${encodeURIComponent(appId)}/secret`, { appSecret },
@@ -337,8 +347,11 @@ export const externalSdkApi = {
       params: { capability },
     }),
 
-  listDeveloperAppUserLinks: (appId: string) =>
-    openapiApi.get<OpenApiResponse<DeveloperAppUserLinksResponse>>(`/developer/apps/${encodeURIComponent(appId)}/user-links`),
+  listDeveloperAppUserLinks: (appId: string, params?: DeveloperAppListParams) =>
+    openapiApi.get<OpenApiResponse<DeveloperAppUserLinksResponse>>(
+      `/developer/apps/${encodeURIComponent(appId)}/user-links`,
+      { params },
+    ),
 
   listDeveloperAppRechargeOrders: (appId: string, params?: DeveloperAppListParams) =>
     openapiApi.get<OpenApiResponse<DeveloperAppRechargeOrdersResponse>>(
@@ -352,8 +365,11 @@ export const externalSdkApi = {
       { params },
     ),
 
-  listDeveloperAppAiTraces: (appId: string) =>
-    openapiApi.get<OpenApiResponse<DeveloperAppAiTracesResponse>>(`/developer/apps/${encodeURIComponent(appId)}/ai-traces`),
+  listDeveloperAppAiTraces: (appId: string, params?: DeveloperAppListParams) =>
+    openapiApi.get<OpenApiResponse<DeveloperAppAiTracesResponse>>(
+      `/developer/apps/${encodeURIComponent(appId)}/ai-traces`,
+      { params },
+    ),
 
   transferDeveloperAppOwner: (appId: string, data: { targetUserCode: string }) =>
     openapiApi.post<OpenApiResponse<TransferDeveloperAppOwnerResponse>>(

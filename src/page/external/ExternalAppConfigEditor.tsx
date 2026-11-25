@@ -7,21 +7,9 @@ import type {
   ExternalDeveloperApp,
   ExternalDeveloperItemDefinition,
 } from '../../api/externalSdkApi';
-import { externalSdkApi } from '../../api/externalSdkApi';
-import { HOST_ADDRESS } from '../../config';
-import { getAppBasePath } from '../../lib/appBasePath';
 import { getApiErrorMessage } from '../../utils/error';
 import styles from './DeveloperExternalGames.module.css';
-
-const CAPABILITY_OPTIONS = [
-  { key: 'identity', label: '账号绑定', hint: '让游戏用户绑定 Funloom 账号' },
-  { key: 'wallet.balance', label: 'KK币余额', hint: '读取玩家 KK币余额' },
-  { key: 'wallet.consume', label: 'KK币消费', hint: '扣除 KK币并记录平台流水' },
-  { key: 'recharge', label: '充值', hint: '创建 Funloom 充值会话' },
-  { key: 'ai.text', label: '文字 AI', hint: '调用已配置的文字模型场景' },
-  { key: 'ai.image', label: '图片 AI', hint: '调用已配置的图片模型场景' },
-  { key: 'webhook', label: 'Webhook', hint: '接收充值、消费和 AI 状态事件' },
-];
+import { CAPABILITY_OPTIONS, defaultCapabilities } from './externalAppConfigUtils';
 
 type EditableAiScene = ExternalDeveloperAiScene & { editorId: string };
 let nextSceneEditorId = 0;
@@ -41,13 +29,7 @@ interface ExternalAppConfigEditorProps {
     aiScenes: ExternalDeveloperAiScene[];
     items: ExternalDeveloperItemDefinition[];
   }) => Promise<void>;
-  onSecretAvailable: () => void;
   onCancel: () => void;
-}
-
-function defaultCapabilities(app: ExternalDeveloperApp) {
-  if (Array.isArray(app.capabilities)) return [...app.capabilities];
-  return CAPABILITY_OPTIONS.map((option) => option.key);
 }
 
 function serializeConfig(config: {
@@ -55,65 +37,15 @@ function serializeConfig(config: {
   aiScenes: Array<ExternalDeveloperAiScene & { editorId?: string }>;
   items: ExternalDeveloperItemDefinition[];
 }) {
+  const stripEditorId = (item: ExternalDeveloperAiScene & { editorId?: string }) => {
+    const { editorId: _ignored, ...scene } = item;
+    void _ignored;
+    return scene;
+  };
   return JSON.stringify({
     ...config,
-    aiScenes: config.aiScenes.map(({ editorId: _editorId, ...scene }) => scene),
+    aiScenes: config.aiScenes.map(stripEditorId),
   });
-}
-
-function resolveAbsoluteBaseUrl(configuredBase: string, origin: string): string {
-  const base = String(configuredBase || '').trim();
-  if (!origin) return base.replace(/\/+$/, '');
-  return new URL(base || '/', origin).href.replace(/\/+$/, '');
-}
-
-export function resolveIntegrationEnvironment(origin = typeof window !== 'undefined' ? window.location.origin : '') {
-  return {
-    apiBaseUrl: resolveAbsoluteBaseUrl(HOST_ADDRESS, origin),
-    frontendBaseUrl: resolveAbsoluteBaseUrl(getAppBasePath(), origin),
-  };
-}
-
-export function buildIntegrationInfoText(
-  app: ExternalDeveloperApp,
-  appSecret: string,
-  config?: {
-    capabilities: string[];
-    aiScenes: ExternalDeveloperAiScene[];
-    items: ExternalDeveloperItemDefinition[];
-  },
-) {
-  const capabilities = config?.capabilities ?? defaultCapabilities(app);
-  const aiScenes = config?.aiScenes ?? app.aiScenes ?? [];
-  const items = config?.items ?? app.items ?? [];
-  const environment = resolveIntegrationEnvironment();
-  const capabilityText = capabilities.map((key) => `- ${CAPABILITY_OPTIONS.find((option) => option.key === key)?.label || key} (${key})`).join('\n') || '- 无';
-  const sceneText = aiScenes.filter((scene) => scene.enabled).map((scene) => [
-    `- sceneCode: ${scene.sceneCode}`,
-    `  名称: ${scene.name}`,
-    `  类型: ${scene.modality === 'image' ? '生图' : '生文'}`,
-    `  平台模型: ${scene.displayName}`,
-  ].join('\n')).join('\n') || '- 无';
-  const itemText = items.filter((item) => item.enabled).map((item) => `- itemId: ${item.itemId}（${item.name}）`).join('\n') || '- 无';
-
-  return [
-    `外部游戏: ${app.name}`,
-    '当前 Funloom 环境:',
-    `FUNLOOM_API_BASE_URL=${environment.apiBaseUrl}`,
-    `FUNLOOM_FRONTEND_BASE_URL=${environment.frontendBaseUrl}`,
-    ...(app.webhookUrl ? [`FUNLOOM_WEBHOOK_URL=${app.webhookUrl}`] : []),
-    '',
-    `FUNLOOM_APP_ID=${app.appId}`,
-    `FUNLOOM_APP_SECRET=${appSecret}`,
-    '',
-    '请将 FUNLOOM_APP_SECRET 仅保存在游戏后端环境变量或 Secret 管理器中，不要放进浏览器前端或提交到 Git。',
-    '',
-    '已开启的平台能力:', capabilityText,
-    '',
-    'AI 场景（调用时传 sceneCode）:', sceneText,
-    '',
-    '已启用道具:', itemText,
-  ].join('\n');
 }
 
 export default function ExternalAppConfigEditor({
@@ -122,7 +54,6 @@ export default function ExternalAppConfigEditor({
   imageModels,
   modelsLoading,
   onSave,
-  onSecretAvailable,
   onCancel,
 }: ExternalAppConfigEditorProps) {
   const initialCapabilities = defaultCapabilities(app);
@@ -144,14 +75,14 @@ export default function ExternalAppConfigEditor({
       })
   ));
   const [saving, setSaving] = useState(false);
-  const [secretAvailable, setSecretAvailable] = useState(!!app.secretAvailable);
-  const [legacySecret, setLegacySecret] = useState('');
-  const [bindingSecret, setBindingSecret] = useState(false);
   const currentConfig = { capabilities, aiScenes, items };
   const isDirty = savedConfig === null || serializeConfig(currentConfig) !== savedConfig;
   const persistedConfig = {
     capabilities,
-    aiScenes: aiScenes.map(({ editorId: _editorId, ...scene }) => scene),
+    aiScenes: aiScenes.map(({ editorId: _ignored, ...scene }) => {
+      void _ignored;
+      return scene;
+    }),
     items,
   };
 
@@ -200,21 +131,6 @@ export default function ExternalAppConfigEditor({
       toast.error(getApiErrorMessage(error, '平台能力保存失败，请稍后重试。'));
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleBindSecret = async () => {
-    setBindingSecret(true);
-    try {
-      await externalSdkApi.bindDeveloperAppSecret(app.appId, legacySecret.trim());
-      setSecretAvailable(true);
-      onSecretAvailable();
-      setLegacySecret('');
-      toast.success('原密钥已验证并安全保存，可重复复制');
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, '密钥验证失败，请检查原密钥。'));
-    } finally {
-      setBindingSecret(false);
     }
   };
 
@@ -363,30 +279,6 @@ export default function ExternalAppConfigEditor({
             </div>
           </div>
         ))}
-      </div>
-
-      <div className={styles.configBlock}>
-        <div className={styles.configHeader}>
-          <div>
-            <strong>接入信息</strong>
-            <p>可在游戏名称旁复制 AppID、密钥、当前已保存的平台能力、AI 场景和道具信息。</p>
-          </div>
-        </div>
-        {!secretAvailable ? (
-          <div className={styles.configFieldGrid}>
-            <label className={styles.field}>
-              <span>绑定当前 App Secret</span>
-              <input type="password" autoComplete="off" value={legacySecret} onChange={(event) => setLegacySecret(event.target.value)} placeholder="输入创建时保存的原密钥" />
-            </label>
-            <div className={styles.field}>
-              <span>&nbsp;</span>
-              <button type="button" className={styles.copyButton} onClick={() => void handleBindSecret()} disabled={bindingSecret || !legacySecret.trim()}>
-                {bindingSecret ? '验证并保存中...' : '验证并绑定原密钥'}
-              </button>
-            </div>
-          </div>
-        ) : null}
-        <p className={styles.notice}>密钥不会因复制而轮换；平台在服务端加密保存，复制响应不会缓存。</p>
       </div>
 
       <div className={styles.configEditorActions}>
