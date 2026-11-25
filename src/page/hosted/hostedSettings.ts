@@ -34,7 +34,10 @@ export function validateHostedDraft(draft: HostedSettingsDraft): string[] {
   if (items.enabled && !items.definitions.some(row => row.enabled)) errors.push('启用道具时，至少添加并启用一个道具');
   ai.scenes.forEach((row, index) => {
     if (hostedIdentifierIssue(row.sceneCode, ai.scenes.map(scene => scene.sceneCode))) errors.push(`场景 ${index + 1} 的 sceneCode 需为 1–64 位，以英文字母或数字开头，仅允许英文字母、数字、点、下划线和连字符，且不能重复`);
-    if (!row.name.trim() || !row.model.trim()) errors.push(`场景 ${index + 1} 需填写名称和真实模型 ID`);
+    const hasModel = row.modality === 'image'
+      ? Number.isSafeInteger(row.modelCatalogId) && (row.modelCatalogId ?? 0) > 0
+      : typeof row.model === 'string' && !!row.model.trim();
+    if (!row.name.trim() || !hasModel) errors.push(`场景 ${index + 1} 需填写名称和已启用的对应类型模型`);
     if (!Number.isSafeInteger(row.maxOutputTokens) || row.maxOutputTokens <= 0) errors.push(`场景 ${index + 1} 的输出 token 上限必须为正整数`);
   });
   items.definitions.forEach((row, index) => {
@@ -70,7 +73,7 @@ export function publicIntegration(settings: HostedGameSettings): string {
     connectExample: `connectHostedGame({ appId: ${JSON.stringify(settings.appId)} })`,
     configuration: 'saved-draft',
     capabilities: { user: true, save: true, ai: config.ai.enabled, items: config.items.enabled, recharge: true },
-    scenes: integration.scenes.map(({ sceneCode, name, enabled, model, maxOutputTokens }) => ({ sceneCode, name, enabled, model, maxOutputTokens })),
+    scenes: integration.scenes.map(({ sceneCode, name, enabled, modality, model, modelCatalogId, maxOutputTokens }) => ({ sceneCode, name, enabled, modality, model, modelCatalogId, maxOutputTokens })),
     items: integration.items.map(({ itemId, name, enabled, price, quantity }) => ({ itemId, name, enabled, price, quantity })),
     playPath: hostedPlayPath(settings.appId),
   }, null, 2);

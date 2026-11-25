@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from 'antd';
-import { ArrowRight, Coins, PackageOpen } from 'lucide-react';
+import { ArrowRight, Bot, Coins, PackageOpen, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import RechargeModal from '../components/Purchase/RechargeModal';
 import payApi from '../api/pay/payApi';
@@ -11,15 +11,31 @@ import { HostedError, hostedError, isRecord, readHostedResponse } from './hosted
 import type { HostedRuntime } from './hostedTypes';
 import { createHostedSaveCache } from './hostedSaveCache';
 import styles from './HostedExchangeModal.module.css';
+import aiAuthStyles from './HostedAiAuthorizationModal.module.css';
+import { callWithHostedAiAuthorization } from './hostedAiAuthorization';
+import { HostedAiLoading } from './HostedAiLoading';
 
 interface ExchangePrompt { name: string; units: number; amount: number; currency: string }
+const AI_AUTH_COPY = {
+  eyebrow: 'PLATFORM AUTHORIZATION',
+  title: 'AI 场景授权',
+  applicant: 'Funloom 平台',
+  scene: '当前游戏',
+  billing: '按量付费 KK 币',
+  description: '授权后，你可以继续使用本游戏中的 AI 功能。每次调用将按实际用量计费。',
+  cancel: '暂不授权',
+  confirm: '允许并继续',
+} as const;
 
 export function useHostedGameActions(runtime: HostedRuntime | null) {
   const [rechargeOpen, setRechargeOpen] = useState(false);
   const [exchange, setExchange] = useState<ExchangePrompt | null>(null);
+  const [aiAuthorizationOpen, setAiAuthorizationOpen] = useState(false);
   const pendingUi = useRef<{ resolve: (accepted: boolean) => void; reject: (error: unknown) => void } | null>(null);
   const alive = useRef(true);
   const rechargeGeneration = useRef(0);
+  const aiBusy = useRef(false);
+  const [aiLoading, setAiLoading] = useState(false);
   const isCurrent = useCallback(() => alive.current && !!runtime && String(useAuthStore.getState().user?.user.userId || '') === String(runtime.user.id), [runtime]);
   const call = useCallback(async (method: string, payload: unknown, requestId: string, signal: AbortSignal) => {
     if (!runtime || !isCurrent()) throw new HostedError('SESSION_EXPIRED', 'The active account or game changed.');
@@ -40,7 +56,7 @@ export function useHostedGameActions(runtime: HostedRuntime | null) {
   const requestUi = useCallback((signal: AbortSignal, show: () => void) => new Promise<boolean>((resolve, reject) => {
     if (pendingUi.current) { reject(new HostedError('HOST_BUSY', 'Another platform confirmation is already open.')); return; }
     if (signal.aborted) { reject(new HostedError('REQUEST_ABORTED', 'The request was canceled.')); return; }
-    const clear = () => { rechargeGeneration.current++; signal.removeEventListener('abort', abort); pendingUi.current = null; setRechargeOpen(false); setExchange(null); };
+    const clear = () => { rechargeGeneration.current++; signal.removeEventListener('abort', abort); pendingUi.current = null; setRechargeOpen(false); setExchange(null); setAiAuthorizationOpen(false); };
     const abort = () => { clear(); reject(new HostedError('REQUEST_ABORTED', 'The platform dialog was closed.')); };
     pendingUi.current = { resolve: accepted => { clear(); resolve(accepted); }, reject: error => { clear(); reject(error); } };
     signal.addEventListener('abort', abort, { once: true });
@@ -80,9 +96,45 @@ export function useHostedGameActions(runtime: HostedRuntime | null) {
       }
       return call(method, { ...payload, expectedPrice: item.price, expectedQuantity: item.quantity }, requestId, signal);
     }
+    if (method === 'ai.chat') {
+      if (aiBusy.current) throw new HostedError('HOST_BUSY', 'Another AI request is already in progress.');
+      aiBusy.current = true;
+      try {
+        return await callWithHostedAiAuthorization({
+          call: () => call(method, payload, requestId, signal),
+          prompt: async () => {
+            setAiLoading(false);
+            try {
+              return await requestUi(signal, () => setAiAuthorizationOpen(true));
+            } catch (error) {
+              if (error instanceof HostedError && error.code === 'REQUEST_ABORTED') {
+                throw new HostedError('AI_AUTH_DECLINED', 'AI authorization was declined.');
+              }
+              throw error;
+            }
+          },
+          grant: async () => {
+            if (!runtime || !isCurrent()) throw new HostedError('SESSION_EXPIRED', 'The active account or game changed.');
+            const response = await authFetch(`${HOST_ADDRESS}/api/hosted/games/${encodeURIComponent(runtime.gameId)}/sessions/${encodeURIComponent(runtime.sessionId)}/ai-authorization`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: '{}',
+              signal,
+            });
+            await readHostedResponse(response);
+          },
+          onRequestStart: () => setAiLoading(true),
+          onRequestEnd: () => setAiLoading(false),
+        });
+      } finally {
+        aiBusy.current = false;
+        setAiLoading(false);
+      }
+    }
     return call(method, payload, requestId, signal);
   }, [call, requestUi, runtime, saveCall]);
   const ui = <>
+    {aiLoading && <HostedAiLoading />}
     <Modal
       title={(
         <div className={styles.modalTitle}>
@@ -143,6 +195,56 @@ export function useHostedGameActions(runtime: HostedRuntime | null) {
         if (response.data.code === 200 && response.data.data) return response.data.data;
         throw new Error(response.data.message || 'Unable to create recharge order');
       }} />
+    <Modal
+      title={(
+        <div className={aiAuthStyles.modalTitle}>
+          <div className={aiAuthStyles.titleIcon} aria-hidden="true">
+            <ShieldCheck size={18} strokeWidth={2.2} />
+          </div>
+          <div>
+            <span className={aiAuthStyles.titleEyebrow}>{AI_AUTH_COPY.eyebrow}</span>
+            <span className={aiAuthStyles.titleText}>{AI_AUTH_COPY.title}</span>
+          </div>
+        </div>
+      )}
+      open={aiAuthorizationOpen}
+      centered
+      width={440}
+      rootClassName={aiAuthStyles.authorizationModal}
+      footer={(
+        <div className={aiAuthStyles.modalFooter}>
+          <button type="button" className={aiAuthStyles.cancelButton} onClick={() => pendingUi.current?.resolve(false)}>
+            {AI_AUTH_COPY.cancel}
+          </button>
+          <button type="button" className={aiAuthStyles.confirmButton} onClick={() => pendingUi.current?.resolve(true)}>
+            {AI_AUTH_COPY.confirm}
+          </button>
+        </div>
+      )}
+      onCancel={() => pendingUi.current?.resolve(false)}
+    >
+      <div className={aiAuthStyles.authorizationBody}>
+        <p className={aiAuthStyles.description}>{AI_AUTH_COPY.description}</p>
+        <div className={aiAuthStyles.permissionList}>
+          <div className={aiAuthStyles.permissionRow}>
+            <Bot size={18} strokeWidth={2} aria-hidden="true" />
+            <span>申请方</span>
+            <strong>{AI_AUTH_COPY.applicant}</strong>
+          </div>
+          <div className={aiAuthStyles.permissionRow}>
+            <Bot size={18} strokeWidth={2} aria-hidden="true" />
+            <span>AI 场景</span>
+            <strong>{AI_AUTH_COPY.scene}</strong>
+          </div>
+          <div className={aiAuthStyles.permissionRow}>
+            <Coins size={18} strokeWidth={2} aria-hidden="true" />
+            <span>计费方式</span>
+            <strong>{AI_AUTH_COPY.billing}</strong>
+          </div>
+        </div>
+        <p className={aiAuthStyles.note}>你可以选择不授权；拒绝后本次 AI 请求将无法继续。</p>
+      </div>
+    </Modal>
   </>;
   return { execute, ui };
 }

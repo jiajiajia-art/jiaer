@@ -1,4 +1,4 @@
-import { Button, Input, InputNumber, Switch, Tooltip } from 'antd';
+import { Button, Input, InputNumber, Select, Switch, Tooltip } from 'antd';
 import { HelpCircle, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { HostedConfig, HostedItem, HostedScene } from '../../api/hostedGameApi';
@@ -51,7 +51,11 @@ export default function HostedCapabilitiesForm({ value, onChange, disabled, save
         <div className={styles.twoColumns}>
           <IdentifierField label="sceneCode" value={scene.sceneCode} all={value.ai.scenes.map(row => row.sceneCode)} example={t('hostedCapabilities.sceneCodePlaceholder')} help={t('hostedCapabilities.sceneCodeHelp')} disabled={disabled} onChange={sceneCode => updateScene(index, { sceneCode })} />
           <label className={styles.field}><span>{t('hostedCapabilities.sceneNameLabel')} <FieldHelp label={t('hostedCapabilities.sceneNameLabel')} help={t('hostedCapabilities.sceneNameHelp')} /></span><Input value={scene.name} placeholder={t('hostedCapabilities.sceneNamePlaceholder')} disabled={disabled} onChange={event => updateScene(index, { name: event.target.value })} /></label>
-          <div className={styles.field}><span>{t('hostedCapabilities.modelIdLabel')} <span className={styles.requiredMark} aria-hidden="true">*</span> <FieldHelp label={t('hostedCapabilities.modelIdLabel')} help={t('hostedCapabilities.modelIdHelp')} /></span><HostedModelSelect value={scene.model} disabled={disabled} onChange={model => updateScene(index, { model })} /></div>
+          <label className={styles.field}><span>AI 类型</span><Select aria-label={`AI 类型 ${index + 1}`} value={scene.modality || 'chat'} disabled={disabled} options={[{ value: 'chat', label: '生文' }, { value: 'image', label: '生图' }]} onChange={value => {
+            const modality = value as 'chat' | 'image';
+            updateScene(index, { modality, model: modality === 'chat' ? '' : undefined, modelCatalogId: undefined });
+          }} /></label>
+          <div className={styles.field}><span>{scene.modality === 'image' ? '生图模型' : t('hostedCapabilities.modelIdLabel')} <span className={styles.requiredMark} aria-hidden="true">*</span> <FieldHelp label={t('hostedCapabilities.modelIdLabel')} help={t('hostedCapabilities.modelIdHelp')} /></span><HostedModelSelect capability={scene.modality === 'image' ? 'image' : 'text'} value={scene.modality === 'image' ? scene.modelCatalogId ?? '' : scene.model || ''} disabled={disabled} onChange={model => updateScene(index, scene.modality === 'image' ? { modelCatalogId: model.catalogId } : { model: model.modelId })} /></div>
         </div>
       </fieldset>;
       })}

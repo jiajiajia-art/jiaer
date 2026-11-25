@@ -34,10 +34,10 @@ export default function HostedGames() {
             <article className={`${styles.modeCard} ${styles.modeCardPlain}`}>
               <div className={styles.modeCardHeading}>
                 <div className={styles.modeIcon}><Upload size={22} aria-hidden="true" /></div>
-                <div className={styles.modeCardTitle}><h2>普通自定义模式</h2><span className={styles.modeBadge}>直接上传</span></div>
+                <div className={styles.modeCardTitle}><h2>普通自定义游戏</h2><span className={styles.modeBadge}>直接上传</span></div>
               </div>
               <div className={styles.modeCardBody}>
-                <ul><li>适合轻量 H5 页面游戏</li><li>可上传前端文件并直接游玩</li><li>需要 HTML、CSS、JavaScript、JSON 或素材文件，无需 SDK</li></ul>
+                <ul><li>适合轻量 H5 页面游戏</li><li>可上传前端文件并直接游玩</li><li>无需接入 Funloom-SDK 提供额外能力</li></ul>
               </div>
               <button type="button" className={styles.modeAction} onClick={() => navigate('/developer/ordinary-games')}>管理普通自定义游戏 <ArrowRight size={16} aria-hidden="true" /></button>
             </article>
@@ -48,7 +48,7 @@ export default function HostedGames() {
                 <div className={styles.modeCardTitle}><h2>高级自定义游戏</h2><span className={styles.modeBadge}>SDK 2.0</span></div>
               </div>
               <div className={styles.modeCardBody}>
-                <ul><li>适合希望快速接入平台能力的前端游戏</li><li>可使用登录、云存档、AI、道具与充值</li><li>需要前端资源、SDK 2.0 和游戏 AppID</li></ul>
+                <ul><li>适合需要平台能力拓展的 H5 小游戏</li><li>可使用登录、云存档、AI、道具与充值</li><li>需要前端资源、SDK 2.0 和游戏 AppID</li></ul>
               </div>
               <button type="button" className={`${styles.modeAction} ${styles.modeActionPrimary}`} onClick={() => navigate('/developer/hosted-games/manage')}>管理高级自定义游戏 <ArrowRight size={16} aria-hidden="true" /></button>
             </article>
@@ -56,7 +56,7 @@ export default function HostedGames() {
             <article className={`${styles.modeCard} ${styles.modeCardExternal}`}>
               <div className={styles.modeCardHeading}>
                 <div className={styles.modeIcon}><Gamepad2 size={22} aria-hidden="true" /></div>
-                <div className={styles.modeCardTitle}><h2>外部游戏</h2><span className={styles.modeBadge}>SDK 1.0</span></div>
+                <div className={styles.modeCardTitle}><h2>外部自定义游戏</h2><span className={styles.modeBadge}>SDK 1.0</span></div>
               </div>
               <div className={styles.modeCardBody}>
                 <ul><li>适合已有前后端与域名的独立游戏</li><li>可接入 Funloom 登录、AI、道具与充值</li><li>需要自有服务器、SDK 1.0 和服务端凭证</li></ul>

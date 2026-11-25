@@ -16,13 +16,15 @@ export interface HostedGameSummary {
 }
 
 export type HostedAudience = 'male' | 'female' | 'all';
-export interface HostedTextModel { modelId: string; displayName: string }
+export interface HostedModel { catalogId: number; modelId: string; displayName: string; capability: 'text' | 'image' }
 
 export interface HostedScene {
   sceneCode: string;
   name: string;
   enabled: boolean;
-  model: string;
+  modality?: 'chat' | 'image';
+  model?: string;
+  modelCatalogId?: number;
   maxOutputTokens: number;
 }
 
@@ -82,7 +84,7 @@ export interface HostedApiEnvelope<T> {
 const hostedResponseStatus = (status: number) => (status >= 200 && status < 300) || status === 403;
 
 const hostedGameApi = {
-  models: (signal?: AbortSignal) => api.get<HostedApiEnvelope<HostedTextModel[]>>('/hosted/models', { signal, validateStatus: hostedResponseStatus }),
+  models: (capability: 'text' | 'image' = 'text', signal?: AbortSignal) => api.get<HostedApiEnvelope<HostedModel[]>>('/hosted/models', { params: { capability }, signal, validateStatus: hostedResponseStatus }),
   list: (signal?: AbortSignal, kind: 'advanced' | 'ordinary' = 'advanced', offset = 0) => api.get<HostedApiEnvelope<HostedGameSummary[]>>('/hosted/games', { params: { kind, offset }, signal, validateStatus: hostedResponseStatus }),
   create: (data: { requestId: string; title: string; audienceType?: HostedAudience; tagIds?: number[] }) =>
     api.post<HostedApiEnvelope<{ appId: string }>>('/hosted/games', data, { validateStatus: hostedResponseStatus }),

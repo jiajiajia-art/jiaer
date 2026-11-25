@@ -40,6 +40,8 @@ test('buildViteDevProxy_cn-test应rewrite到cn-test-api', () => {
   const p = buildViteDevProxy(getDevApiPreset('cn-test'));
   assert.equal(p['/api'].target, 'https://kurangames.cn');
   assert.equal(p['/api'].rewrite('/api/health'), '/cn-test-api/api/health');
+  assert.equal(p['/openapi'].target, 'https://kurangames.cn');
+  assert.equal(p['/openapi'].rewrite('/openapi/v1/health'), '/cn-test-api/openapi/v1/health');
 });
 
 test('buildViteDevProxy_须代理uploads与avatar避免本地404', () => {
@@ -57,6 +59,8 @@ test('buildViteDevProxy_同事子域同源api无prefix', () => {
     const p = buildViteDevProxy(getDevApiPreset(key));
     assert.match(p['/api'].target, /kurangames\.cn$/);
     assert.equal(p['/api'].rewrite, undefined);
+    assert.match(p['/openapi'].target, /kurangames\.cn$/);
+    assert.equal(p['/openapi'].rewrite, undefined);
   }
 });
 

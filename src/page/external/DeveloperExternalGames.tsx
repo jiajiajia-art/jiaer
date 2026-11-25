@@ -4,6 +4,7 @@ import {
   MdAutoAwesome,
   MdContentCopy,
   MdDiamond,
+  MdEdit,
   MdExpandLess,
   MdExpandMore,
   MdPeople,
@@ -41,10 +42,12 @@ import {
   type ExternalDeveloperFunloomUser,
   type ExternalDeveloperApp,
   type ExternalDeveloperAppUserLink,
+  type ExternalDeveloperAiModel,
 } from '../../api/externalSdkApi';
 import { getApiErrorMessage } from '../../utils/error';
 import styles from './DeveloperExternalGames.module.css';
 import workspace from '../DeveloperWorkspace.module.css';
+import ExternalAppConfigEditor, { buildIntegrationInfoText } from './ExternalAppConfigEditor';
 
 function formatDate(value?: string) {
   if (!value) return '-';
@@ -201,6 +204,11 @@ export default function DeveloperExternalGames() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<CreateDeveloperAppResponse | null>(null);
+  const [textModels, setTextModels] = useState<ExternalDeveloperAiModel[]>([]);
+  const [imageModels, setImageModels] = useState<ExternalDeveloperAiModel[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(true);
+  const [editingAppId, setEditingAppId] = useState<string | null>(null);
+  const [copyingAppId, setCopyingAppId] = useState<string | null>(null);
   const [expandedAppId, setExpandedAppId] = useState<string | null>(null);
   const [expandedSection, setExpandedSection] = useState<DeveloperDataSection>('userLinks');
   const [linksByApp, setLinksByApp] = useState<Record<string, UserLinksState>>({});
@@ -230,6 +238,26 @@ export default function DeveloperExternalGames() {
     void loadApps();
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    setModelsLoading(true);
+    Promise.all([
+      externalSdkApi.listDeveloperAiModels('text'),
+      externalSdkApi.listDeveloperAiModels('image'),
+    ]).then(([textResponse, imageResponse]) => {
+      if (!active) return;
+      setTextModels(textResponse.data.data?.models ?? []);
+      setImageModels(imageResponse.data.data?.models ?? []);
+    }).catch(() => {
+      if (active) toast.error('AI 模型列表加载失败，稍后可刷新页面重试');
+    }).finally(() => {
+      if (active) setModelsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleCreate = async () => {
     const appName = name.trim();
     if (!appName) {
@@ -254,6 +282,20 @@ export default function DeveloperExternalGames() {
     } finally {
       setCreating(false);
     }
+  };
+
+  const handleSaveAppConfig = async (
+    appId: string,
+    config: {
+      capabilities: string[];
+      aiScenes: NonNullable<ExternalDeveloperApp['aiScenes']>;
+      items: NonNullable<ExternalDeveloperApp['items']>;
+    },
+  ) => {
+    const response = await externalSdkApi.updateDeveloperApp(appId, config);
+    const updatedApp = response.data.data.app;
+    setApps((prev) => prev.map((item) => (item.appId === appId ? updatedApp : item)));
+    toast.success('当前外部游戏的平台配置已保存');
   };
 
   const loadUserLinks = async (appId: string) => {
@@ -511,12 +553,18 @@ export default function DeveloperExternalGames() {
     }
   };
 
-  const copyText = async (label: string, value: string) => {
+  const handleCopyIntegrationInfo = async (app: ExternalDeveloperApp) => {
+    setCopyingAppId(app.appId);
     try {
-      await copyTextToClipboard(value);
-      toast.success(`${label}已复制`);
-    } catch {
-      toast.error('复制失败，请手动复制');
+      const createdSecret = created?.app.appId === app.appId ? created.appSecret : null;
+      const appSecret = createdSecret
+        ?? (await externalSdkApi.getDeveloperAppSecret(app.appId)).data.data.appSecret;
+      await copyTextToClipboard(buildIntegrationInfoText(app, appSecret));
+      toast.success('接入信息已复制');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, '复制接入信息失败，请先在编辑配置中绑定原密钥。'));
+    } finally {
+      setCopyingAppId(null);
     }
   };
 
@@ -645,8 +693,8 @@ export default function DeveloperExternalGames() {
         <div className={styles.contentGrid}>
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
-              <h2>创建外部游戏</h2>
-              <p>只需要填写游戏基础信息，授权回调等接入地址会按正式端默认规则生成。</p>
+              <h2>创建外部自定义游戏</h2>
+              <p>先创建游戏并获取接入凭据，再为当前游戏配置平台能力、AI 场景和道具规则。</p>
             </div>
 
             <div className={styles.createForm}>
@@ -662,7 +710,9 @@ export default function DeveloperExternalGames() {
 
               {created ? (
                 <div className={styles.createdSecret}>
-                  <p>密钥只展示这一次，请复制到你的服务端或 Cloudflare secret。</p>
+                  <p><strong>FUNLOOM_APP_ID</strong>：外部游戏的应用标识，可用于前端公开配置或服务端识别应用。</p>
+                  <p><strong>FUNLOOM_APP_SECRET</strong>：服务端调用凭据，用于换取访问令牌并调用钱包、充值、AI 等受保护能力。</p>
+                  <p>请妥善保存接入配置；<strong>FUNLOOM_APP_SECRET</strong> 后续可由当前游戏所有者在配置页再次复制，但只能放在后端环境变量或 Secret 管理器中，不能放进浏览器、前端环境变量或 Git。</p>
                   <div className={styles.secretLine}>
                     <span>FUNLOOM_APP_ID</span>
                     <code>{created.app.appId}</code>
@@ -671,17 +721,9 @@ export default function DeveloperExternalGames() {
                     <span>FUNLOOM_APP_SECRET</span>
                     <code>{created.appSecret}</code>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.copyButton}
-                    onClick={() => void copyText('接入配置', `FUNLOOM_APP_ID=${created.app.appId}\nFUNLOOM_APP_SECRET=${created.appSecret}`)}
-                  >
-                    <MdContentCopy />
-                    复制接入配置
-                  </button>
                 </div>
               ) : (
-                <p className={styles.notice}>创建后会显示一次密钥；之后页面只展示应用信息和该游戏自己的接入数据。</p>
+                <p className={styles.notice}>创建后会显示密钥，后续也可在“编辑配置”中复制当前接入信息；平台能力和 AI、道具配置同样在对应游戏中设置。</p>
               )}
 
               {error ? <p className={styles.error}>{error}</p> : null}
@@ -716,10 +758,37 @@ export default function DeveloperExternalGames() {
                 return (
                   <article key={app.appId} className={styles.appCard}>
                     <div className={styles.appCardHeader}>
-                      <h3 className={styles.appName}>{app.name}</h3>
-                      <span className={styles.statusPill} data-status={app.status || 'active'}>
-                        {app.status === 'inactive' ? '停用' : '启用'}
-                      </span>
+                      <div className={styles.appCardTitle}>
+                        <h3 className={styles.appName}>{app.name}</h3>
+                        <button
+                          type="button"
+                          className={styles.miniButton}
+                          onClick={() => void handleCopyIntegrationInfo(app)}
+                          disabled={copyingAppId === app.appId || (
+                            created?.app.appId !== app.appId && !app.secretAvailable
+                          )}
+                          title={app.secretAvailable || created?.app.appId === app.appId
+                            ? '复制此游戏当前已保存的接入信息'
+                            : '请先在编辑配置中绑定原 App Secret'}
+                        >
+                          <MdContentCopy />
+                          {copyingAppId === app.appId ? '复制中...' : '复制接入信息'}
+                        </button>
+                      </div>
+                      <div className={styles.appCardActions}>
+                        <button
+                          type="button"
+                          className={styles.miniButton}
+                          onClick={() => setEditingAppId((current) => (current === app.appId ? null : app.appId))}
+                          aria-expanded={editingAppId === app.appId}
+                        >
+                          <MdEdit />
+                          {editingAppId === app.appId ? '关闭编辑' : '编辑配置'}
+                        </button>
+                        <span className={styles.statusPill} data-status={app.status || 'active'}>
+                          {app.status === 'inactive' ? '停用' : '启用'}
+                        </span>
+                      </div>
                     </div>
 
                     <div className={styles.metaGrid}>
@@ -732,6 +801,20 @@ export default function DeveloperExternalGames() {
                         <strong>{formatDate(app.createdAt)}</strong>
                       </div>
                     </div>
+
+                    {editingAppId === app.appId ? (
+                      <ExternalAppConfigEditor
+                        app={app}
+                        textModels={textModels}
+                        imageModels={imageModels}
+                        modelsLoading={modelsLoading}
+                        onSave={(config) => handleSaveAppConfig(app.appId, config)}
+                        onSecretAvailable={() => setApps((prev) => prev.map((item) => (
+                          item.appId === app.appId ? { ...item, secretAvailable: true } : item
+                        )))}
+                        onCancel={() => setEditingAppId(null)}
+                      />
+                    ) : null}
 
                     <div className={styles.dataLinks} aria-label="外部游戏数据">
                       <button
