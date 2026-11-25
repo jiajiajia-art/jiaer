@@ -24,8 +24,8 @@ export function SectionHead({ code, cn, hint, right }: { code?: string; cn: stri
 const ModalDepth = createContext(0);
 
 /* 所有弹窗共用 .ui-dialog：宽 min(1000px, 100vw-24px)、max-width 1000px，高度随内容，过高才封顶滚动
- * footer：钉在框底、不进滚动区；panelClassName：如建角向导 ui-dialog-create（85vw，高度随内容、最高 85dvh） */
-export function Modal({ title, onClose, children, footer, panelClassName, heavyBackdrop, locked = false, titleIcon }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; panelClassName?: string; heavyBackdrop?: boolean; /** 必须点内容里的按钮才能离开：遮罩、Esc、关闭钮都不收起 */ locked?: boolean; /** 标题左侧图标；传 false 隐藏，不传仍用默认星标 */ titleIcon?: ReactNode | false }) {
+ * footer：钉在框底、不进滚动区；panelClassName：如建角向导 ui-dialog-create（85vw 居中弹窗） */
+export function Modal({ title, onClose, children, footer, panelClassName, overlayClassName, heavyBackdrop, locked = false, hideHead = false, titleIcon, titleAction }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; panelClassName?: string; /** 功能注释：遮罩额外 class（如建角预览顶对齐，避免 chrome 下大块空白） */ overlayClassName?: string; heavyBackdrop?: boolean; /** 必须点内容里的按钮才能离开：遮罩、Esc、关闭钮都不收起 */ locked?: boolean; /** 功能注释：隐藏顶栏标题（建角向导贴顶时不再重复「路径·人设」） */ hideHead?: boolean; /** 标题左侧图标；传 false 隐藏，不传仍用默认星标 */ titleIcon?: ReactNode | false; /** 标题行右侧操作（如建角「随机」） */ titleAction?: ReactNode }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const lockedRef = useRef(locked);
@@ -62,31 +62,36 @@ export function Modal({ title, onClose, children, footer, panelClassName, heavyB
   if (!portalRoot) return null;
   return createPortal(
     <ModalDepth.Provider value={depth + 1}>
-    <div className={`ui-overlay ui-overlay-modal z-50 ${heavyBackdrop ? "ui-overlay-heavy" : ""}`} style={{ zIndex: 50 + depth * 10 }} onClick={locked ? undefined : onClose}>
+    <div className={`ui-overlay ui-overlay-modal z-50 ${heavyBackdrop ? "ui-overlay-heavy" : ""}${overlayClassName ? ` ${overlayClassName}` : ""}`} style={{ zIndex: 50 + depth * 10 }} onClick={locked ? undefined : onClose}>
       <div
         ref={sheetRef}
-        className={`ui-sheet modal-sheet ui-dialog${panelClassName ? ` ${panelClassName}` : ""}`}
+        className={`ui-sheet modal-sheet ui-dialog${panelClassName ? ` ${panelClassName}` : ""}${hideHead ? " ui-dialog--nohead" : ""}`}
         onClick={(e) => e.stopPropagation()}
         role={locked ? "alertdialog" : "dialog"}
         aria-modal="true"
         aria-label={title}
       >
-        <div className="ui-sheet-head-bar z-10 rounded-t-[var(--radius-ui-lg)]">
-          <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5 sm:px-5">
-            <h3 className="ui-title flex min-w-0 items-center gap-2 truncate sm:text-[17px]">
-              {titleIcon === false ? null : (titleIcon ?? <span aria-hidden className="ui-dialog-brand-icon" style={{ backgroundImage: `url("${import.meta.env.BASE_URL}data/assets/LOGO.png")` }} />)}
-              {title}
-            </h3>
-            {locked ? null : (
-              <div className="flex shrink-0 items-center gap-1">
-                <button onClick={onClose} aria-label="关闭" className="ui-icon-btn">
-                  <IconClose />
-                </button>
-              </div>
-            )}
+        {!hideHead ? (
+          <div className="ui-sheet-head-bar z-10 rounded-t-[var(--radius-ui-lg)]">
+            <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5 sm:px-5">
+              <h3 className="ui-title flex min-w-0 items-center gap-2 truncate sm:text-[17px]">
+                {titleIcon === false ? null : (titleIcon ?? <span aria-hidden className="ui-dialog-brand-icon" style={{ backgroundImage: `url("${import.meta.env.BASE_URL}data/assets/LOGO.png")` }} />)}
+                {title}
+              </h3>
+              {(titleAction || !locked) ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {titleAction}
+                  {locked ? null : (
+                    <button onClick={onClose} aria-label="关闭" className="ui-icon-btn">
+                      <IconClose />
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>
-        </div>
-        <div className="ui-dialog-body px-4 pb-5 pt-2.5 sm:px-5">{children}</div>
+        ) : null}
+        <div className={`ui-dialog-body px-4 pb-5 sm:px-5 ${hideHead ? "pt-2.5" : "pt-2.5"}`}>{children}</div>
         {footer}
       </div>
     </div>

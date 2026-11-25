@@ -24,9 +24,11 @@
     align-items: stretch;
     gap: 0;
     margin-inline: -1rem;
-    padding: 0.2rem 1rem 0.85rem;
+    /* 功能注释：顶部留白，避免立绘头顶被轨道裁切，悬停上浮也不挡 */
+    padding: 0.55rem 1rem 0.85rem;
     scroll-padding-inline: 1rem;
     overflow-x: auto;
+    overflow-y: hidden;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
 }
@@ -41,7 +43,7 @@
  */
 .card {
     --card-w: 7.75rem;
-    --card-h: 15.2rem;
+    --card-h: 15.6rem;
     --card-skew: 8%;
     /* 8% 斜切约 0.62rem，重叠 1.05rem，视觉上只留一条细缝 */
     --card-overlap: 1.05rem;
@@ -49,7 +51,7 @@
     flex: 0 0 var(--card-w);
     width: var(--card-w);
     height: var(--card-h);
-    aspect-ratio: 1 / 1.96;
+    aspect-ratio: 1 / 2.01;
     margin-right: calc(var(--card-overlap) * -1);
     scroll-snap-align: start;
     scroll-snap-stop: always;
@@ -125,7 +127,8 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center 18%;
+    /* 功能注释：优先保住头顶与脸部，禁止再把人物裁成无头半身 */
+    object-position: center top;
     display: block;
 }
 
@@ -203,14 +206,14 @@
 @media (min-width: 769px) {
     .rail {
         margin-inline: 0;
-        padding-inline: 0;
+        padding: 0.65rem 0 0.85rem;
         scroll-padding-inline: 0;
         gap: 0;
     }
 
     .card {
         --card-w: 8.8rem;
-        --card-h: 17.2rem;
+        --card-h: 17.6rem;
         --card-overlap: 1.2rem;
     }
 
@@ -222,14 +225,14 @@
 @media (max-width: 480px) {
     .rail {
         margin-inline: -0.875rem;
-        padding-inline: 0.875rem;
+        padding: 0.5rem 0.875rem 0.85rem;
         scroll-padding-inline: 0.875rem;
         gap: 0;
     }
 
     .card {
         --card-w: 7.1rem;
-        --card-h: 14rem;
+        --card-h: 14.4rem;
         --card-overlap: 0.95rem;
     }
 

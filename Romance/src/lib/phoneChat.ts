@@ -15,6 +15,7 @@ import { gameMinutes, gameTimeLabel, type ChatMsg } from "../game/phone";
 import { MOOD_LABELS } from "../game/data";
 import { ageLabel } from "./npcIdentity";
 import { giftInText, giftRule, groupGiftRule, parseGift, promisedGift, type Gift } from "./chatMoney";
+import { parseChatInvite, type ChatInvite } from "../game/storyAppts";
 
 export type ChatReply = {
   bubbles: string[]; // 1~5 句气泡；空数组表示「已读不回」
@@ -33,6 +34,8 @@ export type ChatReply = {
   accept_money?: boolean; // 主角给的红包 / 转账：true 收下，false 不收退回；没表态为 undefined
   gift?: Gift; // TA 这次当场发给主角的红包 / 转账（金额由 chatMoney.giftCard 校正）
   pat_suffix?: string;
+  /** 双方敲定线下见面/活动时填写；玩家可确认加入赴约日程 */
+  invite?: ChatInvite;
 };
 /* 私聊附加上下文：money = 主角给 TA、TA 还没收的那笔钱（如「红包 ¥88（恭喜发财）」） */
 export type ChatOpts = { money?: string; stickers?: string[] };
@@ -182,10 +185,12 @@ ${pat ? "2.4 拍一拍是非文字互动。可以接上刚聊的话题、用你�
   "self_event": "（可空）你自己最近发生的一件生活小事，会记进你的近况",
   "pat_suffix": "",
   "accept_money": null,
-  "gift": null
+  "gift": null,
+  "invite": null
 }
 说明：bubbles 里只能放你亲手打出来发给主角的字，第一人称；禁止写旁白、动作、状态（如"（已读不回）""林宜看了一眼没回"），也不要用括号。read_only=true 表示这次已读不回（bubbles 留空数组）；busy=true 表示你在忙、稍后才看（bubbles 可留空或只回一句敷衍）；rel_delta 取 -3~5 的小幅整数；stress_delta 是这次聊天让主角压力的变化（暖聊为负、争执为正，-8~8）。
 accept_money 只在主角给你发了还没收的红包 / 转账时填 true 或 false，平时为 null；gift 是你这次当场发给主角的红包或转账（规则见上面的金钱说明），不发就是 null。
+invite：仅当本轮双方已经敲定线下见面/约会/聚餐等（时间或地点至少一个说清，且你或主角明确答应）时填写 {"accepted":true,"when":"明天晚上","place":"咖啡馆","what":"吃饭"}；只是提议、还在商量、被拒绝、改期未定 → 一律 null。when 尽量写相对时间（明天/本周六/后天三点）。
 love_delta 是这次聊天后你对主角爱慕（私下心动）的变化，取 -2~3 的整数：只有真被撩到、被打动、暧昧升温（正）或失望、受伤、被冒犯（负）时才给，普通寒暄、聊正事一律为 0；现在毫无心动的人被真正打动时也可以 +1 开始在意；你是主角的家人或不可攻略时恒为 0。
 emotion 必须从以下英文 id 中选一个，代表你此刻真实情绪：${Object.entries(EMOTIONS).map(([k, v]) => `${k}=${v.label}（${v.hint}）`).join("，")}。
 内心 OS 不是每轮标配。os_on 默认 false，inner_os 留空字符串。只有这一轮真的转成内心 OS 才把 os_on 设为 true，并用第一人称写一句 inner_os：嘴上发出来的和心里想的不是一回事（欲言又止、口是心非、吃醋傲娇却嘴硬、暗爽、占有欲、委屈没说出口）。把刚发出的几条换个说法再写一遍、补充日程、解释自己为什么这么回，都不是内心 OS，os_on 必须为 false。已读不回同样默认 false，只有沉默本身藏着另一层没说出口的意思才设 true。`;
@@ -243,6 +248,7 @@ function safeParse(raw: string): ChatReply {
       pat_suffix: typeof o.pat_suffix === "string" ? Array.from(o.pat_suffix.replace(/\s+/g, " ").trim()).slice(0, 18).join("") : undefined,
       accept_money: boolOf(o.accept_money),
       gift: parseGift(o.gift),
+      invite: parseChatInvite(o.invite),
     };
   }
   // 兜底：JSON 残缺（如被截断）时先从里面捞出 bubbles 的字符串，绝不把 JSON 残片当消息发出去；

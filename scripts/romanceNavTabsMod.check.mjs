@@ -27,6 +27,13 @@ test('NavTabsModEditor_应置顶实机同款预览并支持拖拽与显隐', () 
   assert.match(ed, /NAV_MAX_LABEL/);
   assert.match(ed, /navConfigWarnings/);
   assert.match(ed, /点页签看选中态/);
+  assert.match(ed, /＋ 添加页签/);
+  assert.match(ed, /添加底栏页签/);
+  // 添加页签不触发玩法开关，空列表显示简短提示。
+  assert.doesNotMatch(ed, /FEATURE_TAB_UNLOCK/);
+  assert.doesNotMatch(ed, /将打开功能开关并添加到栏/);
+  assert.match(ed, /暂无可添加的页签。/);
+  assert.doesNotMatch(ed, /底栏只能编排已有牌位/);
   // 预览区块须排在可拖拽列表（cursor-grab）之前
   const previewIdx = ed.indexOf('底栏实时预览');
   const listIdx = ed.indexOf('cursor-grab');
@@ -35,6 +42,8 @@ test('NavTabsModEditor_应置顶实机同款预览并支持拖拽与显隐', () 
 
 test('navTabsConfig_解析与警告契约', async () => {
   const mod = await import(pathToFileURL(join(romance, 'lib/navTabsConfig.ts')).href);
+  assert.deepEqual(mod.navSizesFor(4), [4, 6, 8]);
+  assert.deepEqual(mod.navSizesFor(2), [4, 6, 8]);
   const pool = mod.buildNavPool({ industryTab: true, phone: true, imageCrisis: true });
   assert.ok(pool.some((p) => p.id === 'home'));
   assert.ok(pool.some((p) => p.id === 'phone'));
@@ -43,10 +52,12 @@ test('navTabsConfig_解析与警告契约', async () => {
     { id: 'home', on: true },
     { id: 'phone', label: '灵犀', on: true },
     { id: 'actions', on: false },
-  ], 4);
+    { id: 'npc', on: false },
+  ], 6);
   assert.equal(slots[0].id, 'home');
   assert.ok(slots.some((s) => s.id === 'phone' && s.label === '灵犀'));
-  assert.ok(!slots.some((s) => s.id === 'actions'));
+  assert.ok(!slots.some((s) => s.id === 'actions'), 'DIY 隐藏的事业不得被补位顶回');
+  assert.ok(!slots.some((s) => s.id === 'npc'), 'DIY 隐藏的人物不得被补位顶回');
 
   assert.ok(!pool.some((p) => p.id === 'sim' || p.id === 'quest'), '档案/支线不得进底栏池');
   const warns = mod.navConfigWarnings(

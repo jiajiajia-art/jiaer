@@ -31,7 +31,7 @@ test('SidelinesEditor_默认折叠且空态提示不手写生成', () => {
   assert.match(ed, /默认折起/);
   assert.match(ed, /aria-expanded=\{open\}/);
   assert.match(ed, /IconChevronDown|IconChevronUp/);
-  assert.match(ed, /生成世界不会自动写支线|点「新建支线」添加/);
+  assert.match(ed, /生成世界不写支线|点区头「＋ 新增」添加|点标题行「＋ 新增」添加/);
   assert.match(ed, /SIDELINES_EMPTY_TEXT/);
 });
 

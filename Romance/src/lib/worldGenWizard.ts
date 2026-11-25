@@ -1,6 +1,6 @@
 /**
- * 创作游戏 · 生成世界向导：第 1 步（名称/设定/引擎/勾选 AI 模组）→ 真实 AI 分模组生成 → 第 2 步完整编辑器。
- * 旧六项「选择生成内容」UI 已取消，改为勾选编辑器模组（WORLD_GEN_EDITOR_STEPS）；开局游玩偏好不在向导。
+ * 创建世界 · 生成向导：第 1 步（作品名称/故事设定/引擎；固定生成完整基础世界）→ AI 分模组生成 → 第 2 步完整编辑器。
+ * 首屏不再暴露模组勾选；扩展玩法只走编辑器「添加玩法」。开局游玩偏好不在向导。
  * 供 WorldGenWizard UI 与单测共用；不依赖 React。
  */
 import { EDITOR_HUB_MENUS } from "./editorHubMenus.ts";
@@ -129,6 +129,19 @@ export type WorldGenEditorStep = {
   /** hub = 游戏编辑器菜单；mod = 模组编辑器细项 */
   source: "hub" | "mod";
 };
+
+/**
+ * 功能注释：向导首屏「将生成的内容」预览（仅展示，不参与扣费勾选）。
+ * 与 DEFAULT_WORLD_GEN_EDITOR_STEP_IDS 对齐：完整基础世界；扩展玩法不在此列。
+ */
+export const WORLD_GEN_BASICS_PREVIEW: readonly { label: string; tip: string }[] = Object.freeze([
+  { label: "人物", tip: "主要角色与关系" },
+  { label: "地点", tip: "关键地点与场景" },
+  { label: "建角", tip: "开局建角字段" },
+  { label: "时间", tip: "日历与推进节奏" },
+  { label: "剧情", tip: "主线与关键事件" },
+  { label: "规则", tip: "世界书与系统提示词" },
+]);
 
 /**
  * 首次 AI 默认只生成「基础世界」模组（地点/人物/势力/建角/开局事件等）。
@@ -290,7 +303,7 @@ const MOD_STEPS: WorldGenEditorStep[] = [
   { id: "bgm", group: "④ 美化", name: "音乐", desc: "内嵌 / 本机 / 链接 · 开局自动播放 · 平台曲目只记 id", contentIds: ["opening"], source: "mod" },
   { id: "audioRefs", group: "④ 美化", name: "作品音频引用", desc: "只引用作品音频库里已有的 id，不打包文件", contentIds: ["opening"], source: "mod" },
   { id: "lookRules", group: "④ 美化", name: "剧情美化", desc: "条件满足时自动切换外观 · 玩家可在美化里关闭", contentIds: ["opening", "mainPlot"], source: "mod" },
-  { id: "navTabs", group: "① 基础", name: "底栏 DIY", desc: "改名 · 排序 · 显隐", contentIds: ["world"], source: "mod" },
+  { id: "navTabs", group: "① 基础", name: "底栏 DIY", desc: "添加页签 · 改名 · 排序 · 显隐", contentIds: ["world"], source: "mod" },
 ];
 
 /** 功能注释：永不进「本次需要 AI 生成」勾选、也不占生成次数的美化细项 */
@@ -503,9 +516,9 @@ export function defaultWorldGenFeatureFlags(): {
   career: false;
   weeklyPaper: false;
   imageCrisis: false;
-  pregnancy: false;
   cars: false;
   transport: false;
+  pregnancy: false;
   phone: true;
   phoneApps: string[];
 } {
@@ -514,9 +527,9 @@ export function defaultWorldGenFeatureFlags(): {
     career: false,
     weeklyPaper: false,
     imageCrisis: false,
-    pregnancy: false,
     cars: false,
     transport: false,
+    pregnancy: false,
     phone: true,
     // 功能注释：仅基础通讯，不含直播/商城/论坛等扩展应用
     phoneApps: ["wechat", "sms", "call", "settings"],

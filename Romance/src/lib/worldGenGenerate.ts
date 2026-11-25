@@ -617,7 +617,6 @@ export const WORLD_GEN_AUTHOR_PROTECTED_KEYS = Object.freeze([
   "weeklyPaper",
   "meals",
   "titles",
-  "pregnancy",
   "phoneAppsCfg",
   "cars",
 ] as const);
@@ -632,7 +631,6 @@ const STEP_OWNED_PROTECTED: Record<string, readonly string[]> = {
   weeklyPaper: ["weeklyPaper"],
   meals: ["meals"],
   titles: ["titles"],
-  pregnancy: ["pregnancy"],
   phoneAppsCfg: ["phoneAppsCfg"],
 };
 
@@ -900,13 +898,15 @@ export function sanitizeWorldGenBatchPatch(
   }
   // 功能注释：开局封面 / 手机应用配置 / 皮肤美化永不交 AI，即使模型顺带写出也整键丢掉
   for (const k of WORLD_GEN_NO_AI_CONTENT_KEYS) delete out[k];
+  // 功能注释：孕育参数由引擎写死，AI 补丁不得写入 pregnancy 槽
+  delete out.pregnancy;
   // 功能注释：C1 世界生成只产世界本体；玩法安装记录只能由作者在编辑器「添加玩法」写入，AI 补丁一律丢弃
   delete out.playModInstalls;
   // 功能注释：本批若全是基础模组，不得把娱乐圈扩展开关偷偷打开
   const allCore = ids.length > 0 && ids.every((id) => isWorldGenCoreStep(id));
   if (allCore && out.features && typeof out.features === "object" && !Array.isArray(out.features)) {
     const f = { ...(out.features as Record<string, unknown>) };
-    for (const flag of ["industryTab", "career", "weeklyPaper", "imageCrisis", "pregnancy", "cars"] as const) {
+    for (const flag of ["industryTab", "career", "weeklyPaper", "imageCrisis", "cars"] as const) {
       if (f[flag] === true) f[flag] = false;
     }
     out.features = f;
@@ -1197,7 +1197,7 @@ const MODULE_FIELD_HINT: Record<string, string> = {
   platformAudioRefs: "platformAudioRefs[]（只写 platform: 前缀的平台曲目 id，可空，勿编造；不要写入 bgm 或 audioRefs）",
   avatars: "avatars{pools?,match?}（不要写 stylePacks 或 publicRandom；官方风格库由创作者在编辑器勾选，性别年龄由前端按人物自动匹配）",
   creation: `customAttrs[]：建议约 2–4 条数值属性（参考 ${WORLD_GEN_CUSTOM_ATTRS_COUNT}），每条必有明确 label（禁止「未命名」/空名）、desc、id/min/max/init；条数可少可多，禁止为凑数补空壳；勿单独生成 fameTiers；不要预填空壳属性。如有势力，写入 creation.startFactions[{id,name}]；禁止生成开局线路。creation.fields / creation.builtin（系统字段固定为姓名/性别/年龄/生日，只能改显示名；creation.fields 仅按作品明确需要生成）`,
-  npcs: `npcs[{id,name,role,kind,home,roam,bio,appearancePrompt?,gender,age,tags?,relation?,affTo?:[{id,value}]（此人对该人物的好感，-100~100，有方向，没有就省略）,metStart?,wxStart?,factionId?}]：建议约 2–6 名（参考 ${WORLD_GEN_NPCS_COUNT}）；每名必须有完整真实姓名 name（禁止「夜班房客」「店员」「厨娘」等身份占位当姓名——身份写到 role 或 bio）、gender、age、bio；name 与身份必须贴合本作品的世界观、地域与时代：中式古风 / 现代中国用中文名（如沈晚晴），西幻 / 中世纪 / 欧美乡村题材用西式名（如 Arthur、艾琳·霍克），日式题材用日式名；改编或同人作品（如星露谷、某部动漫）优先使用原作角色与原作名字，不得混入与原作无关、风格不搭的人物，也不得给西式世界起中文名；另写 appearancePrompt（形象提示词：性别年龄感/发型五官服装，不含关系剧情）；home 必须是同批 rooms 的 id（写成地名时按名对回 id，对不上整批重试，禁止清空 home）；设定里到处走动才标 roam 并列出可出现地点 id；factionId 只能填本作品势力名单 id，无组织则省略；age 为单个整数且须与开局日期同一时代；设定无人物关系时不要写 metStart/wxStart；不要写 summary；不要写 works/代表作除非设定明确是演艺圈`,
+  npcs: `npcs[{id,name,role,kind,home,roam,bio,appearancePrompt?,gender,age,tags?,relation?,affTo?:[{id,value,romantic?}]（此人对该人物：友好 value -100~100、爱慕 romantic 0~100 可省，有方向，没有就省略）,metStart?,wxStart?,factionId?}]：建议约 2–6 名（参考 ${WORLD_GEN_NPCS_COUNT}）；每名必须有完整真实姓名 name（禁止「夜班房客」「店员」「厨娘」等身份占位当姓名——身份写到 role 或 bio）、gender、age、bio；name 与身份必须贴合本作品的世界观、地域与时代：中式古风 / 现代中国用中文名（如沈晚晴），西幻 / 中世纪 / 欧美乡村题材用西式名（如 Arthur、艾琳·霍克），日式题材用日式名；改编或同人作品（如星露谷、某部动漫）优先使用原作角色与原作名字，不得混入与原作无关、风格不搭的人物，也不得给西式世界起中文名；bio 须合并外观、性格、特质与背景写成一篇完整人物描述；另可写 appearancePrompt（短形象提示词：发型五官服装，只供生图，不含关系剧情）；home 必须是同批 rooms 的 id（写成地名时按名对回 id，对不上整批重试，禁止清空 home）；设定里到处走动才标 roam 并列出可出现地点 id；factionId 只能填本作品势力名单 id，无组织则省略；age 为单个整数且须与开局日期同一时代；设定无人物关系时不要写 metStart/wxStart；不要写 summary；不要写 works/代表作除非设定明确是演艺圈`,
   relations: "relations{confess?,wedding?,bridge?:{off?,perDay?},partnerPerks?}（游戏本体，直接写；未写的字段用引擎默认。勿写介绍认识/三人同行/撮合/劝和/挑拨等 bridge.modes 预置）",
   contacts: "contacts{stages:[{id,label,min,tone?}]}（嵌人物上方；禁止写 metrics/卡片数值；禁止 groups/orgs/stage.groups）",
   startResources: "startMoney（非负数字）、moneyLabel（货币名称，如 元/灵石/星币，必填，开局页与局内文案共用）",
@@ -1227,7 +1227,7 @@ const MODULE_FIELD_HINT: Record<string, string> = {
   imageCrisis: "imageCrisis{}",
   weeklyPaper: "weeklyPaper{}",
   meals: "meals[]",
-  pregnancy: "pregnancy{}、features.pregnancy",
+  pregnancy: "（孕育参数由引擎写死，勿输出 pregnancy / features.pregnancy）",
   ext: "ext{}（声明式扩展，可空对象）",
 };
 

@@ -47,6 +47,12 @@ export function ensureBirthday(npc: Npc, day: number): Npc {
   return { ...npc, birthday, agedYear: m >= birthday.m ? y : y - 1 };
 }
 
+/**
+ * 功能注释：历法锚点跳变阈值（开局日丢失掉回娱乐圈 2005 等）。
+ * 推进单位「年」单次最多 12，正常长岁不会一次跨过此阈值。
+ */
+export const AGE_EPOCH_JUMP_YEARS = 20;
+
 /** 日历进入 NPC 生日月：年龄 +1（每年仅一次）。返回新数组与播报 */
 export function tickBirthdays(npcs: Npc[], day: number): { npcs: Npc[]; notes: string[] } {
   const { y, m } = dayParts(day);
@@ -55,6 +61,13 @@ export function tickBirthdays(npcs: Npc[], day: number): { npcs: Npc[]; notes: s
   const out = npcs.map((n0) => {
     let n = ensureBirthday(n0, day);
     if (n !== n0) changed = true;
+    if (n.agedYear != null && Math.abs(y - n.agedYear) > AGE_EPOCH_JUMP_YEARS) {
+      // 功能注释：开局日/历法锚点跳变——只重钉基准年，禁止一次长几百岁
+      const rebase = n.birthday && m >= n.birthday.m ? y : y - 1;
+      n = { ...n, agedYear: rebase };
+      changed = true;
+      return n;
+    }
     if (n.birthday && n.birthday.m === m && n.agedYear !== y) {
       // 只有纯数字年龄才长岁，并保留「岁」后缀；「三十出头」之类的自由文本不解析、不改写
       const hit = AGE_NUM.exec((n.age ?? "").trim());
@@ -81,10 +94,15 @@ export function tickPlayerAge(g: GameState, day: number): { g: GameState; note?:
   const passed = m > b.m || (m === b.m && d >= b.d);
   const year = passed ? y : y - 1; // 最近一次生日所在年份
   if (g.playerAgedYear === undefined) return { g: { ...g, playerAgedYear: year } };
-  if (year <= g.playerAgedYear) return { g };
+  if (year === g.playerAgedYear) return { g };
+  // 功能注释：历法回拨（改开局日 / 锚点修正）只重钉基准，不减岁
+  if (year < g.playerAgedYear) return { g: { ...g, playerAgedYear: year } };
+  const gap = year - g.playerAgedYear;
+  // 功能注释：锚点跳到娱乐圈默认年等极端情况——只重钉，禁止 18→985
+  if (gap > AGE_EPOCH_JUMP_YEARS) return { g: { ...g, playerAgedYear: year } };
   const age = parseInt(g.player.age, 10);
   if (!Number.isFinite(age)) return { g: { ...g, playerAgedYear: year } };
-  const n = age + (year - g.playerAgedYear);
+  const n = age + gap;
   return {
     g: { ...g, playerAgedYear: year, player: { ...g.player, age: g.player.age.replace(/\d+/, String(n)) } }, // 保留「18岁」之类的后缀
     note: b.set ? `今天是${g.player.name}的生日，${n} 岁了。` : `新年到了，${g.player.name}又长了一岁，今年 ${n} 岁。`,

@@ -1,4 +1,5 @@
 import type { Mod, ModContent } from "../mods/types.ts";
+import { sanitizeCreationBuiltin } from "../game/creationSystemFields.ts";
 import { asNonEmptyTrimmed, asTrimmedString } from "./asTrimmedString.ts";
 import { normalizeRuleBranches } from "./gameRuleShape.ts";
 import { normalizeStartMetList } from "./normalizeStartMet.ts";
@@ -249,6 +250,12 @@ function deepCoerceContent(value: unknown, keyHint = ""): unknown {
       else if (typeof v === "string") out[k] = v;
       continue;
     }
+    // 功能注释：creation.builtin.name/gender 是 {value,locked,options} 配置对象；
+    // 不能按 STRING_FIELD_KEYS 的 name/gender 收成纯字符串，否则开局自设读不到预设
+    if (keyHint === "builtin" && v && typeof v === "object" && !Array.isArray(v)) {
+      out[k] = deepCoerceContent(v, "builtinField");
+      continue;
+    }
     if (STRING_FIELD_KEYS.has(k) || /Label$/i.test(k) || /Hint$/i.test(k) || /Title$/i.test(k)) {
       // 功能注释：星座 from/to 是 [月,日]，不能按文案丢掉，否则进「角色」页 .join 崩页并被刷新打回基础
       if (Array.isArray(v)) {
@@ -372,6 +379,12 @@ export function sanitizeModStrings(mod: Mod): Mod {
 
   if (m.content && typeof m.content === "object") {
     m.content = deepCoerceContent(m.content) as ModContent;
+    // 功能注释：把旧清洗收成纯字符串的 builtin.name/gender 还原成 {value,locked}，开局自设才能读到预设
+    if (m.content.creation && typeof m.content.creation === "object") {
+      const builtin = sanitizeCreationBuiltin(m.content.creation.builtin as Parameters<typeof sanitizeCreationBuiltin>[0]);
+      if (builtin) m.content.creation.builtin = builtin;
+      else delete m.content.creation.builtin;
+    }
     // 功能注释：房间 name 空时回落 id；desc 必填，空则按地名补一句；数组脏房先拆回对象
     const rooms = m.content.rooms;
     if (rooms && typeof rooms === "object") {

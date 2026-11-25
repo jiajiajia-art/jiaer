@@ -32,16 +32,17 @@ test("空人物表_不会自动生成或添加父母", () => {
   assert.doesNotMatch(store, /familyWx/);
 });
 
-test("人物编辑器_删父母特例并提供两个通用开关", () => {
+test("人物编辑器_删父母特例_不再堆开局认识开关", () => {
   assert.doesNotMatch(panel, /父母开局就在微信里/);
   assert.doesNotMatch(panel, /父亲音色/);
   assert.doesNotMatch(panel, /母亲音色/);
   assert.doesNotMatch(panel, /familyWx/);
   assert.doesNotMatch(panel, /familyVoices/);
-  assert.match(panel, /开局已认识/);
-  assert.match(panel, /出现在联系人/);
-  assert.match(panel, /metStart/);
-  assert.match(panel, /wxStart/);
+  // 功能注释：人物卡不再展示「开局已认识 / 出现在联系人」；开局结识仍由 openingCharacters 读 metStart/wxStart 数据
+  assert.doesNotMatch(panel, /开局已认识/);
+  assert.doesNotMatch(panel, /出现在联系人/);
+  assert.doesNotMatch(panel, /metStart/);
+  assert.doesNotMatch(panel, /wxStart/);
 });
 
 test("建角编辑器_不再提供内置选项池或人生模拟专用默认值", () => {

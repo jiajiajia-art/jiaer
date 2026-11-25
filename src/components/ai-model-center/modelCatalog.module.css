@@ -11,6 +11,7 @@
 .card h4 { margin: 12px 0 6px; font-size: 17px; }
 .cardActive h4 { margin: 12px 0 6px; font-size: 17px; }
 .modelId { display: block; overflow: hidden; color: var(--color-text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.playerNameHint { margin: 6px 0 0; color: var(--color-primary); font-size: 11px; font-weight: 650; }
 .cardMeta { margin-top: 16px; color: var(--color-text-muted); font-size: 12px; }
 .empty { padding: 34px 20px; border: 1px dashed var(--color-border); border-radius: 12px; color: var(--color-text-muted); text-align: center; }
 .overlay { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--color-surface) 55%, transparent); }

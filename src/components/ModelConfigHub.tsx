@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { FiEye, FiEyeOff, FiPlus } from 'react-icons/fi';
 import adminTextLlmConfigApi, { type AdminTextLlmConfigData } from '../api/admin/textLlmConfigApi';
 import adminImageGenConfigApi, { type AdminImageGenConfigData } from '../api/admin/imageGenConfigApi';
+import adminTtsConfigApi, { type AdminTtsConfigData } from '../api/admin/ttsConfigApi';
 import aiModelCatalogApi from '../api/admin/aiModelCatalogApi';
 import aiModelCenterApi, { type AiBillingModelCatalogRow } from '../api/operator/aiModelCenterApi';
 import ModelCatalogCards from './ai-model-center/ModelCatalogCards';
@@ -17,6 +18,7 @@ import {
   normalizeTextLlmOpenAiBaseUrl,
   type TextLlmGatewayPreset,
 } from '../lib/textLlmConfig';
+import { DEFAULT_TTS_GATEWAY_PRESETS } from '../lib/ttsConfig';
 import {
   buildGatewayTabs,
   draftFromKeyState,
@@ -31,7 +33,7 @@ import {
 import { getApiErrorMessage } from '../utils/error';
 import styles from './ModelConfigHub.module.css';
 
-type Pane = 'text' | 'image';
+type Pane = 'text' | 'image' | 'tts';
 type GatewayForm = {
   baseUrl: string;
   fallback: string;
@@ -61,12 +63,17 @@ const emptyDraft = (baseUrl = ''): GatewayDraft => ({
 
 const ModelConfigHub: React.FC = () => {
   const { t } = useTranslation();
-  const capabilityLabel = (cap: 'text' | 'image') => (
-    cap === 'text' ? t('aiModelCenter.catalog.capabilityText') : t('aiModelCenter.catalog.capabilityImage')
+  const capabilityLabel = (cap: Pane) => (
+    cap === 'text'
+      ? t('aiModelCenter.catalog.capabilityText')
+      : cap === 'tts'
+        ? t('aiModelCenter.catalog.capabilityTts')
+        : t('aiModelCenter.catalog.capabilityImage')
   );
   const [pane, setPane] = useState<Pane>('text');
   const [textGateway, setTextGateway] = useState(emptyGateway);
   const [imageGateway, setImageGateway] = useState(emptyGateway);
+  const [ttsGateway, setTtsGateway] = useState(emptyGateway);
   const [textPresets, setTextPresets] = useState<readonly TextLlmGatewayPreset[]>(DEFAULT_TEXT_LLM_GATEWAY_PRESETS);
   const [textKeyStates, setTextKeyStates] = useState<Record<string, { keySet: boolean; keyHint: string }>>({});
   const [textExtraCustoms, setTextExtraCustoms] = useState<GatewayTabItem[]>([]);
@@ -74,7 +81,7 @@ const ModelConfigHub: React.FC = () => {
   const [textSavedBaseUrl, setTextSavedBaseUrl] = useState('');
   const [textDrafts, setTextDrafts] = useState<Record<string, GatewayDraft>>({});
   const [models, setModels] = useState<AiBillingModelCatalogRow[]>([]);
-  const [fetched, setFetched] = useState<Record<Pane, string[]>>({ text: [], image: [] });
+  const [fetched, setFetched] = useState<Record<Pane, string[]>>({ text: [], image: [], tts: [] });
   const [importCapability, setImportCapability] = useState<AiModelCapability | null>(null);
   const [editing, setEditing] = useState<AiModelCatalogCard | null>(null);
   const [activatingId, setActivatingId] = useState<number | null>(null);
@@ -139,17 +146,28 @@ const ModelConfigHub: React.FC = () => {
     clearApiKey: false,
   });
 
+  const applyTtsConfig = (data: AdminTtsConfigData) => setTtsGateway({
+    baseUrl: String(data.openaiBaseUrl || ''),
+    fallback: String(data.openaiBaseUrlFallback || DEFAULT_TTS_GATEWAY_PRESETS[0]?.baseUrl || ''),
+    apiKey: '',
+    apiKeySet: Boolean(data.apiKeySet),
+    apiKeyHint: String(data.apiKeyHint || ''),
+    clearApiKey: false,
+  });
+
   const load = useCallback(async () => {
     setLoading(true);
-    setApiKeyVisible({ text: false, image: false });
+    setApiKeyVisible({ text: false, image: false, tts: false });
     try {
-      const [textResponse, imageResponse, modelsResponse] = await Promise.all([
+      const [textResponse, imageResponse, ttsResponse, modelsResponse] = await Promise.all([
         adminTextLlmConfigApi.getConfig(),
         adminImageGenConfigApi.getConfig(),
+        adminTtsConfigApi.getConfig(),
         aiModelCenterApi.listModels(),
       ]);
       if (textResponse.data.data) applyTextConfig(textResponse.data.data);
       if (imageResponse.data.data) applyImageConfig(imageResponse.data.data);
+      if (ttsResponse.data.data) applyTtsConfig(ttsResponse.data.data);
       setModels(modelsResponse.data.data?.items || []);
     } catch (error) {
       toast.error(getApiErrorMessage(error, t('aiModelCenter.configHub.loadFailed')));
@@ -161,11 +179,13 @@ const ModelConfigHub: React.FC = () => {
   useEffect(() => { void load(); }, [load]);
 
   const grouped = useMemo(() => toModelCatalogCards(models), [models]);
-  const currentGateway = pane === 'text' ? textGateway : imageGateway;
-  const setCurrentGateway = (next: GatewayForm) => (
-    pane === 'text' ? setTextGateway(next) : setImageGateway(next)
-  );
-  const currentModels = pane === 'text' ? grouped.text : grouped.image;
+  const currentGateway = pane === 'text' ? textGateway : pane === 'tts' ? ttsGateway : imageGateway;
+  const setCurrentGateway = (next: GatewayForm) => {
+    if (pane === 'text') setTextGateway(next);
+    else if (pane === 'tts') setTtsGateway(next);
+    else setImageGateway(next);
+  };
+  const currentModels = pane === 'text' ? grouped.text : pane === 'tts' ? grouped.tts : grouped.image;
 
   const textTabs = useMemo(() => buildGatewayTabs({
     presets: textPresets,
@@ -199,7 +219,7 @@ const ModelConfigHub: React.FC = () => {
   }, [textSavedBaseUrl, textTabs, activeTextModel, t]);
 
   const handlePaneChange = (nextPane: Pane) => {
-    setApiKeyVisible({ text: false, image: false });
+    setApiKeyVisible({ text: false, image: false, tts: false });
     setPane(nextPane);
   };
 
@@ -267,7 +287,7 @@ const ModelConfigHub: React.FC = () => {
 
   const handleToggleApiKey = async () => {
     const capability = pane;
-    const gateway = capability === 'text' ? textGateway : imageGateway;
+    const gateway = capability === 'text' ? textGateway : capability === 'tts' ? ttsGateway : imageGateway;
     if (apiKeyVisible[capability]) {
       setApiKeyVisible((current) => ({ ...current, [capability]: false }));
       return;
@@ -281,10 +301,14 @@ const ModelConfigHub: React.FC = () => {
     try {
       const response = capability === 'text'
         ? await adminTextLlmConfigApi.getApiKey(gateway.baseUrl)
-        : await adminImageGenConfigApi.getApiKey();
+        : capability === 'tts'
+          ? await adminTtsConfigApi.getApiKey()
+          : await adminImageGenConfigApi.getApiKey();
       const openaiApiKey = String(response.data.data?.openaiApiKey || '');
       if (capability === 'text') {
         setTextGateway((current) => ({ ...current, apiKey: openaiApiKey }));
+      } else if (capability === 'tts') {
+        setTtsGateway((current) => ({ ...current, apiKey: openaiApiKey }));
       } else {
         setImageGateway((current) => ({ ...current, apiKey: openaiApiKey }));
       }
@@ -297,7 +321,7 @@ const ModelConfigHub: React.FC = () => {
   };
 
   const saveGateway = async (capability: Pane, showToast = true) => {
-    const gateway = capability === 'text' ? textGateway : imageGateway;
+    const gateway = capability === 'text' ? textGateway : capability === 'tts' ? ttsGateway : imageGateway;
     if (capability === 'text') {
       commitTextDraft(textEditingTabId, gateway);
     }
@@ -309,6 +333,9 @@ const ModelConfigHub: React.FC = () => {
     if (capability === 'text') {
       const response = await adminTextLlmConfigApi.saveConfig(payload);
       if (response.data.data) applyTextConfig(response.data.data);
+    } else if (capability === 'tts') {
+      const response = await adminTtsConfigApi.saveConfig(payload);
+      if (response.data.data) applyTtsConfig(response.data.data);
     } else {
       const response = await adminImageGenConfigApi.saveConfig(payload);
       if (response.data.data) applyImageConfig(response.data.data);
@@ -327,11 +354,13 @@ const ModelConfigHub: React.FC = () => {
   const handleFetch = async () => {
     setSaving(true);
     try {
-      const gateway = pane === 'text' ? textGateway : imageGateway;
+      const gateway = pane === 'text' ? textGateway : pane === 'tts' ? ttsGateway : imageGateway;
       await saveGateway(pane, false);
       const response = pane === 'text'
         ? await adminTextLlmConfigApi.listModels({ openaiBaseUrl: gateway.baseUrl, openaiApiKey: gateway.apiKey || undefined })
-        : await adminImageGenConfigApi.listModels({ openaiBaseUrl: gateway.baseUrl, openaiApiKey: gateway.apiKey || undefined });
+        : pane === 'tts'
+          ? await adminTtsConfigApi.listModels({ openaiBaseUrl: gateway.baseUrl, openaiApiKey: gateway.apiKey || undefined })
+          : await adminImageGenConfigApi.listModels({ openaiBaseUrl: gateway.baseUrl, openaiApiKey: gateway.apiKey || undefined });
       const ids = response.data.data?.models || [];
       setFetched((current) => ({ ...current, [pane]: ids }));
       setImportCapability(pane);
@@ -385,16 +414,17 @@ const ModelConfigHub: React.FC = () => {
 
   return (
     <div className={styles.root}>
-      <header className={styles.masthead} data-watermark={pane === 'text' ? 'TXT' : 'IMG'}>
+      <header className={styles.masthead} data-watermark={pane === 'text' ? 'TXT' : pane === 'tts' ? 'TTS' : 'IMG'}>
         <div className={styles.mastTop}>
           <span className={styles.badge}>{t('aiModelCenter.configHub.badge')}</span>
           <div className={styles.rail} role="tablist" aria-label={t('aiModelCenter.configHub.capabilitySwitchAria')}>
-            <span className={`${styles.railThumb} ${pane === 'image' ? styles.railThumbImage : styles.railThumbText}`} aria-hidden />
+            <span className={`${styles.railThumb} ${pane === 'tts' ? styles.railThumbTts : pane === 'image' ? styles.railThumbImage : styles.railThumbText}`} aria-hidden />
             <button type="button" role="tab" aria-selected={pane === 'text'} className={`${styles.railBtn} ${pane === 'text' ? styles.railBtnActive : ''}`} onClick={() => handlePaneChange('text')}>{t('aiModelCenter.configHub.textConfigTab')}</button>
             <button type="button" role="tab" aria-selected={pane === 'image'} className={`${styles.railBtn} ${pane === 'image' ? styles.railBtnActive : ''}`} onClick={() => handlePaneChange('image')}>{t('aiModelCenter.configHub.imageConfigTab')}</button>
+            <button type="button" role="tab" aria-selected={pane === 'tts'} className={`${styles.railBtn} ${pane === 'tts' ? styles.railBtnActive : ''}`} onClick={() => handlePaneChange('tts')}>{t('aiModelCenter.configHub.ttsConfigTab')}</button>
           </div>
         </div>
-        <h2 className={styles.mastTitle}>{pane === 'text' ? t('aiModelCenter.configHub.textMastTitle') : t('aiModelCenter.configHub.imageMastTitle')}</h2>
+        <h2 className={styles.mastTitle}>{pane === 'text' ? t('aiModelCenter.configHub.textMastTitle') : pane === 'tts' ? t('aiModelCenter.configHub.ttsMastTitle') : t('aiModelCenter.configHub.imageMastTitle')}</h2>
         <p className={styles.mastDesc}>{t('aiModelCenter.configHub.mastDesc')}</p>
         <div className={styles.mastActions}>
           <button type="button" className={styles.ghostBtn} onClick={() => void load()} disabled={saving}>{t('aiModelCenter.configHub.refresh')}</button>
@@ -402,7 +432,7 @@ const ModelConfigHub: React.FC = () => {
         </div>
       </header>
 
-      <div className={styles.pane} role="tabpanel" aria-label={pane === 'text' ? t('aiModelCenter.configHub.textPanelAria') : t('aiModelCenter.configHub.imagePanelAria')}>
+      <div className={styles.pane} role="tabpanel" aria-label={pane === 'text' ? t('aiModelCenter.configHub.textPanelAria') : pane === 'tts' ? t('aiModelCenter.configHub.ttsPanelAria') : t('aiModelCenter.configHub.imagePanelAria')}>
         <div className={styles.mainCol}>
           <section className={styles.panel}>
             <div className={styles.panelHeadStack}>
@@ -544,16 +574,28 @@ const ModelConfigHub: React.FC = () => {
               <h3 className={styles.panelTitle}>{t('aiModelCenter.configHub.modelCatalog', { capability: capabilityLabel(pane) })}</h3>
               <p className={styles.panelHint}>{t('aiModelCenter.configHub.modelCount', { count: currentModels.length })}</p>
             </div>
-            <ModelCatalogCards
-              items={currentModels}
-              emptyText={t('aiModelCenter.configHub.emptyCatalog')}
-              onEdit={setEditing}
-              onActivate={pane === 'text' ? (model) => setConfirmAction({ kind: 'activate', model }) : undefined}
-              onDeactivate={pane === 'image' ? (model) => setConfirmAction({ kind: 'deactivate', model }) : undefined}
-              activatingId={activatingId}
-              deactivatingId={deactivatingId}
-              showRuntimeActive={pane === 'text'}
-            />
+            {pane === 'tts' ? (
+              <ModelCatalogCards
+                items={currentModels}
+                emptyText={t('aiModelCenter.configHub.emptyCatalog')}
+                onEdit={setEditing}
+                onActivate={(model) => setConfirmAction({ kind: 'activate', model })}
+                activatingId={activatingId}
+                deactivatingId={deactivatingId}
+                showRuntimeActive
+              />
+            ) : (
+              <ModelCatalogCards
+                items={currentModels}
+                emptyText={t('aiModelCenter.configHub.emptyCatalog')}
+                onEdit={setEditing}
+                onActivate={pane === 'text' ? (model) => setConfirmAction({ kind: 'activate', model }) : undefined}
+                onDeactivate={pane === 'image' ? (model) => setConfirmAction({ kind: 'deactivate', model }) : undefined}
+                activatingId={activatingId}
+                deactivatingId={deactivatingId}
+                showRuntimeActive={pane === 'text'}
+              />
+            )}
           </section>
 
           {pane === 'image' ? (
@@ -585,12 +627,14 @@ const ModelConfigHub: React.FC = () => {
         tone="admin"
         title={confirmAction?.kind === 'deactivate'
           ? t('aiModelCenter.configHub.deactivateConfirmTitle', { defaultValue: '停用生图模型' })
-          : t('aiModelCenter.configHub.activateConfirmTitle', { defaultValue: '启用生文模型' })}
+          : t('aiModelCenter.configHub.activateConfirmTitle', {
+            defaultValue: confirmAction?.model.capability === 'tts' ? '启用语音模型' : '启用生文模型',
+          })}
         message={confirmAction?.kind === 'deactivate'
           ? t('aiModelCenter.configHub.deactivateConfirm', { name: confirmAction.model.displayName })
           : t('aiModelCenter.configHub.activateConfirm', {
             name: confirmAction?.model.displayName,
-            capability: capabilityLabel(confirmAction?.model.capability || 'text'),
+            capability: capabilityLabel((confirmAction?.model.capability as Pane) || 'text'),
           })}
         confirmButtonText={t('aiModelCenter.configHub.confirmAction', { defaultValue: '确认' })}
         cancelButtonText={t('aiModelCenter.configHub.cancelAction', { defaultValue: '取消' })}

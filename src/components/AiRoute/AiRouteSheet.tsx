@@ -1,5 +1,6 @@
 /**
  * 功能注释：AI 线路选择弹窗。浅色平台变量、全尺寸居中（手机也不贴底）。
+ * 展示名来自后台 displayName / group，可与上游真实 modelId 不同。
  * 余额旁只留一处「消耗明细」；线路项倍率前带货币图标；不在多处重复贴同一文案。
  * 线路只在点「使用」后生效；「恢复平台默认」清除选择。
  */
@@ -266,7 +267,7 @@ const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload, 
                               {r.isDefault && <span className={styles.chipAccent}>推荐</span>}
                               {r.tag && r.tag !== g.name && <span className={styles.chipSoft}>{r.tag}</span>}
                               {!r.available && <span className={styles.chipMuted}>维护中</span>}
-                              {active?.id === r.id && <span className={styles.chipSoft}>使用中</span>}
+                              {active?.id === r.id && <span className={styles.chipAccent}>使用中</span>}
                             </span>
                             {r.desc && <span className={styles.routeDesc}>{r.desc}</span>}
                             <span className={styles.prices} aria-label="扣费信息">

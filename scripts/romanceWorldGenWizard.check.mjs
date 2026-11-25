@@ -61,8 +61,8 @@ test('Romance_App_应识别createWorld查询并挂载WorldGenWizard', () => {
   // 功能注释：平台壳/弹窗统一 --font-ui，不再给校验弹窗单独开字体例外
   assert.match(css, /\.modal-sheet[\s\S]{0,400}font-family:\s*var\(--font-ui\)/);
   assert.match(css, /\[data-platform-ui="1"\][\s\S]{0,400}font-family:\s*var\(--font-ui\)/);
-  // 功能注释：页头只显示「创作游戏」，不再叠「生成世界」四字标题
-  assert.match(wiz, /world-gen-title["']?>创作游戏</);
+  // 功能注释：页头显示「创建世界」；禁止再叠旧「生成世界」四字标题
+  assert.match(wiz, /world-gen-title["']?>创建世界</);
   assert.doesNotMatch(wiz, /world-gen-title["']?>生成世界</);
   // 功能注释：创作引擎必须接后台 AI 线路；禁止再渲染内置平衡/深度/轻量三档
   assert.match(wiz, /AiRoutePicker/);
@@ -91,27 +91,30 @@ test('Romance_App_应识别createWorld查询并挂载WorldGenWizard', () => {
   assert.doesNotMatch(wiz, /还差一点点/);
   assert.doesNotMatch(wiz, /world-gen-err-tip-label/);
   assert.doesNotMatch(wiz, /border-coral\/40 bg-coral\/10/);
-  // 禁止再渲染旧六项内容勾选；改为「本次需要 AI 生成的模组」+ 真实 AI 管线
+  // 禁止再渲染旧六项内容勾选；改为正式「将生成的内容」预览 + 真实 AI 管线
   assert.doesNotMatch(wiz, /已选 \{contentCount\}/);
   assert.doesNotMatch(wiz, /WORLD_GEN_CONTENTS\.map/);
   assert.doesNotMatch(wiz, /配置编辑器模块/);
-  assert.match(wiz, /生成内容|勾选要生成的模块|AI 生成模组/);
-  // 功能注释：向导勾选区扁平展示模块名，禁止再渲染编辑器内部组名；开局资金并入建角不单独勾选
-  assert.match(wiz, /world-gen-mod-grid|renderModulePicker/);
-  assert.match(wiz, /WORLD_GEN_PICKER_HIDDEN_STEP_IDS|worldGenPickerVisibleStepIds/);
+  assert.match(wiz, /将生成的内容|WORLD_GEN_BASICS_PREVIEW/);
+  // 功能注释：首屏不再暴露模组勾选；开局资金仍并入建角默认生成
+  assert.doesNotMatch(wiz, /renderModulePicker/);
+  assert.doesNotMatch(wiz, />\s*全选\s*</);
+  assert.doesNotMatch(wiz, />\s*清空\s*</);
+  assert.match(wiz, /ensureBasicsScope|WORLD_GEN_BASICS_PREVIEW/);
   assert.match(wiz, /asCard/);
-  // 功能注释：首卡不要「设定」小标题；禁止生成直接展示，不收进更多选项
+  // 功能注释：首卡不要「设定」小标题；禁止生成收进折叠「更多」区
   assert.doesNotMatch(wiz, /world-gen-card-title["']?>设定</);
-  assert.doesNotMatch(wiz, /world-gen-more|>更多选项</);
+  assert.match(wiz, /world-gen-more/);
+  assert.doesNotMatch(wiz, />更多选项</);
   assert.match(wiz, /world-gen-polish/);
-  assert.match(wiz, /作品名称也可润色|顺带润色作品名称/);
+  assert.match(wiz, /顺带润色作品名称/);
   // 功能注释：无线路须提示联系平台配置，禁止静默隐藏创作引擎
   const picker = readFileSync(join(romance, 'components/AiRoutePicker.tsx'), 'utf8');
   assert.match(picker, /联系平台/);
   assert.match(picker, /配置 AI 线路/);
   assert.doesNotMatch(picker, /hideWhenEmpty/);
   assert.doesNotMatch(wiz, /world-gen-card-index/);
-  assert.doesNotMatch(wiz, /world-gen-mod-lead/);
+  assert.match(wiz, /world-gen-mod-lead/);
   assert.doesNotMatch(wiz, /mb-1\.5 text-\[11px\] font-bold tracking-wide text-ink-soft/);
   assert.match(wiz, /runWorldGenModules/);
   assert.match(wiz, /取消生成/);
@@ -363,6 +366,8 @@ test('worldGenWizard_第2步须覆盖ModEditorPanel全部可生成Section', asyn
     固定账单: ['账单与周期收入', '固定账单'],
     周期收入: ['账单与周期收入', '周期收入'],
     头衔: ['头衔'],
+    事业经营包: ['通告库', '经纪合约', '影视项目', '行业生态'],
+    声誉舆情包: ['舆情人设'],
     培训课程: ['培训课程'],
     '打工 · 周末活动': ['打工 · 周末活动'],
     玩法规则: ['玩法规则', '规则列表'],
@@ -436,15 +441,15 @@ test('worldGenWizard_旧草稿下架id映射到现行模组_作者勾选不重�
   assert.deepEqual(legacy.editorStepIds, [...mod.DEFAULT_WORLD_GEN_EDITOR_STEP_IDS]);
 });
 
-test('WorldGenWizard_右上角计数按渲染列表算_不用旧常量凑数', () => {
+test('WorldGenWizard_首屏不再展示模组勾选计数', () => {
   const wiz = readFileSync(join(romance, 'components/WorldGenWizard.tsx'), 'utf8');
-  // 功能注释：扩展玩法已移出勾选区，计数只剩基础已选/总数，不再展示「基础默认」括号
-  assert.match(wiz, /已选 \{selectedCount\}\/\{allCount\}/);
+  // 功能注释：模组勾选已取消；改为固定基础全套 + 正式预览，禁止再显示已选计数
+  assert.doesNotMatch(wiz, /已选 \{selectedCount\}\/\{allCount\}/);
   assert.doesNotMatch(wiz, /基础默认 \{coreCount\}/);
-  assert.match(wiz, /tieredModules\.core\.flatMap/);
-  assert.doesNotMatch(wiz, /const coreCount = DEFAULT_WORLD_GEN_EDITOR_STEP_IDS\.length/);
-  assert.doesNotMatch(wiz, /const allCount = ALL_WORLD_GEN_EDITOR_STEP_IDS\.length/);
+  assert.doesNotMatch(wiz, /tieredModules\.core\.flatMap/);
   assert.doesNotMatch(wiz, /const selectedCount = selected\.size/);
+  assert.match(wiz, /WORLD_GEN_BASICS_PREVIEW|将生成的内容/);
+  assert.match(wiz, /ensureBasicsScope/);
 });
 
 test('WorldGenWizard_作品名称与故事设定须标必填红星_禁止生成不加', () => {
@@ -461,7 +466,7 @@ test('WorldGenWizard_作品名称与故事设定须标必填红星_禁止生成�
   );
   assert.match(wiz, /aria-required="true"/);
   assert.match(css, /\.world-gen-req\s*\{[^}]*color:\s*var\(--wg-rose\)/);
-  // 禁止生成是可选项，标签旁不得挂必填星
-  assert.match(wiz, /<span>禁止生成<\/span>/);
+  // 禁止生成是选填，收进折叠区；标签旁不得挂必填星
+  assert.match(wiz, /world-gen-more-summary[\s\S]{0,80}禁止生成/);
   assert.doesNotMatch(wiz, /禁止生成[\s\S]{0,80}world-gen-req/);
 });

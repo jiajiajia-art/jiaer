@@ -1,5 +1,5 @@
 /**
- * 菜单：支票与账单按玩法显隐，暗色模式和玩法引导位于游戏设置。
+ * 菜单：支票与账单按玩法显隐；局内已取消暗色模式入口；玩法引导位于游戏设置。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,19 +21,14 @@ test('菜单_支票与账单按玩法显隐', () => {
   assert.doesNotMatch(shell, /财务 · 支票账单/);
 });
 
-test('菜单_SETTINGS不再单独列暗色模式', () => {
-  // 功能注释：暗色模式须在游戏设置面板内，禁止 SETTINGS 列表再挂 MenuRow
+test('菜单与游戏设置_不再提供暗色模式', () => {
+  // 功能注释：局内外观固定浅色四套皮肤，SETTINGS 与游戏设置都不再挂暗色入口
   const settingsBlock = shell.slice(shell.indexOf('SETTINGS'), shell.indexOf('SETTINGS') + 1200);
   assert.doesNotMatch(settingsBlock, /label="暗色模式"/);
+  assert.doesNotMatch(shell, /data-dark-toggle=/);
+  assert.doesNotMatch(shell, /toggleDarkMode/);
+  assert.doesNotMatch(shell, /DARK MODE/);
   assert.match(shell, /hint="界面外观 · 剧情阅读 · 游玩体验"/);
-});
-
-test('游戏设置_含暗色模式开关', () => {
-  // 功能注释：3.7 暗色改为单行一键开关（不再包 SettingBranch 折叠）
-  assert.doesNotMatch(shell, /<SettingBranch[^>]*title="暗色模式"/);
-  assert.match(shell, /data-dark-toggle="1"/);
-  assert.match(shell, /onClick=\{toggleDarkMode\}/);
-  assert.match(shell, />暗色模式 <SettingsEnglish>DARK MODE<\/SettingsEnglish></);
 });
 
 test('图标库_同步支票与账单名称', () => {

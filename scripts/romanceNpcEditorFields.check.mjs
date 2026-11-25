@@ -41,6 +41,22 @@ test('npcEditor_标签选择器与代表作按玩法显示', () => {
   assert.match(panel, /所属势力/);
   assert.match(panel, /factionId/);
   assert.match(panel, /onMergeNpcs/);
+  // 人物性别：建角字段选项的分段选择；生日为真实月/日字段
+  assert.match(panel, /normalizeGenderOptions/);
+  assert.match(panel, /const genderOptions = normalizeGenderOptions/);
+  assert.match(panel, /aria-label="性别（必填，选项来自建角字段）"/);
+  assert.match(panel, /role="radiogroup"/);
+  assert.match(panel, />删除</);
+  assert.doesNotMatch(panel, /aria-label="删除人物">×</);
+  assert.match(panel, /人物描述 · 约 300 字/);
+  assert.match(panel, /外观 \+ 性格 \+ 特质 \+ 背景/);
+  assert.match(panel, /情感关系/);
+  assert.match(panel, /现任伴侣/);
+  assert.match(panel, />暂无</);
+  assert.doesNotMatch(panel, /生图外观/);
+  assert.doesNotMatch(panel, /添加前任/);
+  assert.match(panel, /开局进手机通讯录/);
+  assert.doesNotMatch(panel, /placeholder="性别"/);
 });
 
 test('npcEditor_线路AI须回写人物资料', () => {
@@ -48,6 +64,7 @@ test('npcEditor_线路AI须回写人物资料', () => {
   const panel = readFileSync(join(romance, 'components/ModEditorPanel.tsx'), 'utf8');
   assert.match(paths, /onMergeNpcs/);
   assert.match(paths, /约300字/);
+  assert.match(paths, /外观\+性格\+特质\+背景|合并外观/);
   assert.match(paths, /platformNpcTagsPromptLine/);
   assert.match(paths, /"npcs"/);
   assert.doesNotMatch(paths, /开局势力（玩家勾选加入）/);

@@ -82,7 +82,10 @@ const ModelCatalogCards: React.FC<Props> = ({
             </div>
           </div>
           <h4>{item.displayName}</h4>
-          <code className={styles.modelId}>{item.modelId}</code>
+          <code className={styles.modelId} title="上游真实 modelId（玩家不可见）">{item.modelId}</code>
+          {item.displayName !== item.modelId ? (
+            <p className={styles.playerNameHint}>玩家可见名已自定义</p>
+          ) : null}
           <div className={styles.cardMeta}>
             <span>{item.sourceKind === 'preset' ? t('aiModelCenter.catalog.presetModel') : t('aiModelCenter.catalog.upstreamImport')}</span>
             <span data-status={item.pricingStatus}>{pricingLabels[item.pricingStatus]}</span>

@@ -383,9 +383,17 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
             return;
         }
         setSelectedThemeTagIds((prev) => {
-            if (prev.includes(tagId)) return [];
+            if (prev.includes(tagId)) {
+                const next = prev.filter((id) => id !== tagId);
+                if (next.length > 0) setThemeTagError('');
+                return next;
+            }
+            if (prev.length >= 2) {
+                showWorldPanelErrorToast(t('createGame.themeTagMax2'));
+                return prev;
+            }
             setThemeTagError('');
-            return [tagId];
+            return [...prev, tagId];
         });
     }, [enabledThemeTagIdSet, showWorldPanelErrorToast, t]);
 
@@ -723,8 +731,8 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
         }
         setAudienceError('');
 
-        // 功能注释：题材单选；挂着已停用题材时须改选启用项
-        if (selectedThemeTagIds.length !== 1) {
+        // 功能注释：题材 1–2 个；挂着已停用题材时须改选启用项
+        if (selectedThemeTagIds.length < 1 || selectedThemeTagIds.length > 2) {
             setThemeTagError(t('createGame.themeTagRequired'));
             showWorldPanelErrorToast(t('createGame.themeTagRequiredMax2'));
             return false;

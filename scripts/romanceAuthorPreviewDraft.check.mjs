@@ -70,3 +70,24 @@ test('ModEditorPanel_返回书架前写入本机草稿', () => {
   assert.match(panel, /draft\.prepareToLeave\(\);\s*onReturnToBookshelf\(\)/);
   assert.match(read('App.tsx'), /onReturnToBookshelf=\{\(\) => leaveToPlatform\("\/bookshelf"\)\}/);
 });
+
+test('requestAuthorPreview_先派START再emit_避免首帧落到娱乐圈本体', () => {
+  const src = read('lib/authorPreview.ts');
+  const fn = src.slice(src.indexOf('export function requestAuthorPreview'), src.indexOf('export function reportAuthorPreviewFatal'));
+  const startAt = fn.indexOf('AUTHOR_PREVIEW_START');
+  const emitAt = fn.lastIndexOf('emit()');
+  assert.ok(startAt >= 0 && emitAt > startAt, '须先派 AUTHOR_PREVIEW_START，再 emit 通知 React');
+  assert.match(fn, /beginAuthorPreviewMod|把 selection 指到草稿|娱乐圈本体/);
+});
+
+test('App_离开创作不卸向导后闪娱乐圈本体', () => {
+  const app = read('App.tsx');
+  assert.match(app, /suppressPlayShell/);
+  assert.match(app, /setSuppressPlayShell\(true\)/);
+  // 功能注释：编辑器 onComplete 须 keepMounted 并跳书架，禁止裸 closeWorldGen\(\)
+  const complete = app.slice(app.indexOf('onComplete={() =>'), app.indexOf('onComplete={() =>') + 280);
+  assert.match(complete, /closeWorldGen\(true\)/);
+  assert.match(complete, /leaveToPlatform\("\/bookshelf"\)/);
+  assert.doesNotMatch(complete, /closeWorldGen\(\);/);
+  assert.match(app, /!suppressPlayShell && !playerPlayBoot\.mode/);
+});

@@ -26,6 +26,8 @@ export const useMusicPlayer = ({
     const isLoadingMusicRef = useRef<boolean>(false);
     const hasResetMusicForCurrentGameRef = useRef<boolean>(false);
     const musicLoadingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** 功能注释：进局不自动播；切场景时仅当用户已开过音乐才续播 */
+    const isMusicPlayingRef = useRef<boolean>(false);
 
     const clearMusicLoadingTimer = useCallback(() => {
         if (musicLoadingTimerRef.current) {
@@ -197,6 +199,10 @@ export const useMusicPlayer = ({
     }, [volume]);
 
     useEffect(() => {
+        isMusicPlayingRef.current = isMusicPlaying;
+    }, [isMusicPlaying]);
+
+    useEffect(() => {
         if (!gameStarted) {
             hasResetMusicForCurrentGameRef.current = false;
             return;
@@ -209,7 +215,9 @@ export const useMusicPlayer = ({
         hasResetMusicForCurrentGameRef.current = true;
         currentSceneIdRef.current = null;
         isLoadingMusicRef.current = false;
-        setIsMusicPlaying(true);
+        // 功能注释：进入游戏不自动播放 BGM，需用户手动开音乐
+        setIsMusicPlaying(false);
+        isMusicPlayingRef.current = false;
     }, [gameStarted, currentScene?.id, currentScene?.soundtrack]);
 
     useEffect(() => {
@@ -228,7 +236,7 @@ export const useMusicPlayer = ({
             }
 
             if (!gameStarted) {
-                void loadAndPlaySceneMusic(currentScene, true);
+                void loadAndPlaySceneMusic(currentScene, false);
             }
         }
     }, [isLoading, currentScene?.id, currentScene?.soundtrack, gameStarted, loadAndPlaySceneMusic, clearMusicLoadingTimer]);
@@ -251,7 +259,7 @@ export const useMusicPlayer = ({
             return;
         }
 
-        void loadAndPlaySceneMusic(currentScene, true);
+        void loadAndPlaySceneMusic(currentScene, isMusicPlayingRef.current);
     }, [currentScene?.id, currentScene?.soundtrack, gameStarted, loadAndPlaySceneMusic, clearMusicLoadingTimer]);
 
     useEffect(() => {

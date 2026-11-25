@@ -82,7 +82,7 @@ export default function ModTrainingsEditor({ value, stats, attrs, onChange, buil
 
   return (
     <div className="space-y-1.5">
-      {!list.length && <p className="text-[11.5px] text-ink-soft">还没有课程；点下方添加。开局不会套用娱乐圈表情/发声课表。</p>}
+      {!list.length && <p className="text-[11.5px] text-ink-soft">还没有课程。添加后会出现在局内日程「学习课程」里；开局不会套用娱乐圈默认课表。</p>}
       {list.map((t, i) => {
         const rows = rowsOf(t);
         const used = new Set(rows.map((x) => x.k));

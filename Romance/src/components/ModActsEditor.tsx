@@ -81,9 +81,10 @@ export default function ModActsEditor({ jobs, acts, stats, attrs, categories, on
 
   return (
     <div className="space-y-4">
-      {(jl.length > 0 || categories?.some((cat) => cat.id === "job")) && <div className="space-y-2">
+      {/* 功能注释：打工区始终展示，与「打工」养成模块绑定；不因尚未添加档位而整块消失 */}
+      <div className="space-y-2">
         <p className="text-[12px] font-bold text-ink">打工 <span className="font-normal text-ink-soft">· 按列表顺序为档位，从空白自填</span></p>
-        {!jl.length && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">还没有打工档位。列表顺序就是解锁顺序，可设置做满上一档几次才解锁下一档。</p>}
+        {!jl.length && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">还没有打工档位。添加后会出现在局内日程「打工赚钱」里；列表顺序即解锁顺序。</p>}
         {jl.map((j, i) => (
           <div key={j.id} className="space-y-1.5 rounded-xl border border-line bg-paper p-2.5">
             <div className="flex items-center gap-1.5">
@@ -110,11 +111,12 @@ export default function ModActsEditor({ jobs, acts, stats, attrs, categories, on
           </div>
         ))}
         <button className={btn} onClick={() => setJobs([...jl, { id: uid("sj"), label: "", pay: 0, stress: 0, fameReq: 0, note: "", needPrev: jl.length ? 3 : undefined }])}>＋ 添加打工</button>
-      </div>}
+      </div>
 
-      {(al.length > 0 || categories?.some((cat) => !["work", "lesson", "job"].includes(cat.id))) && <div className="space-y-2">
+      {/* 功能注释：周末/自定义活动始终可填；分类下拉读日程分类（含养成联动挂上的 social/rest） */}
+      <div className="space-y-2">
         <p className="text-[12px] font-bold text-ink">自定义日程 <span className="font-normal text-ink-soft">· 从空白自填</span></p>
-        {!al.length && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">添加活动，填写名称、效果和所属分类。</p>}
+        {!al.length && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">添加活动后归入日程分类（外出社交 / 休息等），玩家可在日程板安排。</p>}
         {al.map((a, i) => (
           <div key={a.id} className="space-y-1.5 rounded-xl border border-line bg-paper p-2.5">
             <div className="flex items-center gap-1.5">
@@ -140,7 +142,7 @@ export default function ModActsEditor({ jobs, acts, stats, attrs, categories, on
           </div>
         ))}
         <button className={btn} onClick={() => setActs([...al, { id: uid("wk"), name: "", effect: "", icon: "", cost: 0, energy: 0, stress: 0 }])}>＋ 添加活动</button>
-      </div>}
+      </div>
     </div>
   );
 }

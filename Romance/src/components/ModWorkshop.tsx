@@ -131,12 +131,11 @@ const PLAY_FIELDS = `属性（核心，先定义再引用）：
 - trainings[{id,name,effect,cgain:{属性id:[min,max]},cost,energy,stress,grades?:[{id,label,costMul,gainMul,cap,stressAdd,needPrev?,reqs?:[{metric:"c:属性id"|内置指标,min}]}]}] 课程
 - sideJobs[{id,label,pay,stress,fameReq,note,cgain?,reqs?,needPrev?}] 打工（按顺序成档）；weekendActs[{id,name,effect,icon:"",cost,energy,stress,fame?,reputation?,cgain?,reqs?}] 周末活动
 - bills{weekly:[{label,amount}],monthly:[...],tiers?:[{minFame,label?,weekly?,monthly?}]} 生活开销；meals[{id,name,desc,cost,stress?,reqs?,default?:true}] 每周伙食
-- pregnancy{gestationDays?,baseChance?,maxChance?,stressFrom?,revealMin?,revealMax?,fertilityMin?,fertilityMax?,birthStress?,childNames?} 孕育参数（需 features.pregnancy=true）
 事件与规则：
 - fixedEvents[{id,name,time?:{kind:"none"}|{kind:"day",day}|{kind:"date",date:"YYYY.MM.DD"},conds?:[{kind:"metric",key:"c:属性id"|内置指标,op:"gte"|"lte",value}|{kind:"rel",key:npcId,op,value}|{kind:"event",key:事件id}|{kind:"location",key}],prompt:"交给 AI 演绎的事件描述",effects?:[{kind:"metric",key,delta}|{kind:"rel",key,delta}],nextIds?:[],once?:true,locked?:true,random?:true}] 事件链
 - income[{id,label,conds?,target:{kind:"metric",key:"c:属性id"|money|…},min,max}] 每周收支（负数=扣除）
 - gameRules[{id,name,when:"day"|"week",branches:[{conds:[条件],match?:"all"|"any",effects:[效果],notice?}],chance?:1~100,once?:true,cooldown?:天}] 玩法规则：分支按序命中第一个；conds 为空=「否则」；可用 {kind:"flag",key,op,value}、{kind:"clock",from:"HH:MM",to:"HH:MM"}，效果 {kind:"flag",key,delta,set?:true}
-- lookRules[{id,name,conds:[条件],match?,look:{mode?:"light|dark",skin?:"dream|bloody|cute|glass|paper",accent?:"fuchsia|plum|rose|gold|cyan|jade|coral|ink",tint?:"#hex",font?:"song|round|elegant|brush",sceneTone?:"none|warm|cool|dusk|vintage|mono",sceneDim?:0~90,sceneBg?,dialogStyle?:"soft|avg|letter|glass|minimal",bubbleStyle?:"frost|solid|outline|comic|plain",topbar?:"gradient|aurora|plain",topbarText?,css?}}] 剧情美化
+- lookRules[{id,name,conds:[条件],match?,look:{mode?:"light",skin?:"cute|dream|paper|bloody",accent?:"fuchsia|plum|rose|gold|cyan|jade|coral|ink",tint?:"#hex",font?:"song|round|elegant|brush",sceneTone?:"none|warm|cool|dusk|vintage|mono",sceneDim?:0~90,sceneBg?,dialogStyle?:"soft|avg|letter|glass|minimal",bubbleStyle?:"frost|solid|outline|comic|plain",topbar?:"gradient|aurora|plain",topbarText?,css?}}] 剧情美化
 - endings[{id,title,desc}]、worldBook[{id,title,keywords,content,enabled:true,constant?}]
 系统：
 - features{industryTab,weeklyPaper,career,imageCrisis,phone,pregnancy,cars,transport: true/false}

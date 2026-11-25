@@ -1,6 +1,8 @@
 /**
  * 文风基底预设：来自 pixel-tavern-presets-v1「官方推荐 · DeepSeek 剧情写作」，原文收录。
- * 作为所有 Romance 作品的写作基底注入：作品「系统提示词」、角色卡与玩法要求的视角 / 篇幅 / 结构协议优先于本预设
+ * 作为 Romance 全部 AI 调用的写作基底（主线 / 支线 / 当面 / 手机 / 日记 / 修复 / 压缩等）：
+ * 由 complete / streamChat / completeWithTools 统一入口保证注入；buildMessages 也会显式放最前。
+ * 作品「系统提示词」、角色卡与玩法要求的视角 / 篇幅 / 结构协议优先于本预设
  * （预设正文本身也声明了这一点），因此本预设放在系统提示最前，作者设定在其后覆盖。
  */
 
@@ -126,10 +128,14 @@ export const BASE_STYLE_PRESET: StylePreset = {
 
 const modelOk = (p: StylePresetPrompt, model?: string) => !p.modelMatch || String(model ?? "").toLowerCase().includes(p.modelMatch);
 
+/** 功能注释：去重标记——入口层与 buildMessages 都可能注入，靠标记避免叠两份 */
+export const STYLE_BASE_MARK = "【文风基底";
+export const STYLE_POST_MARK = "【本轮写作要求】";
+
 /** 系统提示最前的基底块：总纲 + 按 promptOrder 排列的已启用分项 */
 export function stylePresetSystemBlock(model?: string, preset: StylePreset = BASE_STYLE_PRESET): string {
   const rules = preset.prompts.filter((p) => p.enabled && p.content.trim() && modelOk(p, model));
-  return `【文风基底 · ${preset.name}】（通用写作偏好；作品系统提示词、角色卡与本游戏的输出规范明确要求的内容优先）
+  return `【文风基底 · ${preset.name}】（写作基础；本局世界设定、角色卡与玩法输出格式在其上叠加）
 ${preset.systemPrompt.trim()}
 
 写作细则：
@@ -140,4 +146,36 @@ ${rules.map((p) => `- ${p.name}：${p.content.trim()}`).join("\n")}`;
 export function stylePresetPostHistory(preset: StylePreset = BASE_STYLE_PRESET): string {
   const t = preset.postHistoryInstructions.trim();
   return t ? `【本轮写作要求】${t}\n（本游戏要求的正文 + \`\`\`json 状态块属于「当前功能明确要求的结构协议」，必须完整输出。）` : "";
+}
+
+type StyleBaseMsg = { role: "system" | "user" | "assistant"; content: string };
+
+/**
+ * 功能注释：保证消息列表带文风基底——缺则最前补 system 块，缺则在最后一条 user 前补「本轮写作要求」。
+ * 已含标记时原样返回，供 complete / streamChat 与 buildMessages 共用。
+ */
+export function ensureStyleBaseMessages(messages: StyleBaseMsg[], model?: string, preset: StylePreset = BASE_STYLE_PRESET): StyleBaseMsg[] {
+  if (!messages.length) return messages;
+  const hasBase = messages.some((m) => m.role === "system" && m.content.includes(STYLE_BASE_MARK));
+  const hasPost = messages.some((m) => m.role === "system" && m.content.includes(STYLE_POST_MARK));
+  let out = messages;
+  if (!hasBase) {
+    out = [{ role: "system", content: stylePresetSystemBlock(model, preset) }, ...out];
+  }
+  if (!hasPost) {
+    const post = stylePresetPostHistory(preset);
+    if (post) {
+      let lastUser = -1;
+      for (let i = out.length - 1; i >= 0; i--) {
+        if (out[i].role === "user") {
+          lastUser = i;
+          break;
+        }
+      }
+      out = lastUser >= 0
+        ? [...out.slice(0, lastUser), { role: "system", content: post }, ...out.slice(lastUser)]
+        : [...out, { role: "system", content: post }];
+    }
+  }
+  return out;
 }

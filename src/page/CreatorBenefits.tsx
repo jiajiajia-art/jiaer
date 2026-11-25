@@ -172,7 +172,11 @@ const CreatorBenefits: React.FC = () => {
               <section className={`${styles.panel} ${styles.ratioSection}`} aria-labelledby="creator-benefit-ratios">
               <div className={styles.sectionHeading}>
                 <div className={styles.sectionTitleRow}>
-                  <h2 id="creator-benefit-ratios">{t('creatorBenefits.ratioTitle')}</h2>
+                  <h2 id="creator-benefit-ratios">
+                    {summary.isContractedAuthor || summary.isSpecialAuthor
+                      ? t('creatorBenefits.ratioTitle')
+                      : t('creatorBenefits.unsignedRatioTitle')}
+                  </h2>
                   <button
                     ref={benefitGuideTriggerRef}
                     type="button"
@@ -185,20 +189,28 @@ const CreatorBenefits: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <div className={styles.ratioGrid}>
-                <div className={styles.ratioItem}>
-                  <span>{t('creatorBenefits.editorRatio')}</span>
-                  <strong>{formatRatio(summary.editorShareRatio)}</strong>
+              {summary.isContractedAuthor || summary.isSpecialAuthor ? (
+                <div className={styles.ratioGrid}>
+                  <div className={styles.ratioItem}>
+                    <span>{t('creatorBenefits.editorRatio')}</span>
+                    <strong>{formatRatio(summary.editorShareRatio)}</strong>
+                  </div>
+                  <div className={styles.ratioItem}>
+                    <span>{t('creatorBenefits.customRatio')}</span>
+                    <strong>{formatRatio(summary.customShareRatio)}</strong>
+                  </div>
+                  <div className={styles.ratioItem}>
+                    <span>{t('creatorBenefits.freeCreation')}</span>
+                    <strong>{summary.freeTxtCreation ? t('creatorBenefits.enabled') : t('creatorBenefits.disabled')}</strong>
+                  </div>
                 </div>
-                <div className={styles.ratioItem}>
-                  <span>{t('creatorBenefits.customRatio')}</span>
-                  <strong>{formatRatio(summary.customShareRatio)}</strong>
+              ) : (
+                <div className={styles.unsignedRatioCard}>
+                  <strong>10%</strong>
+                  <span>{t('creatorBenefits.unsignedRatioValue')}</span>
+                  <p>{t('creatorBenefits.unsignedRatioHint')}</p>
                 </div>
-                <div className={styles.ratioItem}>
-                  <span>{t('creatorBenefits.freeCreation')}</span>
-                  <strong>{summary.freeTxtCreation ? t('creatorBenefits.enabled') : t('creatorBenefits.disabled')}</strong>
-                </div>
-              </div>
+              )}
             </section>
 
             {!summary.isSpecialAuthor && summary.nextLevel && levelProgress?.target ? (
@@ -320,6 +332,7 @@ const CreatorBenefits: React.FC = () => {
         open={isBenefitGuideOpen}
         currentLevel={summary?.level}
         isSpecialAuthor={summary?.isSpecialAuthor}
+        cashShareEnabled={Boolean(summary?.isContractedAuthor || summary?.isSpecialAuthor)}
         onClose={closeBenefitGuide}
       />
     </div>

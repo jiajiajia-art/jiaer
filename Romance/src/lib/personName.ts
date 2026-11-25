@@ -247,3 +247,74 @@ export function syncNpcNamesFromWorld<T extends { id: string; name: string; alia
   });
   return { npcs: syncedCount ? next : npcs, syncedCount };
 }
+
+type GeneratedNpcRow = {
+  id?: string;
+  name?: string;
+  role?: string;
+  home?: string;
+  roam?: string[];
+  bio?: string;
+  gender?: string;
+  age?: number;
+  tags?: string[];
+  relation?: string;
+  metStart?: boolean;
+  wxStart?: boolean;
+  factionId?: string;
+};
+
+/** 功能注释：线路生成的人物回写进角色表；已有字段优先，不拿空值盖掉手改 */
+export function mergeGeneratedNpcRows<T extends GeneratedNpcRow & { id: string; kind?: string; requires?: unknown[] }>(
+  current: T[],
+  incoming: GeneratedNpcRow[],
+  opts: { startRoom?: string; roomIds: string[]; factionIds: Set<string> },
+): T[] {
+  const byId = new Map(current.map((n) => [n.id, n]));
+  for (const row of incoming) {
+    if (!row?.id || !String(row.name ?? "").trim()) continue;
+    if (improperPersonNameReason(row.name)) continue;
+    const factionId = sanitizeNpcFactionId(row.factionId, opts.factionIds);
+    const prev = byId.get(row.id);
+    if (!prev) {
+      byId.set(row.id, {
+        id: row.id,
+        name: String(row.name),
+        role: row.role || "",
+        kind: "roam",
+        home: row.home || opts.startRoom || opts.roomIds[0] || "",
+        roam: Array.isArray(row.roam) ? row.roam : [],
+        bio: row.bio || "",
+        gender: row.gender,
+        age: row.age,
+        tags: row.tags,
+        relation: row.relation,
+        metStart: row.metStart,
+        wxStart: row.wxStart,
+        factionId,
+        requires: [],
+      } as T);
+      continue;
+    }
+    byId.set(row.id, {
+      ...prev,
+      name: prev.name?.trim() ? prev.name : String(row.name),
+      role: prev.role?.trim() ? prev.role : (row.role || prev.role),
+      bio: prev.bio?.trim() ? prev.bio : (row.bio || ""),
+      gender: prev.gender || row.gender,
+      age: typeof prev.age === "number" ? prev.age : row.age,
+      tags: prev.tags?.length ? prev.tags : row.tags,
+      relation: prev.relation || row.relation,
+      factionId: sanitizeNpcFactionId(prev.factionId, opts.factionIds) || factionId,
+    });
+  }
+  return [...byId.values()];
+}
+
+export function inPhoneContacts(npc: { wxStart?: boolean }): boolean {
+  return !!npc.wxStart;
+}
+
+export function phoneContactsPatch(on: boolean, prev: { metStart?: boolean }): { wxStart?: true; metStart?: boolean } | { wxStart: undefined; metStart?: boolean } {
+  return on ? { wxStart: true, metStart: true } : { wxStart: undefined, metStart: prev.metStart };
+}

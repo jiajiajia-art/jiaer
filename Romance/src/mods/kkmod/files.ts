@@ -16,7 +16,7 @@ export const FILE_GROUPS: { id: FileGroupId; label: string; slots: string[] }[] 
   { id: "attrs", label: "属性", slots: ["customAttrs", "stats"] },
   { id: "grow", label: "养成", slots: ["titles", "trainings", "sideJobs", "weekendActs", "meals", "bills", "cars", "fameTiers", "gigs"] },
   { id: "events", label: "事件", slots: ["fixedEvents", "events", "encounters", "sideQuests", "sideQuestCast", "endings", "storylines", "sidelines"] },
-  { id: "rules", label: "规则", slots: ["gameRules", "income", "lookRules", "tuning", "features", "pregnancy", "worldRules", "timeLimit", "gradeDims", "growModules"] },
+  { id: "rules", label: "规则", slots: ["gameRules", "income", "lookRules", "tuning", "features", "worldRules", "timeLimit", "gradeDims", "growModules"] },
   { id: "world", label: "世界", slots: ["rooms", "startRoom", "locations", "npcs", "items", "startMet", "worldBook", "lore", "festivals", "map", "worldMaps", "calendar", "travel", "relations"] },
   { id: "creation", label: "建角", slots: ["creation", "identities", "styles", "backgrounds", "directions", "parentJobs", "school", "npcPool", "zodiacs"] },
   { id: "copy", label: "文案", slots: ["prompt", "terms", "opening", "help", "weeklyPaper"] },

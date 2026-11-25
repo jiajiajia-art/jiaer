@@ -201,3 +201,10 @@ test('GameDetail_应严格对齐效果图结构与文案键', () => {
   assert.match(zh, /"issueFeedbackEntry":\s*"游戏故障反馈"/);
   assert.doesNotMatch(zh, /"storyReplay":\s*"剧情回放"/);
 });
+
+test('GameDetailCharacterCards_立绘须顶对齐避免头顶被裁', () => {
+  const css = read('src/components/GameDetail/GameDetailCharacterCards.module.css');
+  assert.match(css, /\.portrait img[\s\S]*?object-position:\s*center top/);
+  assert.doesNotMatch(css, /object-position:\s*center 18%/);
+  assert.match(css, /\.rail\s*\{[\s\S]*?padding:\s*0\.55rem 1rem 0\.85rem/);
+});

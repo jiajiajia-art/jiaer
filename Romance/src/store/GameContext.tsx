@@ -16,9 +16,12 @@ import { getCurrentSaveId, purgeSaveData, switchSave } from "../lib/saveScope";
 import { onAudioSignal, runAudioCmds } from "../game/audioEngine";
 import { maskStorySegments } from "../game/charCard";
 import { friendlyAIError } from "../lib/aiError";
-import { applyBonus, attrLabelOf } from "../game/data";
+import { gameToast } from "../lib/gameToast";
+import { applyBonus, attrLabelOf, creationCopy } from "../game/data";
+import { applyStartBonds } from "../game/startBonds";
 import { carShopId, allRooms } from "../game/mud";
-import { syncChildNpcs } from "../game/pregnancy";
+import { rollIntimatePair, syncChildNpcs } from "../game/pregnancy";
+import { weddingTerm } from "../lib/commSkin";
 import { withPlaySampling } from "../lib/sampling";
 import { getWorldStartRoom, worldLocOf } from "../mods/registry";
 import {
@@ -28,7 +31,7 @@ import {
 import { describeModStampDiff, diffModStamp, refreshItemMemo } from "../mods/modStamp";
 import {
   AUTHOR_PREVIEW_CLEAR, AUTHOR_PREVIEW_END, AUTHOR_PREVIEW_GAME_ID, AUTHOR_PREVIEW_RESTART, AUTHOR_PREVIEW_START,
-  isAuthorPreview, reportAuthorPreviewFatal, type AuthorPreviewSession,
+  abortAuthorPreviewSession, isAuthorPreview, reportAuthorPreviewFatal, type AuthorPreviewSession,
 } from "../lib/authorPreview";
 import { markAuthorPreviewReady, resetAuthorPreviewBoot } from "../lib/authorPreviewBoot.ts";
 import { PLATFORM_PLAY_START } from "../lib/platformPlay";
@@ -44,7 +47,7 @@ import { tierOf } from "../game/data";
 import { defaultGradeDims, settleGrade } from "../game/grade";
 import { localEpilogue } from "../lib/epilogue";
 import { castOf, castPrompt } from "../game/questCast";
-import { syncWorldRules, ruleOf } from "../game/worldRules";
+import { syncWorldRules, ruleOf, isSameSexPartner, sameSexExposureHit, sameSexStigma } from "../game/worldRules";
 import { worldRuleLabel } from "../game/data";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { tickBirthdays, tickPlayerAge } from "../lib/npcIdentity";
@@ -56,12 +59,15 @@ import {
   worldBookPickFor,
   complete,
   compressMemory,
+  clearDisplayTextLiveCache,
   displayText,
+  displayTextLive,
   hasReplyUiSections,
   withReplyOptions,
   extractStep,
   parseStepDetailed,
   withReplyStatus,
+  sanitizeSystemTip,
   buildStepRepairMessages,
   isConfigured,
   mockEpilogue,
@@ -95,6 +101,7 @@ import {
   bankruptEnding,
   buyItem,
   chooseArc,
+  canRomance,
   confirmDating,
   dayDateLabel,
   doActivity,
@@ -120,6 +127,7 @@ import {
 import { gossipTick, kbOf, remember } from "../game/npcKnowledge";
 import { findNpc } from "../lib/npcIdentity";
 import { cleanLegacyNpcArtifacts, meetPerson, withNewcomers } from "../game/npcIntro";
+import { resolveSceneCast } from "../game/stageCast";
 import { addAutoSpot, isFormalPlaceName, samePlaceName } from "../lib/newLocation";
 import { preloadPlatformAvatarPools } from "../lib/avatarPreload";
 import { assetIdForAvatarUrl, fillMissingAvatars, takenAvatarKeys } from "../game/avatarPools";
@@ -135,7 +143,7 @@ setFactionRoomPath((id) => factionPathOf(factionRooms(), id));
 setFactionRepReader(() => feature("factionRep"));
 import { writeCheckpoint } from "../lib/storage";
 import { defaultWorldBook } from "../game/worldbook";
-import { advanceUnit, advanceCount, advanceStoryOn, advanceWords, hopEnergy, tripPoints, apPerMove, apPerAct, encountersHere, fireEncounter, insideTree, introOf, itemsOfRoom, learnIntel, locOf, mobsHere, presentHere, resolveMobs, roomDesc, tickWorld, travelPlan } from "../game/mud";
+import { advanceUnit, advanceCount, advanceStoryOn, advanceWords, hopEnergy, tripPoints, apPerMove, apPerAct, encountersHere, fireEncounter, insideTree, introOf, itemsOfRoom, learnIntel, linksOf, locOf, mobsHere, presentHere, resolveMobs, roomDesc, tickWorld, travelPlan } from "../game/mud";
 import { activityApCost, customActsOf, customItemsOf, findCustomItem, findShopGood, findSpotEvent, firedKey, firedOf, withApNote } from "../game/mapedits";
 import { scanTriggers, queueChoiceTriggers, takeQueued } from "../game/eventTriggers";
 import { pickFixedEvent, applyStorylines, applySidelines, pickRandomEvent, applyFixedEffects, settleFixedEventEffects, reserveFixedEvent, applyHiddenBranches, applyChainBreaks, eventChoiceOptions, parseChoice, applyChoice, matchCustomEnding, evalFixedCond, applyEffectList, FIXED_METRICS } from "../game/fixedEvents";
@@ -166,6 +174,7 @@ import { attrStartValue, clampAttrStart } from "../lib/attrInit";
 import { clampStat } from "../game/data";
 import { applyPhoneStep, markActsSent, pendingActs, type PhoneInterrupt } from "../game/phoneLink";
 import { addIncomingReq } from "../components/phone/wxFeatures";
+import { addStoryAppt, draftFromInvite, dueStoryAppts, markApptFired, type ChatInvite, type StoryApptDraft, type StoryApptSource } from "../game/storyAppts";
 
 /* 日历推进时结算到期作品：并入名气/口碑/作品数，返回发行播报 */
 function applyReleases(s: SimState): { s: SimState; events: string[] } {
@@ -248,6 +257,58 @@ function applyLock(next: GameState, settled: GameState, lock: SimLock): GameStat
   return { ...next, sim: out, npcs };
 }
 
+/** 功能注释：变化条「人名 + 好感/爱慕 ±数」；无效数字（?、NaN）丢弃 */
+const CHANGE_AFF = /^(.+?)\s*(好感|爱慕)\s*([+＋\-−－]?)\s*(.*)$/;
+function sanitizeChangeLabels(list: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of list) {
+    const c = String(raw ?? "").trim();
+    if (!c) continue;
+    const m = CHANGE_AFF.exec(c);
+    if (m) {
+      const name = m[1].replace(/的$/, "").trim();
+      const kind = m[2];
+      const numRaw = m[4].replace(/[？?]/g, "").trim();
+      const n = Number(numRaw.replace(/^[+＋]/, "").replace(/^[−－]/, "-"));
+      if (!Number.isFinite(n) || n === 0) continue;
+      const key = `${name}|${kind}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(`${name} ${kind} ${n > 0 ? "+" : ""}${n}`);
+      continue;
+    }
+    if (seen.has(c)) continue;
+    seen.add(c);
+    out.push(c);
+  }
+  return out;
+}
+
+/** 功能注释：系统已锁定好感的人，丢掉 AI 再报的好感条，改用预结算条 */
+function reconcileLockedChanges(aiChanges: string[], preChanges: string[], lock: SimLock, settled: GameState): string[] {
+  const lockedNames = new Set(
+    lock.rel.map((id) => settled.npcs.find((n) => n.id === id)?.name).filter((n): n is string => !!n),
+  );
+  const filtered = aiChanges.filter((c) => {
+    const m = CHANGE_AFF.exec(c);
+    if (!m) return true;
+    const name = m[1].replace(/的$/, "").trim();
+    return !(m[2] === "好感" && lockedNames.has(name));
+  });
+  return sanitizeChangeLabels([...preChanges, ...filtered]);
+}
+
+/** 功能注释：正文里 AI 又写一遍「好感 ±N」时剥掉，避免与底部变化条打架 */
+function scrubAffinityDeltaProse(text: string): string {
+  return String(text ?? "")
+    .replace(/[（(【\[][^）)】\]]*?好感[^）)】\]]*[）)】\]]/g, "")
+    .replace(/([\u4e00-\u9fffA-Za-z]{1,12}?)(?:的)?好感\s*(?:值|度|分)?\s*[+＋\-−－]\s*\d+(?:\.\d+)?/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 
 /** 功能注释：弹窗事件 / 支线演绎完后，把结果作为「上回合之后发生的事」交给下一主线回合，并留一句进记忆摘要 */
 function withSideOutcome(g: GameState, title: string, text: string): GameState {
@@ -287,6 +348,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   syncWorldRules(game?.worldRules, game?.player.gender, npcGender); // 世界规则 → 引擎同步
   const [live, setLive] = useState("");
   const [busy, setBusy] = useState(false);
+  /** 手机邀约：询问是否加入赴约日程 */
+  const [apptAsk, setApptAsk] = useState<StoryApptDraft | null>(null);
   const [lastChanges, setLastChanges] = useState<string[]>([]);
   const [popup, setPopup] = useState<Popup>(null);
   const [autosaveOn, setAutosaveOnState] = useState<boolean>(true);
@@ -299,6 +362,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const gameRef = useRef<GameState | null>(null);
   // 数值锁：系统已结算的字段（下一次 preSettled 的 AI 回合里，AI 的 JSON 不得再改动这些项）
   const simLockRef = useRef<SimLock | null>(null);
+  /** 功能注释：赠礼等先结算的变化条，弹窗里要展示真实值，不给 AI 幽灵数盖掉 */
+  const preSettledChangesRef = useRef<string[]>([]);
   // 统一钱包接口：引擎层（只拿得到 sim）也能据此知道当前对局绑定的货币
   setWalletSource(() => gameRef.current);
   // 功能注释：未绑钱包属性时，局内资金文案用建角配置的货币名称（元 / 灵石…）
@@ -313,6 +378,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const fixedFiringRef = useRef(false);
   const runFixedRef = useRef<(() => void) | null>(null);
   const commitSimRef = useRef<((s: SimState) => GameState | null) | null>(null); // submit 先于 commitSim 定义，经 ref 调用
+  const fireDueStoryApptsRef = useRef<(() => boolean) | null>(null);
   const playQuestRef = useRef<((id: string) => void) | null>(null);
   // 上一回合的输入与前置状态，供「重新生成」在 AI 输出异常时原样重跑
   const lastTurnRef = useRef<{ base: GameState; input: string; hideInput?: boolean } | null>(null);
@@ -374,10 +440,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setScreen(next);
     if (next === "game") queueMicrotask(() => flushOpeningPlotRef.current());
   }, []);
-  // 局中世界观固定为存档记录的组合（建角页预览过别的世界观后返回旧局时复原）；作者预览由叠加层接管，勿覆盖
+  // 局中世界观固定为存档记录的组合（建角页预览过别的世界观后返回旧局时复原）；作者预览勿 activateWorld 以免冲掉草稿，但仍须锁回本局开局日
   useEffect(() => {
-    if (isAuthorPreview()) return;
-    if (game && (screen === "game" || screen === "opening")) { setStartDateOverride(game.startDate); activateWorld(game.worldId ?? DEFAULT_WORLD, saveAddons(game)); }
+    if (!game || (screen !== "game" && screen !== "opening")) return;
+    if (game.startDate) setStartDateOverride(game.startDate);
+    if (!isAuthorPreview()) activateWorld(game.worldId ?? DEFAULT_WORLD, saveAddons(game));
   }, [screen, game?.id, game?.startDate, game?.worldId, game?.addons?.join("|")]);
 
   /** 功能注释：作者预览进出——暂存正式局、切独立测试存档；退出还原，编辑器状态由 UI 层保持挂载 */
@@ -387,12 +454,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const detail = (ev as CustomEvent<AuthorPreviewSession>).detail;
       if (!detail?.mod) {
         reportAuthorPreviewFatal(["预览数据无效"]);
+        abortAuthorPreviewSession();
         return;
       }
       const boot = beginAuthorPreviewMod(detail.mod);
       if (!boot.ok) {
         // 功能注释：失败须在预览壳展示原因；禁止只派事件给已 hidden 的编辑器后静默空屏
+        // 功能注释：同时清掉预览 session，避免壳上是作品名、建角却落回娱乐圈「本体」
         reportAuthorPreviewFatal(boot.errors);
+        abortAuthorPreviewSession();
         return;
       }
       previewStashRef.current = {
@@ -492,8 +562,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [saveEpoch, setSaveEpoch] = useState(0);
   const loadState = useCallback((s: GameState) => {
     // 先激活存档的世界观组合（老存档缺省=娱乐圈），再做兼容补齐与渲染
-    setStartDateOverride(s.startDate); // 本局自选的开局日期（老存档无 = 世界观日期）
     activateWorld(s.worldId ?? DEFAULT_WORLD, saveAddons(s));
+    // 功能注释：老档若没写下 startDate，用当前世界日历补钉并锁 override，避免局中锚点漂移
+    if (!s.startDate) s = { ...s, startDate: startDateLabel() };
+    setStartDateOverride(s.startDate);
     const snapshot = s.privateData;
     // 功能注释：对比开局时记下的玩法版本——移除 / 新增 / 更新各提示一次，然后以当前为准重新记下
     const stamp = currentModStamp();
@@ -596,7 +668,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (dropped.dropped || healed.healedCount) persist({ ...cur, npcs: healed.npcs });
   }, [game?.id, (game?.npcs ?? []).map((n) => n.name).join("\0"), persist]);
 
-  // 功能注释：头像池异步到位后再补一次。作品里已设的头像写回局内；只有 AI 新建、作者没预设的人才抽平台头像
+  // 功能注释：头像池异步到位后再补一次（固定人物与 AI 新人都按作品匹配规则补脸，避免在场条只剩首字）
   useEffect(() => {
     const gid = game?.id;
     if (!gid) return;
@@ -622,6 +694,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       // 解除忙碌、不结算，落一条可「重新生成」的错误条（重试从回合前快照原样重跑）
       const lock = simLockRef.current; // 只由「先结算后演绎」的入口在调用前设置
       simLockRef.current = null;
+      const preSettledChanges = preSettledChangesRef.current;
+      preSettledChangesRef.current = [];
       const itemRetryHint = lock?.item ? "\n物品操作已记录，重试仅重新生成剧情。" : "";
       try {
       // 未配置 AI：剧情演绎需要模型，绝不凭空编造旁白/台词或偷偷改动好感数值。
@@ -643,6 +717,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       setLive("");
       if (!asPopup) setCanRetry(false);
+      // 功能注释：弹窗行动一点就打开演绎窗，正文随模型吐字出现，避免见面弹窗关掉后像没点上
+      if (asPopup) {
+        setPopup({
+          title: popupTitle ?? journalMeta?.title ?? "行动结果",
+          segments: [],
+          changes: [],
+          streaming: true,
+          scene: journalMeta?.location || journalMeta?.when ? { location: journalMeta.location, time: journalMeta.when } : undefined,
+        });
+      }
       // 记录玩家指令（弹窗类行动不入主剧情流，仅作为一次询问）
       let working = base;
       if (!asPopup) {
@@ -665,12 +749,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const wbPick = worldBookPickFor(working, input);
       let full = "";
       let promptTokens = 0;
-      // 流式渲染节流：AI 每吐一个 token 都刷新会导致整棵树（六个常驻页签）逐字重渲染，
-      // 且 displayText 每次重解析全量字符串（O(n²)）。改为最多每 ~90ms 落一帧。
+      // 流式渲染节流：AI 每吐一个 token 都刷新会导致整棵树（六个常驻页签）逐字重渲染。
+      // 最多每 ~90ms 落一帧；displayTextLive 在纯追加时走增量拼接，避免全量 O(n²) 重洗。
       let latest = "";
       let lastFlush = 0;
       let flushTimer: ReturnType<typeof setTimeout> | null = null;
-      const flush = () => { flushTimer = null; lastFlush = Date.now(); setLive(displayText(latest)); };
+      const flush = () => { flushTimer = null; lastFlush = Date.now(); setLive(displayTextLive(latest)); };
       // 正文出来前显示当前阶段与已等待秒数，卡住时可看出停在哪一步
       const t0 = Date.now();
       let stage = "正在整理上下文";
@@ -696,6 +780,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         clearInterval(ticker);
         if (flushTimer) clearTimeout(flushTimer);
+        clearDisplayTextLiveCache();
         setBusy(false);
         setLive("");
         // 数值已先行结算的事件（固定事件/邂逅）：演绎失败也要留档，避免「数值变了却无迹可查」
@@ -714,6 +799,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
       clearInterval(ticker);
       if (flushTimer) clearTimeout(flushTimer);
+      clearDisplayTextLiveCache();
 
       // 功能注释：状态块解析兜底——本地容错 → 请 AI 只补状态块（一次）→ 仍失败则不落地、不结算，标成可重新生成
       const oocTurn = !asPopup && !preSettled && !!oocText(input, rulesOf(working).narrative.oocMarks);
@@ -736,7 +822,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
           : parsed.reason === "truncated" ? "输出在状态块写到一半时中断了（多见于长篇剧情）"
           : parsed.reason === "invalid" ? "状态块格式有误，无法读取"
           : "这次没有输出状态块";
-        const fe = { title: missingStory ? "剧情没解析成功" : "状态没解析成功", text: lock?.item ? `${why}。点「重试」再生成一次。` : `${why}，本回合未结算。请点「重新生成」。`, preview: prose.slice(0, 1600) };
+        const fe = {
+          title: missingStory ? "剧情没解析成功" : "状态没解析成功",
+          text: lock?.item ? `${why}。本回合未结算，请点「重新生成」再试一次。` : `${why}。本回合未结算任何数值，请点「重新生成」。`,
+          preview: prose.slice(0, 1600) || undefined,
+        };
+        // 功能注释：解析失败必须醒目提醒，避免玩家把半截脏输出当成正常剧情
+        try { gameToast(fe.title, "off"); } catch { /* toast 可选 */ }
         if (asPopup || preSettled) {
           setPopup({ title: fe.title, segments: [...(prose ? proseToSegments(prose) : []), { kind: "system", text: fe.text + itemRetryHint }], changes: [], retry: { input, hideInput, journalMeta, preSettled, lock, popupTitle } });
         } else {
@@ -754,13 +846,25 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (step.narration) segments.push(...proseToSegments(step.narration));
         for (const d of step.dialogue ?? []) segments.push({ kind: "dialogue", speaker: d.speaker, text: d.text });
       }
-      if (step?.system && !segments.some((s) => s.kind === "system" && s.text === step.system)) {
-        segments.push({ kind: "system", text: step.system });
+      {
+        const tip = sanitizeSystemTip(step?.system);
+        if (tip && !segments.some((s) => s.kind === "system" && s.text === tip)) {
+          segments.push({ kind: "system", text: tip });
+        }
       }
 
       // 信息不足：AI 列出的追问以系统提示呈现，玩家补充后再推进
       // 文本管线（底层规则可调顺序）：单卡屏蔽词 / 全局屏蔽词（按优先级）/ 正则脚本（按列表顺序）
       segments = filterSegments(segments, (x) => maskStorySegments(working, x));
+      // 功能注释：好感已由系统结算时，剥掉正文里 AI 又写的「好感 ±N」，只留底部变化条
+      if (lock?.rel.length) {
+        segments = segments
+          .map((sg) => {
+            const nextText = scrubAffinityDeltaProse(sg.text);
+            return nextText === sg.text ? sg : { ...sg, text: nextText };
+          })
+          .filter((sg) => sg.text.trim());
+      }
       { const warn = rulesOf(working).ai.tokenWarn; if (warn > 0 && promptTokens > warn) segments.push({ kind: "system", text: `提示词约 ${promptTokens} tokens，已超过告警线 ${warn}：可在「底层规则」调低世界书条数或摘要阈值。` }); }
       if (step?.need_clarification?.length) segments.push({ kind: "system", text: `需要你补充：\n${step.need_clarification.map((q, i) => `${i + 1}. ${q}`).join("\n")}` });
 
@@ -798,11 +902,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
         };
       }
       const applied = isOoc ? { next: working, changes: [] as string[] } : applyStep(working, effectiveStep);
-      const changes = applied.changes;
       // working 是回合开始时的快照；AI 生成期间玩家可能在小手机里聊了天，落地时沿用最新的手机数据，避免把聊天记录覆盖回旧版
       const cur0 = gameRef.current;
       let next = cur0 && cur0.id === working.id && cur0.phone ? { ...applied.next, phone: cur0.phone } : applied.next;
       if (lock) next = applyLock(next, working, lock);
+      // 功能注释：锁定好感用预结算条；并丢掉无效「好感 +?」与同人重复条
+      let changes = lock?.rel.length
+        ? reconcileLockedChanges(applied.changes, preSettledChanges, lock, working)
+        : sanitizeChangeLabels([...preSettledChanges, ...applied.changes]);
       // 功能注释：下一回合提示已随本回合交给 AI，主回合成功落地后清空
       if (!asPopup && !isOoc && next.pendingCues?.length) next = { ...next, pendingCues: undefined };
       // 进行中的事件：AI 正文出现结束关键词即结束；没写结束词的事件只发这一回合
@@ -812,7 +919,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       next = markActsSent(next, sentActs);
       const linked = applyPhoneStep(next, effectiveStep.phone, { addReq: addIncomingReq });
       next = linked.g;
-      changes.push(...linked.notes);
+      if (linked.notes.length) changes = sanitizeChangeLabels([...changes, ...linked.notes]);
       // 转场：AI 把 world.location 改成了另一个地点 → 解析成地图房间，主角真的移过去
       let movedTo: string | undefined;
       if (next.world.location && next.world.location !== working.world.location) {
@@ -915,37 +1022,65 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (!isOoc && !input.startsWith("【抵达】")) { // 抵达回合：移动时已走过一拍
         const prevMobs = resolveMobs(next.sim, next.npcs);
         const beat = tickWorld({ ...next.sim, mobs: prevMobs }, next.npcs);
-        const speakers = new Set(segments.filter((sg) => sg.kind === "dialogue").map((sg) => sg.speaker));
+        // 功能注释：优先 AI scene_cast；缺省时台词/离场启发式兜底
         const stepNpcIds = ((effectiveStep as { npc_changes?: { id?: string }[] }).npc_changes ?? []).map((c) => c.id).filter(Boolean) as string[];
-        const onStage = new Set([...stepNpcIds, ...next.npcs.filter((n) => speakers.has(n.name)).map((n) => n.id)]);
+        const here = next.sim.room;
+        const excludeHero = next.sim.hero ? [next.sim.hero] : [];
+        const presentBefore = here
+          ? Object.entries(prevMobs).filter(([, roomId]) => roomId === here).map(([id]) => id).filter((id) => !excludeHero.includes(id))
+          : [];
+        const cast = resolveSceneCast(segments, next.npcs, {
+          sceneCast: (effectiveStep as { scene_cast?: { present?: string[]; left?: string[] } } | null)?.scene_cast,
+          changeIds: stepNpcIds,
+          excludeIds: excludeHero,
+          presentBefore,
+        });
+        const onStage = new Set(cast.present);
+        const departed = new Set(cast.left);
         const mobs = { ...beat.mobs };
         const stayNames: string[] = [];
-        const here = next.sim.room;
-        // 功能注释：本回合剧情换了场景，同场说话 / 互动的人随主角一起过去，不被丢在旧地点（下一回合才对得上在场名单）
-        const sceneMoved = !!movedTo && !!here && here !== working.sim.room;
+        let npcs = next.npcs;
+        const awayOf = (id: string) => {
+          const npc = npcs.find((n) => n.id === id);
+          const home = npc?.home;
+          if (home && home !== here) return home;
+          const near = linksOf(here || "").map((e) => e.to).filter((to) => to && to !== here);
+          return near[0] || home || here;
+        };
         for (const id of onStage) {
-          if (sceneMoved && here) {
-            mobs[id] = here;
-            stayNames.push(next.npcs.find((n) => n.id === id)?.name ?? "");
-          } else if (prevMobs[id]) {
-            // 本回合在说话 / 有互动：留在原位，避免正聊着人就被漫游带走
-            mobs[id] = prevMobs[id];
-            stayNames.push(next.npcs.find((n) => n.id === id)?.name ?? "");
-          } else if (here) {
-            // 功能注释：新登场人物原先不进 prevMobs，会既不在在场条、又和正文对不上——落到当前房间
-            mobs[id] = here;
-            const npc = next.npcs.find((n) => n.id === id);
-            if (npc && !npc.home) npc.home = here;
-          }
+          if (!here) break;
+          const npc = npcs.find((n) => n.id === id);
+          mobs[id] = here;
+          stayNames.push(npc?.name ?? "");
+          if (npc && !npc.home) npcs = npcs.map((n) => (n.id === id ? { ...n, home: here } : n));
         }
-        next = { ...next, sim: { ...next.sim, mobs, tick: beat.tick } };
+        for (const id of departed) {
+          if (!here) break;
+          const to = awayOf(id);
+          if (to) mobs[id] = to;
+        }
+        next = { ...next, npcs, sim: { ...next.sim, mobs, tick: beat.tick } };
         changes.push(...beat.events.map((e) => e.text).filter((t) => !stayNames.some((nm) => nm && t.startsWith(nm))));
         next = gossipTick(next, mobs, beat.tick, next.world.time).g;
       }
       // 功能注释：心事只保留代码判定在场的人（AI 写了不在场者的心事一律丢弃）
       const presentNames = new Set(presentNpcIds(next).map((id) => next.npcs.find((n) => n.id === id)?.name).filter(Boolean));
       const thoughts = (step?.thoughts ?? []).filter((t) => t?.name && t?.text && presentNames.has(t.name)).map((t) => ({ name: t.name, text: t.text }));
-      const aiTurn: Turn = { id: uid(), role: "ai", day: next.sim?.day ?? base.sim?.day ?? 0, room: next.sim?.room, ...(movedTo ? { scene: movedTo } : {}), segments, raw: full, ts: Date.now(), ...(thoughts.length ? { thoughts } : {}), ...newcomers };
+      const sceneCast = (effectiveStep as { scene_cast?: { present?: string[]; left?: string[] } } | null)?.scene_cast
+        ?? (step as { scene_cast?: { present?: string[]; left?: string[] } } | null | undefined)?.scene_cast;
+      const aiTurn: Turn = {
+        id: uid(),
+        role: "ai",
+        day: next.sim?.day ?? base.sim?.day ?? 0,
+        room: next.sim?.room,
+        ...(movedTo ? { scene: movedTo } : {}),
+        segments,
+        raw: full,
+        ts: Date.now(),
+        ...(thoughts.length ? { thoughts } : {}),
+        ...(sceneCast && (sceneCast.present || sceneCast.left) ? { scene_cast: sceneCast } : {}),
+        ...newcomers,
+      };
       const withStory = { ...next, story: [...next.story, aiTurn] };
       persist(withStory);
       {
@@ -1005,17 +1140,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const startNew = useCallback(
     (player: Player, simChar?: SimChar, contract?: SigningContract, worldRules?: WorldRules, opts?: StartOpts) => {
-      // 开局日期：选项效果里改日期的以最后一个为准，其次是玩家自选，再次世界观默认；必须在建档之前生效（日历全靠它推算）
+      // 开局日期：选项效果里改日期的以最后一个为准，其次是玩家自选，再次世界观当前日历；必须写入存档并锁 override，避免预览中途掉回娱乐圈 2005
       // 功能注释：建角 fx 偶发非数组；先收成数组再 reverse，禁止 [...非数组] → is not iterable
       const startFx = Array.isArray(opts?.fx) ? opts.fx : opts?.fx ? [opts.fx] : [];
-      const startDate = [...startFx].reverse().find((f) => f.startDate)?.startDate ?? opts?.startDate;
+      const startDate = [...startFx].reverse().find((f) => f.startDate)?.startDate ?? opts?.startDate ?? startDateLabel();
       setStartDateOverride(startDate);
       let g = newGame(player, simChar, contract);
       // 功能注释：作者预览强制固定局 id，所有测试进度写入独立槽，不进正式自动存档
       if (isAuthorPreview()) {
         g = { ...g, id: AUTHOR_PREVIEW_GAME_ID, worldId: getWorldId() };
       }
-      if (startDate) g.startDate = startDate;
+      g.startDate = startDate;
       // 功能注释：无限模式——玩家在建角页勾选后本局不设时限，玩到自己想结束
       if (opts?.endless) g = { ...g, timeLimit: undefined };
       if (opts?.playPrefs) {
@@ -1027,6 +1162,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setTheme({ ...themeRef.current, orient: "portrait", orientLock: false });
       g = tickPlayerAge(g, 0).g; // 年龄随日历：开局当天定基准年，免得第一次推进恰好跨过生日时漏长一岁
       if (worldRules) g.worldRules = worldRules;
+      // 功能注释：开局配偶/婚姻上限/姓氏等在本函数内就会读 ruleOf；必须先同步，不能等下一次渲染
+      {
+        const list = Array.isArray(g.npcs) ? g.npcs : [];
+        const genders = Object.fromEntries(list.flatMap((n) => {
+          const gg = n.persona?.gender || personGender(g, n.id);
+          return gg ? [[n.id, gg]] : [];
+        }));
+        syncWorldRules(g.worldRules, g.player.gender, genders);
+      }
       // 自定义角色属性：只来自创作者「建角」列表；开局值固定或代码掷骰（只掷一次，不交给 AI）；不预填八维
       // 功能注释：customAttrs 槽可能是脏对象；非数组当空，禁止 .map / .length 崩开局
       const defsRaw = getWorldSlot("customAttrs");
@@ -1130,14 +1274,24 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (heroNpc) {
         const hid = heroNpc.id;
         const rel = { ...g.sim.rel };
+        const relations = { ...(g.sim.relations ?? {}) };
         delete rel[hid];
         const explicit = new Set(pn.filter((n) => typeof n.rel === "number" && Number.isFinite(n.rel)).map((n) => n.id));
         for (const npc of g.npcs) {
           if (npc.id === hid || explicit.has(npc.id)) continue;
           const profile = PERSON_BY_ID[npc.id];
-          const value = profile?.affTo?.find((row) => row.id === hid && Number.isFinite(row.value))?.value;
-          if (value === undefined || profile?.init !== undefined) continue;
-          rel[npc.id] = Math.max(-100, Math.min(affinityCapOf(npc.id), Math.round(value + (rel[npc.id] ?? 0))));
+          const row = profile?.affTo?.find((x) => x.id === hid);
+          if (!row || profile?.init !== undefined) continue;
+          if (Number.isFinite(row.value)) {
+            rel[npc.id] = Math.max(-100, Math.min(affinityCapOf(npc.id), Math.round(row.value + (rel[npc.id] ?? 0))));
+          }
+          // 功能注释：线路主角开局时，他人对 TA 的友好写 rel、爱慕写 relations
+          if (typeof row.romantic === "number" && Number.isFinite(row.romantic) && row.romantic > 0) {
+            relations[npc.id] = {
+              ...(relations[npc.id] ?? blankRel()),
+              romantic: Math.max(0, Math.min(romanticCapOf(npc.id), Math.round(row.romantic))),
+            };
+          }
         }
         // TA 在关系网里与他人的关系，转成那些人「与你」的关系（玩家没在线路人际里另行设定时）
         const edges = g.relNet?.edges ?? [];
@@ -1156,7 +1310,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
             description: g.player.description?.trim() ? g.player.description : heroNpc.bio?.trim() || "",
             extra: [...g.player.extra.filter((e) => e.label !== "预设主角"), { label: "预设主角", value: heroNpc.name }],
           },
-          sim: { ...g.sim, hero: hid, rel, metPeople: (g.sim.metPeople ?? []).filter((id) => id !== hid), mobs: Object.fromEntries(Object.entries(g.sim.mobs ?? {}).filter(([id]) => id !== hid)) },
+          sim: {
+            ...g.sim,
+            hero: hid,
+            rel,
+            relations,
+            metPeople: (g.sim.metPeople ?? []).filter((id) => id !== hid),
+            mobs: Object.fromEntries(Object.entries(g.sim.mobs ?? {}).filter(([id]) => id !== hid)),
+          },
           npcs: g.npcs.filter((n) => n.id !== hid).map((n) => (toYou.has(n.id) && !set.has(n.id) ? { ...n, relation: toYou.get(n.id)! } : n)),
           ...(g.relNet ? { relNet: { ...g.relNet, edges: edges.filter((e) => e.a !== hid && e.b !== hid) } } : {}),
         });
@@ -1173,6 +1334,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
             extra: [...g.player.extra.filter((e) => e.label !== "预设主角"), { label: "预设主角", value: heroCustom.name.trim() }],
           },
         };
+      }
+      // 功能注释：线路主角个人描述兜底——建角未填、无预设人物 bio 时，用线路 heroDesc（支持 {name}）
+      if (!g.player.description?.trim()) {
+        const routeDesc = (heroCustom?.bio || route?.heroDesc || "").trim();
+        if (routeDesc) {
+          g = {
+            ...g,
+            player: {
+              ...g.player,
+              description: routeDesc.replace(/\{name\}/g, g.player.name),
+            },
+          };
+        }
       }
       if (route?.id) g = { ...g, routeId: route.id };
       const memory = route?.memory?.trim();
@@ -1200,6 +1374,23 @@ export function GameProvider({ children }: { children: ReactNode }) {
         }
         if (effects.length) g = { ...g, sim: applyEffectList(g.sim, effects).next };
         g = syncSimToPlayer(g);
+      }
+      // 开局配偶 / 恋人：建角字段绑定 + 选项效果 + 人物线路人际 bond（在预设主角接管之后，避免绑到已移除的 id）
+      {
+        const cc = creationCopy();
+        const spouses: string[] = [];
+        const dating: string[] = [];
+        if (cc.startSpouse?.trim()) spouses.push(cc.startSpouse.trim());
+        if (cc.startDating?.trim()) dating.push(cc.startDating.trim());
+        for (const fx of startFx) {
+          if (fx.spouse?.trim()) spouses.push(fx.spouse.trim());
+          if (fx.dating?.trim()) dating.push(fx.dating.trim());
+        }
+        for (const n of pn) {
+          if (n.bond === "spouse") spouses.push(n.id);
+          if (n.bond === "dating") dating.push(n.id);
+        }
+        if (spouses.length || dating.length) g = syncSimToPlayer(applyStartBonds(g, { spouses, dating }));
       }
       // 地图库里标了「开局使用」的地图：套用到新存档，并按身份/出身或默认起点决定开局地点
       // 没有「开局使用」地图时，沿用上一局在地图编辑器里改过的地图（含设定的开局地点），同一世界观才继承
@@ -1346,6 +1537,64 @@ export function GameProvider({ children }: { children: ReactNode }) {
     void runTurn(next, `【约见面 · 幕后指令，不是主角的台词】主角和在「摇一摇」上认识、聊了一阵的网友${st.name}（${st.age}岁，${st.occupation}）约在「${placeName}」第一次线下见面，${st.name}此刻已到场。请写两人见面的场景：认出对方的瞬间、和网上聊天时的反差或印证、略带拘谨又熟悉的对话，可自然提起之前聊过的事（${st.mem.slice(-3).join("；") || "随意的闲聊"}）。${st.name}的言行符合其人设，结尾给出后续选项。`, false, true);
     return true;
   }, [busy, persist, runTurn]);
+
+  // 功能注释：微信/票务等敲定邀约后弹窗询问；确认则写入 storyAppts，推进到约定日开赴约剧情
+  const proposeStoryAppt = useCallback((draft: StoryApptDraft) => {
+    const g = gameRef.current;
+    // 功能注释：同一人同一天同一标题已在待办里 → 不再弹第二次
+    if (g?.storyAppts?.some((a) => a.status === "pending" && a.day === draft.day && a.withPid === draft.withPid && a.title === draft.title)) return;
+    setApptAsk({ ...draft, id: draft.id || `appt_${Date.now().toString(36)}` });
+  }, []);
+  const confirmStoryAppt = useCallback(() => {
+    const g = gameRef.current;
+    const draft = apptAsk;
+    setApptAsk(null);
+    if (!g || !draft) return;
+    persist(addStoryAppt(g, draft));
+    window.dispatchEvent(new CustomEvent("phone:feedback", { detail: { lines: [`已加入日程：${draft.title}`] } }));
+  }, [apptAsk, persist]);
+  const declineStoryAppt = useCallback(() => setApptAsk(null), []);
+  const fireDueStoryAppts = useCallback(() => {
+    const g = gameRef.current;
+    if (!g || busy) return false;
+    const due = dueStoryAppts(g)[0];
+    if (!due) return false;
+    const next = markApptFired(g, due.id);
+    persist(next);
+    void runTurn(next, due.prompt, false, true);
+    return true;
+  }, [busy, persist, runTurn]);
+  fireDueStoryApptsRef.current = fireDueStoryAppts;
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const d = (e as CustomEvent<StoryApptDraft>).detail;
+      if (d?.title && d?.prompt) proposeStoryAppt(d);
+    };
+    const onInvite = (e: Event) => {
+      const g = gameRef.current;
+      const d = (e as CustomEvent<{
+        invite: ChatInvite;
+        withPid?: string;
+        playerLine?: string;
+        npcLines?: string[];
+        source?: StoryApptSource;
+      }>).detail;
+      if (!g || !d?.invite) return;
+      const draft = draftFromInvite(g, d.invite, {
+        withPid: d.withPid,
+        playerLine: d.playerLine,
+        npcLines: d.npcLines,
+        source: d.source,
+      });
+      if (draft) proposeStoryAppt(draft);
+    };
+    window.addEventListener("phone:apptAsk", onAsk as EventListener);
+    window.addEventListener("phone:apptInvite", onInvite as EventListener);
+    return () => {
+      window.removeEventListener("phone:apptAsk", onAsk as EventListener);
+      window.removeEventListener("phone:apptInvite", onInvite as EventListener);
+    };
+  }, [proposeStoryAppt]);
 
   const submit = useCallback(
     async (input: string, asPopup = false) => {
@@ -1991,10 +2240,25 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const next = goHome(post.next); // 推进完一段日子，回到开局地点（住处）
     const diary = makeDiary(prevSim, next, res.dayText.split(/\n\n+/), res.gains, gameRef.current);
     const changes = simDiff(prevSim, next);
-    const merged = commitSim(next);
+    let merged = commitSim(next);
+    // 功能注释：NPC 孕讯等由代码排队，下一主线回合写入提示词，交 AI 自然融入
+    if (merged && res.cues?.length) {
+      merged = { ...merged, pendingCues: [...(merged.pendingCues ?? []), ...res.cues].slice(-8) };
+      persist(merged);
+    }
     setLastChanges(changes);
     const relText = relEvents.length ? "\n\n" + relEvents.join("\n") : "";
     const gainText = res.gains.length ? "\n" + res.gains.join(" · ") : "";
+    // 功能注释：孕期第二个月察觉优先用独立弹窗标题，避免淹没在普通日结算里
+    const bodyNote = `${res.dayText}${relText}`.includes("【身体异样】");
+    const birthNote = `${res.dayText}${relText}`.includes("【新生命】");
+    const dayTitle = bodyNote
+      ? "身体异样"
+      : birthNote
+        ? "新生命"
+        : res.gradeLabel
+          ? `${res.gradeLabel} · ${res.actLabel}`
+          : res.actLabel;
     if (res.settled) {
       const tailLines = next.log.slice(-3);
       const tail = tailLines.join("\n");
@@ -2003,21 +2267,23 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setPopup({
         report: weekReport,
         diary,
-        title: `${res.gradeLabel ? res.gradeLabel + " · " : ""}第 ${prevSim.week} 周结算`,
+        title: bodyNote ? "身体异样" : birthNote ? "新生命" : `${res.gradeLabel ? res.gradeLabel + " · " : ""}第 ${prevSim.week} 周结算`,
         segments: [{ kind: "system", text: `${res.dayText}${gainText}\n\n${next.log.length ? tail : ""}${relEvents.filter((e) => !tailLines.includes(e)).map((e) => "\n\n" + e).join("")}` }],
         changes,
       });
     } else {
       setPopup({
         diary,
-        title: res.gradeLabel ? `${res.gradeLabel} · ${res.actLabel}` : res.actLabel,
+        title: dayTitle,
         segments: [{ kind: "system", text: res.dayText + gainText + relText }],
         changes,
       });
     }
     // 终局（两年期满 / 本局结算时限）由引擎翻页判定；endManually 自带防重入
     if (res.ended && merged) void endManuallyRef.current?.(res.ended);
-  }, [commitSim]);
+    // 功能注释：日历翻过约定日 → 开一场赴约剧情（等本帧结算弹窗落地后再抢回合）
+    else queueMicrotask(() => { fireDueStoryApptsRef.current?.(); });
+  }, [commitSim, persist]);
 
   // 过完本周：从今天一路快进到跨过周日、完成周结算（或触发终局）
   const runWeekNow = useCallback(() => {
@@ -2042,6 +2308,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setTimeout(() => {
       const now = gameRef.current;
       if (!now) return;
+      // 功能注释：约定赴约优先于泛日程叙事，避免两场 runTurn 抢回合
+      if (fireDueStoryApptsRef.current?.()) return;
       const w = now.world;
       const directive = [
         `【推进日程叙事】主角刚刚度过了${span ? `${span}（` : " "}${now.sim.day - g.sim.day} 天${span ? "）" : ""}（游戏第 ${g.sim.day + 1}～${now.sim.day} 天）。请写一段约 ${advanceWords()} 字的日程叙事，串起这段时间的生活。`,
@@ -2066,13 +2334,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let res = advanceDay(cur, lim);
     const texts = [res.dayText];
     const gains = [...res.gains];
+    const cues = [...(res.cues ?? [])];
     for (let i = 1; i < days && !res.ended && !res.settled; i++) {
       cur = res.next;
       res = advanceDay(cur, lim);
       texts.push(res.dayText);
       gains.push(...res.gains);
+      if (res.cues?.length) cues.push(...res.cues);
     }
-    const merged = days > 1 ? { ...res, dayText: texts.join("\n\n"), gains } : res;
+    const merged = days > 1 ? { ...res, dayText: texts.join("\n\n"), gains, cues: cues.length ? cues : undefined } : res;
     applyDayResult(g.sim, merged);
     if (merged.ended) return;
     narrateAdvance(g.sim.day, texts);
@@ -2094,7 +2364,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const yearOf = (d: number) => dayDateLabel(d).slice(0, 4);
     let cur: SimState = g.sim;
     let left = n, guard = 0;
-    const texts: string[] = [], gains: string[] = [], relAll: string[] = [];
+    const texts: string[] = [], gains: string[] = [], relAll: string[] = [], cues: string[] = [];
     let last: ReturnType<typeof advanceDay> | null = null;
     while (left > 0 && guard++ < 400 * n) {
       const before = cur.day;
@@ -2102,6 +2372,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const { next, relEvents } = postDay(res);
       cur = next; last = res;
       texts.push(res.dayText); gains.push(...res.gains); relAll.push(...relEvents);
+      if (res.cues?.length) cues.push(...res.cues);
       if (res.ended) break;
       const crossed = unit === "week" ? res.rolledWeek
         : unit === "month" ? monthOf(cur.day) !== monthOf(before)
@@ -2111,7 +2382,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!last) return;
     cur = goHome(cur);
     const changes = simDiff(g.sim, cur);
-    const merged = commitSim(cur);
+    let merged = commitSim(cur);
+    if (merged && cues.length) {
+      merged = { ...merged, pendingCues: [...(merged.pendingCues ?? []), ...cues].slice(-8) };
+      persist(merged);
+    }
     setLastChanges(changes);
     const UN = { week: "周", month: "个月", year: "年" }[unit];
     const span = `${n === 1 ? "一" : n}${UN}`;
@@ -2129,7 +2404,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     if (last.ended && merged) { void endManuallyRef.current?.(last.ended); return; }
     narrateAdvance(g.sim.day, texts, span);
-  }, [busy, runDays, commitSim, narrateAdvance]);
+  }, [busy, runDays, commitSim, narrateAdvance, persist]);
 
   // 通告动作统一入口：执行纯引擎动作 → 提交 → 弹窗播报
   const runProjAction = useCallback((fn: (s: SimState, ...a: string[]) => { next: SimState; ok: boolean; msg: string }, title: string, ...args: string[]) => {
@@ -2187,23 +2462,165 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (msg) narrateSettled(g, merged, { tag: "私下联系", title: "私下联系", sysMsg: msg, changes, focus: [pid], brief: "主角私下联系了对方（消息、电话或见面，按当前世界观的方式）。" });
   }, [busy, commitSim, cfg, runTurn]);
 
-  // 表白：普通 NPC 的轻量攻略；固定角色需走七段情感线
+  // 表白：普通 NPC 的轻量攻略；固定角色需走七段情感线。点下去一律交给 AI 写这场告白。
   const simConfess = useCallback((pid: string, name?: string) => {
     const g = gameRef.current;
     if (!g || busy) return;
     const { next, msg, ok } = confessTo(g.sim, pid, name);
+    const who = name ?? g.npcs.find((n) => n.id === pid)?.name ?? pid;
+    const loc = spotName(g, g.sim.room) || locOf(g.sim.room)?.name || g.world.location;
+    const when = `第 ${g.sim.week} 周 · ${weekdayName(g.sim.day)}`;
+    const meta = { kind: "spot" as const, srcId: `confess-${pid}`, title: `向${who}表白`, seed: msg || `向${who}表白`, location: loc, when };
+    if (!isConfigured(cfg)) {
+      if (ok) {
+        const changes = simDiff(g.sim, next);
+        commitSim(next);
+        setLastChanges(changes);
+        if (msg) setPopup({ title: "表白心意", segments: [{ kind: "system", text: msg }], changes });
+      } else if (msg) setPopup({ title: "表白心意", segments: [{ kind: "system", text: msg }], changes: [] });
+      return;
+    }
+    // 功能注释：没确认关系也要演这场告白，不能只弹一句系统判定
+    if (!ok) {
+      simLockRef.current = { keys: [], rel: [pid], cattrs: [], stats: [] };
+      void runTurn(g, `【表白】主角在${loc}向${who}表白心意，但这一次没有确认恋爱关系。系统判定：${msg}。请演绎这一幕：主角如何开口、${who}如何回应（拒绝、回避或还没准备好，贴合 TA 的性格与你们的过往）。不要写成已经在一起。关系与数值保持原样，不要把 ${who} 的 relation 改成「恋人」或「配偶」，affinity_delta 写 0。给出 2~3 个后续行动选项。`, true, false, meta, true, `向${who}表白`);
+      return;
+    }
     const changes = simDiff(g.sim, next);
     const merged = commitSim(next) ?? g;
     setLastChanges(changes);
-    const who = name ?? merged.npcs.find((n) => n.id === pid)?.name ?? pid;
-    // 表白成功且已接入 AI：以场景演绎告白与确认关系的一幕（数值已由系统结算）
-    if (ok && isConfigured(cfg)) {
-      const loc = merged.world.location;
-      simLockRef.current = lockOf(g.sim, merged.sim); // 已结算数值锁定，AI 不得重复改动
-      void runTurn(merged, `【表白】主角在${loc}向${who}表白心意，${who}答应了，两人正式确认恋爱关系。请演绎这一幕：开口前的犹豫、说出口的那句话、${who}的反应与回应（贴合 TA 的性格与你们的过往），以及确认关系后两人之间微妙的变化。关系已由系统结算，不要改动数值；给 ${who} 写 npc_changes（relation 改为「恋人」）。`, true, false, { kind: "spot", srcId: `confess-${pid}`, title: `向${who}表白`, seed: `与${who}确认关系`, location: loc, when: `第 ${merged.sim.week} 周 · ${weekdayName(merged.sim.day)}` }, true);
+    simLockRef.current = lockOf(g.sim, merged.sim); // 已结算数值锁定，AI 不得重复改动
+    void runTurn(merged, `【表白】主角在${loc}向${who}表白心意，${who}答应了，两人正式确认恋爱关系。请演绎这一幕：开口前的犹豫、说出口的那句话、${who}的反应与回应（贴合 TA 的性格与你们的过往），以及确认关系后两人之间微妙的变化。关系已由系统结算，不要改动数值；给 ${who} 写 npc_changes（relation 改为「恋人」）。给出 2~3 个后续行动选项。`, true, false, { ...meta, seed: `与${who}确认关系` }, true, `向${who}表白`);
+  }, [busy, cfg, commitSim, runTurn]);
+
+  /**
+   * 功能注释：人脉资料「亲密」——点下去先由代码判定（接受/拒绝、好感、同场对象吃醋、受孕），再交给 AI 写这一幕。
+   * 未确认恋爱/夫妻也可点：对方会拒绝并可能掉好感；成功亲密才 roll 受孕（结果隐藏）。
+   * 现任恋人/配偶若同处一地目击，一律吃醋掉好感。
+   */
+  const simIntimate = useCallback((pid: string, name?: string) => {
+    const g = gameRef.current;
+    if (!g || busy) return;
+    if (!canRomance(g.sim, pid)) {
+      setPopup({ title: "亲密", segments: [{ kind: "system", text: "对方不可攻略，不能进行亲密。" }], changes: [] });
       return;
     }
-    if (msg) setPopup({ title: "表白心意", segments: [{ kind: "system", text: msg }], changes });
+    const who = name ?? g.npcs.find((n) => n.id === pid)?.name ?? pid;
+    const bonded = hasPartner(g.sim, pid) || !!g.sim.spouses?.includes(pid);
+    const aff = g.sim.rel?.[pid] ?? 0;
+    const loc = spotName(g, g.sim.room) || locOf(g.sim.room)?.name || g.world.location;
+    const when = `第 ${g.sim.week} 周 · ${weekdayName(g.sim.day)}`;
+    const meta = { kind: "spot" as const, srcId: `intimate-${pid}`, title: `与${who}亲密`, seed: `与${who}亲密`, location: loc, when };
+
+    // 同场目击的现任（不含本次对象）：恋人 / 多伴侣 / 配偶
+    const partnerIds = [...new Set([g.sim.dating, ...(g.sim.partners ?? []), ...(g.sim.spouses ?? [])].filter((id): id is string => !!id && id !== pid))];
+    const witnesses = partnerIds.filter((id) => presentHere(g.sim, g.sim.room, id, g.npcs));
+    const witnessNames = witnesses.map((id) => g.npcs.find((n) => n.id === id)?.name ?? id);
+
+    // 接受判定：未绑定关系必拒；好感过低必拒；否则按好感有几率心情不对
+    let ok = false;
+    let refuseReason = "";
+    let targetDelta = 0;
+    if (!bonded) {
+      refuseReason = "需要先确认恋爱或结为夫妻";
+      targetDelta = -5;
+    } else if (aff < 30) {
+      refuseReason = "好感不足，对方不愿亲近";
+      targetDelta = -4;
+    } else if (Math.random() < Math.max(0.05, 0.4 - aff / 200)) {
+      refuseReason = "对方这回没有心情亲近";
+      targetDelta = -3;
+    } else {
+      ok = true;
+    }
+
+    const JEALOUS = -8;
+    const clampRel = (id: string, v: number) => Math.max(-100, Math.min(affinityCapOf(id), Math.round(v)));
+    let nextSim: SimState = { ...g.sim, rel: { ...(g.sim.rel ?? {}) } };
+    if (targetDelta) nextSim.rel = { ...nextSim.rel!, [pid]: clampRel(pid, (nextSim.rel![pid] ?? 0) + targetDelta) };
+    for (const wid of witnesses) {
+      nextSim.rel = { ...nextSim.rel!, [wid]: clampRel(wid, (nextSim.rel![wid] ?? 0) + JEALOUS) };
+    }
+
+    const changeLabels: string[] = [];
+    if (targetDelta) changeLabels.push(`${who}好感 ${targetDelta > 0 ? "+" : ""}${targetDelta}`);
+    for (const wid of witnesses) {
+      const wn = g.npcs.find((n) => n.id === wid)?.name ?? wid;
+      changeLabels.push(`${wn}好感 ${JEALOUS}（吃醋）`);
+    }
+
+    if (ok) {
+      // 功能注释：双方按生育制度分别 roll；结果隐藏，NPC 自知后好感≥90 才可能下一回合告知
+      const partner = g.npcs.find((n) => n.id === pid);
+      const partnerGender = partner?.persona?.gender === "男" || partner?.persona?.gender === "女" ? partner.persona.gender : undefined;
+      const playerName = g.player.name || g.sim.char?.name || "你";
+      nextSim = rollIntimatePair(nextSim, pid, who, g.player.gender, partnerGender, playerName).next;
+    }
+
+    const logLine = ok
+      ? `你与${who}共度了亲密时光${witnessNames.length ? `；${witnessNames.join("、")}在场吃醋` : ""}`
+      : `你想与${who}亲密，被拒绝（${refuseReason}）${witnessNames.length ? `；${witnessNames.join("、")}在场吃醋` : ""}`;
+    nextSim = { ...nextSim, log: [...(nextSim.log ?? []), `【第 ${nextSim.week} 周 · 亲密】${logLine}`].slice(-40) };
+
+    const changes = [...simDiff(g.sim, nextSim), ...changeLabels];
+    const merged = commitSim(nextSim) ?? { ...g, sim: nextSim };
+    setLastChanges(changes);
+
+    const jealousSys = witnessNames.length ? `\n${witnessNames.join("、")}看见了，明显吃醋。` : "";
+    if (!isConfigured(cfg)) {
+      setPopup({
+        title: ok ? `与${who}亲密` : "亲密",
+        segments: [{
+          kind: "system",
+          text: ok
+            ? `你与${who}共度了亲密时光。${jealousSys}`
+            : `${who}拒绝了亲密：${refuseReason}。${jealousSys}`,
+        }],
+        changes,
+      });
+      return;
+    }
+
+    simLockRef.current = lockOf(g.sim, merged.sim);
+    const jealousBrief = witnessNames.length
+      ? `${witnessNames.join("、")}也在${loc}，亲眼看见了这一幕，明显吃醋（好感已降）。请写出他们在场的反应与醋意，贴合性格；不要让他们突然离开现场装作没看见。`
+      : "";
+
+    if (!ok) {
+      void runTurn(
+        merged,
+        [
+          `【亲密】主角在${loc}想与${who}发生亲密关系，但没有成功。`,
+          `原因：${refuseReason}。`,
+          targetDelta ? `${who}好感已结算 ${targetDelta}。` : "",
+          "请演绎这一幕：主角如何试探或靠近、对方如何拒绝或回避（贴合性格与关系），气氛可以尴尬、克制或带着试探，不要写成已经发生亲密。",
+          jealousBrief,
+          "不要写 intimate 字段；严禁宣布怀孕。数值已锁定，不要改动好感与孕期。给出 2~3 个后续行动选项。",
+        ].filter(Boolean).join(""),
+        true,
+        false,
+        meta,
+        true,
+        `与${who}亲密`,
+      );
+      return;
+    }
+
+    void runTurn(
+      merged,
+      [
+        `【亲密】主角在${loc}与${who}发生亲密关系。`,
+        "请演绎这一幕的氛围、动作与情绪（贴合两人性格、关系与过往），温柔克制，不要露骨描写。",
+        jealousBrief,
+        "严禁宣布怀孕、验孕、孕吐或「有了」；不要写 intimate 字段（亲密与受孕已由系统后台结算，结果对叙事隐藏）。",
+        "数值与孕期状态已锁定，不要改动 pregnancy / npcPregnancies / 好感以外的核心数值。给出 2~3 个后续行动选项。",
+      ].filter(Boolean).join(""),
+      true,
+      false,
+      meta,
+      true,
+      `与${who}亲密`,
+    );
   }, [busy, cfg, commitSim, runTurn]);
 
   // —— 牵线：主角主动促成两位 NPC 之间的往来（仅创作者配置的方式；无预置）——
@@ -2296,8 +2713,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let full = "";
     const branchMsgs = buildMessages({ ...working, story: working.branch!.turns }, prompt);
     try {
-      full = await streamChat({ ...cfg, stream: true }, branchMsgs, (_d, f) => setLive(displayText(f)));
+      full = await streamChat({ ...cfg, stream: true }, branchMsgs, (_d, f) => setLive(displayTextLive(f)));
     } catch (e) {
+      clearDisplayTextLiveCache();
       setBusy(false);
       setLive("");
       // 开场就失败：退回入口体力、撤销支线，免得白扣；支线中途失败则撤回这次输入，可原样重试
@@ -2306,6 +2724,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setPopup({ title: friendlyAIError(e).title, segments: [{ kind: "system", text: `${friendlyAIError(e).text}${br.turns.length ? "" : `\n\n已退回进入支线扣的 ${br.cost} 个行动点。`}` }], changes: [] });
       return;
     }
+    clearDisplayTextLiveCache();
     // 功能注释：同主线兜底——解析失败先请 AI 补状态块一次；仍失败则撤回本次输入、不结算，提示重试
     let parsedB = parseStepDetailed(full);
     if (!parsedB.step) {
@@ -2322,7 +2741,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setLive("");
       if (!br.turns.length) persist({ ...base, branch: undefined, sim: { ...base.sim, ap: tripPoints(base.sim) + br.cost } });
       else persist(base);
-      setPopup({ title: "剧情没解析成功", segments: [...(prose ? proseToSegments(prose) : []), { kind: "system", text: `这次剧情没能读取，未结算任何数值${br.turns.length ? "。请重新提交这次行动" : `，已退回进入支线扣的 ${br.cost} 个行动点。请重新进入支线`}。` }], changes: [] });
+      try { gameToast("剧情解析失败", "off"); } catch { /* toast 可选 */ }
+      setPopup({ title: "剧情解析失败", segments: [...(prose ? proseToSegments(prose) : []), { kind: "system", text: `这次剧情没能读取，未结算任何数值${br.turns.length ? "。请重新提交这次行动" : `，已退回进入支线扣的 ${br.cost} 个行动点。请重新进入支线`}。` }], changes: [] });
       return;
     }
     let segments: Segment[] = proseToSegments(prose);
@@ -2330,7 +2750,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!segments.length) {
       for (const d of step.dialogue ?? []) segments.push({ kind: "dialogue", speaker: d.speaker, text: d.text });
     }
-    if (step.system) segments.push({ kind: "system", text: step.system });
+    {
+      const tip = sanitizeSystemTip(step.system);
+      if (tip) segments.push({ kind: "system", text: tip });
+    }
     const appliedB = applyStep(working, step);
     const changes = appliedB.changes;
     const curB = gameRef.current; // 同主线：沿用生成期间最新的手机数据
@@ -2446,6 +2869,41 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const g = gameRef.current;
     if (!g) return;
     persist({ ...g, journal: (g.journal ?? []).map((e) => (e.id === entryId ? { ...e, fav: !e.fav } : e)) });
+  }, [persist]);
+
+  // 正文回合收藏：写入剧情志（kind=note，srcId=story:回合id）；已收藏再点则移除
+  const favStoryTurn = useCallback((turnId: string): boolean => {
+    const g = gameRef.current;
+    if (!g) return false;
+    const srcId = `story:${turnId}`;
+    const journal = g.journal ?? [];
+    const existing = journal.find((e) => e.srcId === srcId);
+    if (existing) {
+      persist({ ...g, journal: journal.filter((e) => e.id !== existing.id) });
+      return false;
+    }
+    const turn = g.story.find((t) => t.id === turnId && t.role === "ai" && !t.error);
+    if (!turn) return false;
+    const text = turn.segments
+      .map((s) => (s.kind === "dialogue" ? `${s.speaker}：${s.text}` : s.text))
+      .join("\n")
+      .trim();
+    if (!text) return false;
+    const title = text.replace(/\s+/g, " ").slice(0, 28) || "收藏的剧情";
+    const entry: import("../lib/types").JournalEntry = {
+      id: uid(),
+      kind: "note",
+      srcId,
+      title,
+      seed: title,
+      text,
+      location: g.world.location,
+      when: g.world.time,
+      ts: Date.now(),
+      fav: true,
+    };
+    persist({ ...g, journal: [entry, ...journal] });
+    return true;
   }, [persist]);
 
   // 删除一条剧情志
@@ -2649,7 +3107,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!isConfigured(cfg)) return "请先登录平台或在设置中接入 AI，再操作物品。";
 
     const itemText = quantity + " 件「" + it.name + "」";
-    const tag = action === "use" ? "使用物品" : action === "gift" ? "赠礼" : "丢弃物品";
+    // 功能注释：场景弹窗标题带上物品名，避免只显示「使用物品」看不出用了什么
+    const tag = action === "use"
+      ? (quantity > 1 ? `使用「${it.name}」×${quantity}` : `使用「${it.name}」`)
+      : action === "gift"
+        ? (person ? `赠礼 · ${it.name} → ${person.name}` : `赠礼 · ${it.name}`)
+        : (quantity > 1 ? `丢弃「${it.name}」×${quantity}` : `丢弃「${it.name}」`);
     const msg = person
       ? "你把" + itemText + "赠给了" + person.name + "。"
       : "你" + (action === "use" ? "使用了" : "丢弃了") + itemText + "。";
@@ -2663,17 +3126,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
       });
     }
     let npcs = g.npcs;
+    const giftChanges: string[] = [];
     if (person) {
       next.rel = { ...next.rel, [person.id]: Math.min(affinityCapOf(person.id), (next.rel?.[person.id] ?? 0) + 5) };
       const affinity = Math.min(100, person.affinity + 5);
+      const giftDelta = affinity - person.affinity;
       const stamp = { turn: g.turnCount, time: g.world.time, text: "送给你" + itemText + "。" };
-      const history = { turn: g.turnCount, delta: affinity - person.affinity, reason: "赠礼 · " + it.name };
+      const history = { turn: g.turnCount, delta: giftDelta, reason: "赠礼 · " + it.name };
       npcs = npcs.map((n) => n.id === person.id ? {
         ...n,
         affinity,
         interactions: [...n.interactions, stamp].slice(-30),
         affinityHistory: [...n.affinityHistory, history].slice(-40),
       } : n);
+      if (giftDelta) giftChanges.push(`${person.name} 好感 ${giftDelta > 0 ? "+" : ""}${giftDelta}`);
     }
     const merged = commitSim(next);
     if (!merged) return "物品操作未能完成，请重试。";
@@ -2683,8 +3149,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     lock.item = { id: itemId, name: it.name };
     if (person && !lock.rel.includes(person.id)) lock.rel.push(person.id);
     simLockRef.current = lock;
+    preSettledChangesRef.current = giftChanges;
     busyRef.current = true;
-    setLastChanges(simDiff(g.sim, next));
+    setLastChanges([...simDiff(g.sim, next), ...giftChanges]);
     const prompt = "prompt" in it && typeof it.prompt === "string" ? it.prompt.trim() : "";
     const customHint = prompt ? "\n【作者物件剧情提示】" + prompt : "";
     const outcome = action === "use" ? "使用后物品仍在行囊中。" : "指定数量已从行囊扣除。";
@@ -2994,20 +3461,35 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const cost = weddingCost();
     const fmt = (n: number) => wallet.fmt(n, g);
     const why = weddingBlocked(g.sim, pid, g.sim.rel?.[pid] ?? 0, wallet.balance(g), fmt);
-    if (why) { setPopup({ title: "婚礼", segments: [{ kind: "system", text: why }], changes: [] }); return; }
+    const wedWord = weddingTerm();
+    if (why) {
+      if (!isConfigured(cfg)) { setPopup({ title: wedWord, segments: [{ kind: "system", text: why }], changes: [] }); return; }
+      const loc = spotName(g, g.sim.room) || locOf(g.sim.room)?.name || g.world.location;
+      const when = `第 ${g.sim.week} 周 · ${weekdayName(g.sim.day)}`;
+      // 功能注释：条件不够也演这场提亲；用语按时代（现代结婚 / 古风成亲）
+      simLockRef.current = { keys: [], rel: [pid], cattrs: [], stats: [] };
+      void runTurn(g, `【${wedWord}】主角在${loc}向${name}提起${wedWord}，但此刻办不成。原因：${why}。请演绎这一幕：主角怎么开口、${name}怎么回应（贴合 TA 的性格与你们的过往）。不要写成已经结婚，不要扣费用。婚姻状态和数值保持原样，不要把 ${name} 的 relation 改成「配偶」，affinity_delta 写 0。给出 2~3 个后续行动选项。`, true, false, { kind: "spot", srcId: `wedding-${pid}`, title: `向${name}提亲`, seed: why, location: loc, when }, true, `向${name}提亲`);
+      return;
+    }
     // 婚礼费用走钱包：绑定了自定义货币（灵石 / 金币…）的世界观扣对应属性
     const paid = wallet.add(g, -cost);
-    const sim = { ...paid.sim, spouses: [...(g.sim.spouses ?? []), pid], stress: Math.max(0, g.sim.stress - 10) };
+    let sim = { ...paid.sim, spouses: [...(g.sim.spouses ?? []), pid], stress: Math.max(0, g.sim.stress - 10) };
+    // 功能注释：世俗偏见下，公开婚礼本身就是「被发现」——同性婚礼结算非议，不拦截成婚
+    const partnerGender = g.npcs.find((n) => n.id === pid)?.persona?.gender || personGender(g, pid);
+    const stigmaHit = sameSexStigma() && isSameSexPartner(partnerGender) ? sameSexExposureHit(sim, name, "wedding") : { next: sim, msg: "" };
+    sim = stigmaHit.next;
+    const stigmaNote = stigmaHit.msg;
     const merged = commitSim(sim) ?? g;
     if (paid.player !== g.player) persist({ ...merged, player: paid.player });
     const loc = merged.world.location;
     const when = `第 ${merged.sim.week} 周 · ${weekdayName(merged.sim.day)}`;
+    const stigmaHint = stigmaNote ? `另：本世界「同性婚恋」为世俗偏见，婚礼已引起非议（${stigmaNote}）；叙事要写出旁人的疑惑与闲话，但两人确已成婚。` : "";
     if (!isConfigured(cfg)) {
-      setPopup({ title: `与${name}的婚礼`, segments: [{ kind: "system", text: `你与${name}交换誓言，正式结为夫妻。` }], changes: [`${fmt(cost)} 已支出`, `与${name}结为夫妻`], scene: { location: loc } });
+      setPopup({ title: `与${name}的婚礼`, segments: [{ kind: "system", text: `你与${name}交换誓言，正式结为夫妻。${stigmaNote ? `\n${stigmaNote}` : ""}` }], changes: [`${fmt(cost)} 已支出`, `与${name}结为夫妻`, ...(stigmaNote ? [stigmaNote] : [])], scene: { location: loc } });
       return;
     }
     simLockRef.current = lockOf(g.sim, merged.sim); // 已结算数值锁定，AI 不得重复改动
-    void runTurn(merged, `【婚礼仪式】主角与${name}今天举行婚礼，正式结为夫妻（本世界婚姻制度：${worldRuleLabel("marriage", ruleOf("marriage"))}）。按作品时代、礼俗和两人的身份演绎关键仪式，用现场动作与对白写出两人的心绪。只写有依据能到场的人，${name}的回应要贴合其性格与两人的过往。婚姻关系、费用和其他数值已由系统结算，按已结算结果演绎。`, true, false, { kind: "spot", srcId: `wedding-${pid}`, title: `与${name}的婚礼`, seed: `与${name}结为夫妻`, location: loc, when }, true);
+    void runTurn(merged, `【婚礼仪式】主角与${name}今天举行婚礼，正式结为夫妻（本世界婚姻制度：${worldRuleLabel("marriage", ruleOf("marriage"))}）。按作品时代、礼俗和两人的身份演绎这场仪式，用现场动作与对白写出两人的心绪。只写有依据能到场的人，${name}的回应要贴合其性格与两人的过往。婚姻关系、费用和其他数值已由系统结算，按已结算结果演绎。${stigmaHint}`, true, false, { kind: "spot", srcId: `wedding-${pid}`, title: `与${name}的婚礼`, seed: `与${name}结为夫妻`, location: loc, when }, true);
   }, [busy, cfg, commitSim, persist, runTurn]);
 
   // —— 离婚：按「离婚权限」判定，结算由引擎完成，AI 只演绎 ——
@@ -3264,12 +3746,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     () => ({
       cfg, setCfg, theme, setTheme, look: lookRes.look, activeLooks: lookRes.active, lookCss: lookRes.css, previewLook, lookPreview, screen, go, game, busy, lastChanges, popup, setPopup,
       startNew, loadState, submit, setPlayerAvatar, setNpcAvatar, setNpcPortrait, setRelValue, setRomanceable, setNpcDim, saveNow, regenerate, rerollTurn, rewindTo, snapIds, saveEpoch, canRetry, retryPopup, autosaveOn, setAutosaveOn, endManually, setWorldRules, setWorldBook, setMapEdits, setFixedEvents, setRandomGroups, previewFixedEvent,
-      directTurn, theaterTurn, removeTheater, meetStranger, branchAct, leaveBranch, setSchedule, runWeekNow, endDayNow, advanceNow, equipTitle, simVisit, simEvent, simMove, simPickup, simActOnItem, simActivity, simBuy, simAskIntel, simNegotiate, simAskOffers, simChooseArc, simConfirmDating,
-      projApply, projSign, projNegotiate, projPromote, projWorkday, simContact, simConfess, simBridge, simWedding, simDivorce, simMeetProducer, simAskProducer,
+      directTurn, theaterTurn, removeTheater, meetStranger, proposeStoryAppt, confirmStoryAppt, declineStoryAppt, apptAsk, fireDueStoryAppts, branchAct, leaveBranch, setSchedule, runWeekNow, endDayNow, advanceNow, equipTitle, simVisit, simEvent, simMove, simPickup, simActOnItem, simActivity, simBuy, simAskIntel, simNegotiate, simAskOffers, simChooseArc, simConfirmDating,
+      projApply, projSign, projNegotiate, projPromote, projWorkday, simContact, simConfess, simIntimate, simBridge, simWedding, simDivorce, simMeetProducer, simAskProducer,
       personaDeclare, personaAct, crisisResolve, resolveBreach, buyCar, sellCar, setActiveCar, xianyuList, xianyuDelist, xianyuSell, commitGame, patchGame, retryWeekDiary, weekDiaryLive, playEventNotice, phoneExchange, meetNewcomer,
-      playSpotEvent, playQuest, toggleFav, removeJournal, exportJournal,
+      playSpotEvent, playQuest, toggleFav, favStoryTurn, removeJournal, exportJournal,
     }),
-    [cfg, setCfg, theme, setTheme, lookRes, lookPreview, screen, go, game, busy, lastChanges, popup, startNew, loadState, submit, directTurn, theaterTurn, removeTheater, meetStranger, setPlayerAvatar, setNpcAvatar, setNpcPortrait, setRelValue, setRomanceable, setNpcDim, saveNow, regenerate, rerollTurn, rewindTo, snapIds, saveEpoch, canRetry, retryPopup, autosaveOn, setAutosaveOn, endManually, setWorldRules, setWorldBook, setMapEdits, setFixedEvents, setRandomGroups, previewFixedEvent, setSchedule, runWeekNow, endDayNow, advanceNow, equipTitle, simVisit, simEvent, simMove, simPickup, simActOnItem, simActivity, simBuy, simAskIntel, simNegotiate, simAskOffers, simChooseArc, simConfirmDating, projApply, projSign, projNegotiate, projPromote, projWorkday, simContact, simConfess, simBridge, simWedding, simDivorce, simMeetProducer, simAskProducer, personaDeclare, personaAct, crisisResolve, resolveBreach, buyCar, sellCar, setActiveCar, xianyuList, xianyuDelist, xianyuSell, commitGame, patchGame, retryWeekDiary, weekDiaryLive, playEventNotice, phoneExchange, meetNewcomer, playSpotEvent, playQuest, toggleFav, removeJournal, exportJournal],
+    [cfg, setCfg, theme, setTheme, lookRes, lookPreview, screen, go, game, busy, lastChanges, popup, startNew, loadState, submit, directTurn, theaterTurn, removeTheater, meetStranger, proposeStoryAppt, confirmStoryAppt, declineStoryAppt, apptAsk, fireDueStoryAppts, setPlayerAvatar, setNpcAvatar, setNpcPortrait, setRelValue, setRomanceable, setNpcDim, saveNow, regenerate, rerollTurn, rewindTo, snapIds, saveEpoch, canRetry, retryPopup, autosaveOn, setAutosaveOn, endManually, setWorldRules, setWorldBook, setMapEdits, setFixedEvents, setRandomGroups, previewFixedEvent, setSchedule, runWeekNow, endDayNow, advanceNow, equipTitle, simVisit, simEvent, simMove, simPickup, simActOnItem, simActivity, simBuy, simAskIntel, simNegotiate, simAskOffers, simChooseArc, simConfirmDating, projApply, projSign, projNegotiate, projPromote, projWorkday, simContact, simConfess, simIntimate, simBridge, simWedding, simDivorce, simMeetProducer, simAskProducer, personaDeclare, personaAct, crisisResolve, resolveBreach, buyCar, sellCar, setActiveCar, xianyuList, xianyuDelist, xianyuSell, commitGame, patchGame, retryWeekDiary, weekDiaryLive, playEventNotice, phoneExchange, meetNewcomer, playSpotEvent, playQuest, toggleFav, favStoryTurn, removeJournal, exportJournal],
   );
 
   return (

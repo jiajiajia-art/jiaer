@@ -114,6 +114,8 @@ export default function AddPlayModModal({
       const known = new Set(shelf.flatMap((item) => [item.slug, item.id, item.romanceAddonId].filter((id): id is string => !!id)));
       const missing = officialGameplayPacksNotOnShelf(known).map((item): PlayModStoreItem => ({
         ...item,
+        // 功能注释：离线兜底禁止假下载量；真数只来自货架 stats.installGames
+        downloadCount: 0,
         iconUrl: null,
         publishedAt: "",
         recommended: true,
@@ -182,8 +184,12 @@ export default function AddPlayModModal({
 
   const list = useMemo(() => {
     // 功能注释：只展示玩法；phone_app 归应用商店，不进本列表
-    // 功能注释：关系玩法已进游戏本体，商店里的同名包不再列出
-    let rows = catalog.filter((x) => x.componentKind === "gameplay" && x.slug !== "pack-relations" && x.slug !== "pm-pack-relations" && x.name !== "关系玩法");
+    // 功能注释：关系玩法、孕育已进游戏本体，商店里的同名包不再列出
+    let rows = catalog.filter((x) =>
+      x.componentKind === "gameplay"
+      && x.slug !== "pack-relations" && x.slug !== "pm-pack-relations" && x.name !== "关系玩法"
+      && x.slug !== "pack-pregnancy" && x.slug !== "pm-pack-pregnancy" && x.name !== "孕育包"
+    );
     rows = rows.filter((x) => !x.boundGameFileId || x.boundGameFileId === gameFileId);
     if (tab === "通用") rows = rows.filter((x) => !x.boundGameFileId);
     if (tab === "剧本专用") rows = rows.filter((x) => !!x.boundGameFileId);

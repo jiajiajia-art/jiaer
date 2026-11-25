@@ -16,7 +16,7 @@ test('officialTheme_官方包与应用都有至少1个适用语义', async () =>
 
   for (const slug of [
     'pack-career', 'pack-image', 'pack-paper', 'pack-transport', 'pack-cars',
-    'pack-pregnancy', 'pack-living', 'pack-titles', 'pack-faction-rep',
+    'pack-pregnancy', 'pack-living', 'pack-titles', 'pack-grow', 'pack-faction-rep',
   ]) {
     assert.ok(theme.OFFICIAL_PLAY_MOD_THEME_CODES[slug]?.length, slug);
     const item = cat.LOCAL_PLAY_MOD_CATALOG.find((x) => x.slug === slug);

@@ -4,8 +4,8 @@ import type { ScheduleCatCfg, ScheduleCatId, ScheduleSlot } from "../mods/types"
 import { SCHEDULE_CAT_DEFAULTS } from "../game/scheduleCats";
 import { liveTerm as T } from "../mods/live";
 
-/* 模组编辑器 · 日程分类：玩家打开日程时「安排什么？」各分类的名称、说明、颜色、顺序与显示。
- * 仅显示已保存的分类，新增作品从空白开始。 */
+/* 模组编辑器 · 日程分类：与养成子项联动（课程→学习课程、打工→打工赚钱…）。
+ * 勾选养成模块时由 growModules.ensureGrowScheduleCats 写入对应分类；此处改名/排序/隐藏。 */
 const inp =
   "w-full min-w-0 rounded-md border border-line bg-paper-2 px-1.5 py-0.5 text-[12px] text-ink placeholder:text-ink-soft/60 focus:border-jade focus:outline-none";
 const iconBtn =
@@ -48,9 +48,9 @@ export default function ModScheduleEditor({
   return (
     <div className="space-y-1.5">
       <p className="rounded-lg border border-line/60 bg-paper-2/50 px-2.5 py-1.5 text-[11px] leading-relaxed text-ink-soft">
-        添加自己的日程分类，再在日程活动中选择所属分类。玩家可以按需安排活动。
+        日程分类与上方养成玩法联动：勾选「课程 / 打工 / 休息」会自动挂上对应分类；玩家在局内日程板按这些分类安排活动。
       </p>
-      {!rows.length && <p className="py-2 text-[12px] text-ink-soft">还没有分类，点击下方添加。</p>}
+      {!rows.length && <p className="py-2 text-[12px] text-ink-soft">还没有分类。请先勾选上方「课程」「打工」或「休息减压」，或点下方手动添加。</p>}
       <ol className="schedule-cat-list space-y-1">
         {rows.map(({ c, i: fullIndex }, i) => {
           const d = SCHEDULE_CAT_DEFAULTS[c.id] ?? { label: () => "新分类", hint: "", color: "#98503d", source: "自定义日程活动" };

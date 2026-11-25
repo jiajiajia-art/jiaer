@@ -281,7 +281,7 @@ export function Suggestions({
 }
 
 /** 轻量弹出菜单（点外面关闭） */
-function Pop({
+export function Pop({
   trigger,
   children,
   align = "left",
@@ -507,6 +507,7 @@ export function Composer({
   right,
   disabled,
   compact,
+  className = "",
   /** 收起态：单行输入条，工具与发送键同一行 */
 }: {
   value: string
@@ -520,6 +521,8 @@ export function Composer({
   right?: ReactNode
   disabled?: boolean
   compact?: boolean
+  /** 额外壳层样式（开场页等场景可换更柔和的输入坞） */
+  className?: string
 }) {
   const ta = useRef<HTMLTextAreaElement>(null)
   const maxH = compact ? 96 : 180
@@ -579,7 +582,7 @@ export function Composer({
     </button>
   )
   const shell =
-    "rounded-[var(--radius-ui-lg)] border border-line bg-paper shadow-[var(--shadow-ui)] transition focus-within:border-jade focus-within:ring-3 focus-within:ring-jade/15"
+    `rounded-[var(--radius-ui-lg)] border border-line bg-paper shadow-[var(--shadow-ui)] transition focus-within:border-jade focus-within:ring-3 focus-within:ring-jade/15 ${className}`.trim()
   if (compact)
     return (
       <div className={`flex items-end gap-1 p-1.5 ${shell}`}>

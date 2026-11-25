@@ -108,6 +108,8 @@ export type PhoneState = {
   removed?: RemovedFriend[]; // 被主角删除的好友（线下剧情会对此做出反应）
   ringing?: IncomingCall; // 线下剧情触发的来电（等待主角接听）
   msgPref?: Record<string, import("./msgPref").MsgPref>; // 好友消息权限（缺省 = 随剧情），见 game/msgPref.ts
+  /** 功能注释：主角给微信好友起的备注名（仅本地显示；空/缺省 = 用真名） */
+  remarks?: Record<string, string>;
 };
 
 export type PhoneAct = { id: string; gt: number; label: string; app: string; text: string; pid?: string; min: number; sent?: boolean; key?: string };
@@ -173,6 +175,8 @@ export function ensurePhone(g: GameState): GameState {
       ...(Array.isArray(p.mails) ? { mails: p.mails } : {}),
       ...(Array.isArray(p.removed) ? { removed: p.removed } : {}),
       ...(p.ringing ? { ringing: p.ringing } : {}),
+      ...(p.msgPref && typeof p.msgPref === "object" ? { msgPref: p.msgPref } : {}),
+      ...(p.remarks && typeof p.remarks === "object" ? { remarks: p.remarks } : {}),
     },
   };
 }
@@ -256,9 +260,39 @@ export function threadFor(p: PhoneState, personId: string): Thread | undefined {
   return p.threads.find((t) => t.kind === "private" && t.personId === personId);
 }
 
-export function displayName(g: GameState, personId: string): string {
+/** 功能注释：人物真名（不含玩家备注）；删好友日志、AI 真名引用用这个 */
+export function realName(g: GameState, personId: string): string {
   const npc = g.npcs.find((n) => n.id === personId);
   return npc?.name ?? PERSON_BY_ID[personId]?.name ?? g.sim?.npcs?.find((n) => n.id === personId)?.name ?? "神秘联系人";
+}
+
+/** 功能注释：通讯录/会话展示名——有备注用备注，否则真名 */
+export function displayName(g: GameState, personId: string): string {
+  const note = g.phone?.remarks?.[personId]?.trim();
+  if (note) return note;
+  return realName(g, personId);
+}
+
+/** 功能注释：读取备注原文（未设置返回空串） */
+export function contactRemark(g: GameState, personId: string): string {
+  return g.phone?.remarks?.[personId]?.trim() ?? "";
+}
+
+/**
+ * 功能注释：设置/清除微信好友备注，并同步私聊会话标题。
+ * 传空串清除备注，标题回到真名。
+ */
+export function setContactRemark(g: GameState, personId: string, remark: string): GameState {
+  const ph = ensurePhone(g).phone!;
+  const next = remark.trim().slice(0, 32);
+  const remarks = { ...(ph.remarks ?? {}) };
+  if (next) remarks[personId] = next;
+  else delete remarks[personId];
+  const title = next || realName(g, personId);
+  const threads = ph.threads.map((t) =>
+    t.kind === "private" && t.personId === personId && t.title !== title ? { ...t, title } : t,
+  );
+  return { ...g, phone: { ...ph, remarks, threads } };
 }
 
 /* 建群：把若干联系人拉进同一个群聊 */

@@ -20,6 +20,19 @@ try {
   assert.equal(ai.displayText(optionHeading), expectedProse);
   assert.equal(ai.displayText(optionHeading + "\n【1】：回苏晴。"), expectedProse);
   assert.equal(ai.displayText("他留下纸条。\n- 等我回来"), "他留下纸条。\n- 等我回来");
+  // 功能注释：状态块围栏（含裸 ``` / 未写完的 ```json）不得漏进玩家正文
+  const fence = "```";
+  assert.equal(ai.displayText(`他缓缓开口。\n${fence}\n`), "他缓缓开口。");
+  assert.equal(ai.displayText(`他缓缓开口。\n${fence}json\n{"a":1}\n${fence}`), "他缓缓开口。");
+  assert.equal(ai.displayText(`旁白一句。\n${fence}json`), "旁白一句。");
+  assert.deepEqual(
+    ai.repairSegments([
+      { kind: "narration", text: fence },
+      { kind: "narration", text: `${fence}json` },
+      { kind: "narration", text: "他缓缓开口。" },
+    ]),
+    [{ kind: "narration", text: "他缓缓开口。" }],
+  );
   assert.equal(ai.proseToSegments("【12】：回苏晴。")[0].kind, "narration");
   assert.deepEqual(ai.withReplyOptions({}, optionProse).options?.map((o) => o.label), ["回苏晴。", "打开课表。", "坐到琴前。"]);
   const structured = { options: [{ label: "保持沉默", value: "沉默" }] };

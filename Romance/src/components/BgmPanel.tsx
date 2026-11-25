@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { getWorld } from "../mods/registry";
 import { PLATFORM_AUDIO, usePlatformAudio } from "../game/platformAudio";
 import type { ModTrack } from "../mods/types";
-import { setExternalPause, yieldBgm } from "../game/audioEngine";
+import { bgmOccupied, setExternalPause, yieldBgm } from "../game/audioEngine";
 import { IconMusic, IconPause, IconPlay, IconSkipBack, IconSkipForward, StatusMark } from "../lib/icons";
 import { audioLibrary, playableSrc, subscribeAudioLib } from "../game/audioLib";
 import { musicRows } from "../lib/modMusic";
@@ -67,10 +67,11 @@ function load() {
     .then((tracks) => set({ tracks }))
     .catch(() => set({ error: "浏览器不支持本地存储音乐（可能处于无痕模式）" }));
 }
-/* 模组内置音乐：随当前生效世界刷新；带 autoplay 的在未播放时自动开播 */
+/* 模组内置音乐：随当前生效世界刷新；带 autoplay 的只自动开播一次（被场景 BGM 让路后不再抢回来） */
+let autoPlayedKey = "";
 function syncWorld() {
   const w = getWorld();
-  const author = [...audioLibrary().values()].filter((track) => track.kind === "bgm");
+  const author = [...audioLibrary().values()].filter((track) => track.kind === "bgm" || track.kind == null);
   const world = w.chain.flatMap((m) => {
     const autoId = m.content.platformAutoplay;
     const refs = Array.isArray(m.content.platformAudioRefs) ? m.content.platformAudioRefs : [];
@@ -83,10 +84,19 @@ function syncWorld() {
         : [],
     );
   });
-  if (JSON.stringify(world) === JSON.stringify(state.world)) return;
-  set({ world, worldName: w.chain[0]?.name ?? "" });
+  const sameList = JSON.stringify(world) === JSON.stringify(state.world);
+  if (!sameList) set({ world, worldName: w.chain[0]?.name ?? "" });
   const auto = world.find((t) => t.autoplay);
-  if (auto && !state.playing) playId(auto.id);
+  if (!auto) { autoPlayedKey = ""; return; }
+  // 功能注释：场景/事件已经在播或正在切歌时，开局曲让路，避免与 audioEngine 两首叠在一起
+  if (autoPlayedKey === auto.id || state.playing || bgmOccupied()) return;
+  // 功能注释：先占名额再延后开播，让同轮 GameShell 的 enterScene/skinBgm 先占引擎声道；场景接手后不再抢回来
+  const id = auto.id;
+  autoPlayedKey = id;
+  window.setTimeout(() => {
+    if (state.playing || bgmOccupied()) return;
+    void playId(id);
+  }, 0);
 }
 let worldHooked = false;
 export function hookWorldBgm() {
@@ -135,10 +145,18 @@ async function playId(id: string) {
     a.src = u; set({ cur: id, error: "" });
     fadeIn(a);
   }
+  if (request !== playRequest) return;
   yieldBgm("playlist"); // 个人播放器与作品 BGM 互斥：同一时间只放一首
-  a.play().catch(() => {
+  // 功能注释：让出引擎声道后若已被更新的播放请求抢占（含场景 BGM 回调 pause），不要再 a.play()
+  if (request !== playRequest) return;
+  try {
+    await a.play();
+  } catch {
     if (request === playRequest) set({ error: "无法播放该文件，格式可能不受支持" });
-  });
+    return;
+  }
+  // 功能注释：await 期间场景可能已回调 pause 并切歌；请求过期则停掉，避免歌单与引擎各唱各的
+  if (request !== playRequest) { try { a.pause(); } catch { /* ignore */ } }
 }
 /* 底层规则 · 切歌淡入：音量在 fadeMs 内从 0 升到玩家设定的音量（单一播放器，天然不重叠） */
 let fadeTimer = 0;

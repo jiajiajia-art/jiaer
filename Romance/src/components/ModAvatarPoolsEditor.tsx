@@ -17,9 +17,6 @@ const toAvatarUrl = (f: File) => { const h = loadHost(); return h.kind === "imgb
 const inp = "w-full min-w-0 rounded-lg border border-line bg-paper-2 px-2 py-1 text-[12px] text-ink placeholder:text-ink-soft/70 focus:border-jade focus:outline-none";
 const btn = "rounded-full border border-line bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-ink transition hover:border-jade hover:text-jade disabled:opacity-40";
 const chk = "flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1 transition";
-/** 功能注释：块内小标题，刻意低于 Section 级大标题，避免再拆成三块「大标题」 */
-const sub = "text-[11.5px] font-semibold text-ink-soft";
-
 type StylePreviewShot = { id: string; url: string; title: string };
 
 /** 功能注释：把一个风格库里的平台头像按性别×年龄摊开，方便创作者先看图再决定要不要用 */
@@ -209,57 +206,24 @@ export default function ModAvatarPoolsEditor({ value, onChange, confirm }: {
     emit({ ...v, stylePacks: ordered });
   };
 
-  return (
-    <div className="space-y-3">
-      {/* 功能注释：私库/公库说明与 avatarVariant 变量名不对创作者展示；池名后台仍作 avatarVariant 匹配 */}
-      {/* —— 匹配：本剧私库/公库先后 + 通用兜底（随模组保存，不写平台全局） —— */}
-      <div className="space-y-3 rounded-xl border border-line bg-paper-2/50 p-3.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-1.5">
-          <span className={sub}>头像来源</span>
-          <span className="text-[11px] text-ink-soft">仅作用于当前作品</span>
-        </div>
-        <div>
+  // 功能注释：列表顺序跟匹配优先级一致——公共优先时官方库在前，私人优先时我的池在前
+  const preferPublic = resolved.prefer === "public";
 
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 text-[12px] font-semibold" role="radiogroup" aria-label="库来源顺序">
-            {([
-              { id: "private" as const, label: "私人库优先" },
-              { id: "public" as const, label: "公共库优先" },
-            ]).map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                role="radio"
-                aria-checked={resolved.prefer === o.id}
-                onClick={() => setMatchPrefer(o.id)}
-                className={`rounded-lg px-3 py-2.5 transition ${resolved.prefer === o.id ? "bg-jade text-white shadow-sm" : "text-ink-soft hover:bg-paper-2 hover:text-ink"}`}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-line/60 pt-3 text-[12px] text-ink">
-          <input
-            type="checkbox"
-            className="accent-jade"
-            checked={resolved.allowUniversalFallback}
-            onChange={(e) => setAllowUniversal(e.target.checked)}
-          />
-          使用通用头像兜底
-        </label>
-      </div>
-
-      {/* —— 私库：本机头像池 + 本剧开关 —— */}
-      <div className="space-y-2 rounded-xl border border-line bg-paper p-3.5">
+  const privatePoolBlock = (
+      <div className="space-y-1.5 rounded-xl border border-line bg-paper p-2.5">
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
-          className="flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 text-left">
-          <span className={sub}>我的头像池</span>
-          {/* 功能注释：深色底状态徽标，替代浅底浅字「未配置」看不清 */}
-          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${picked.length ? "bg-jade/10 text-jade" : "bg-paper-2 text-ink-soft"}`}>
-            {picked.length ? `已选 ${picked.length} 个` : "未选择"}
+          className="flex w-full items-start gap-2 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] font-bold text-ink">我的头像池</span>
+              <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${picked.length ? "bg-jade/10 text-jade" : "bg-paper-2 text-ink-soft"}`}>
+                {picked.length ? `已选 ${picked.length} 个` : "未选择"}
+              </span>
+              {!preferPublic && <span className="rounded-full bg-ink/8 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">优先匹配</span>}
+            </span>
+            <span className="mt-1 block text-[11px] leading-relaxed text-ink-soft">{open ? `本机共 ${lib.length} 个池 · 勾选后供玩家与抽图使用` : "选择本作品可用的个人头像池"}</span>
           </span>
-          <span className="order-last w-full text-[11px] leading-relaxed text-ink-soft">{open ? `本机共 ${lib.length} 个池` : "选择本作品可用的个人头像池"}</span>
-          <span className={`ml-auto text-[16px] text-ink-soft transition ${open ? "rotate-90" : ""}`} aria-hidden>›</span>
+          <span className={`mt-0.5 shrink-0 text-[16px] text-ink-soft transition ${open ? "rotate-90" : ""}`} aria-hidden>›</span>
         </button>
         {open && (
           <div className="space-y-2.5">
@@ -332,26 +296,32 @@ export default function ModAvatarPoolsEditor({ value, onChange, confirm }: {
           </div>
         )}
       </div>
+  );
 
-      {/* —— 官方风格库：默认收起，点标题展开后再勾选 —— */}
-      <div className="space-y-2 rounded-xl border border-line bg-paper p-3.5">
+  const publicStyleBlock = (
+      <div className="space-y-1.5 rounded-xl border border-line bg-paper p-2.5">
         <button type="button" onClick={() => setPublicOpen((o) => !o)} aria-expanded={publicOpen}
-          className="flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 text-left">
-          <span className={sub}>官方风格库</span>
-          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${selectedStyleCount ? "bg-jade/10 text-jade" : "bg-paper-2 text-ink-soft"}`}>
-            {selectedStyleCount ? `已选 ${selectedStyleCount} 个` : "未选择"}
+          className="flex w-full items-start gap-2 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] font-bold text-ink">官方风格库</span>
+              <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${selectedStyleCount ? "bg-jade/10 text-jade" : "bg-paper-2 text-ink-soft"}`}>
+                {selectedStyleCount ? `已选 ${selectedStyleCount} 个` : "未选择"}
+              </span>
+              {preferPublic && <span className="rounded-full bg-ink/8 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">优先匹配</span>}
+            </span>
+            <span className="mt-1 block text-[11px] leading-relaxed text-ink-soft">
+              {publicOpen
+                ? "勾选本剧要用的风格；性别与年龄按人物自动匹配"
+                : `选择${styles.map((s) => s.label).slice(0, 3).join(" / ") || "官方风格库"}`}
+            </span>
           </span>
-          <span className="order-last w-full text-[11px] leading-relaxed text-ink-soft">
-            {publicOpen ? "勾选本剧要用的风格，玩家和抽图都只走这些" : `选择${styles.map((s) => s.label).slice(0, 3).join(" / ") || "官方风格库"}`}
-          </span>
-          <span className={`ml-auto text-[16px] text-ink-soft transition ${publicOpen ? "rotate-90" : ""}`} aria-hidden>›</span>
+          <span className={`mt-0.5 shrink-0 text-[16px] text-ink-soft transition ${publicOpen ? "rotate-90" : ""}`} aria-hidden>›</span>
         </button>
         {publicOpen && (
           <div className="space-y-2">
-            <p className="text-[11px] leading-relaxed text-ink-soft">选择本作品采用的官方画风。系统将依据角色性别与年龄自动匹配素材。</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              {styles.map((c) => {
-                return (
+              {styles.map((c) => (
                   <div key={c.id} className="rounded-lg border border-line bg-paper px-2.5 py-2">
                     <div className="flex items-center gap-2.5">
                       <button
@@ -372,12 +342,56 @@ export default function ModAvatarPoolsEditor({ value, onChange, confirm }: {
                       <Toggle on={styleOn(c.id)} label="使用" onChange={(x) => toggleStyle(c.id, x)} />
                     </div>
                   </div>
-                );
-              })}
+              ))}
             </div>
           </div>
         )}
       </div>
+  );
+
+  return (
+    <div className="space-y-2">
+      {/* 功能注释：私库/公库说明与 avatarVariant 变量名不对创作者展示；池名后台仍作 avatarVariant 匹配 */}
+      {/* —— 匹配：本剧私库/公库先后 + 通用兜底（随模组保存，不写平台全局） —— */}
+      <div className="space-y-2 rounded-xl border border-line bg-paper-2/50 p-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+          <span className="text-[12.5px] font-bold text-ink">匹配顺序</span>
+          <span className="text-[11px] text-ink-soft">仅作用于当前作品</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 text-[12px] font-semibold" role="radiogroup" aria-label="库来源顺序">
+          {([
+            { id: "private" as const, label: "私人库优先", tip: "先从我的头像池抽" },
+            { id: "public" as const, label: "公共库优先", tip: "先从官方风格库抽" },
+          ]).map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={resolved.prefer === o.id}
+              onClick={() => setMatchPrefer(o.id)}
+              className={`rounded-lg px-2.5 py-1.5 text-center transition ${resolved.prefer === o.id ? "bg-jade text-white shadow-sm" : "text-ink-soft hover:bg-paper-2 hover:text-ink"}`}
+            >
+              <span className="block">{o.label}</span>
+              <span className={`mt-0.5 block text-[10px] font-medium ${resolved.prefer === o.id ? "text-white/80" : "text-ink-soft/80"}`}>{o.tip}</span>
+            </button>
+          ))}
+        </div>
+        <label className="flex cursor-pointer items-start gap-2.5 border-t border-line/60 pt-2">
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-jade"
+            checked={resolved.allowUniversalFallback}
+            onChange={(e) => setAllowUniversal(e.target.checked)}
+          />
+          <span className="min-w-0">
+            <span className="block text-[12.5px] font-semibold text-ink">使用通用头像兜底</span>
+            <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-soft">按性别年龄匹配不到时，再用「通用」图，避免空白头像</span>
+          </span>
+        </label>
+      </div>
+
+      {preferPublic ? <>{publicStyleBlock}{privatePoolBlock}</> : <>{privatePoolBlock}{publicStyleBlock}</>}
+
       {previewId && (() => {
         const style = styles.find((item) => item.id === previewId);
         if (!style) return null;

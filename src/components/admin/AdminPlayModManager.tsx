@@ -23,8 +23,14 @@ const STATUS_LABEL: Record<PlayModStatus, string> = {
   private_test: '私有测试',
   listed: '已上架',
   delisted: '已下架',
-  disabled: '已停用',
+  disabled: '已锁定',
 };
+
+/** 功能注释：列表 / 表单只展示可访问的 http(s) 预览图 */
+function httpPreviewUrls(mod: Partial<PlayModRecord> | null | undefined): string[] {
+  const raw = Array.isArray(mod?.previewImages) ? mod!.previewImages! : [];
+  return raw.map((u) => String(u || '').trim()).filter((u) => /^https?:\/\//i.test(u));
+}
 
 const emptyForm = (): Partial<PlayModRecord> => ({
   name: '',
@@ -129,7 +135,7 @@ const AdminPlayModManager: React.FC = () => {
 
   /** 功能注释：运营直接上传预览图（与作者上传同一图床接口），最多 6 张 */
   const [previewUploading, setPreviewUploading] = useState(false);
-  const previewList: string[] = Array.isArray(form.previewImages) ? form.previewImages : [];
+  const previewList: string[] = httpPreviewUrls(form);
   const uploadPreviews = async (files: FileList | null) => {
     if (!token || !files?.length) return;
     const room = 6 - previewList.length;
@@ -284,12 +290,27 @@ const AdminPlayModManager: React.FC = () => {
           <label>KK 币价格（0=免费）<input type="number" min={0} value={form.priceKk ?? 0} onChange={(e) => setForm((f) => ({ ...f, priceKk: Number(e.target.value) || 0 }))} /></label>
           <label className={styles.full}>列表短说明<textarea rows={2} value={form.description || ''} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} /></label>
           <label className={styles.full}>玩法详细说明（上架必填）<textarea rows={3} value={form.detailMd || ''} onChange={(e) => setForm((f) => ({ ...f, detailMd: e.target.value }))} placeholder="详情页完整说明，至少 8 字" /></label>
+          <label>上架状态
+            <select
+              value={form.status || 'draft'}
+              onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as PlayModStatus }))}
+            >
+              <option value="listed">上架（商店可见）</option>
+              <option value="disabled">锁定（商店不可见）</option>
+              <option value="delisted">下架</option>
+              <option value="draft">草稿</option>
+              <option value="pending">待审核</option>
+              <option value="private_test">私有测试</option>
+            </select>
+          </label>
           <div className={styles.full}>
-            <span>预览图（作者上传，运营也可补传 / 删除；上架至少 1 张，最多 6 张）</span>
+            <span>预览图（可点图查看；上架至少 1 张 http 图，最多 6 张）</span>
             <div className={styles.previewGrid}>
               {previewList.map((url, i) => (
                 <div key={url} className={styles.previewItem}>
-                  <img src={url} alt={`预览图 ${i + 1}`} />
+                  <a href={url} target="_blank" rel="noreferrer" title="新窗口查看预览图">
+                    <img src={url} alt={`预览图 ${i + 1}`} />
+                  </a>
                   <button
                     type="button"
                     aria-label={`删除预览图 ${i + 1}`}
@@ -357,9 +378,20 @@ const AdminPlayModManager: React.FC = () => {
                     {mod.officialRecommend ? <span className={styles.official}>官方推荐</span> : null}
                   </div>
                   <p className={styles.meta}>
-                    {mod.slug} · v{mod.version} · {mod.priceKk ? `${mod.priceKk} KK` : '免费'} · 安装游戏 {mod.stats?.installGames ?? 0} · 购买账号 {mod.stats?.buyers ?? 0}
+                    {mod.slug} · v{mod.version} · {mod.priceKk ? `${mod.priceKk} KK` : '免费'} · 下载 {mod.stats?.installGames ?? 0} · 购买账号 {mod.stats?.buyers ?? 0}
                   </p>
                   <p className={styles.desc}>{mod.description}</p>
+                  {httpPreviewUrls(mod).length > 0 ? (
+                    <div className={styles.listPreviewRow} aria-label={`${mod.name} 预览图`}>
+                      {httpPreviewUrls(mod).slice(0, 4).map((url, i) => (
+                        <a key={url} href={url} target="_blank" rel="noreferrer" className={styles.listPreviewThumb} title="查看预览图">
+                          <img src={url} alt={`${mod.name} 预览 ${i + 1}`} />
+                        </a>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className={styles.muted}>暂无预览图 · 编辑后上传，商店详情才会显示</p>
+                  )}
                   <p className={styles.desc}>
                     适用题材：{mod.applicableThemeTagIds?.length
                       ? formatThemeTagLabels(mod.applicableThemeTagIds, themeTags)
@@ -394,13 +426,17 @@ const AdminPlayModManager: React.FC = () => {
                   </>
                 ) : null}
                 {mod.status === 'listed' ? (
-                  <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'delisted')}>下架</button>
-                ) : null}
-                {mod.status !== 'disabled' ? (
-                  <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'disabled')}>停用</button>
+                  <>
+                    <button type="button" className={styles.primary} disabled>已上架</button>
+                    <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'disabled')}>锁定</button>
+                    <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'delisted')}>下架</button>
+                  </>
                 ) : (
-                  <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'listed')}>重新上架</button>
+                  <button type="button" className={styles.primary} onClick={() => void setModStatus(mod, 'listed')}>上架</button>
                 )}
+                {mod.status === 'disabled' ? (
+                  <button type="button" className={styles.ghost} disabled>已锁定</button>
+                ) : null}
                 <button type="button" className={styles.ghost} onClick={() => void toggleOfficial(mod)}>
                   {mod.officialRecommend ? '取消官方推荐' : '官方推荐'}
                 </button>

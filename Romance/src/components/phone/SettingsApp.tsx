@@ -8,19 +8,11 @@ import { worldCoverImageUrl } from "../Cover";
 import { worldPhoneHomeWallpaper } from "../../mods/registry";
 import { IconChevron, IconGear, IconSun, IconMusic, IconClock, IconUser } from "./icons";
 import { PHONE_FRAMES, frameById, useWide, type FrameId } from "../Phone";
-import type { ThemePref } from "../../lib/store";
+import { SKINS, normalizeSkin, type SkinId } from "../../lib/skins";
 import { liveTerm as T } from "../../mods/live";
 
 /* 界面主题风格（全站皮肤）：切换 <html> 上的 skin class。 */
-type SkinId = NonNullable<ThemePref["skin"]>;
-const SKINS: { id: SkinId; label: string; desc: string; paper: string; ink: string; accent: string }[] = [
-  { id: "dream", label: "梦幻星紫", desc: "薰衣草糖霜 · 圆润柔光", paper: "#f1ecfd", ink: "#47376f", accent: "#8b6fe0" },
-  { id: "paper", label: "宣纸年代", desc: "奶油纸白 · 旧报复古", paper: "#f3e9d6", ink: "#4a3f2f", accent: "#b06a4f" },
-  { id: "glass", label: "毛玻璃", desc: "通透磨砂 · 冷调现代", paper: "#eef1f6", ink: "#26303f", accent: "#4a7bd0" },
-  { id: "cute", label: "可爱奢华", desc: "甜粉描金 · 少女心", paper: "#fdeef4", ink: "#6b3a52", accent: "#e77aa6" },
-  { id: "bloody", label: "血腥玛丽", desc: "玛丽红 × 奶油白", paper: "#fbf1ec", ink: "#5a2b2b", accent: "#d4425a" },
-];
-const skinLabel = (id?: SkinId) => SKINS.find((s) => s.id === (id ?? "cute"))?.label ?? "梦幻星紫";
+const skinLabel = (id?: SkinId) => SKINS.find((s) => s.id === normalizeSkin(id))?.label ?? "蜜桃金粉";
 
 type Prefs = {
   wallpaper: string;
@@ -345,7 +337,15 @@ export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () =>
     );
   }
   if (page === "frame") return <FramePage current={prefs.frameColor} wpCss={wp.css} onPick={(id) => onChange({ frameColor: id })} onBack={() => setPage("root")} />;
-  if (page === "theme") return <ThemeStylePage current={theme.skin} onPick={(skin) => setTheme({ ...theme, skin })} onBack={() => setPage("root")} />;
+  if (page === "theme") {
+    return (
+      <ThemeStylePage
+        current={normalizeSkin(theme.skin)}
+        onPick={(skin) => setTheme({ ...theme, skin })}
+        onBack={() => setPage("root")}
+      />
+    );
+  }
   if (page === "general") return <GeneralPage week={week} dateLabel={dateLabel} onBack={() => setPage("root")}  />;
 
   return (

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { divorceBlocked, hasPartner, weddingBlocked, weddingCost, weddingMinAffinity } from "../game/logic";
 import { wallet } from "../game/wallet";
 import { divorceMode, maxSpouses } from "../game/worldRules";
+import { weddingTerm } from "../lib/commSkin";
 import { IconCheck, IconHeart } from "../lib/icons";
 import { useGame } from "../store/gameCtx";
 
@@ -45,14 +46,14 @@ export default function Wedding({ pid, name, onWedding }: { pid: string; name: s
         [`婚礼费用 ${fmt(cost)}（现有 ${fmt(funds)}）`, funds >= cost],
       ]
     : [];
-  // 其余拦截（如同性婚恋禁止）不在清单里，单独提示
+  // 其余拦截（如婚姻上限）不在清单里，单独提示；同性不再硬拦，世俗偏见只影响被发现后的闲话
   const extra = why && checks.every(([, ok]) => ok) ? why : "";
   return (
     <div className="rounded-2xl border border-coral/25 bg-gradient-to-br from-coral/[0.07] to-gold/[0.05] p-3.5">
       <div className="mb-2.5 flex items-center gap-2">
         <span className="grid h-8 w-8 place-items-center rounded-full bg-coral/15 text-coral"><IconHeart width={15} height={15} aria-hidden /></span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[13.5px] font-bold text-ink">{partnered ? `你与${name}正在交往` : `与${name}成亲`}</span>
+          <span className="block text-[13.5px] font-bold text-ink">{partnered ? `你与${name}正在交往` : `与${name}${weddingTerm()}`}</span>
           <span className="block text-[11px] text-ink-soft">{max ? "条件齐了，就可以谈婚论嫁" : "这个世界没有婚姻制度，你们以伴侣相守"}</span>
         </span>
       </div>

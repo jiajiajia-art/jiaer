@@ -13,6 +13,8 @@ export function fxSummary(fx: OptFx | undefined, names: { attr?: (id: string) =>
   for (const { k, l } of OPT_METRICS) { const v = fx.metrics?.[k]; if (v) out.push(`${l} ${sg(v)}`); }
   for (const [k, v] of Object.entries(fx.attrs ?? {})) if (v) out.push(`${names.attr?.(k) ?? k} ${sg(v)}`);
   for (const [k, v] of Object.entries(fx.rel ?? {})) if (v) out.push(`${names.npc?.(k) ?? k} 好感 ${sg(v)}`);
+  if (fx.spouse?.trim()) out.push(`开局配偶 ${names.npc?.(fx.spouse.trim()) ?? fx.spouse.trim()}`);
+  if (fx.dating?.trim()) out.push(`开局恋人 ${names.npc?.(fx.dating.trim()) ?? fx.dating.trim()}`);
   if (fx.startDate) out.push(`开局日期 ${fx.startDate}`);
   if (fx.note?.trim()) out.push(`设定「${fx.note.trim()}」`);
   return out;

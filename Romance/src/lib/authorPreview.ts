@@ -64,10 +64,19 @@ export function requestAuthorPreview(mod: Mod, warnings: string[], scrollY = 0, 
     startedAt: Date.now(),
     onExit,
   };
-  emit();
+  // 功能注释：必须先派 START（同步跑 beginAuthorPreviewMod 把 selection 指到草稿），
+  // 再 emit 让 React 挂预览壳；若先 emit，首帧会按默认「娱乐圈本体」解析，偶发预览成游戏本体。
   window.dispatchEvent(
     new CustomEvent(AUTHOR_PREVIEW_START, { detail: session }),
   );
+  emit();
+}
+
+/** 功能注释：启动失败时清掉预览 session，避免壳上是作品名、建角却落回「本体」 */
+export function abortAuthorPreviewSession() {
+  session = null;
+  resetAuthorPreviewBoot();
+  emit();
 }
 
 /** 功能注释：启动失败时在预览壳内展示原因；编辑器若仍挂载也可同步收到 */

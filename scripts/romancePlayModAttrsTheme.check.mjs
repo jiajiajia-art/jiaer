@@ -21,10 +21,11 @@ const ALL_PACKS = [
   'pack-pregnancy',
   'pack-living',
   'pack-titles',
+  'pack-grow',
   'pack-faction-rep',
 ];
 
-test('catalog_nine_official_gameplay_packs', async () => {
+test('catalog_official_gameplay_packs', async () => {
   const cat = await load('mods/playModCatalog.ts');
   const gameplay = cat.LOCAL_PLAY_MOD_CATALOG.filter((x) => x.componentKind === 'gameplay');
   const slugs = gameplay.map((x) => x.slug);

@@ -45,6 +45,7 @@ const AiModelCenter: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
     {!loading && tab === 'models' ? <div className={styles.stack}>
       <section className={styles.panel}><div className={styles.panelHead}><div><h3>{t('aiModelCenter.center.textModelsTitle')}</h3><p>{t('aiModelCenter.center.textModelsDesc')}</p></div><button type="button" className={styles.secondary} onClick={() => void loadModels()} disabled={loading}>{t('aiModelCenter.center.refresh')}</button></div><ModelCatalogCards items={grouped.text} emptyText={t('aiModelCenter.center.emptyTextModels')} onEdit={setEditing} /></section>
       <section className={styles.panel}><div className={styles.panelHead}><div><h3>{t('aiModelCenter.center.imageModelsTitle')}</h3><p>{t('aiModelCenter.center.imageModelsDesc')}</p></div></div><ModelCatalogCards items={grouped.image} emptyText={t('aiModelCenter.center.emptyImageModels')} onEdit={setEditing} showRuntimeActive={false} /></section>
+      <section className={styles.panel}><div className={styles.panelHead}><div><h3>{t('aiModelCenter.center.ttsModelsTitle')}</h3><p>{t('aiModelCenter.center.ttsModelsDesc')}</p></div></div><ModelCatalogCards items={grouped.tts} emptyText={t('aiModelCenter.center.emptyTtsModels')} onEdit={setEditing} showRuntimeActive={false} /></section>
     </div> : null}
 
     {tab === 'usage' ? <AiUsageDashboard /> : null}

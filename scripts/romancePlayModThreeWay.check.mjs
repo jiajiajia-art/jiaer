@@ -138,8 +138,8 @@ test('P3_添加玩法目录不含论坛视频直播咸鱼等手机应用', async
     .map((x) => x.slug);
   assert.ok(recs.includes('pack-career'));
   assert.ok(recs.every((s) => !s.startsWith('app-')), recs.join(','));
-  // 官方 9 个玩法仍在
-  for (const s of ['pack-career', 'pack-image', 'pack-paper', 'pack-transport', 'pack-cars', 'pack-pregnancy', 'pack-living', 'pack-titles', 'pack-faction-rep']) {
+  // 官方玩法仍在（含养成包）
+  for (const s of ['pack-career', 'pack-image', 'pack-paper', 'pack-transport', 'pack-cars', 'pack-pregnancy', 'pack-living', 'pack-titles', 'pack-grow', 'pack-faction-rep']) {
     assert.ok(slugs.includes(s), s);
   }
 });

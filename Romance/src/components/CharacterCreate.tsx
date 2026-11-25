@@ -1,4 +1,4 @@
-import { parseBirthdayPreset } from "../game/creationSystemFields";
+import { parseBirthdayPreset, normalizeGenderOptions, sanitizeCreationBuiltin } from "../game/creationSystemFields";
 import { feature } from "../mods/registry";
 import { wallet } from "../game/wallet";
 import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
@@ -10,22 +10,20 @@ import type { Player } from "../lib/types";
 import { fxSummary } from "../game/optFx";
 import type { OptFx } from "../game/data";
 import { Avatar, Modal } from "./ui";
-import { IconCake, IconCheck, IconDiceDuo, IconIdCard, IconLock, IconPlay, IconUser } from "../lib/icons";
+import { IconCake, IconDiceDuo, IconIdCard, IconLock, IconPlay, IconUser } from "../lib/icons";
 import { creationCopy, zodiacOf, optFx, defaultWorldRules, type BuiltinFieldCfg, type BuiltinFieldKey, type CreationField } from "../game/data";
 import { commitSelection, getSelectedWorld, getWorldStorylines, selectedFeature, selectedSlot, setStartDateOverride, useMods, setPlayModPlayerOverrides, worldPersonById } from "../mods/registry";
 import { factionSigningOffers, rollSigningOffers, type SigningContract } from "../worlds/star2005/content";
 import { creationVars, fillText } from "../game/creationText";
-import { normalizeGenderOptions } from "../game/creationSystemFields";
 import { rollCreatorAttrStarts, visibleCreatorAttrs } from "../lib/creationItems";
 import { attrChoiceOptions, attrStartMode, attrStartValue, attrUsesRandomStart, clampAttrStart } from "../lib/attrInit";
 import type { AttrDef } from "../lib/types";
 import { shouldShowPathPicker } from "../lib/pathPicker";
-import { isAuthorPreview, requestAuthorPreviewEnd } from "../lib/authorPreview";
-import { deleteSlot, listSaves, type SaveSlot } from "../lib/store";
-import { syncCloudSaves } from "../lib/storage";
+import { getAuthorPreviewSession, isAuthorPreview, requestAuthorPreviewEnd } from "../lib/authorPreview";
 import { asModArray } from "../lib/asModArray";
 import PathRouteMap from "./PathRouteMap";
 import { pathRouteNodes } from "../lib/pathRoute";
+import { WorldRuleCards } from "./WorldRulesPanel";
 
 /** 功能注释：锁定图标统一走 Lucide；open=true 时略透明表示「未锁」。 */
 function LockGlyph({ open, className }: { open?: boolean; className?: string }) {
@@ -46,23 +44,24 @@ const FIELD_ICONS: Record<string, typeof IconUser> = {
 };
 
 /* 建角分组卡：一组相关字段放一张卡，标题 + 一句说明；titleAction 放标题行右侧（如属性整组重掷）
- * 功能注释：内边距与字段间距偏紧——人设页字段多，宽松会显得空 */
+ * 功能注释：内边距与字段间距偏紧——人设页字段多，宽松会显得空；不要在右上角再垫模糊色块 */
 function Card({ title, desc, titleAction, children }: { title?: string; desc?: ReactNode; titleAction?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-[18px] border border-line/45 bg-paper px-3.5 py-3 shadow-[0_14px_36px_-26px_color-mix(in_srgb,var(--ink)_40%,transparent)]">
+    /* 功能注释：建角分区不再套描边卡片框，只留轻分隔，避免整页「被框起来」 */
+    <section className="create-card relative py-0.5">
       {title && (
-        <div className="mb-2">
+        <div className="mb-1">
           <div className="flex items-center gap-2">
-            <h3 className="flex min-w-0 flex-1 items-center gap-2 text-[14px] font-black tracking-wide text-ink">
-              <span aria-hidden className="h-3.5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[var(--coral)] to-[var(--jade)]" />
+            <h3 className="flex min-w-0 flex-1 items-center gap-2 text-[13.5px] font-black tracking-[0.04em] text-ink">
+              <span aria-hidden className="h-3.5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[var(--coral)] to-[var(--jade)] shadow-[0_0_10px_color-mix(in_srgb,var(--coral)_35%,transparent)]" />
               {title}
             </h3>
             {titleAction}
           </div>
-          {desc && <p className="mt-0.5 text-[12px] leading-snug text-ink-soft">{desc}</p>}
+          {desc && <p className="mt-0.5 text-[11.5px] leading-snug text-ink-soft">{desc}</p>}
         </div>
       )}
-      <div className="space-y-2.5">{children}</div>
+      <div className="space-y-1.5">{children}</div>
     </section>
   );
 }
@@ -86,23 +85,25 @@ const TONE: Record<string, { text: string; ring: string; soft: string }> = {
 };
 
 export default function CharacterCreate() {
-  const { startNew, loadState } = useGame();
+  const { startNew } = useGame();
   const { selection: modSel } = useMods();
   const previewing = isAuthorPreview();
-  const [saves, setSaves] = useState<SaveSlot[]>([]);
-  const [continueOpen, setContinueOpen] = useState(false);
-  // 功能注释：封面菜单下线后，读档入口改挂建角页（作者预览不读正式档）
-  useEffect(() => {
-    if (previewing) return;
-    void listSaves().then(setSaves);
-    // 功能注释：再拉一次云端，换设备时也能看到「继续游戏」
-    void syncCloudSaves().then((n) => { if (n) void listSaves().then(setSaves); });
-  }, [previewing]);
   // 建角页预览所选世界观：星座 / 八维叫法 / 开局合约等内容槽都按「所选」读取
   useEffect(() => { commitSelection(); }, [modSel.world, modSel.addons.join("|")]);
   const seed = randomPlayerSeed();
   const selectedCreation = selectedSlot("creation") ?? {};
-  const cc = previewing ? selectedCreation : creationCopy(selectedCreation);
+  // 功能注释：作者预览时以当前草稿 creation.builtin 为准，避免合并链上玩法包整槽盖掉预设姓名
+  const draftCreation = previewing ? getAuthorPreviewSession()?.mod?.content?.creation : undefined;
+  const previewCreation = previewing
+    ? {
+        ...selectedCreation,
+        ...(draftCreation ?? {}),
+        builtin: sanitizeCreationBuiltin(draftCreation?.builtin ?? selectedCreation.builtin)
+          ?? draftCreation?.builtin
+          ?? selectedCreation.builtin,
+      }
+    : selectedCreation;
+  const cc = previewing ? previewCreation : creationCopy(selectedCreation);
   const creationPresetKey = JSON.stringify([cc.builtin, cc.fixedAge, cc.fields]);
   // 功能注释：AI 常把 paths/fields/startFactions 写成单对象；一律 asModArray，禁止 .filter / 展开崩建角
   const PATHS = asModArray<NonNullable<typeof cc.paths>[number]>(cc.paths);
@@ -113,9 +114,15 @@ export default function CharacterCreate() {
   const [stepK, setStepK] = useState<string>(PICKABLE ? "path" : "who");
   const topRef = useRef<HTMLDivElement>(null);
   // 功能注释：创作者在「建角 · 内置字段」预设的值优先作开局默认（不锁定时玩家仍可改），没预设才随机——避免中世纪作品一进来就是中文名
-  const preset = (c: typeof cc, k: BuiltinFieldKey) => String(c.builtin?.[k]?.value ?? "").trim();
+  // 兼容旧清洗把 builtin.name/gender 收成纯字符串的脏稿
+  const bfOf = (c: typeof cc, k: BuiltinFieldKey): BuiltinFieldCfg => {
+    const raw = c.builtin?.[k] as BuiltinFieldCfg | string | undefined;
+    if (typeof raw === "string") return { value: raw };
+    return raw ?? {};
+  };
+  const preset = (c: typeof cc, k: BuiltinFieldKey) => String(bfOf(c, k).value ?? "").trim();
   const presetGender = (c: typeof cc, fb: string) => {
-    const opts = normalizeGenderOptions(c.builtin?.gender?.options);
+    const opts = normalizeGenderOptions(bfOf(c, "gender").options);
     const v = preset(c, "gender");
     return v && opts.includes(v) ? v : opts.includes(fb) ? fb : "女";
   };
@@ -132,13 +139,16 @@ export default function CharacterCreate() {
   // 功能注释：自定义字段可按人物线路过滤；系统四项不走线路过滤
   const curPath = pathId ?? "";
   /* 系统字段：年龄、生日名称固定；姓名/性别仍可读旧稿里的显示名。旧稿 hidden 对系统四项无效 */
-  const bf = (k: BuiltinFieldKey): BuiltinFieldCfg => cc.builtin?.[k] ?? {};
+  const bf = (k: BuiltinFieldKey): BuiltinFieldCfg => bfOf(cc, k);
   const bl = (k: BuiltinFieldKey, fb: string) => (k === "age" || k === "birthday" ? fb : bf(k).label || fb);
-  // 功能注释：创作者锁定的系统字段（姓名 / 性别）——玩家只能看，不能改
+  // 功能注释：创作者锁定的系统字段——有有效预设时玩家只能看，不能改
   const nameFixed = !!(bf("name").locked && String(bf("name").value ?? "").trim());
   const presetName = preset(cc, "name");
   const presetGenderValue = preset(cc, "gender");
   const genderFixed = !!(bf("gender").locked && normalizeGenderOptions(bf("gender").options).includes(presetGenderValue));
+  const ageFixed = !!(bf("age").locked && /^\d+$/.test(String(bf("age").value ?? "").trim()));
+  const birthdayPreset = parseBirthdayPreset(preset(cc, "birthday"));
+  const birthdayFixed = !!(bf("birthday").locked && birthdayPreset);
   // 功能注释：建角页预览隐藏项不展示；开局仍按完整 customAttrs 写入
   const creatorAttrDefs = selectedSlot("customAttrs");
   const creatorAttrs = visibleCreatorAttrs(creatorAttrDefs);
@@ -204,7 +214,8 @@ export default function CharacterCreate() {
   // 所签合约绑定的阵营总是计入「已加入」
   const signedFaction = offers.find((o) => o.id === contractId)?.factionId;
   const joined = signedFaction && !joinedRaw.includes(signedFaction) ? [signedFaction, ...joinedRaw] : joinedRaw;
-  const [worldRules] = useState(defaultWorldRules);
+  // 功能注释：开局可选世界规则（恋爱/婚姻/生育等）；默认循现实，偏离任一维即启用
+  const [worldRules, setWorldRules] = useState(defaultWorldRules);
 
   // 切换世界观：按新世界的建角池重置选项（避免残留上一个世界的 id）
   useEffect(() => {
@@ -234,7 +245,7 @@ export default function CharacterCreate() {
 
   /* 单字段掷骰（尊重锁定）；只覆盖系统四项 */
   const rollField = (k: string) => {
-    if (locked[k] || (k === "name" && nameFixed) || (k === "gender" && genderFixed)) return;
+    if (locked[k] || (k === "name" && nameFixed) || (k === "gender" && genderFixed) || (k === "age" && ageFixed) || (k === "birthday" && birthdayFixed)) return;
     const s = randomPlayerSeed();
     switch (k) {
       case "name": setPlayerName(genName(form.gender)); break;
@@ -260,8 +271,8 @@ export default function CharacterCreate() {
     setForm({
       ...syncPlayerNameChange(form, name, { descLocked: locked.description, seedDescription: cc.seedDescription }),
       gender,
-      age: locked.age || cc.fixedAge ? form.age : seed.age!,
-      ...(locked.birthday ? {} : {
+      age: locked.age || ageFixed || cc.fixedAge ? form.age : seed.age!,
+      ...(locked.birthday || birthdayFixed ? {} : {
         birthMonth: 1 + Math.floor(Math.random() * 12),
         birthDay: 1 + Math.floor(Math.random() * 28),
       }),
@@ -274,6 +285,18 @@ export default function CharacterCreate() {
       });
     setCustomVals((current) => ({ ...current, ...Object.fromEntries(choices) }));
   };
+
+  // 功能注释：整页「随机」挂在「基本信息」标题旁（姓名区上方），不进弹窗顶栏
+  const whoRerollBtn = (
+    <button
+      type="button"
+      onClick={rerollAll}
+      title="随机生成人设页中可随机且未锁定的项"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-coral/35 bg-gradient-to-r from-coral/12 to-jade/10 px-2.5 py-1 text-[11.5px] font-semibold text-coral transition hover:brightness-105"
+    >
+      <IconDiceDuo size={13} />随机
+    </button>
+  );
 
 
   const begin = () => {
@@ -340,8 +363,8 @@ export default function CharacterCreate() {
     );
   };
 
-  const field = "w-full rounded-xl border border-line/70 bg-paper-2/80 px-3 text-[14px] font-semibold text-ink outline-none transition placeholder:font-normal focus:border-jade focus:bg-paper focus:ring-2 focus:ring-jade/15 disabled:opacity-70";
-  const control = `${field} h-10`;
+  const field = "create-field w-full rounded-[12px] border border-line/55 bg-paper-2/70 px-3 text-[13.5px] font-semibold text-ink outline-none shadow-[inset_0_1px_2px_rgb(0_0_0/3%)] transition placeholder:font-normal placeholder:text-ink-soft/55 hover:border-line focus:border-coral/55 focus:bg-paper focus:ring-2 focus:ring-coral/15 disabled:opacity-70";
+  const control = `${field} h-9`;
   /* 功能注释：pr-8 给自定义下拉箭头留空，避免箭头压住文字 */
   const selectField = `${control} pr-8`;
 
@@ -350,17 +373,21 @@ export default function CharacterCreate() {
     const I = FIELD_ICONS[k];
     const label = stripFieldEmoji(text);
     return (
-      <div className="mb-1 flex min-w-0 items-center gap-1">
-        {I && <I size={14} className="shrink-0 text-coral" />}
-        <span className="shrink-0 text-[12.5px] font-bold text-ink">{label}</span>
+      <div className="mb-1 flex min-w-0 items-center gap-1.5">
+        {I && (
+          <span className="grid h-4 w-4 shrink-0 place-items-center rounded-md bg-coral/10 text-coral">
+            <I size={11} />
+          </span>
+        )}
+        <span className="shrink-0 text-[12.5px] font-bold tracking-wide text-ink">{label}</span>
         {hint && <span className="min-w-0 truncate text-[11px] text-ink-soft">{hint}</span>}
-        <div className="ml-auto flex shrink-0 items-center">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <button type="button" onClick={() => toggleLock(k)} aria-pressed={!!locked[k]} title={locked[k] ? "已锁定，重掷时保留" : "锁定此项，重掷时保留"} aria-label={locked[k] ? "解锁" : "锁定"}
-            className={`grid h-6 w-6 place-items-center rounded-full transition ${locked[k] ? "bg-jade/12 text-jade" : "text-ink-soft/55 hover:bg-ink/5 hover:text-ink"}`}>
+            className={`grid h-7 w-7 place-items-center rounded-full transition ${locked[k] ? "bg-jade/14 text-jade shadow-[0_0_0_1px_color-mix(in_srgb,var(--jade)_25%,transparent)]" : "text-ink-soft/50 hover:bg-ink/5 hover:text-ink"}`}>
             <LockGlyph open={!locked[k]} />
           </button>
-          <button type="button" onClick={() => rollField(k)} disabled={locked[k] || (k === "name" && nameFixed) || (k === "gender" && genderFixed)} title="单独掷一次" aria-label="单独重掷"
-            className="grid h-6 w-6 place-items-center rounded-full text-ink-soft/55 transition hover:bg-ink/5 hover:text-jade disabled:opacity-30">
+          <button type="button" onClick={() => rollField(k)} disabled={locked[k] || (k === "name" && nameFixed) || (k === "gender" && genderFixed) || (k === "age" && ageFixed) || (k === "birthday" && birthdayFixed)} title="单独掷一次" aria-label="单独重掷"
+            className="grid h-7 w-7 place-items-center rounded-full text-ink-soft/50 transition hover:bg-coral/10 hover:text-coral disabled:opacity-30">
             <IconDiceDuo size={14} />
           </button>
         </div>
@@ -373,7 +400,9 @@ export default function CharacterCreate() {
   // 功能注释：事业包默认开着，但本体空白底稿 / starter 会清空公司与签约列表；
   // 作者未填公司时合约池为空——禁止再展示空「经纪合约」并把「开始」永久灰掉。
   const needSigning = career && offers.length > 0;
-  const selWorld = getSelectedWorld().chain[0];
+  // 功能注释：作者预览标题用草稿作品名，禁止解析落到娱乐圈时显示「本体」
+  const previewMod = previewing ? getAuthorPreviewSession()?.mod : undefined;
+  const selWorld = previewMod ?? getSelectedWorld().chain[0];
   const systemFieldsComplete = !!form.name.trim() && Number(form.age) > 0 && !!form.gender && form.birthMonth > 0 && form.birthDay > 0;
   const customFieldsComplete = CUSTOM.every((field) => {
     if (!field.required) return true;
@@ -402,35 +431,48 @@ export default function CharacterCreate() {
     });
   }, [modSel.world, modSel.addons.join("|"), creationPresetKey]);
   const path = PATHS.find((p) => p.id === pathId);
-  // 人物线路 · 预设主角：选中后用 TA 的档案填好自设页（玩家仍可微调）
+  // 人物线路 · 预设主角 / 线路个人描述：选中后填好自设页（玩家仍可微调）
+  // 功能注释：创作者已配姓名/性别预设（或锁定）时，不让线路主角盖掉；个人描述优先人物 bio → heroCustom.bio → 线路 heroDesc
   const heroId = path?.hero;
   useEffect(() => {
     const h = heroId ? worldPersonById(heroId) : undefined;
-    if (!h) return;
-    setForm((f) => ({
-      ...f,
-      name: h.name || f.name,
-      ...(h.age ? { age: String(h.age) } : {}),
-      ...(h.gender === "男" || h.gender === "女" || normalizeGenderOptions(bf("gender").options).includes(String(h.gender || "")) ? { gender: String(h.gender) } : {}),
-      description: h.bio || f.description,
-    }));
-  }, [heroId]);
+    const pathDesc = (h?.bio || path?.heroCustom?.bio || path?.heroDesc || "").trim();
+    if (!h && !pathDesc) return;
+    setForm((f) => {
+      const name = !(presetName || nameFixed) && h?.name ? (h.name || f.name) : f.name;
+      const description = pathDesc
+        ? pathDesc.replace(/\{name\}/g, name)
+        : f.description;
+      return {
+        ...f,
+        ...(h && !(presetName || nameFixed) ? { name } : {}),
+        ...(h?.age ? { age: String(h.age) } : {}),
+        ...(h && !(presetGenderValue || genderFixed) && (
+          h.gender === "男" || h.gender === "女" || normalizeGenderOptions(bf("gender").options).includes(String(h.gender || ""))
+        ) ? { gender: String(h.gender) } : {}),
+        description,
+      };
+    });
+  }, [pathId, heroId, path?.heroDesc, path?.heroCustom?.bio, presetName, nameFixed, presetGenderValue, genderFixed]);
   // 文案占位：世界名 / 路径 / 城市 / 年份季节 / 母校…随世界观自动替换
-  const tv = creationVars({ world: selWorld?.name, path: path?.name });
+  const worldTitle = String(previewMod?.name || selWorld?.name || "").trim() || "角色";
+  const tv = creationVars({ world: worldTitle, path: path?.name });
   const pv = (name: string) => ({ ...tv, path: name });
   const zodiac = zodiacOf(form.birthMonth, form.birthDay);
   const pathWord = fillText(cc.pathTitle, tv).replace(/^选择/, "") || "开局路径";
-  const formTitle = fillText(cc.formTitle || (path ? "{path} · 自设" : "{world} · 自设"), { ...tv, world: tv.world || "角色" });
+  const formTitle = fillText(cc.formTitle || (path ? "{path}" : "{world}"), { ...tv, world: worldTitle }).replace(/\s*·\s*自设\s*$/u, "").trim()
+    || fillText(path ? "{path}" : "{world}", { ...tv, world: worldTitle });
   const hasMore = CUSTOM.length > 0;
 
   /* —— 向导步骤：同类内容放一页，最多三步 —— */
   const workLimit = [...getSelectedWorld().chain].reverse().map((m) => m.content?.timeLimit).find((t) => t !== undefined);
   const hasWorkLimit = !!(workLimit && (workLimit.endDate || (workLimit.value ?? 0) > 0));
   const SF = asModArray<NonNullable<typeof cc.startFactions>[number]>(cc.startFactions).filter((f) => f.id && String(f.name ?? "").trim());
+  // 功能注释：世界规则固定在第二页「开局」；步骤名只挂标题，不再单独步骤条
   const STEPS = [
     ...(PICKABLE ? [{ k: "path", label: pathWord.length > 4 ? "路径" : pathWord }] : []),
     { k: "who", label: "人设" },
-    ...(needSigning || (repOn && SF.length > 0) || hasWorkLimit ? [{ k: "setup", label: "开局" }] : []),
+    { k: "setup", label: "开局" },
   ];
   const si = Math.max(0, STEPS.findIndex((x) => x.k === stepK));
   const step = STEPS[si];
@@ -531,18 +573,21 @@ export default function CharacterCreate() {
     </div>
   ) : null;
 
-  /* ② 人设 · 身份：名字 · 年龄性别 · 生日星座 · 登记身份（线路已在上一步选定，自设页不再重复展示「人物线路选择」）
-   * 功能注释：人设页不展示 formIntro / 作品简介——地点季节与生成提示词只干扰填表 */
+  /* ② 人设 · 身份：名字 · 年龄性别 · 生日 · 登记身份（线路已在上一步选定，自设页不再重复展示「人物线路选择」）
+   * 功能注释：人设页不展示 formIntro / 作品简介——地点季节与生成提示词只干扰填表；星座由生日推算写入存档，界面不展示 */
   const stepWho = (
     <>
       {/* 功能注释：创作者备注——告诉玩家扮演的是谁、怎么填 */}
       {String(cc.playerNote ?? "").trim() && (
-        <p className="rounded-xl border border-line bg-paper-2/60 px-2.5 py-1.5 text-[12px] leading-snug text-ink">{String(cc.playerNote).trim()}</p>
+        <p className="rounded-[16px] border border-coral/20 bg-gradient-to-r from-coral/[0.07] to-jade/[0.05] px-3 py-2 text-[12px] leading-snug text-ink shadow-[inset_0_1px_0_color-mix(in_srgb,white_40%,transparent)]">{String(cc.playerNote).trim()}</p>
       )}
-      <Card title="基本信息">
+      {/* 功能注释：整页「随机」从弹窗顶栏挪到「基本信息」标题旁，紧挨姓名区上方 */}
+      <Card title="基本信息" titleAction={whoRerollBtn}>
         <div className="flex items-center gap-2.5">
-          <div className="shrink-0 rounded-[16px] shadow-[0_10px_22px_-14px_color-mix(in_srgb,var(--jade)_80%,transparent)]">
-            <Avatar src={form.avatar} name={form.name} appearance={form} fallback="+" size={64} onPick={(d) => upd({ avatar: d })} avatarSlot={selectedSlot("avatars") ?? null} />
+          <div className="create-avatar-ring shrink-0 rounded-[14px] p-[2px] shadow-[0_10px_22px_-14px_color-mix(in_srgb,var(--coral)_70%,transparent)]">
+            <div className="overflow-hidden rounded-[12px] bg-paper">
+              <Avatar src={form.avatar} name={form.name} appearance={form} fallback="+" size={56} onPick={(d) => upd({ avatar: d })} avatarSlot={selectedSlot("avatars") ?? null} />
+            </div>
           </div>
           <fieldset className="min-w-0 flex-1">
             <Head k="name" text={bl("name", "姓名")} />
@@ -553,19 +598,19 @@ export default function CharacterCreate() {
             {fieldNote("name")}
           </fieldset>
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2">
           <div className="min-w-0">
             <Head k="age" text={bl("age", "年龄")} />
-            <input type="number" min={1} className={control} value={form.age} onChange={(e) => upd({ age: e.target.value })} />
+            <input type="number" min={1} className={control} value={form.age} readOnly={ageFixed} title={ageFixed ? "创作者已固定年龄" : undefined} onChange={(e) => upd({ age: e.target.value })} />
             {fieldNote("age")}
           </div>
           <fieldset className="min-w-0">
             <Head k="gender" text={bl("gender", "性别")} />
-            <div role="radiogroup" className="grid h-10 gap-1 rounded-xl bg-ink/[0.05] p-0.5" style={{ gridTemplateColumns: `repeat(${normalizeGenderOptions(bf("gender").options).length}, minmax(0, 1fr))` }}>
+            <div role="radiogroup" className="grid h-9 gap-1 rounded-[12px] bg-ink/[0.045] p-0.5 ring-1 ring-inset ring-line/40" style={{ gridTemplateColumns: `repeat(${normalizeGenderOptions(bf("gender").options).length}, minmax(0, 1fr))` }}>
               {normalizeGenderOptions(bf("gender").options).map((g) => (
                 <button key={g} type="button" role="radio" aria-checked={form.gender === g} disabled={genderFixed && form.gender !== g}
                   onClick={() => upd(!nameFixed && !locked.name && autoNames.current.has(form.name) ? { gender: g, name: genName(g) } : { gender: g })}
-                  className={`rounded-lg text-[13px] font-bold transition ${form.gender === g ? "bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] text-white shadow-sm" : "text-ink-soft hover:bg-paper"}`}>{g}</button>
+                  className={`rounded-[9px] text-[12.5px] font-bold transition ${form.gender === g ? "bg-gradient-to-r from-[var(--coral)] to-[var(--jade)] text-white shadow-[0_6px_14px_-8px_color-mix(in_srgb,var(--coral)_65%,transparent)]" : "text-ink-soft hover:bg-paper/80"}`}>{g}</button>
               ))}
             </div>
             {fieldNote("gender")}
@@ -574,24 +619,37 @@ export default function CharacterCreate() {
         <div>
           <Head k="birthday" text={bl("birthday", "生日")} />
           <div className="grid grid-cols-2 gap-2">
-            <select className={selectField} value={form.birthMonth} onChange={(e) => upd({ birthMonth: Number(e.target.value) })}>
+            <select className={selectField} value={form.birthMonth} disabled={birthdayFixed} title={birthdayFixed ? "创作者已固定生日" : undefined} onChange={(e) => upd({ birthMonth: Number(e.target.value) })}>
               {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m} 月</option>)}
             </select>
-            <select className={selectField} value={form.birthDay} onChange={(e) => upd({ birthDay: Number(e.target.value) })}>
+            <select className={selectField} value={form.birthDay} disabled={birthdayFixed} title={birthdayFixed ? "创作者已固定生日" : undefined} onChange={(e) => upd({ birthDay: Number(e.target.value) })}>
               {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d} 日</option>)}
             </select>
           </div>
           {fieldNote("birthday")}
-          {zodiac?.name ? (
-            <p className="mt-1.5 inline-flex rounded-full bg-jade/10 px-2 py-0.5 text-[11.5px] font-semibold text-jade">星座 · {zodiac.name}</p>
-          ) : null}
         </div>
-        {/* 功能注释：属性并入同一张基本信息卡，去掉中间空白带（3.16） */}
+        {/* 功能注释：个人描述与属性紧挨同一组，禁止中间再垫大块空白 */}
+        <div className="space-y-1.5" data-creator-who-tail="1">
+        <fieldset className="min-w-0">
+          <div className="mb-1 flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0 text-[12.5px] font-bold tracking-wide text-ink">个人描述</span>
+            <span className="min-w-0 truncate text-[11px] text-ink-soft">选线路后自动带入，可改</span>
+          </div>
+          <textarea
+            className={`${field} min-h-[3.5rem] resize-y py-1.5 leading-relaxed`}
+            value={form.description}
+            rows={2}
+            maxLength={400}
+            placeholder="外观、性格与开局处境…"
+            onChange={(e) => upd({ description: e.target.value })}
+          />
+          <p className="mt-0.5 text-right text-[10.5px] tabular-nums text-ink-soft">{form.description.length}/400</p>
+        </fieldset>
         {creatorAttrs.length > 0 ? (
-          <div className="border-t border-line/50 pt-2.5" data-creator-attrs-inline="1">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-[14px] font-black tracking-wide text-ink">
-                <span aria-hidden className="h-3.5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[var(--coral)] to-[var(--jade)]" />
+          <div className="border-t border-line/40 pt-1.5" data-creator-attrs-inline="1">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-[13px] font-black tracking-wide text-ink">
+                <span aria-hidden className="h-3 w-1 shrink-0 rounded-full bg-gradient-to-b from-[var(--coral)] to-[var(--jade)]" />
                 属性
               </p>
               {canRerollAttrs ? (
@@ -613,7 +671,7 @@ export default function CharacterCreate() {
                 const maxN = Number(a.max);
                 const range = `${a.min ?? 0}~${Number.isFinite(maxN) && maxN > 0 ? maxN : "∞"}`;
                 return (
-                  <li key={a.id} className="rounded-xl bg-paper-2/75 px-3 py-1.5" data-attr-mode={mode}>
+                  <li key={a.id} className="rounded-[14px] border border-line/35 bg-paper-2/70 px-3 py-2 shadow-[inset_0_1px_0_color-mix(in_srgb,white_30%,transparent)]" data-attr-mode={mode}>
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{a.label}</span>
                       {mode === "custom" ? (
@@ -662,6 +720,7 @@ export default function CharacterCreate() {
             </ul>
           </div>
         ) : null}
+        </div>
         {stepCustom}
         {[
           { id: "startMoney", label: "开局资金" },
@@ -676,23 +735,61 @@ export default function CharacterCreate() {
             </div>
           );
         })}
+        {/* 功能注释：创作者在建角绑了开局配偶/恋人时，建角页给玩家一眼确认 */}
+        {(cc.startSpouse || cc.startDating) && (
+          <div className="rounded-[14px] border border-coral/25 bg-gradient-to-br from-coral/[0.08] to-gold/[0.05] px-3 py-2.5">
+            <p className="text-[12.5px] font-bold tracking-wide text-coral">开局关系</p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-ink">
+              {cc.startSpouse ? <>开局即与「{npcName(cc.startSpouse) || worldPersonById(cc.startSpouse)?.name || cc.startSpouse}」结为夫妻</> : null}
+              {cc.startSpouse && cc.startDating && cc.startDating !== cc.startSpouse ? "；" : null}
+              {cc.startDating && cc.startDating !== cc.startSpouse
+                ? <>开局即与「{npcName(cc.startDating) || worldPersonById(cc.startDating)?.name || cc.startDating}」确认恋爱</>
+                : null}
+            </p>
+            {fieldNote("startSpouse")}
+          </div>
+        )}
       </Card>
     </>
   );
 
-  /* ③ 开局 · 无限模式。
-   * 功能注释：世界规则创作者无处配置，建角不再让玩家选（按默认规则）；作品设了时限时，玩家可勾选无限模式 */
-  const stepSetup = hasWorkLimit && (
-    <Card title="游玩时长">
-      <label className="flex cursor-pointer items-start gap-2 text-[13px] text-ink">
-        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--jade)]" checked={endless} onChange={(e) => setEndless(e.target.checked)} />
-        <span>
-          无限模式
-          <span className="mt-0.5 block text-[11.5px] text-ink-soft">不按作品设定的时限结算，玩到你想结束为止；不勾选则按作品时限进入结局</span>
-        </span>
-      </label>
-    </Card>
+  /* ③ 开局 · 世界规则：不再单独挂「世界规则」大标题；直接列出各维选项 */
+  const stepRules = (
+    <section data-world-rules-step="1">
+      <WorldRuleCards rules={worldRules} onChange={setWorldRules} female={/女/.test(form.gender)} />
+    </section>
   );
+  const stepEndless = hasWorkLimit ? (() => {
+    const lim = workLimit!;
+    const scriptLabel = lim.endDate
+      ? `截止 ${lim.endDate}`
+      : `${lim.value ?? 0}${({ year: "年", month: "个月", week: "周", day: "天" } as const)[lim.unit] ?? "天"}`;
+    const pill = (on: boolean) =>
+      `rounded-full px-3 py-1.5 text-[12.5px] transition ${
+        on
+          ? "bg-[var(--coral)] font-semibold text-white shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--coral)_70%,transparent)]"
+          : "bg-ink/[0.04] font-medium text-ink hover:bg-ink/[0.07]"
+      }`;
+    return (
+      <section className="space-y-2" data-playtime-step="1">
+        <div>
+          <h3 className="text-[13.5px] font-black tracking-[0.04em] text-ink">游玩时长</h3>
+          <p className="mt-0.5 text-[11.5px] leading-snug text-ink-soft">按剧本时限结算，或自选无限。</p>
+        </div>
+        <div role="radiogroup" aria-label="游玩时长" className="flex flex-wrap gap-1.5">
+          <button type="button" role="radio" aria-checked={!endless} onClick={() => setEndless(false)} className={pill(!endless)}>
+            按剧本设定
+          </button>
+          <button type="button" role="radio" aria-checked={endless} onClick={() => setEndless(true)} className={pill(endless)}>
+            无限模式
+          </button>
+        </div>
+        <p className="text-[11px] leading-snug text-ink-soft">
+          {endless ? "不按作品时限结算，玩到你想结束为止。" : `按剧本时限进入结局（${scriptLabel}）。`}
+        </p>
+      </section>
+    );
+  })() : null;
 
   /* ③ 开局 · 势力：创作者在「人物线路」编辑器里自设，可多选（受上限约束）；不选也能开局 */
   const sfMax = cc.factionPickMax && cc.factionPickMax > 0 ? cc.factionPickMax : SF.length;
@@ -761,16 +858,16 @@ export default function CharacterCreate() {
     </Card>
   );
 
-  // 人设一页填完；开局页合约在上，偏好与规则在下
+  // 人设一页填完；开局第二页：合约 / 势力 / 时长 + 世界规则
   const body: Record<string, ReactNode> = {
     path: stepPath,
     // 功能注释：基本信息与属性紧挨，避免中间空一大截
-    who: <div className="space-y-2">{stepWho}</div>,
-    setup: <div className="space-y-3">{needSigning && stepSign}{stepFactions}{stepSetup}</div>,
+    who: <div className="space-y-1.5">{stepWho}</div>,
+    setup: <div className="space-y-3">{needSigning && stepSign}{stepFactions}{stepEndless}{stepRules}</div>,
   };
 
   // 功能注释：底栏走 Modal.footer；弹窗高度随内容（最高 85dvh），短表单不撑空白；溢出才在 body 内滚
-  // 第一步：作者预览可退出；有存档可读取；不再回封面开始菜单
+  // 第一步：作者预览可退出；读档改走局内菜单「存档管理」，建角页不再挂读档入口
   const wizardFoot = (
     <div className="ui-sheet-foot">
       <div className="flex items-center gap-2">
@@ -778,8 +875,6 @@ export default function CharacterCreate() {
           <button type="button" onClick={() => goStep(STEPS[si - 1].k)} className="ui-btn ui-btn-lg shrink-0">‹ 上一步</button>
         ) : previewing ? (
           <button type="button" onClick={() => requestAuthorPreviewEnd()} className="ui-btn ui-btn-lg shrink-0">退出预览</button>
-        ) : saves.length > 0 ? (
-          <button type="button" onClick={() => setContinueOpen(true)} className="ui-btn ui-btn-lg shrink-0">读取存档</button>
         ) : null}
         {last ? (
           <button type="button" onClick={begin} disabled={!okToFinish} className="ui-btn ui-btn-primary tone-coral ui-btn-lg min-w-0 flex-1 disabled:opacity-40">
@@ -796,83 +891,26 @@ export default function CharacterCreate() {
 
   const wizard = wizOpen ? (
     <Modal
-      title={step.k === "path" ? (fillText(cc.pathTitle, tv) || "选择开局") : formTitle}
+      /* 功能注释：弹窗顶栏显示作品名 + 当前步（人设 / 开局） */
+      title={step.k === "path" ? (fillText(cc.pathTitle, tv) || "选择开局") : `${formTitle} · ${step.label}`}
       onClose={() => setWizOpen(false)}
       locked
       heavyBackdrop
       panelClassName="ui-dialog-create"
+      /* 功能注释：预览时遮罩从 REC 下缘起、弹窗顶对齐，仍保留圆角弹窗，不铺满、不居中留粉底空档 */
+      overlayClassName={previewing ? "ui-overlay-create-preview" : undefined}
       footer={wizardFoot}
     >
       <div ref={topRef} />
-      {/* 步骤条：可直接点跳到任一步 */}
-      <div className="-mx-1 mb-2.5 flex items-center gap-2">
-        <ol className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]">
-          {STEPS.map((x, i) => {
-            const on = i === si, done = i < si;
-            return (
-              <li key={x.k} className="flex shrink-0 items-center gap-1">
-                {i > 0 && <span aria-hidden className={`h-px w-4 ${done || on ? "bg-jade/60" : "bg-line"}`} />}
-                {/* 最多三步：每步都显示名称（已完成打勾） */}
-                <button type="button" onClick={() => goStep(x.k)} aria-current={on ? "step" : undefined} aria-label={`第 ${i + 1} 步：${x.label}`}
-                  className={`flex items-center gap-1 rounded-full p-0.5 pr-2.5 text-[11.5px] font-semibold transition ${on ? "bg-jade text-white" : done ? "text-jade hover:bg-jade/10" : "text-ink-soft hover:bg-ink/5"}`}>
-                  <span className={`grid h-5 w-5 place-items-center rounded-full text-[10.5px] tabular-nums ${on ? "bg-white/25" : done ? "bg-jade/15" : "bg-ink/[0.06]"}`}>{done ? <IconCheck size={12} /> : i + 1}</span>
-                  {x.label}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        {step.k === "who" && (
-          <button type="button" onClick={rerollAll} title="随机生成人设页中可随机且未锁定的项" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-jade/40 bg-jade/10 px-2.5 py-1 text-[11px] font-semibold text-jade transition hover:bg-jade/20">
-            <IconDiceDuo size={13} />随机
-          </button>
-        )}
-      </div>
-
       {body[step.k]}
     </Modal>
   ) : null;
 
   /* 弹窗背后：建角进度卡，关掉弹窗后可继续 */
   return (
-    /* 功能注释：作者预览时吃满预览舞台高度，勿 min-h-screen 顶破底栏 */
-    <div
-      className={`paper-grain flex items-center justify-center bg-paper px-5 py-10 ${
-        previewing ? "h-full min-h-0 overflow-auto" : "min-h-screen"
-      }`}
-    >
+    /* 功能注释：吃满舞台高度；背景跟创作编辑器壳，禁止空灰底；勿 min-h-screen 顶破底栏 */
+    <div className="flex h-full min-h-0 items-center justify-center overflow-auto bg-[var(--paper)] px-5 py-10" data-create-stage="1">
       {wizard}
-      {continueOpen && (
-        <Modal panelClassName="ui-dialog-game" title="继续游戏 · 读取存档" onClose={() => setContinueOpen(false)}>
-          {saves.length === 0 ? (
-            <p className="py-8 text-center text-sm text-ink-soft">暂无存档，先完成建角开一局吧。</p>
-          ) : (
-            <div className="space-y-2">
-              {saves.map((s) => (
-                <div key={s.id} className="flex items-center gap-3 rounded-xl border border-line bg-paper p-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-serif font-bold text-ink">{s.name}</p>
-                    {s.state.saveSummary && <p className="truncate text-[12px] text-ink">{s.state.saveSummary}</p>}
-                    <p className="text-[11px] text-ink-soft">
-                      {s.state.world.time} · {s.state.world.location} · 第 {s.state.turnCount} 回合 · {new Date(s.updatedAt).toLocaleString("zh-CN")}
-                    </p>
-                  </div>
-                  <button type="button" onClick={() => loadState(s.state)} className="rounded-lg bg-jade px-3 py-1.5 text-xs font-medium text-paper-2 transition hover:brightness-110">
-                    读取
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { void deleteSlot(s.id).then(() => listSaves().then(setSaves)); }}
-                    className="rounded-lg border border-line px-2 py-1.5 text-xs text-ink-soft transition hover:border-danger hover:text-danger"
-                  >
-                    删除
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </Modal>
-      )}
     </div>
   );
 }

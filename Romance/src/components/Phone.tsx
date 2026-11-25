@@ -110,25 +110,37 @@ const CORE_META: Record<string, [tagline: string, desc: string, cat: string, sto
   mail: ["来信、通知与回信", "有些话，适合写成一封信", "通讯", "角色的来信、平台通知与合作邀约都寄到这里。写给 TA 的信，TA 会在之后的剧情里择机回复。", SC("1634562876572-5abe57afcceb")],
   settings: ["壁纸、机身与通用", "把小手机调成你喜欢的样子", "工具", "更换壁纸、机身外壳配色，查看储存空间与游戏内时间。", SC("1511707171634-5f897ff02aa9")],
 };
-/** 功能注释：平台应用 → 商店条目；作者进 authorName，禁止把作者名塞进 size */
+/** 功能注释：平台应用 → 商店条目；作者进 authorName；简介优先用内置文案，避免 summary 三处重复 */
 function platformToStoreItem(app: PlatformApp): StoreItem {
   const iconUrl = app.icon ? resolvePlatformAppIconUrl(app.icon) : "";
-  const cover = app.previews?.[0] ? resolvePlatformAppIconUrl(app.previews[0]) : (CORE_META[app.appId]?.[4] || SC("1516414447565-b14be0adf13e"));
+  const meta = CORE_META[app.appId];
+  const previewUrls = (app.previews || [])
+    .map((p) => resolvePlatformAppIconUrl(p))
+    .filter(Boolean);
+  const cover = previewUrls[0] || meta?.[4] || SC("1516414447565-b14be0adf13e");
   const author = app.authorName || app.authorId || "作者";
+  const authorAvatar = app.authorAvatar ? resolvePlatformAppIconUrl(app.authorAvatar) : "";
+  const summary = String(app.summary || "").trim();
+  const tagline = summary || meta?.[0] || "暂无说明";
+  // 功能注释：正文用内置 story；没有则用 summary（若与 tagline 相同，详情页会再去重）
+  const story = meta?.[3] || summary || "";
+  const desc = meta?.[1] && meta[1] !== tagline ? meta[1] : (summary && summary !== tagline ? summary : "");
   return {
     id: app.appId,
     label: app.name || app.appId,
-    tagline: app.summary || "暂无说明",
-    desc: app.summary || app.name || app.appId,
+    tagline,
+    desc,
     kicker: app.category || PLATFORM_TYPE_CAT[app.type] || "应用",
-    story: app.summary || "",
+    story,
     icon: iconUrl ? <img src={iconUrl} alt="" className="h-full w-full object-cover" /> : (APP_ICON[app.appId] ?? null),
     cat: app.category || PLATFORM_TYPE_CAT[app.type] || "应用",
     rating: 4.9,
     size: "",
     cover,
+    covers: previewUrls.length ? previewUrls : [cover],
     core: true,
     authorName: author,
+    authorAvatar,
   };
 }
 const PLATFORM_TYPE_CAT: Record<string, string> = {
@@ -504,10 +516,11 @@ function PhoneInner() {
           className={`phone-os relative isolate flex flex-col overflow-hidden ring-1 ring-white/5 ${framed ? "h-full w-full rounded-[2.95rem]" : "h-full"}`}
           style={{ background: chrome ? chrome.bottom : wp.css }}
         >
-          {/* 功能注释：浅色壁纸/浅色应用顶栏用深色字；主屏再加顶晕，避免时间与信号糊掉 */}
+          {/* 功能注释：浅色壁纸/浅色应用顶栏用深色字；主屏再加顶晕，避免时间与信号糊掉。
+              真机整屏（无仿真边框）必须吃 safe-area-inset-top，否则状态栏/返回键会与系统时间、灵动岛重叠 */}
           <div
             data-tour="phone-guide"
-            className={`relative z-10 flex shrink-0 items-center justify-between px-8 pt-3.5 pb-1 text-[14.5px] font-semibold tracking-[-0.01em] ${statusOnLight ? "text-black/85" : "text-white"}`}
+            className={`relative z-10 flex shrink-0 items-center justify-between px-8 pb-1 pt-[max(0.875rem,env(safe-area-inset-top))] text-[14.5px] font-semibold tracking-[-0.01em] ${statusOnLight ? "text-black/85" : "text-white"}`}
             style={chrome ? { background: chrome.top } : undefined}
           >
             {!chrome && (
@@ -532,7 +545,7 @@ function PhoneInner() {
               onClick={() => { setApp(null); setLocked(true); }}
               aria-label="锁屏"
               title="点按锁屏"
-              className="dynamic-island absolute left-1/2 top-2.5 z-[1] h-[26px] w-[92px] -translate-x-1/2" />
+              className="dynamic-island absolute left-1/2 top-[max(0.625rem,calc(env(safe-area-inset-top)+0.25rem))] z-[1] h-[26px] w-[92px] -translate-x-1/2" />
             <div className="relative flex items-center gap-1.5">
               {sync.available && (
                 <button onClick={doSync} disabled={sync.busy} aria-label="联动世界剧情刷新" title="联动世界剧情刷新"
@@ -604,7 +617,7 @@ function PhoneInner() {
 
           <HomeIndicator active={app !== null} light={!!chrome && !chrome.dark} onHome={back} />
 
-          <div role="status" className="pointer-events-none absolute inset-x-0 top-12 z-40 flex justify-center px-4">
+          <div role="status" className="pointer-events-none absolute inset-x-0 top-[max(3rem,calc(env(safe-area-inset-top)+1.5rem))] z-40 flex justify-center px-4">
             {(installTip?.text || syncTip) && <span className="rounded-full bg-black/80 px-4 py-1.5 text-center text-[12.5px] text-white shadow-lg">{installTip?.text || syncTip}</span>}
           </div>
 
@@ -615,7 +628,7 @@ function PhoneInner() {
 
           {banner && !locked && (
             <button onClick={() => { setBanner(null); openApp("wechat" as AppId); }}
-              className="absolute inset-x-2.5 top-11 z-[60] flex items-center gap-2.5 rounded-[22px] bg-white/75 px-3.5 py-3 text-left text-black shadow-[0_10px_34px_-6px_rgba(0,0,0,0.3)] ring-1 ring-inset ring-white/50 backdrop-blur-2xl backdrop-saturate-150 animate-[phoneBanner_.35s_cubic-bezier(.22,1,.36,1)]">
+              className="absolute inset-x-2.5 top-[max(2.75rem,calc(env(safe-area-inset-top)+1.25rem))] z-[60] flex items-center gap-2.5 rounded-[22px] bg-white/75 px-3.5 py-3 text-left text-black shadow-[0_10px_34px_-6px_rgba(0,0,0,0.3)] ring-1 ring-inset ring-white/50 backdrop-blur-2xl backdrop-saturate-150 animate-[phoneBanner_.35s_cubic-bezier(.22,1,.36,1)]">
               <span className="ios-icon block h-[34px] w-[34px] shrink-0 overflow-hidden rounded-[8px]">{APP_ICON.wechat}</span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2"><b className="truncate text-[13px]">{banner.title}</b><span className="shrink-0 text-[11px] text-black/45">现在</span></span>

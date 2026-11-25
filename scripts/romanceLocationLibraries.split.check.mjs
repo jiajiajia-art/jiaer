@@ -13,9 +13,11 @@ const romance = join(root, "Romance/src");
 test("ModRoomTreeEditor_大地图按钮同行_无简介_素材库走平台用途", () => {
   const src = readFileSync(join(romance, "components/ModRoomTreeEditor.tsx"), "utf8");
   assert.match(src, /从地点库添加/);
-  // 新增大地图按钮现为「＋ 新大地图」
-  assert.match(src, /＋ 新大地图/);
-  // 功能注释：＋大地图与从地点库须与页签同一 flex 行，禁止再单独一行按钮区夹在页签与表单之间
+  // 功能注释：大地图栏合并为「＋ 新增」，点开再选空白大地图 / 地点库
+  assert.match(src, /＋ 新增/);
+  assert.match(src, /新增大地图/);
+  assert.match(src, /addOpen/);
+  // 功能注释：＋新增与地图页签同一 flex 行，禁止再单独一行按钮区夹在页签与表单之间
   assert.doesNotMatch(src, /简介（可选）/);
   assert.doesNotMatch(src, /给创作者自己看的备注/);
   assert.match(src, /platformAssetPurpose="world_map"/);

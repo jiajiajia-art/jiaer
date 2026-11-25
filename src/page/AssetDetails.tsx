@@ -265,14 +265,17 @@ const AssetDetails: React.FC<AssetDetailsProps> = ({ embedded = false, onClose }
                     : error instanceof Error
                         ? error.message
                         : 'Failed to load asset activities.';
-            toast.error(message || 'Failed to load asset activities.');
+            // 功能注释：StrictMode 双请求失败时用固定 id 合并 toast，避免叠两条「获取明细失败」
+            toast.error(message || t('assetDetails.loadFailed', { defaultValue: '获取明细失败' }), {
+                id: 'asset-details-activities',
+            });
         } finally {
             if (requestId === requestIdRef.current) {
                 loadingRef.current = false;
                 setIsLoading(false);
             }
         }
-    }, [currencyTab, direction, kkValidity, kkAssetCategory, kkEventType, selectedYear, selectedMonth, selectedDay]);
+    }, [currencyTab, direction, kkValidity, kkAssetCategory, kkEventType, selectedYear, selectedMonth, selectedDay, t]);
 
     useEffect(() => {
         setItems([]);
@@ -280,6 +283,10 @@ const AssetDetails: React.FC<AssetDetailsProps> = ({ embedded = false, onClose }
         setPage(1);
         setTotalPages(1);
         void loadActivities(1, false);
+        return () => {
+            // 功能注释：卸载或筛选变化时作废进行中的请求，避免 StrictMode 双挂载叠 toast
+            requestIdRef.current += 1;
+        };
     }, [loadActivities]);
 
     useEffect(() => {

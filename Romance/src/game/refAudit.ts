@@ -92,7 +92,7 @@ function condSanity(conds: FixedCond[] | undefined, match: "all" | "any" | undef
     if (c.kind === "group") {
       // 功能注释：脏稿/AI 结局常缺 conds，禁止 .length 直接读 undefined 崩掉④剧情页
       const nested = asCondList(c.conds);
-      if (!nested.length) push("warn", "有一个空的括号条件组，可以删掉");
+      if (!nested.length) push("warn", "存在空括号条件组，可删除");
       else condSanity(nested, c.not ? (c.match === "all" ? "any" : "all") : c.match, push, nameOf);
       continue;
     }
@@ -140,11 +140,10 @@ function condSanity(conds: FixedCond[] | undefined, match: "all" | "any" | undef
   }
   if (dateLo && dateHi && dateLo > dateHi && match !== "any") push("error", `条件互相矛盾：日期要在 ${dateLo} 之后又要在 ${dateHi} 之前`);
 }
-/* 效果里的空操作 */
+/* 效果校验：只拦缺名称等硬错误；数值为 0 的增减不提醒（占位 / 纯剧情选项常见，提示易刷屏） */
 function effectSanity(efs: FixedEffect[] | undefined, push: Push) {
   for (const f of efs ?? []) {
-    if ((f.kind === "stat" || f.kind === "metric" || f.kind === "rel" || f.kind === "faction" || (f.kind === "flag" && !f.set)) && !f.delta) push("warn", "有一项效果的数值是 0，不会产生任何变化");
-    if ((f.kind === "memory" || f.kind === "flag") && !f.key?.trim()) push("error", `${f.kind === "flag" ? "标记" : "记忆"}效果没填名称`);
+    if ((f.kind === "memory" || f.kind === "flag") && !f.key?.trim()) push("error", `${f.kind === "flag" ? "标记" : "记忆"}效果未填写名称`);
   }
 }
 

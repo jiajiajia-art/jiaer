@@ -21,11 +21,14 @@ import { isAuthorPreview } from "../lib/authorPreview";
 import { playPrefsOf } from "../lib/ai";
 import { useGame } from "../store/gameCtx";
 import TalkPanel from "./TalkPanel";
-import { isAncientComm } from "../lib/commSkin";
+import { isAncientComm, weddingTerm } from "../lib/commSkin";
 import { pregWeeks } from "../game/pregnancy";
 import { wxResolve } from "../game/phone";
 import { Segments, LiveNarration, Thoughts, ErrorBanner, sameTurnError, TurnActions, useStoryScroll } from "./StoryTab";
-import { introState } from "../game/npcIntro";
+import { introState, meetPerson } from "../game/npcIntro";
+import { findNpc } from "../lib/npcIdentity";
+import { shownAvatar } from "../game/avatarPools";
+import { departedNpcIdsFromTurn } from "../game/stageCast";
 import ProducerParley from "./ProducerParley";
 import GigBoard from "./GigBoard";
 import { HeartMeter, Modal, Chip, Avatar } from "./ui";
@@ -35,6 +38,7 @@ import NpcResumeModal from "./NpcResumeModal";
 import { IconCalendar, IconCheck, IconChevronRight, IconExternal, IconEye, IconHeart, IconMessage, IconPin, IconScroll, IconSpark, IconSparkle, IconWand, IconDrama, IconForward, IconHourglass, StarRating } from "../lib/icons";
 import {
   directionHint,
+  mapNodeState,
   arcMomentHere,
   encountersHere,
   exitsOf,
@@ -536,7 +540,10 @@ export function SceneSpot({ spot, active, index }: { spot: Spot; active: boolean
 /* 在场头像下显示玩家当前知道的称呼。 */
 function PersonCard({ name, known: met, named, encounterLabel, active, onClick, avatar, firstMeet }: { name: string; known: boolean; named?: boolean; encounterLabel?: string; active: boolean; onClick: () => void; avatar?: string; firstMeet?: boolean }) {
   const known = met || !!named;
-  const label = met ? name : encounterLabel || "陌生人";
+  // 功能注释：已有档案真名时绝不挂「陌生人」；初遇可用外观称呼，未建档才回落陌生人
+  const enc = String(encounterLabel || "").trim();
+  const encOk = !!enc && enc !== "陌生人" && !/^陌生/.test(enc);
+  const label = met ? name : named ? (encOk ? enc : name) : (encOk ? enc : "陌生人");
   return (
     <button onClick={onClick} aria-pressed={active} aria-label={firstMeet ? `初遇 ${label}` : label} className="relative flex min-w-10 max-w-24 shrink-0 flex-col items-center gap-1">
       <span className={`grid h-10 w-10 place-items-center overflow-hidden rounded-[10px] border text-[14px] font-bold transition ${
@@ -908,7 +915,7 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
 // 功能注释：无剧情选项时的行动灵感改由 lib/actionIdeas.buildActionIdeas 按当前地点 / 在场人物 / 主线生成，禁止写死他作品人名
 
 export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
-  const { game, busy, look: theme, commitGame, submit, directTurn, theaterTurn, simMove, simVisit, simEvent, simChooseArc, simConfirmDating, simPickup, simActivity, simBuy, simConfess, simAskIntel, playSpotEvent, playEventNotice, meetNewcomer } = useGame();
+  const { game, busy, popup, look: theme, commitGame, patchGame, submit, directTurn, theaterTurn, simMove, simVisit, simEvent, simChooseArc, simConfirmDating, simPickup, simActivity, simBuy, simConfess, simIntimate, simWedding, simAskIntel, playSpotEvent, playEventNotice, meetNewcomer } = useGame();
   const landscape = theme.orient === "landscape";
   const [input, setInput] = useState("");
   const [ideasOpen, setIdeasOpen] = useState(false);
@@ -1019,7 +1026,19 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
   // 玩家在地图编辑器里对本点位的覆写（名称/描述/背景图/自定义物件）
   const bgOverride = spotBackground(game, room);
   const nameOverride = spotName(game, room);
-  const people = mobsHere(s, room, game.npcs).filter((p) => p.present); // 含设了常驻地点的自定义 / 剧情新增人物
+  // 地图同房；优先最近一回合 AI scene_cast.left，缺省再扫正文离场句
+  const lastAi = [...(game.story ?? [])].reverse().find((t) => t.role === "ai" && !t.error);
+  const hereNow = mobsHere(s, room, game.npcs).filter((p) => p.present);
+  const leftIds = new Set<string>();
+  if (lastAi?.scene_cast && Array.isArray(lastAi.scene_cast.left)) {
+    for (const name of lastAi.scene_cast.left) {
+      const hit = findNpc(game.npcs, undefined, name);
+      if (hit) leftIds.add(hit.id);
+    }
+  } else if (lastAi) {
+    for (const id of departedNpcIdsFromTurn(lastAi.segments, game.npcs, hereNow.map((p) => p.id))) leftIds.add(id);
+  }
+  const people = hereNow.filter((p) => !leftIds.has(p.id));
   const encounters = encountersHere(s, room, game.npcs); // 同处一地方可触发的条件邂逅
   // 内容池物件 + 玩家自定义物件，统一带上是否已入行囊
   const items = [
@@ -1072,10 +1091,17 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
             known={met}
             named={!!npc}
             encounterLabel={npc?.encounterLabel}
-            avatar={npc?.avatar}
+            avatar={shownAvatar({ id: p.id, name: p.name, avatar: npc?.avatar, avatarVariant: npc?.avatarVariant, age: npc?.age, gender: npc?.persona?.gender }, { peers: game.npcs })}
             firstMeet={!met && introState(game, p.id) === "pending"}
             active={active}
-            onClick={() => setOpenId(active ? null : `menu:${p.id}`)}
+            onClick={() => {
+              if (active) { setOpenId(null); return; }
+              // 功能注释：点开初遇在场人物即结识，不必再点一次「结识」
+              if (!met && introState(game, p.id) === "pending") {
+                patchGame((g) => meetPerson(g, p.id));
+              }
+              setOpenId(`menu:${p.id}`);
+            }}
           />
         );
       })}
@@ -1552,8 +1578,8 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
                               );
                             });
                           })()}
-                          {busy && <LiveNarration scrollRef={scrollRef} following={following} overlay={!isNovel} plain={isNovel} />}
-                          {/* 功能注释：初遇并入「在场」一条，不再另挂初遇/结识块；点头像进弹窗结识 */}
+                          {busy && !popup?.streaming && <LiveNarration scrollRef={scrollRef} following={following} overlay={!isNovel} plain={isNovel} />}
+                          {/* 功能注释：初遇并入「在场」一条；点头像即结识并打开互动，不必再点「结识」 */}
                           {peopleUnderStory}
                         </>
                       }
@@ -1672,7 +1698,7 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
                     name={p.name}
                     known={known}
                     showEncounterAvatar
-                    encounterLabel={game.npcs.find((npc) => npc.id === p.id)?.encounterLabel || "陌生人"}
+                    encounterLabel={game.npcs.find((npc) => npc.id === p.id)?.encounterLabel || undefined}
                   >
                   {/* 互动区 */}
                     <div className="grid grid-cols-2 gap-2" role="group" aria-label="互动">
@@ -1698,9 +1724,11 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
                             <MeetOption icon={IconHeart} label="表白" disabled={busy}
                               onClick={() => { setOpenId(null); simConfess(p.id, p.name); }} />
                           )}
+                          <MeetOption icon={IconHeart} label="亲密" disabled={busy}
+                            onClick={() => { setOpenId(null); simIntimate(p.id, p.name); }} />
                           {feature("relationsPlay") && (
-                            <MeetOption icon={IconHeart} label="成亲"
-                              onClick={() => setOpenId(`wedding:${p.id}`)} />
+                            <MeetOption icon={IconHeart} label={weddingTerm()} disabled={busy}
+                              onClick={() => { setOpenId(null); simWedding(p.id); }} />
                           )}
                         </>
                       )}
@@ -1734,7 +1762,7 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
                   {openId && openId !== `menu:${p.id}` && openId !== `dossier:${p.id}` && openId !== `wedding:${p.id}` && <span key={openId} aria-hidden ref={(el) => { el?.nextElementSibling?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }} />}
                   {openId === `dossier:${p.id}` && <NpcResumeModal pid={p.id} name={p.name} onClose={() => setOpenId(`menu:${p.id}`)} />}
                   {openId === `wedding:${p.id}` && (
-                    <Modal panelClassName="ui-dialog-game" title="成亲" onClose={() => setOpenId(`menu:${p.id}`)}>
+                    <Modal panelClassName="ui-dialog-game" title={weddingTerm()} onClose={() => setOpenId(`menu:${p.id}`)}>
                       <Wedding pid={p.id} name={p.name} onWedding={() => setOpenId(null)} />
                     </Modal>
                   )}
@@ -1796,13 +1824,19 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
           <Modal panelClassName="ui-dialog-game" title={plan.explore ? "前往探索" : blocked ? "暂时无法前往" : "确认前往"} onClose={() => { setPending(null); setCompanion(null); }}>
             <div className="space-y-3">
               <p className="font-serif text-[19px] font-black text-ink">
-                {plan.explore ? `未知地点 · ${directionHint(s, pending)}` : dest?.name}
+                {(() => {
+                  // 功能注释：首访不再写「未知地点」——已发现（frontier）直接用地点名；灰雾才只露方向
+                  if (!plan.explore) return dest?.name;
+                  if (mapNodeState(s, pending) !== "unknown" && dest?.name) return dest.name;
+                  return directionHint(s, pending);
+                })()}
               </p>
               {!plan.explore && <p className="text-[12.5px] text-ink-soft">{dest?.func}</p>}
               {!blocked && companions.length > 0 && (
                 <div className="rounded-xl border border-dashed border-jade/40 bg-jade/[0.04] px-3.5 py-3">
-                  <p className="mb-2 text-[11px] font-bold tracking-widest text-jade/80">邀人同行（关系升温 · 舒缓压力）</p>
-                  <p className="mb-2 text-[11px] leading-relaxed text-ink-soft">需已结识、当前同处此地且关系值达到 20。同行抵达后关系 +2、压力 -4。</p>
+                  {/* 功能注释：门槛由列表过滤（已结识·同地·关系≥20），结算写死关系+2/压力-4；界面不堆规则解析文案 */}
+                  <p className="mb-2 text-[11px] font-bold tracking-widest text-jade/80">邀人同行</p>
+                  <p className="mb-2 text-[11px] leading-relaxed text-ink-soft">可邀在场熟人结伴，路上关系升温、压力舒缓。</p>
                   <div className="flex flex-wrap gap-2">
                     {companions.map((c) => (
                       <button

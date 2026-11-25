@@ -17,7 +17,7 @@ test('applyPlatformThemeToMod_只补缺_不覆盖创作者已写', async () => {
   const platform = { themeTagIds: [7, 9], themeTagNames: ['古代仙侠', '玄幻'], themeTagCodes: ['ancient', 'fantasy'] };
   const empty = { kind: 'world', name: 'w' };
   assert.deepEqual(applyPlatformThemeToMod(empty, platform), {
-    kind: 'world', name: 'w', themeTagId: 7, themeLabel: '古代仙侠', themeCode: 'ancient',
+    kind: 'world', name: 'w', themeTagId: 7, themeTagIds: [7, 9], themeLabel: '古代仙侠', themeCode: 'ancient',
   });
   // 已有字段不覆盖，只补缺的
   const partial = { kind: 'world', name: 'w', themeLabel: '现代都市', themeTagId: 3 };
@@ -85,14 +85,17 @@ test('ModEditorPanel_基本信息挂WorldThemeFields_并向玩法商店和手机
   assert.match(panel, /fetchPlatformThemeTags\(\)/);
   assert.match(panel, /applyPlatformThemeToMod\(latest, theme\)/);
   const fields = read('components/WorldThemeFields.tsx');
-  // 功能注释：跳转锚点在 WorldThemeFields 根节点，供发布门禁定位
+  // 功能注释：跳转锚点在 WorldThemeFields 根节点，供发布门禁定位；题材默认收起，点击才下拉
   assert.match(fields, /data-author-field="author-field-theme"/);
   assert.match(fields, /题材 \*/);
   assert.match(fields, /data-world-theme-tag/);
   assert.match(fields, /平台题材/);
-  assert.match(fields, /<select[\s\S]*?aria-label="平台题材（单选）"/);
-  assert.doesNotMatch(fields, /flex flex-wrap gap-1\.5/);
+  assert.match(fields, /aria-expanded=\{open\}/);
+  assert.match(fields, /aria-haspopup="listbox"/);
+  assert.match(fields, /选择题材/);
+  assert.match(fields, /flex flex-wrap gap-1\.5/);
   assert.doesNotMatch(fields, /直接填写即可/);
+  assert.doesNotMatch(fields, /aria-label="平台题材（单选）"/);
   const theme = read('lib/worldTheme.ts');
   assert.match(theme, /override: hint\.commsSkin/);
 });

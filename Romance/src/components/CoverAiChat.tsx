@@ -21,7 +21,7 @@ const QUICK: [string, string][] = [
   ["古风仙侠", "古风仙侠：水墨远山的意境，标题用毛笔字、居中，金色细边的文字卡片，按钮做成玉牌式的圆角描边，花瓣缓缓飘落。"],
   ["赛博霓虹", "赛博朋克霓虹：深蓝紫夜色、标题霓虹发光描边、按钮直角玻璃质感带青色辉光，排在一行，萤火当作电子粒子。"],
   ["清新校园", "清新校园：明亮通透、压暗很浅，标题圆润可爱的樱粉色，文字放在纸质卡片里，按钮胶囊形实底。"],
-  ["暗黑哥特", "暗黑哥特：几乎纯黑的压暗、酒红点缀，标题典雅宋体加大并带细微血色光晕，文字菜单式按钮在底部。"],
+  ["暗黑哥特", "暗黑哥特：几乎纯黑的压暗、酒红点缀，标题思源宋体加大并带细微血色光晕，文字菜单式按钮在底部。"],
   ["港风胶片", "九十年代港风胶片：暖琥珀色调、轻微模糊、标题流金渐变特大号，按钮描边圆角，加一点胶片颗粒感。"],
   ["乙女恋爱", "乙女恋爱游戏标题画面：粉紫梦幻、爱心飘落、标题居中特大、毛玻璃卡片、按钮梦幻渐变竖排。"],
 ];
@@ -37,7 +37,7 @@ const VAL: Record<string, Record<string, string>> = {
   bgPreset: { starlight: "星夜流光", dawn: "晨曦微露", noir: "霓虹夜幕", inkwash: "水墨山岚", cyber: "赛博幻境", minimal: "极简画廊" },
   bgPattern: { none: "无", grid: "细网格", dots: "星点阵", lines: "斜纹线", frame: "画报内框", astrolabe: "星盘罗盘" },
   tint: { night: "夜紫", rose: "玫瑰", ocean: "深海", gold: "琥珀", none: "纯黑", custom: "自定" },
-  titleFont: { default: "跟随界面", song: "典雅宋体", hei: "现代黑体", round: "圆润可爱", elegant: "清瘦雅致", brush: "手写毛笔", hand: "行书手札", cursive: "潇洒草书", pixel: "复古像素" },
+  titleFont: { default: "跟随界面", song: "思源宋体", songti: "传统书宋", hei: "现代黑体", elegant: "清瘦雅致" },
   titleColor: { white: "纯白", gold: "流金渐变", pink: "樱粉渐变", accent: "主题色渐变", custom: "自定" },
   titleSize: { s: "小", m: "标准", l: "大", xl: "特大" }, align: { left: "居左", center: "居中", right: "居右" }, vpos: { top: "偏上", center: "居中", bottom: "偏下" },
   panel: { none: "无", glass: "毛玻璃", dark: "暗色底板", paper: "纸质卡片" },
@@ -74,7 +74,7 @@ const SYS = (d: CoverDiy, img: boolean, cv: CoverCopy, author: boolean) => {
 
 【可用字段】
 - 背景：bgPreset 画布底景 "starlight"星夜流光|"dawn"晨曦微露|"noir"霓虹夜幕|"inkwash"水墨山岚|"cyber"赛博幻境|"minimal"极简画廊 · bgPattern 画布纹理 "none"|"grid"|"dots"|"lines"|"frame"|"astrolabe" · cgMode "fixed"|"carousel"|"video" · image 固定 CG（https 图片地址）· cgs 轮播图地址数组 · cgInterval 2~30 秒 · cgFx "fade"|"slide"|"zoom" · video 背景视频 https · dim 压暗 0~80 · blur 模糊 0~16 · tint 叠色 "night"夜紫|"rose"玫瑰|"ocean"深海|"gold"琥珀|"none"纯黑|"custom"（配 tintColor "#hex"）
-- 文字：kicker ≤40 字 · title ≤20 字 · subtitle ≤30 字 · intro ≤300 字 · hideKicker / hideSubtitle / hideIntro 布尔 · titleFont "default"|"song"典雅宋体|"hei"现代黑体|"round"圆润可爱|"elegant"清瘦雅致|"brush"手写毛笔|"hand"行书手札|"cursive"潇洒草书|"pixel"复古像素 · titleColor "white"|"gold"流金渐变|"pink"樱粉渐变|"accent"主题色渐变|"custom"（配 titleCustom "#hex"）· titleSize "s"|"m"|"l"|"xl"
+- 文字：kicker ≤40 字 · title ≤20 字 · subtitle ≤30 字 · intro ≤300 字 · hideKicker / hideSubtitle / hideIntro 布尔 · titleFont "default"|"song"思源宋体|"songti"传统书宋|"hei"现代黑体|"elegant"清瘦雅致 · titleColor "white"|"gold"流金渐变|"pink"樱粉渐变|"accent"主题色渐变|"custom"（配 titleCustom "#hex"）· titleSize "s"|"m"|"l"|"xl"
 - 版式：align "left"|"center"|"right" · vpos "top"|"center"|"bottom" · panel "none"|"glass"毛玻璃|"dark"暗色底板|"paper"纸质卡片
 - 按钮：btnStyle "dream"梦幻渐变|"solid"实底|"glass"毛玻璃|"outline"描边|"text"文字菜单 · btnShape "pill"|"rounded"|"square" · btnLayout "grid"|"stack"|"row" · labels {start,continue,config} 各 ≤10 字 · hide {continue,config} 布尔（start 不能隐藏）
 - 特效：fx "none"|"stars"|"petals"|"snow"|"fireflies"|"hearts"

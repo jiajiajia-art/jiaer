@@ -182,11 +182,11 @@ export default function WorldBookPanel() {
                 <p className="mb-2.5 text-[11.5px] leading-snug text-ink-soft">该条常驻注入，无需关键词。请尽量精简，避免挤占剧情上下文。</p>
               ) : (
                 <>
-                  <label className="mb-1 block text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">关键词（逗号分隔 · 含全名/简称/别名命中率更高）</label>
+                  <label className="mb-1 block text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">触发关键词 · 剧情里出现这些词才注入（逗号分隔）</label>
                   <input
                     value={e.keywords.join("，")}
                     onChange={(ev) => update(e.id, { keywords: ev.target.value.split(/[,，、\s]+/).map((k) => k.trim()).filter(Boolean) })}
-                    placeholder="顾沉，别墅，家宴"
+                    placeholder="如：侯夫人，王氏，夫人"
                     className="mb-2.5 w-full rounded-lg border border-line bg-paper-2 px-2.5 py-1.5 text-[12.5px] text-ink placeholder:text-ink-soft/70 focus:border-jade focus:outline-none"
                   />
                   {e.keywords.length > 0 && (
@@ -196,24 +196,12 @@ export default function WorldBookPanel() {
                       ))}
                     </div>
                   )}
-                  {/* 触发概率：命中关键词后仍按此概率决定是否注入（100=必触发） */}
-                  <div className="mb-2.5 flex items-center gap-2.5">
-                    <label className="shrink-0 text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">触发概率</label>
-                    <input
-                      type="range" min={0} max={100} step={5}
-                      value={e.probability ?? 100}
-                      onChange={(ev) => update(e.id, { probability: Number(ev.target.value) })}
-                      aria-label="触发概率"
-                      className="min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-line/60"
-                      style={{ color: "var(--jade)", accentColor: "var(--jade)", height: "6px" }}
-                    />
-                    <span className="w-10 shrink-0 text-right font-mono text-[12px] font-bold text-jade-deep">{e.probability ?? 100}%</span>
-                  </div>
                 </>
               )}
 
+              {/* 功能注释：概率 / 场合 / 有效期收进折叠，首屏不再铺满 */}
               <div className="mb-2.5"><WorldBookRules e={e} onChange={(p) => update(e.id, p)} npcs={npcOpts} rooms={roomOpts} groups={groups} /></div>
-              <label className="mb-1 block text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">设定正文（建议 3~5 句、能独立读懂）</label>
+              <label className="mb-1 block text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">设定正文 · 真正发给 AI 的内容（建议 3～5 句、能独立读懂）</label>
               {e.enabled && !e.content.trim() && <p className="mb-1 text-[11px] text-danger">正文为空，此条不会生效。</p>}
               <textarea
                 value={e.content}

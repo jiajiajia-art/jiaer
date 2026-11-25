@@ -7,9 +7,10 @@ import WeekReportCard from "./WeekReportCard";
 import DiaryBook from "./DiaryBook";
 import { tierOf } from "../game/data";
 import { withFontPreset } from "../lib/gameFonts";
-import { FONTS } from "../lib/skins";
+import { FONTS, SKINS, normalizeSkin, type SkinId } from "../lib/skins";
 import BgmPanel, { hookWorldBgm } from "./BgmPanel";
 import { enterScene, switchBgm } from "../game/audioEngine";
+import { setStatLeakLabels } from "../lib/stepParse";
 import { setAuthorAudio } from "../game/audioLib";
 import { roomBgmOf } from "../game/mud";
 const CustomCssPanel = lazyPanel(() => import("./CustomCssPanel"));
@@ -60,13 +61,14 @@ import { creationCopy } from "../game/data";
 import { writingStylePresetsApi } from "../../../src/api/galgame/writingStylePresets";
 import { useAuthStore } from "../../../src/store/useAuthStore";
 const StoryQuestPanel = lazyPanel(() => import("./StoryQuestPanel"));
+const StoryReplayPanel = lazyPanel(() => import("./StoryReplayPanel"));
 import MudChrome, { menuItems, NavTabsEditor, type MudTab } from "./MudChrome";
 import ScheduleBoard from "./ScheduleBoard";
 import { Chip, Modal, toneColor } from "./ui";
 import NewSpotImagePrompt from "./NewSpotImagePrompt";
 import { useConfirm } from "./EditorKit";
-import { IconBook, IconCamera, IconChevronLeft, IconClose, IconFlag, IconHeart, IconMenu, IconMoon, IconMusic, IconPin, IconPlay, IconSave, IconScroll, IconSpark, IconSparkle, IconStar, IconSun, IconUser, IconWallet, IconClock } from "../lib/icons";
-import { Segments, CastRow } from "./StoryTab";
+import { IconBook, IconCamera, IconChevronLeft, IconClose, IconFlag, IconMenu, IconMusic, IconPin, IconPlay, IconSave, IconScroll, IconSpark, IconSparkle, IconStar, IconUser, IconWallet, IconClock } from "../lib/icons";
+import { Segments, CastRow, StreamingBody } from "./StoryTab";
 import NewcomerCards from "./NewcomerCards";
 import BranchSheet from "./BranchSheet";
 import TopbarView, { topbarDataOf } from "./TopbarView";
@@ -94,7 +96,7 @@ import {
 } from "../lib/cloudSaves";
 import { AUTHOR_PREVIEW_AUTO_SLOT, isAuthorPreview } from "../lib/authorPreview";
 import { homeMainQuest } from "../lib/homeMainQuest";
-import { dayDateLabel } from "../game/logic";
+import { dayDateLabel, weekdayName } from "../game/logic";
 
 import IndustryPageHeader from "./IndustryPageHeader";
 const CgPanel = lazyPanel(() => import("./CgPanel"));
@@ -139,26 +141,22 @@ function SettingBranch({ title, en, desc, current, swatch, children, defaultOpen
 }
 
 /** 功能注释：皮肤名 + 线性图标（禁止再用装饰字符当 swatch） */
-const SKIN_LABEL: Record<string, [string, ReactElement]> = {
-  dream: ["梦幻星紫", <IconSpark key="d" size={16} />],
-  bloody: ["血腥玛丽", <IconHeart key="b" size={16} />],
-  cute: ["可爱奢华", <IconSparkle key="c" size={16} />],
-  glass: ["毛玻璃", <IconStar key="g" size={16} />],
-  paper: ["古朴宣纸", <IconScroll key="p" size={16} />],
+const SKIN_GLYPH: Record<SkinId, ReactElement> = {
+  cute: <IconSparkle key="c" size={14} />,
+  dream: <IconSpark key="d" size={14} />,
+  paper: <IconScroll key="p" size={14} />,
+  bloody: <IconStar key="b" size={14} />,
 };
-/** 功能注释：玩家设置与编辑器美化共用的皮肤卡片；玩家侧只暴露这一项 */
-const PLAYER_SKINS = [
-  { id: "dream" as const, label: "梦幻星紫", glyph: <IconSpark size={20} />, desc: "薰衣草糖霜 · 梦幻质感" },
-  { id: "bloody" as const, label: "血腥玛丽", glyph: <IconHeart size={20} />, desc: "甜美红×白天鹅 · 浓郁复古" },
-  { id: "cute" as const, label: "可爱奢华", glyph: <IconSparkle size={20} />, desc: "蜜桃玫瑰金 · 少女千金" },
-  { id: "glass" as const, label: "毛玻璃", glyph: <IconStar size={20} />, desc: "半透磨砂 · 现代精致" },
-  { id: "paper" as const, label: "古朴宣纸", glyph: <IconScroll size={20} />, desc: "暖调柔和 · 沉浸典雅" },
-];
-function PlayerSkinPicker({ skin, onPick }: { skin: string; onPick: (id: (typeof PLAYER_SKINS)[number]["id"]) => void }) {
+const SKIN_LABEL: Record<string, [string, ReactElement]> = Object.fromEntries(
+  SKINS.map((s) => [s.id, [s.label, SKIN_GLYPH[s.id]] as [string, ReactElement]]),
+);
+/** 功能注释：玩家设置与编辑器美化共用；点选只换皮肤 CSS，不改字体 / 文字设定 */
+function PlayerSkinPicker({ skin, onPick }: { skin: string; onPick: (id: SkinId) => void }) {
+  const curId = normalizeSkin(skin);
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="皮肤风格">
-      {PLAYER_SKINS.map((sk) => {
-        const cur = skin === sk.id;
+    <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="皮肤风格">
+      {SKINS.map((sk) => {
+        const cur = curId === sk.id;
         return (
           <button
             key={sk.id}
@@ -166,14 +164,32 @@ function PlayerSkinPicker({ skin, onPick }: { skin: string; onPick: (id: (typeof
             role="radio"
             aria-checked={cur}
             onClick={() => onPick(sk.id)}
-            className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
+            className={`relative overflow-hidden rounded-xl border p-0 text-left transition ${
               cur
-                ? "border-white/80 bg-gradient-to-br from-[var(--jade)] to-[var(--coral)] text-white shadow-lg ring-2 ring-[color-mix(in_srgb,var(--jade)_45%,transparent)]"
-                : "border-line bg-paper text-ink-soft hover:border-jade/60 hover:bg-paper-2"
+                ? "border-transparent shadow-[0_10px_22px_-14px_color-mix(in_srgb,var(--jade)_55%,transparent)] ring-2 ring-[color-mix(in_srgb,var(--jade)_42%,transparent)]"
+                : "border-line hover:border-jade/50 hover:shadow-sm"
             }`}
           >
-            <span className="shrink-0 leading-none">{sk.glyph}</span>
-            <span className={`min-w-0 truncate text-[12.5px] font-bold ${cur ? "text-white" : "text-ink"}`}>{sk.label}</span>
+            <span
+              className="block h-[36px] w-full"
+              style={{
+                background: `linear-gradient(135deg, ${sk.paper} 0%, color-mix(in srgb, ${sk.accent} 28%, ${sk.paper}) 55%, ${sk.accent} 140%)`,
+              }}
+            />
+            <span
+              className={`flex items-start gap-1.5 px-2 py-1.5 ${cur ? "bg-gradient-to-br from-[var(--jade)] to-[var(--coral)] text-white" : "bg-paper text-ink"}`}
+            >
+              <span className={`mt-0.5 shrink-0 ${cur ? "text-white/95" : "text-jade"}`}>{SKIN_GLYPH[sk.id]}</span>
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-[11.5px] font-bold ${cur ? "text-white" : "text-ink"}`}>{sk.label}</span>
+                <span className={`mt-0.5 block truncate text-[9.5px] leading-snug ${cur ? "text-white/80" : "text-ink-soft"}`}>{sk.desc}</span>
+              </span>
+              <span className="mt-0.5 flex shrink-0 gap-0.5" aria-hidden>
+                <span className="h-1.5 w-1.5 rounded-full ring-1 ring-black/5" style={{ background: sk.paper }} />
+                <span className="h-1.5 w-1.5 rounded-full ring-1 ring-black/5" style={{ background: sk.accent }} />
+                <span className="h-1.5 w-1.5 rounded-full ring-1 ring-black/5" style={{ background: sk.ink }} />
+              </span>
+            </span>
           </button>
         );
       })}
@@ -252,7 +268,7 @@ function BeautySummary() {
   const { theme, setTheme } = useGame();
   const [confirm, confirmEl] = useConfirm();
   const tags = [
-    (SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.cute)[0],
+    (SKIN_LABEL[normalizeSkin(theme.skin)] ?? SKIN_LABEL.cute)[0],
     (ACCENT_LABEL[theme.accent ?? "plum"] ?? ACCENT_LABEL.plum)[0],
     FONT_LABEL[theme.font ?? "song"],
     theme.free?.colors && Object.keys(theme.free.colors).length ? "自定义配色" : "",
@@ -309,17 +325,12 @@ function SettingsPanel({ bare = false, section = "general", onGuide }: { bare?: 
   // 美化分组导航：全部 / 单组；单组时只渲染该组，分支默认展开
   const [beautyGroup, setBeautyGroup] = useState<BeautyKey>("all");
   const bg = (k: BeautyKey) => beautyGroup === "all" || beautyGroup === k;
-  // 功能注释：暗色模式已从菜单列表挪进「游戏设置」，与字体/BGM/方向同页切换
-  const isDark = theme.mode === "dark" || (theme.mode === "auto" && typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches);
-  const toggleDarkMode = () => {
-    const resolvedDark = theme.mode === "dark" || (theme.mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-    setTheme({ ...theme, mode: resolvedDark ? "light" : "dark" });
-  };
   return (
     <div className={`settings-fixed w-full pb-6 ${beauty ? "" : "settings-general"}`}>
       {!bare && (
         <IndustryPageHeader
           title={beauty ? "美化" : "设置"}
+          en={beauty ? "BEAUTY" : "SETTINGS"}
           subtitle={beauty ? "外观与主题" : "偏好"}
           eyebrow={undefined}
           icon={
@@ -336,29 +347,14 @@ function SettingsPanel({ bare = false, section = "general", onGuide }: { bare?: 
         {!beauty && (
         <>
         <h2 className="settings-group-title">界面外观 <SettingsEnglish>APPEARANCE</SettingsEnglish></h2>
-        <SettingBranch title="皮肤" en="SKIN" desc="切换配色和卡片样式。" current={(SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.dream)[0]} swatch={(SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.dream)[1]}>
+        <SettingBranch title="皮肤" en="SKIN" desc="切换配色和卡片样式。" current={(SKIN_LABEL[normalizeSkin(theme.skin)] ?? SKIN_LABEL.cute)[0]} swatch={(SKIN_LABEL[normalizeSkin(theme.skin)] ?? SKIN_LABEL.cute)[1]}>
           {/* 功能注释：默认收起——标题行已显示当前皮肤，点开再选，避免一打开设置就是一大片皮肤卡 */}
-          <PlayerSkinPicker skin={theme.skin ?? "cute"} onPick={(skin) => setTheme({ ...theme, skin })} />
+          <PlayerSkinPicker
+            skin={theme.skin ?? "cute"}
+            onPick={(skin) => setTheme({ ...theme, skin })}
+          />
         </SettingBranch>
         </>
-        )}
-        {/* 功能注释：暗色模式不再折叠，整行就是开关，点一次立即切换（3.7）；样式与分支标题行一致 */}
-        {!beauty && (
-        <button
-          type="button"
-          data-dark-toggle="1"
-          onClick={toggleDarkMode}
-          aria-pressed={isDark}
-          className="settings-card flex w-full items-center gap-3 overflow-hidden rounded-2xl border bg-paper px-3.5 py-3 text-left transition hover:bg-paper-2/60"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-[14px] font-bold text-ink">暗色模式 <SettingsEnglish>DARK MODE</SettingsEnglish></span>
-            <span className="mt-1 block text-[12px] leading-relaxed text-ink-soft">降低界面亮度，适合夜间阅读。</span>
-          </span>
-          <span className="settings-mode-switch" aria-hidden="true">
-            <span>{isDark ? <IconMoon size={12} /> : <IconSun size={12} />}</span>
-          </span>
-        </button>
         )}
         {beauty && (<>
         <BeautySummary />
@@ -371,8 +367,11 @@ function SettingsPanel({ bare = false, section = "general", onGuide }: { bare?: 
         </>)}
         {bg("global") && (<>
         <BeautyGroup no="02" title="全局风格" en="GLOBAL" desc="作用于整个游戏界面" />
-        <SettingBranch title="皮肤" en="SKIN STYLE" desc="整体视觉基调，切换即全局生效" current={(SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.dream)[0]} swatch={<span>{(SKIN_LABEL[theme.skin ?? "cute"] ?? SKIN_LABEL.dream)[1]}</span>}>
-          <PlayerSkinPicker skin={theme.skin ?? "cute"} onPick={(skin) => setTheme({ ...theme, skin })} />
+        <SettingBranch title="皮肤" en="SKIN STYLE" desc="整体视觉基调，切换即全局生效" current={(SKIN_LABEL[normalizeSkin(theme.skin)] ?? SKIN_LABEL.cute)[0]} swatch={<span>{(SKIN_LABEL[normalizeSkin(theme.skin)] ?? SKIN_LABEL.cute)[1]}</span>}>
+          <PlayerSkinPicker
+            skin={theme.skin ?? "cute"}
+            onPick={(skin) => setTheme({ ...theme, skin })}
+          />
         </SettingBranch>
         <SettingBranch title="配色" en="ACCENT COLOR" desc="预设主色一键切换，也可逐色自定义" current={(ACCENT_LABEL[theme.accent ?? "plum"] ?? ACCENT_LABEL.plum)[0]} swatch={<span className={`h-3 w-3 rounded-full ${(ACCENT_LABEL[theme.accent ?? "plum"] ?? ACCENT_LABEL.plum)[1]}`} />}>
           <SubTitle t="预设主色" />
@@ -407,8 +406,8 @@ function SettingsPanel({ bare = false, section = "general", onGuide }: { bare?: 
           <SubTitle t="自定义取色" d="覆盖皮肤与主色，留空跟随" />
           <FreeColors />
         </SettingBranch>
-        <SettingBranch title="字体" en="FONT" desc="预设 8 款剧情字体" current={theme.free?.font?.url ? "自定义字体" : (FONT_LABEL[theme.font ?? "song"] ?? "典雅宋体")} swatch={<span className="font-serif text-[12px]">字</span>}>
-          <SubTitle t="预设字体（8 款可选）" />
+        <SettingBranch title="字体" en="FONT" desc="预设 4 款可商用剧情字体" current={theme.free?.font?.url ? "自定义字体" : (FONT_LABEL[theme.font ?? "song"] ?? "思源宋体")} swatch={<span className="font-serif text-[12px]">字</span>}>
+          <SubTitle t="预设字体（4 款可商用）" />
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {FONTS.map((ft) => {
               const cur = (theme.font ?? "song") === ft.id && !theme.free?.font?.url;
@@ -534,11 +533,11 @@ function SettingsPanel({ bare = false, section = "general", onGuide }: { bare?: 
         </>)}
         </>)}
 
-        {/* 游戏字体：常规设置页也能直接切换 8 款预设字体 */}
+        {/* 游戏字体：常规设置页也能直接切换 4 款预设字体 */}
         {!beauty && (
         <>
         <h2 className="settings-group-title">剧情阅读 <SettingsEnglish>READING</SettingsEnglish></h2>
-        <SettingBranch title="剧情字体" en="FONT" desc="预览并更换正文的字形。" current={theme.free?.font?.url ? "自定义字体" : (FONT_LABEL[theme.font ?? "song"] ?? "典雅宋体")} swatch={<span className="font-serif text-[12px]">字</span>}>
+        <SettingBranch title="剧情字体" en="FONT" desc="预览并更换正文的字形。" current={theme.free?.font?.url ? "自定义字体" : (FONT_LABEL[theme.font ?? "song"] ?? "思源宋体")} swatch={<span className="font-serif text-[12px]">字</span>}>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {FONTS.map((ft) => {
               const cur = (theme.font ?? "song") === ft.id && !theme.free?.font?.url;
@@ -628,7 +627,7 @@ function SettingsPanel({ bare = false, section = "general", onGuide }: { bare?: 
             )}
           </SettingBranch>
         )}
-        {!beauty && onGuide && (
+        {onGuide && (
           <MenuRow icon={IconSparkle} label="玩法引导" romaji="GUIDE" hint="重新查看光点、选项、行动点和推进的用法" onClick={onGuide} />
         )}
       </div>
@@ -728,18 +727,33 @@ function ItemAcquisitionNotice() {
 // 合并「养成/人物」后，本文件不再引用 CharacterTab（触发一次全量重转译，清除旧 HMR 残留）。
 export default function GameShell({ returnHref }: { returnHref?: string } = {}) {
   useEffect(() => { hookWorldBgm(); }, []);
-  const { game, theme, look, saveNow, loadState, endManually, popup, setPopup, retryPopup, busy, autosaveOn, setAutosaveOn, commitGame } = useGame();
+  const { game, theme, look, saveNow, loadState, endManually, popup, setPopup, retryPopup, busy, autosaveOn, setAutosaveOn, commitGame, apptAsk, confirmStoryAppt, declineStoryAppt } = useGame();
   // 进入设了 BGM 的地点（含任意一层子地点）自动切歌；没设的地点不打断当前音乐
   const curRoom = game?.sim.room;
-  // 地点 / RP 房间 BGM：进入自动播放；离开到没设 BGM 的地方，停止由场景开的那首
-  useEffect(() => { enterScene(curRoom ? roomBgmOf(curRoom) : undefined); }, [curRoom]);
   // 音频库：作者音频同步给播放器（MOD 注入的随 MOD 启用自动合并）
   useEffect(() => { setAuthorAudio(game?.audio); }, [game?.audio]);
+  // 地点 / RP 房间 BGM：先确保作者音频进库再切歌，避免 resolve 失败后开局曲与场景 BGM 各唱各的
+  useEffect(() => {
+    setAuthorAudio(game?.audio);
+    enterScene(curRoom ? roomBgmOf(curRoom) : undefined);
+  }, [curRoom]);
+  // 功能注释：本局建角属性中文名 → 正文剥「康健 94」这类面板泄露
+  useEffect(() => {
+    if (!game) return;
+    setStatLeakLabels([
+      ...(game.attrDefs ?? []).map((d) => d.label),
+      ...game.player.attrs.map((a) => a.label),
+    ]);
+  }, [game?.attrDefs, game?.player.attrs]);
   // 跨周目记录：任意一局触发过的事件并入本机进度，供人物线路解锁判定
   useEffect(() => { recordFiredEvents(game?.sim.eventsFired); }, [game?.sim.eventsFired]);
   // 皮肤联动 BGM
   const skinBgm = look.skin ? game?.skinBgm?.[look.skin] : undefined;
-  useEffect(() => { if (skinBgm) void switchBgm(skinBgm); }, [skinBgm]);
+  useEffect(() => {
+    if (!skinBgm) return;
+    setAuthorAudio(game?.audio);
+    void switchBgm(skinBgm);
+  }, [skinBgm]);
   const [tab, setTab] = useState<Tab>("home");
   // 功能注释：剧情生成中仍可切世界/人脉/手机/设置；只锁「行动输入 / 推进时间」，避免等模型时整页卡住
   const [setOpen, setSetOpen] = useState(false); // 设置弹窗
@@ -800,6 +814,16 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
     window.addEventListener("star:quest-open", onQuest);
     return () => window.removeEventListener("star:quest-open", onQuest);
   }, []);
+  // 功能注释：支线完成条目等可发 star:replay-open，打开菜单「回看」并可直达某篇单篇
+  useEffect(() => {
+    const onReplay = (e: Event) => {
+      const entryId = (e as CustomEvent<{ entryId?: string }>).detail?.entryId ?? null;
+      setReplayEntryId(entryId);
+      setReplayOpen(true);
+    };
+    window.addEventListener("star:replay-open", onReplay as EventListener);
+    return () => window.removeEventListener("star:replay-open", onReplay as EventListener);
+  }, []);
   // 当面玩手机被打断：收起手机，回到剧情页（回合由 GameContext 推进）
   useEffect(() => {
     const h = () => { setTab("home"); if (landscape) setPanelOpen(false); };
@@ -818,6 +842,8 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
   const { world: modWorld } = useMods(); // 地图编辑器（点位/背景/物件）
   const [fixedOpen, setFixedOpen] = useState(false);
   const [questOpen, setQuestOpen] = useState(false); // 剧情志弹窗
+  const [replayOpen, setReplayOpen] = useState(false); // 菜单「回看」：按日回看 + 单篇/导出
+  const [replayEntryId, setReplayEntryId] = useState<string | null>(null);
   const [diaryOpen, setDiaryOpen] = useState(false); // 日记本（AI 周记）
   const [personTab, setPersonTab] = useState<"persona" | "memory">("persona"); // 固定人物：人设 / 记忆
   const [beautyOpen, setBeautyOpen] = useState(false); // 编辑器 · 美化
@@ -1029,11 +1055,12 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
     {/* 功能注释：作者预览时高度吃满预览舞台，勿 h-screen，否则叠加测试顶栏后底栏被裁切 */}
     <div
       className={`app-root m-0 flex w-full flex-col overflow-hidden bg-paper p-0 text-ink ${
-        authorPreviewing ? "h-full max-h-full min-h-0" : "h-screen h-[100dvh]"
-      }${returnHref ? " pt-[env(safe-area-inset-top)]" : ""}`}
+        authorPreviewing ? "h-full max-h-full min-h-0" : returnHref ? "h-full max-h-full min-h-0" : "h-screen h-[100dvh]"
+      }`}
       data-author-preview-game={authorPreviewing ? "1" : undefined}
       aria-hidden={landscape}
     >
+      {/* 功能注释：正式游玩顶栏已上提到 PlayScreens（建角/开幕/局内共用），此处不再重复挂载 */}
       {/* 顶部世界动态栏：跟随全局界面皮肤；功能注释：仅「世界」Tab 显示（3.10），其它页签从自己的内容顶起 */}
       {tab === "home" && (
       <TopbarView
@@ -1156,9 +1183,14 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
                   badge={`${(game.weekDiaries ?? []).filter((e) => e.status === "done").length} 篇`} badgeTone="gold"
                 />
                 <MenuRow
-                  icon={IconBook} label="剧情志" romaji="STORY" hint="回看与导出支线剧情"
+                  icon={IconBook} label="剧情志" romaji="STORY" hint="主线进度与支线任务"
                   onClick={() => { setQuestOpen(true); setMenuOpen(false); }}
                   badge={`${(game.journal ?? []).length} 篇`} badgeTone="gold"
+                />
+                <MenuRow
+                  icon={IconClock} label="回看" romaji="REPLAY" hint="按日期回看正文 · 单篇收藏与导出"
+                  onClick={() => { setReplayEntryId(null); setReplayOpen(true); setMenuOpen(false); }}
+                  badge={`${game.story.filter((t) => t.role === "ai" && !t.error).length} 段`} badgeTone="jade"
                 />
                 {((game.sim.checks?.length ?? 0) > 0 || game.sim.lastBill) && (
                 <MenuRow
@@ -1230,49 +1262,52 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
       {/* 通用行动结果弹窗 */}
       <ItemAcquisitionNotice />
       {popup && (
-        <Modal panelClassName="ui-dialog-game" title={popup.scene && !popup.report ? "场景" : popup.title} onClose={() => setPopup(null)}>
+        <Modal panelClassName="ui-dialog-game" title={popup.title} locked={!!popup.streaming} onClose={() => setPopup(null)}>
           {popup.diary && !popup.report && <DiaryCard d={popup.diary} />}
           {popup.report ? (
             <WeekReportCard report={popup.report} changes={popup.changes} diary={popup.diary} bill={popup.report.span ? null : game?.sim.lastBill} earned={game?.sim.lastCheck?.amount} onNext={() => setPopup(null)} onOpenDiary={() => { setPopup(null); setDiaryOpen(true); }} />
           ) : popup.scene ? (
             <article className="scene-sheet -mx-1">
-              <header className="relative mb-4 border-b border-line/70 px-1 pb-4 pt-1 text-center">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.32em] text-coral/80">Scene</p>
-                <h3 className="mt-1.5 font-serif text-[22px] font-bold leading-snug tracking-[0.04em] text-ink">{popup.title}</h3>
-                {(popup.scene.location || popup.scene.time) && (
-                  <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11.5px] text-ink-soft">
+              {/* 功能注释：按钮名已作弹窗标题，正文头只留地点 / 时间，避免再叠一层同名大标题 */}
+              {(popup.scene.location || popup.scene.time) && (
+                <header className="relative mb-3 border-b border-line/70 px-1 pb-3 pt-0.5 text-center">
+                  <p className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11.5px] text-ink-soft">
                     {popup.scene.location && <span className="inline-flex items-center gap-1"><IconPin size={12} /> {popup.scene.location}</span>}
                     {popup.scene.location && popup.scene.time && <span className="h-3 w-px bg-line" aria-hidden />}
                     {popup.scene.time && <span className="inline-flex items-center gap-1"><IconClock size={12} /> {popup.scene.time}</span>}
                   </p>
-                )}
-              </header>
+                </header>
+              )}
               <div className="px-1 pb-1">
-                <Segments segments={popup.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} />
+                {popup.streaming ? <StreamingBody /> : <Segments segments={popup.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} />}
               </div>
             </article>
           ) : popup.diary ? null : (
-            <Segments segments={popup.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} />
+            popup.streaming ? <StreamingBody /> : <Segments segments={popup.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} />
           )}
           {!popup.report && <CastRow segments={popup.segments} changes={popup.changes} npcs={game.npcs} onOpen={() => setPopup(null)} />}
           {!popup.report && <NewcomerCards ids={popup.newcomers} />}
           {popup.retry && (
-            <button type="button" disabled={busy} onClick={retryPopup} className="mt-4 w-full rounded-full border border-[var(--danger)]/40 bg-[var(--danger)]/5 py-2 text-[13px] font-semibold text-[var(--danger)] transition hover:bg-[var(--danger)]/10 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={retryPopup} className="mt-3 w-full rounded-full border border-[var(--danger)]/40 bg-[var(--danger)]/5 py-2 text-[13px] font-semibold text-[var(--danger)] transition hover:bg-[var(--danger)]/10 disabled:opacity-50">
               ↻ 重新触发
             </button>
           )}
-          {!popup.report && !popup.diary && popup.changes.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
-              {popup.changes.map((c, i) => (
-                <Chip key={i} tone={/(-|敌意|压力)/.test(c) ? "danger" : "jade"}>{c}</Chip>
-              ))}
+          {/* 功能注释：变化条与「继续」同一底栏，间距统一，避免好感芯片与按钮各占一截空白 */}
+          {!popup.report && (!popup.diary && popup.changes.length > 0 || (!popup.retry && !popup.streaming)) && (
+            <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+              {!popup.diary && popup.changes.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {popup.changes.map((c, i) => (
+                    <Chip key={`${c}-${i}`} tone={/(-|敌意|压力)/.test(c) ? "danger" : "jade"}>{c}</Chip>
+                  ))}
+                </div>
+              )}
+              {!popup.retry && !popup.streaming && (
+                <button type="button" onClick={() => setPopup(null)} className="ui-btn ui-btn-primary w-full rounded-full py-2.5 text-[13.5px] font-semibold">
+                  继续
+                </button>
+              )}
             </div>
-          )}
-          {/* 功能注释：读完长剧情不用滚回顶部找关闭——底部直接「继续」（周报卡片自带下一步，不重复） */}
-          {!popup.report && !popup.retry && (
-            <button type="button" onClick={() => setPopup(null)} className="mt-4 w-full rounded-lg bg-jade py-2.5 text-sm font-semibold text-paper-2 transition hover:brightness-110 active:scale-[0.98]">
-              继续
-            </button>
           )}
         </Modal>
       )}
@@ -1285,6 +1320,66 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
 
       {/* 本周日程板：全局弹窗，从「世界」页入口直接唤出 */}
       <ScheduleBoard open={schedOpen} onClose={() => setSchedOpen(false)} />
+
+      {/* 手机邀约：是否加入赴约日程；样式对齐设置页 settings-card / settings-chip */}
+      {apptAsk && (
+        <Modal
+          title="加入日程？"
+          onClose={declineStoryAppt}
+          panelClassName="ui-dialog-compact"
+          titleIcon={<IconClock size={18} />}
+        >
+          <div className="settings-fixed settings-general space-y-2.5">
+            <div className="settings-card overflow-hidden rounded-2xl border">
+              <div className="px-3.5 py-3">
+                <p className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="text-[14px] font-bold text-ink">{apptAsk.title}</span>
+                  <SettingsEnglish>APPOINTMENT</SettingsEnglish>
+                </p>
+                <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">{apptAsk.summary}</p>
+              </div>
+              <div className="settings-card-body flex flex-wrap gap-1.5 border-t px-3.5 py-2.5">
+                <span className="settings-chip inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold">
+                  <IconClock size={12} />
+                  {dayDateLabel(apptAsk.day)} · {weekdayName(apptAsk.day)}
+                  {apptAsk.clockMin != null
+                    ? ` · ${Math.floor(apptAsk.clockMin / 60)}:${String(apptAsk.clockMin % 60).padStart(2, "0")}`
+                    : ""}
+                </span>
+                {apptAsk.place ? (
+                  <span className="settings-chip inline-flex items-center rounded-full border px-2.5 py-1 text-[11.5px] font-semibold">
+                    地点 · {apptAsk.place}
+                  </span>
+                ) : null}
+                {apptAsk.withName ? (
+                  <span className="settings-chip inline-flex items-center rounded-full border px-2.5 py-1 text-[11.5px] font-semibold">
+                    {apptAsk.withName}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <p className="px-0.5 text-[11.5px] leading-snug text-ink-soft">
+              加入后，推进到约定时间会自动上演这场赴约剧情；不加入则只保留通讯记录。
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={declineStoryAppt}
+                className="settings-chip flex flex-1 items-center justify-center rounded-full border px-3 py-2.5 text-[13px] font-semibold transition hover:border-jade/40"
+              >
+                暂不加入
+              </button>
+              <button
+                type="button"
+                onClick={confirmStoryAppt}
+                className="ui-btn ui-btn-primary flex flex-1 items-center justify-center rounded-full px-3 py-2.5 text-[13px]"
+              >
+                加入日程
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* 人物档案：点左上角头像唤出（原「人物」页内容，现以弹窗呈现） */}
       {simOpen && (
@@ -1339,6 +1434,15 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
       {questOpen && (
         <Modal panelClassName="ui-dialog-game" title="剧情志" onClose={() => setQuestOpen(false)}>
           <StoryQuestPanel onNavigate={() => setQuestOpen(false)} />
+        </Modal>
+      )}
+      {replayOpen && (
+        <Modal
+          panelClassName="ui-dialog-game"
+          title="回看"
+          onClose={() => { setReplayOpen(false); setReplayEntryId(null); }}
+        >
+          <StoryReplayPanel key={replayEntryId ?? "days"} initialEntryId={replayEntryId} />
         </Modal>
       )}
 

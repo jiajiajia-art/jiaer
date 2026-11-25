@@ -24,7 +24,7 @@ const SLOT_INFO: Record<string, { label: string; numeric?: boolean }> = {
   styles: { label: "外形风格", numeric: true }, identities: { label: "出道身份", numeric: true }, backgrounds: { label: "家庭背景", numeric: true },
   directions: { label: "职业方向", numeric: true }, school: { label: "母校" }, parentJobs: { label: "父母职业" }, creation: { label: "建角文案 / 路径" },
   weekendActs: { label: "周末活动", numeric: true }, fameTiers: { label: "名气分档", numeric: true }, titles: { label: "头衔" }, cars: { label: "座驾", numeric: true },
-  npcPool: { label: "NPC 名字池" }, lore: { label: "详细设定（已并入世界书）" }, festivals: { label: "节日（已并入世界书）" }, bills: { label: "固定账单", numeric: true }, meals: { label: "饮食生活", numeric: true }, pregnancy: { label: "孕育参数", numeric: true }, gigPrices: { label: "通告价目", numeric: true },
+  npcPool: { label: "NPC 名字池" }, lore: { label: "详细设定（已并入世界书）" }, festivals: { label: "节日（已并入世界书）" }, bills: { label: "固定账单", numeric: true }, meals: { label: "饮食生活", numeric: true }, gigPrices: { label: "通告价目", numeric: true },
   allowance: { label: "父母生活费", numeric: true }, tuning: { label: "引擎规则", numeric: true }, contacts: { label: "关系档位与卡片数值" },
   // 列表内容：叠加包总是按 id 追加 / 覆盖
   rooms: { label: "地点" }, locations: { label: "地点名录" }, npcs: { label: "人物" }, items: { label: "物品" }, gigs: { label: "通告", numeric: true },

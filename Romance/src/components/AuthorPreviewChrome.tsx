@@ -49,7 +49,8 @@ export default function AuthorPreviewChrome() {
             boxShadow: "0 12px 28px -18px rgba(0,0,0,0.65)",
           }}
         >
-          <div className="mx-auto flex h-12 w-full max-w-[1200px] items-center gap-3 px-3 sm:px-4">
+          {/* 功能注释：顶栏内容贴满左右，禁止 max-w 居中导致右侧留白 */}
+          <div className="flex h-12 w-full items-center gap-3 px-3 sm:px-4">
             <div className="flex shrink-0 items-center gap-2" title="独立测试存档，不会写入正式玩家数据">
               <span
                 aria-hidden

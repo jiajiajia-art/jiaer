@@ -68,18 +68,23 @@ export default function ModWorldBookEditor({ value, onChange, open, setOpen, npc
 
   return (
     <div className="space-y-2.5">
-      {/* 功能注释：创作向导里由 CSS 隐藏冗长说明，局内编辑器仍可见 */}
+      {/* 功能注释：创作向导里由 CSS 隐藏说明；首屏只讲「写什么」，细则收进条目折叠 */}
       <p className="wg-field-help text-[11px] leading-relaxed text-ink-soft">
-        一条设定写一遍即可。最近对话里出现关键词才发给 AI；地点和人物只用来收窄场合，人在场不会单独点亮条目。每回合都要带上的铁律请写成「每轮全局」，或写进「①基础 · 系统提示词」。
+        写名称、关键词和正文即可。对话里出现关键词会发给 AI；地点/人物与概率等在条目里按需展开。
       </p>
-      <div className="wg-json-io flex flex-wrap gap-1.5">
-          <button className={btn} onClick={() => file.current?.click()}>导入</button>
-          <button className={btn} disabled={!list.length} onClick={() => {
+      <details className="wg-json-io group">
+        <summary className="cursor-pointer list-none text-[11px] font-semibold text-ink-soft hover:text-jade">
+          导入 / 导出 JSON
+        </summary>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <button type="button" className={btn} onClick={() => file.current?.click()}>导入</button>
+          <button type="button" className={btn} disabled={!list.length} onClick={() => {
             const url = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: "application/json" }));
             Object.assign(document.createElement("a"), { href: url, download: "worldbook.json" }).click();
             URL.revokeObjectURL(url);
           }}>导出</button>
-      </div>
+        </div>
+      </details>
       <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => importFile(e.target.files?.[0])} />
       {err && <p className="text-[11px] text-coral">{err}</p>}
       {issues.length > 0 && <AuditBar issues={issues} onJump={(at) => setOpen(at.slice(3))} />}
@@ -98,7 +103,7 @@ export default function ModWorldBookEditor({ value, onChange, open, setOpen, npc
           <div key={e.id} id={auditDomId(`wb:${e.id}`)} className={`scroll-mt-3 rounded-lg border ${e.enabled ? "border-line" : "border-line/50 opacity-60"} bg-paper`}>
             <div className="flex items-center gap-2 px-2.5 py-2">
               <input type="checkbox" checked={e.enabled} onChange={(x) => set(e.id, { enabled: x.target.checked })} className="accent-jade" aria-label="启用" />
-              <button className="min-w-0 flex-1 text-left" onClick={() => setOpen(isOpen ? null : e.id)}>
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen(isOpen ? null : e.id)}>
                 <p className="truncate text-[12.5px] font-bold">{title || "未命名"}</p>
                 <p className="truncate text-[10.5px] text-ink-soft">
                   {modeOf(e) === "constant" ? "每轮注入" : keys.length ? keys.join(" · ") : modeOf(e) === "once" ? "下一轮注入一次" : "无关键词 · 可选手动挂地点/人物"}
@@ -106,21 +111,29 @@ export default function ModWorldBookEditor({ value, onChange, open, setOpen, npc
               </button>
               <AuditBadge issues={issuesAt(audit, `wb:${e.id}`)} />
               <span className="flex shrink-0 flex-wrap justify-end gap-1">{wbBadges(e).map((b) => <span key={b} className="rounded-full bg-jade/10 px-1.5 py-0.5 text-[10px] font-bold text-jade">{b}</span>)}</span>
-              <button className="text-[12px] text-ink-soft hover:text-coral" onClick={() => commit(list.filter((x) => x.id !== e.id))} aria-label="删除"><IconClose size={14} /></button>
+              <button type="button" className="text-[12px] text-ink-soft hover:text-coral" onClick={() => commit(list.filter((x) => x.id !== e.id))} aria-label="删除"><IconClose size={14} /></button>
             </div>
             {isOpen && (
               <div className="space-y-1.5 border-t border-line px-2.5 py-2">
                 <AuditList issues={issuesAt(audit, `wb:${e.id}`)} />
-                <input className={inp} value={title} onChange={(x) => set(e.id, { title: x.target.value })} placeholder="名称" />
-                <input className={inp} value={keys.join("，")} disabled={modeOf(e) === "constant"}
-                  onChange={(x) => set(e.id, { keywords: x.target.value.split(/[,，、]/).map((s) => s.trim()).filter(Boolean) })}
-                  placeholder="关键词，用逗号分隔（正文会出现的词）" />
-                <textarea className={inp} rows={4} value={body} onChange={(x) => set(e.id, { content: x.target.value })} placeholder="设定正文" />
+                <label className="block">
+                  <span className="mb-0.5 block text-[10.5px] font-bold tracking-[0.12em] text-ink-soft">条目名称 · 给你自己看的标题</span>
+                  <input className={inp} value={title} onChange={(x) => set(e.id, { title: x.target.value })} placeholder="如：侯夫人王氏 / 正院规矩" />
+                </label>
+                <label className="block">
+                  <span className="mb-0.5 block text-[10.5px] font-bold tracking-[0.12em] text-ink-soft">
+                    {modeOf(e) === "constant" ? "关键词 · 每轮全局模式不需要" : "触发关键词 · 剧情里出现这些词才注入"}
+                  </span>
+                  <input className={inp} value={keys.join("，")} disabled={modeOf(e) === "constant"}
+                    onChange={(x) => set(e.id, { keywords: x.target.value.split(/[,，、]/).map((s) => s.trim()).filter(Boolean) })}
+                    placeholder="如：侯夫人，王氏，夫人（逗号分隔）" />
+                </label>
+                <label className="block">
+                  <span className="mb-0.5 block text-[10.5px] font-bold tracking-[0.12em] text-ink-soft">设定正文 · 真正发给 AI 的内容</span>
+                  <textarea className={inp} rows={3} value={body} onChange={(x) => set(e.id, { content: x.target.value })} placeholder="写清身份、性格、关系与禁忌，建议 3～5 句能独立读懂" />
+                </label>
                 <p className="text-right text-[10.5px] text-ink-soft">{body.length} 字</p>
-                <fieldset className="min-w-0 rounded-lg border border-line px-2.5 pb-2.5">
-                  <legend className="px-1 text-[11.5px] font-bold text-ink">注入规则</legend>
-                  <WorldBookRules e={e} onChange={(p) => set(e.id, p)} npcs={npcs} rooms={rooms} groups={groups} includeModeAndOrder />
-                </fieldset>
+                <WorldBookRules e={e} onChange={(p) => set(e.id, p)} npcs={npcs} rooms={rooms} groups={groups} includeModeAndOrder />
               </div>
             )}
           </div>

@@ -10,7 +10,7 @@ import { romanticCapOf } from "../worlds/star2005/content";
 import { emptyPhone } from "../game/phone";
 import { STAT_ORDER, ALL_STAT_KEYS, startWeather, creationCopy } from "../game/data";
 import { allRooms, locOf } from "../game/mud";
-import { drawAvatar, rememberAvatarUse, takenAvatarKeys } from "../game/avatarPools";
+import { drawAvatar, drawProfileAvatar, rememberAvatarUse, takenAvatarKeys } from "../game/avatarPools";
 import { LIVE_PEOPLE as PEOPLE, currentModStamp, getWorld, getWorldEndings, getWorldFixedEvents, getWorldGradeDims, getWorldStartRoom, getWorldTimeLimit } from "../mods/registry";
 import { resolveOpeningCharacterIds } from "./openingCharacters";
 
@@ -25,7 +25,7 @@ export const defaultConfig: AIConfig = {
   apiKey: "",
   model: "",
   models: [],
-  // 功能注释：采样默认值取文风基底预设推荐（0.8 / 0.9）；玩家在 AI 设置里保存过的值仍优先
+  // 功能注释：采样默认值取文风基底预设推荐（当前 0.85 / 0.95）；玩家在 AI 设置里保存过的值仍优先
   temperature: BASE_STYLE_PRESET.config.temperature,
   topP: BASE_STYLE_PRESET.config.topP,
 };
@@ -41,10 +41,10 @@ export function saveConfig(c: AIConfig) {
 export type ThemePref = {
   mode: "auto" | "light" | "dark";
   accent: "plum" | "fuchsia" | "jade" | "gold" | "cyan" | "rose" | "coral" | "ink";
-  skin?: "paper" | "glass" | "cute" | "dream" | "bloody";
+  skin?: "paper" | "bloody" | "cute" | "dream";
   topbar?: "gradient" | "aurora" | "plain"; // 顶栏美化风格
   topbarText?: string; // 顶栏中部标语（留空不显示）
-  font?: "song" | "hei" | "round" | "elegant" | "brush" | "hand" | "cursive" | "pixel";
+  font?: "song" | "songti" | "hei" | "round" | "elegant" | "brush" | "hand" | "cursive" | "pixel";
   /** 功能注释：剧情叙事底不透明度 40~100（%）；叠图旁白与小说内容卡共用，默认 88 */
   storyBgAlpha?: number;
   orient?: "portrait" | "landscape";
@@ -165,9 +165,18 @@ export type NavActiveStyle = {
   iconSize?: number; // 图标尺寸 px
 };
 /** 功能注释：每局进游玩默认竖屏 9:16；玩家要在游戏设置里再改才切横屏 */
-export const defaultTheme: ThemePref = { mode: "auto", accent: "plum", skin: "cute", font: "song", orient: "portrait" };
+export const defaultTheme: ThemePref = { mode: "light", accent: "plum", skin: "cute", font: "song", orient: "portrait" };
 export function loadTheme(): ThemePref {
-  return { ...defaultTheme, ...(loadGlobal<Partial<ThemePref>>(K_THEME, {}) || {}) };
+  const raw = { ...defaultTheme, ...(loadGlobal<Partial<ThemePref>>(K_THEME, {}) || {}) };
+  // 功能注释：旧琉璃清光 glass → 血色；暗色系不再作为默认外观入口，残留 dark/auto 统一回到浅色
+  const skin =
+    raw.skin === "glass"
+      ? "bloody"
+      : raw.skin === "paper" || raw.skin === "bloody" || raw.skin === "cute" || raw.skin === "dream"
+        ? raw.skin
+        : "cute";
+  const mode = raw.mode === "dark" || raw.mode === "auto" ? "light" : (raw.mode ?? "light");
+  return { ...raw, skin, mode };
 }
 export function saveTheme(t: ThemePref) {
   saveGlobal(K_THEME, t);
@@ -456,6 +465,7 @@ export function seedNpcs(reservedAvatar?: string): Npc[] {
   return PEOPLE.map((p) => {
     let avatar = "";
     let avatarAssetId = "";
+    let avatarVariant: string | undefined;
     if (p.avatar) {
       const reserved = takenAvatarKeys([{ avatar: p.avatar }]);
       const blocked = [...reserved].some((k) => taken.has(k));
@@ -465,17 +475,34 @@ export function seedNpcs(reservedAvatar?: string): Npc[] {
       const drawn = drawAvatar(p.id, p.avatarVariant, true, undefined, taken);
       avatar = drawn.url;
       avatarAssetId = drawn.assetId || "";
+      if (avatar) avatarVariant = p.avatarVariant;
+    }
+    // 功能注释：没固定图也没抽到池时，按性别×年龄走本剧头像匹配（与 AI 新人同一套）
+    if (!avatar) {
+      const drawn = drawProfileAvatar(p.id, {
+        name: p.name,
+        age: p.age,
+        identity: p.role,
+        bio: p.bio,
+        gender: p.gender,
+        variant: p.avatarVariant,
+      }, undefined, taken);
+      avatar = drawn.url;
+      avatarAssetId = drawn.assetId || "";
+      if (drawn.variant) avatarVariant = drawn.variant;
     }
     if (avatar) rememberAvatarUse(taken, avatar, avatarAssetId);
+    const gender = p.gender === "男" || p.gender === "女" || p.gender === "其他" ? p.gender : undefined;
     return {
       id: p.id,
       name: p.name,
-      age: "",
+      age: p.age != null ? String(p.age) : "",
       identity: p.role,
       relation: p.relation ?? "",
       avatar,
       ...(avatarAssetId ? { avatarAssetId } : {}),
-      ...(p.avatarVariant && avatar ? { avatarVariant: p.avatarVariant } : {}),
+      ...(avatarVariant ? { avatarVariant } : {}),
+      ...(gender ? { persona: { gender } } : {}),
       bio: p.bio,
       mood: "平静",
       affinity: 0,

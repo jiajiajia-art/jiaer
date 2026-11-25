@@ -4,13 +4,14 @@ import { withPlaySampling } from "./sampling";
 import { mobsHere } from "../game/mud";
 import { applyMemory, chronicleFallbackSummary, memoryBlock, recalledMemoryIds } from "./chronicle";
 import { isValid } from "./memory/lifecycle";
-import { stylePresetPostHistory, stylePresetSystemBlock } from "./presets/stylePreset";
+import { ensureStyleBaseMessages, stylePresetPostHistory, stylePresetSystemBlock } from "./presets/stylePreset";
 
 export function writingStyleBlock(state: GameState): string {
   const ids = Array.isArray(state.writingStyleIds) ? state.writingStyleIds.filter(Boolean) : [];
   return ids.length ? `\n【玩家选择的文风预设】${ids.join("、")}。请在遵守作品设定、人物卡和格式协议的前提下，体现这些文风要求。\n` : "";
 }
-import { filterReplyUiSections, parseStepJson, splitReplyStatus, splitReplyUiSections, type StepParseFail } from "./stepParse.ts";
+import { dropStatLeaks, filterReplyUiSections, parseStepJson, sanitizeSystemTip, setStatLeakLabels, splitReplyStatus, splitReplyUiSections, stripProseNoise, type StepParseFail } from "./stepParse.ts";
+export { dropStatLeaks, sanitizeSystemTip, setStatLeakLabels, stripProseNoise } from "./stepParse.ts";
 import { affinityCapOf } from "../worlds/star2005/content";
 import { clampAffinity, engineRulesBlock, fillPlaceholders, oocText, parseRp, rulesOf, seqRandom } from "../game/engineRules";
 import { AIHttpError } from "./aiError";
@@ -28,9 +29,11 @@ import { ensureFertility, rollIntimacy } from "../game/pregnancy";
 import type { AIConfig, AIStep, GameState, Npc, Player, Segment } from "./types";
 import { TIME_UNIT_LABEL, limitDays } from "./types";
 import { uid } from "./store";
-import { canRomance, phaseOf, startDateLabel } from "../game/logic";
+import { normalizeStoryItemFields } from "./itemHtml";
+import { canRomance, dayDateLabel, phaseOf, startDateLabel } from "../game/logic";
 import { ensureBirthday, findNpc, isPlaceholderName, normName, tickBirthdays, tickPlayerAge } from "./npcIdentity";
 import { healRuntimeNpcName, isNarrationAsName, isProperPersonName } from "./personName";
+import { splitSpeakerAction } from "./speakerLabel";
 import { STAT_LABELS, STAT_ORDER, WORLD_RULE_DIMS, fameTier, tierOf, clampStat, worldRuleLabel, creationCopy } from "../game/data";
 import { creationVars, fillText } from "../game/creationText";
 import { defaultWorldBook } from "../game/worldbook";
@@ -50,7 +53,7 @@ export type ContentPart = { type: "text"; text: string } | { type: "image_url"; 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string | ContentPart[] };
 
 /* 单回合叙事对好感的最大影响（与金额封顶同理）：AI 只能"建议"小幅变动，
- * 大额好感只能靠确定性玩法（私下联系/情感线）经营，防止模型凭空拉满关系。 */
+ * 大额好感只能靠确定性玩法（当面/手机互动、表白、情感线）经营，防止模型凭空拉满关系。 */
 const AFFINITY_TURN_CAP = 10;
 /* 单回合叙事对爱慕（关系轴 sim.relations[pid].romantic）的最大影响：比好感更谨慎，心动要一点点攒 */
 const LOVE_TURN_CAP = 5;
@@ -142,6 +145,36 @@ function toPlatformMessages(messages: ChatMsg[]): { role: "system" | "user" | "a
     .filter((m) => m.content);
 }
 
+/**
+ * 功能注释：所有 Romance AI 出口统一垫文风基底。多模态 user（带图）内容原样保留；
+ * 纯文本链路用 ensureStyleBaseMessages 去重补齐。
+ */
+export function withStyleBaseMessages(messages: ChatMsg[], model?: string): ChatMsg[] {
+  if (!messages.length) return messages;
+  const flat = messages.map((m) => ({
+    role: m.role,
+    content: flattenMsgContent(m.content),
+    raw: m,
+  }));
+  const ensured = ensureStyleBaseMessages(
+    flat.map(({ role, content }) => ({ role, content })),
+    model,
+  );
+  // 按「文本签名」把补进去的 system 块插回，其余消息保持原始 ChatMsg（含 image_url）
+  const used = new Set<number>();
+  const out: ChatMsg[] = [];
+  for (const m of ensured) {
+    const hit = flat.findIndex((x, i) => !used.has(i) && x.role === m.role && x.content === m.content);
+    if (hit >= 0) {
+      used.add(hit);
+      out.push(flat[hit].raw);
+    } else {
+      out.push({ role: m.role, content: m.content });
+    }
+  }
+  return out;
+}
+
 /* —— SSE 流式对话；onDelta 收到增量文本；返回完整文本 —— */
 /* 默认关闭深度思考：reasoning.effort=none（DeepSeek V4 等）；DeepSeek/火山用 thinking.type，硅基流动/Qwen 用 enable_thinking。
  * 接口不认这些参数时（4xx）自动去掉重试一次。 */
@@ -207,15 +240,17 @@ export async function streamChat(
   onThink?: (full: string) => void,
   onStage?: (stage: string) => void,
 ): Promise<string> {
+  // 功能注释：出口统一垫文风基底（主线 buildMessages 已有则去重）
+  const msgs = withStyleBaseMessages(messages, cfg.model);
   // 功能注释：平台 JWT 在场 → 强制运营 text-llm，避免 Studio 预览误用失效的个人 Key
   if (hasPlatformPlayAuth()) {
-    return streamChatViaPlatform(cfg, messages, onDelta, signal, onStage);
+    return streamChatViaPlatform(cfg, msgs, onDelta, signal, onStage);
   }
 
   let think = "";
   // 关闭流式：整段请求后一次性回调，调用方无需区分
   if (!cfg.stream) {
-    const r = await postChat(cfg, { model: cfg.model, messages, ...(cfg.sampling ?? { temperature: cfg.temperature, top_p: cfg.topP }) }, signal);
+    const r = await postChat(cfg, { model: cfg.model, messages: msgs, ...(cfg.sampling ?? { temperature: cfg.temperature, top_p: cfg.topP }) }, signal);
     if (!r.ok) throw new AIHttpError(r.status, await r.text().catch(() => ""));
     const data = await r.json();
     const msg = data?.choices?.[0]?.message ?? {};
@@ -240,7 +275,7 @@ export async function streamChat(
   let res: Response;
   onStage?.("正在连接 AI 接口");
   try {
-    res = await postChat(cfg, { model: cfg.model, messages, ...(cfg.sampling ?? { temperature: cfg.temperature, top_p: cfg.topP }), stream: true }, ctl.signal);
+    res = await postChat(cfg, { model: cfg.model, messages: msgs, ...(cfg.sampling ?? { temperature: cfg.temperature, top_p: cfg.topP }), stream: true }, ctl.signal);
   } catch (e) { return fail(e); }
   if (!res.ok || !res.body) {
     if (dog) clearTimeout(dog);
@@ -292,9 +327,11 @@ export async function streamChat(
 /* —— 非流式（记忆压缩用） ——
  * timeoutMs：整次请求（含读完响应）的时限，到点中止并抛 408；不传则不设限，其余调用方行为不变 */
 export async function complete(cfg: AIConfig, messages: ChatMsg[], timeoutMs?: number): Promise<string> {
+  // 功能注释：出口统一垫文风基底（当面 / 手机 / 日记 / 压缩等凡走 complete 的都带上）
+  const msgs = withStyleBaseMessages(messages, cfg.model);
   // 功能注释：平台登录态优先走运营文案配置（与 streamChat 一致）
   if (hasPlatformPlayAuth()) {
-    const { text } = await completePlayViaPlatform(toPlatformMessages(messages), {
+    const { text } = await completePlayViaPlatform(toPlatformMessages(msgs), {
       feature: "chat:complete",
       sampling: cfg.sampling,
       timeoutMs: timeoutMs && timeoutMs > 0 ? timeoutMs : 120_000,
@@ -306,7 +343,7 @@ export async function complete(cfg: AIConfig, messages: ChatMsg[], timeoutMs?: n
   const ctl = timeoutMs && timeoutMs > 0 ? new AbortController() : undefined;
   const dog = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : undefined;
   try {
-    const res = await postChat(cfg, { model: cfg.model, messages, ...(cfg.sampling ?? { temperature: 0.4 }) }, ctl?.signal);
+    const res = await postChat(cfg, { model: cfg.model, messages: msgs, ...(cfg.sampling ?? { temperature: 0.4 }) }, ctl?.signal);
     if (!res.ok) throw new AIHttpError(res.status, await res.text().catch(() => ""));
     const data = await res.json();
     return data?.choices?.[0]?.message?.content ?? "";
@@ -328,9 +365,11 @@ export async function completeWithTools(
   tools: ToolDef[],
   timeoutMs?: number,
 ): Promise<{ text: string; calls: ToolCall[]; native: boolean }> {
+  // 功能注释：工具调用同样垫文风基底；退回普通 complete 时靠标记去重
+  const msgs = withStyleBaseMessages(messages, cfg.model);
   // 功能注释：平台 JWT 链路同样透传 tools / tool_calls，供模组工坊等原生 function calling
   if (hasPlatformPlayAuth()) {
-    const r = await completePlayViaPlatform(toPlatformMessages(messages), {
+    const r = await completePlayViaPlatform(toPlatformMessages(msgs), {
       timeoutMs,
       tools,
       feature: "romance.completeWithTools",
@@ -346,11 +385,11 @@ export async function completeWithTools(
   const dog = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : undefined;
   try {
     const res = await postChat(cfg, {
-      model: cfg.model, messages, temperature: 0.4,
+      model: cfg.model, messages: msgs, temperature: 0.4,
       tools: tools.map((t) => ({ type: "function", function: t })), tool_choice: "auto",
     }, ctl?.signal);
     if (res.status === 400 || res.status === 404 || res.status === 422) {
-      return { text: await complete(cfg, messages, timeoutMs), calls: [], native: false };
+      return { text: await complete(cfg, msgs, timeoutMs), calls: [], native: false };
     }
     if (!res.ok) throw new AIHttpError(res.status, await res.text().catch(() => ""));
     const data = await res.json();
@@ -380,6 +419,25 @@ function isPlayerOptionHeading(line: string): boolean {
   return OPTION_HEAD.test(cleanProseArtifacts(line).replace(/^[（(【\[]|[）)】\]]$/g, "").trim());
 }
 
+/** 功能注释：面向玩家的选项行（1. / - / 【1】），不应进旁白；解析失败时也常整段落进正文 */
+export function isPlayerOptionLine(line: string): boolean {
+  const t = cleanProseArtifacts(line).trim();
+  if (!t) return false;
+  if (isPlayerOptionHeading(t)) return true;
+  return !!OPTION_BULLET.exec(t);
+}
+
+/** 正文里仍残留多条选项 / 裸 JSON 片段 = 解析脏了，应提醒玩家重新生成 */
+export function looksLikeParseMess(text: string): boolean {
+  const raw = String(text ?? "");
+  if (!raw.trim()) return false;
+  if (/```|(?:^|\n)\s*\{\s*"(?:narrative|state_diff|narration|options|world|player_changes)"/m.test(raw)) return true;
+  const lines = raw.split(/\n/).map((x) => x.trim()).filter(Boolean);
+  let bullets = 0;
+  for (const line of lines) if (isPlayerOptionLine(line)) bullets++;
+  return bullets >= 2;
+}
+
 function splitTrailingPlayerOptions(text: string): { prose: string; options: NonNullable<AIStep["options"]> } {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const options: NonNullable<AIStep["options"]> = [];
@@ -405,10 +463,11 @@ export function stripTrailingPlayerOptions(text: string): string {
   return splitTrailingPlayerOptions(text).prose;
 }
 
-// 流式过程中，把 JSON 数据块从展示文本里剔除（玩家只看到剧情）
+// 流式过程中，把 JSON / 代码块从展示文本里剔除（玩家只看到剧情）
 function readReplyBody(full: string): string {
   let t = full;
-  const fence = t.search(/```json|```\s*\{/i);
+  // 功能注释：任意 ``` 起头的代码块（含 ```json、裸 ```、未写完的围栏）都不进正文；否则会露出三个反引号
+  const fence = t.search(/```/);
   if (fence >= 0) t = t.slice(0, fence);
   else {
     const brace = t.search(/(^|\n)\s*\{[\s\S]*"(narrative|state_diff|narration|options|world|player_changes|npc_changes)"/);
@@ -426,29 +485,56 @@ export function displayText(full: string): string {
   return splitStateRepair(prose).text.trimEnd();
 }
 
+/** 功能注释：流式增量缓存——多数帧只是在上一帧末尾加字，且尚未出现 ``` / 选项区 / 状态块，可直接拼接，避免每 90ms 全量 O(n²) 重洗 */
+let _liveDisplay: { src: string; out: string } | null = null;
+const LIVE_REPARSE_MARK =
+  /```|【(?:游戏信息|剧情选项|推荐行动|状态|选项)】|^\s*\{/m;
+
+export function clearDisplayTextLiveCache(): void {
+  _liveDisplay = null;
+}
+
+export function displayTextLive(full: string): string {
+  const src = String(full ?? "");
+  const prev = _liveDisplay;
+  if (prev && prev.src === src) return prev.out;
+  if (
+    prev
+    && src.startsWith(prev.src)
+    && src.length > prev.src.length
+    && !LIVE_REPARSE_MARK.test(src)
+  ) {
+    const delta = src.slice(prev.src.length);
+    // 功能注释：后缀若带指令行 / 标题 / 加粗等需清洗的符号，仍走全量；纯叙事字符直接拼接
+    if (!/[#*`【\[]/.test(delta) && !/\n\s*[-*]/.test(delta)) {
+      const out = (prev.out + delta).replace(/\n{3,}/g, "\n\n");
+      _liveDisplay = { src, out };
+      return out;
+    }
+  }
+  const out = displayText(src);
+  _liveDisplay = { src, out };
+  return out;
+}
+
 export function hasReplyUiSections(full: string): boolean {
   return splitReplyUiSections(readReplyProse(full)).hasUiSections;
 }
 
 /* 剥离模型漏出的提示词残骸：「# 谨遵指令」类指令行、--- 分隔线、各级 markdown 标题符号与加粗符号。
  * 玩家只看到纯叙事；标题行若带正文（如「## 第一幕」）则仅去掉 # 号保留文字，纯指令标题整行删除。 */
-/* 兜底：模型偶尔把数值快照抄进正文（「相关负责人信任 28」「演技185」），含「数值名 + 数字」的句子整句去掉 */
-let leakRe: RegExp | null = null;
-function dropStatLeaks(line: string): string {
-  if (!/\d/.test(line)) return line;
-  leakRe ??= new RegExp(`(${["名气", "口碑", "压力", "负责人信任", "信任值", "黑粉", "好感度?", "爱慕值?", "心动值?", "行动点", "行动力", "精力值?", "八维", ...Object.values(STAT_LABELS)].join("|")})\\s*(值|度|分)?\\s*[:：为是]?\\s*[+＋\\-－]?\\d{1,4}(?![万千百元块岁年月日号点时分秒周天])`);
-  const parts = line.match(/[^。！？!?]+[。！？!?」』”]*|[^。！？!?]+$/g) ?? [line];
-  const kept = parts.filter((p) => !leakRe!.test(p));
-  return kept.length === parts.length ? line : kept.join("");
-}
 const DIRECTIVE_LINE = /^\s*#*\s*[【\[]?\s*(谨遵指令|系统指令|指令|输出规范|结构化数据|状态变更|state_diff|tabs|memory_updates|save_summary|need_clarification|narrative)\s*[】\]]?\s*[:：]?\s*$/i;
+/** 功能注释：Markdown 代码围栏行（``` / ```json），不得当旁白展示 */
+const FENCE_LINE = /^\s*```[\w-]*\s*$/;
 export function stripMarkup(text: string): string {
   return text
     .split("\n")
     .map(dropStatLeaks)
-    .filter((l) => !isChapterTitle(l) && !DIRECTIVE_LINE.test(l) && !/^\s*#*\s*[【\[]?谨遵指令/.test(l) && !/^\s*(-{3,}|\*{3,}|_{3,}|={3,})\s*$/.test(l))
+    .filter((l) => !!l && !isChapterTitle(l) && !DIRECTIVE_LINE.test(l) && !FENCE_LINE.test(l) && !/^\s*#*\s*[【\[]?谨遵指令/.test(l) && !/^\s*(-{3,}|\*{3,}|_{3,}|={3,})\s*$/.test(l))
     .map((l) => l.replace(/^\s{0,3}#{1,6}\s*/, "").replace(/\*\*(.+?)\*\*/g, "$1"))
     .join("\n")
+    // 功能注释：行内残留的围栏标记一并剥掉（流式截断时常见）
+    .replace(/```[\w-]*/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -473,9 +559,28 @@ export const isSpeakerName = (name: string) => name.length >= 2 && name.length <
 /** 旧存档兼容：已被误拆成对话的段落（说话人不像名字）在显示时还原为旁白 */
 export function repairSegments(segs: Segment[]): Segment[] {
   return filterReplyUiSections(segs, (sg) => sg.kind === "narration" ? sg.text : undefined).lines
-    .map((sg) => sg.kind === "narration" ? { ...sg, text: splitReplyStatus(sg.text).prose.trim() } : sg)
-    .filter((sg) => sg.kind !== "narration" || (!!sg.text && !isPlayerOptionHeading(sg.text)))
-    .map((sg) => (sg.kind === "dialogue" && !isSpeakerName(sg.speaker.trim()) ? { kind: "narration", text: `「${sg.speaker}」${sg.text}` } : sg));
+    .map((sg) => {
+      if (sg.kind === "system") {
+        const tip = sanitizeSystemTip(sg.text);
+        return tip ? { ...sg, text: tip } : null;
+      }
+      if (sg.kind === "narration") {
+        const text = dropStatLeaks(cleanProseArtifacts(splitReplyStatus(sg.text).prose));
+        // 功能注释：旁白里夹带的「第 N 周 · 素人期：……」整行丢掉，不当剧情
+        if (!text) return null;
+        if (sanitizeSystemTip(text) === undefined && /素人期|起步期|上升期|转型期|冲刺期|终局周|局势摘要|近况摘要/.test(text)) return null;
+        return { ...sg, text };
+      }
+      if (sg.kind === "dialogue") {
+        // 功能注释：旧存档台词里的「康健 94」等面板泄露，阅读时就地剥掉
+        const text = dropStatLeaks(cleanProseArtifacts(sg.text));
+        return text ? { ...sg, text } : null;
+      }
+      return sg;
+    })
+    .filter((sg): sg is Segment => !!sg)
+    .filter((sg) => sg.kind !== "narration" || (!!sg.text && !isPlayerOptionLine(sg.text) && !FENCE_LINE.test(sg.text)))
+    .map((sg) => (sg.kind === "dialogue" && !isSpeakerName(sg.speaker.trim()) ? { kind: "narration" as const, text: `「${sg.speaker}」${sg.text}` } : sg));
 }
 
 /** 去掉行首漏出的字段标签（【剧情正文】/【正文】/[正文]，可带冒号），返回剩余正文（已 trim） */
@@ -485,13 +590,15 @@ export function stripFieldLabel(line: string): string {
 
 /** 清理模型混入正文的 HTML 实体与 Markdown 装饰，避免原样显示格式残片。 */
 function cleanProseArtifacts(line: string): string {
-  return line
+  if (FENCE_LINE.test(line)) return "";
+  return dropStatLeaks(stripProseNoise(line
     .replace(/&#x([\da-f]{1,6});/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&#(\d{1,7});/g, (_m, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
     .replace(/&nbsp;?/gi, " ")
+    .replace(/```[\w-]*/g, "")
     .replace(/\*{1,3}([^*\n]+?)\*{1,3}/g, "$1")
     .replace(/\s{2,}/g, " ")
-    .trim();
+    .trim()));
 }
 
 /* 功能注释：方括号里的系统类标签（【系统提示】【旁白】【任务】…）不是说话人，整行按旁白 / 系统提示处理 */
@@ -509,6 +616,27 @@ export function looksTruncatedNarrative(text: string): boolean {
   return /^(?:我该|我想|我得|我准备|我决定)(?:[，。！？：:]*)$/u.test(tail);
 }
 
+/** 功能注释：单行对白解析（括号名 / 裸名+引号）收口一处，避免两种格式漂移 */
+function tryParseDialogueLine(line: string): Segment | null {
+  // 「角色名」：台词 / 【角色名】台词；可带（动作）；兼容「乔嫂一愣」粘连神态
+  const m = line.match(/^([【「\[])(.+?)[】」\]]\s*([（(][^）)]{1,16}[）)])?\s*([:：]?)\s*(.*)$/);
+  if (m && m[5] && isSpeakerName(m[2].trim()) && (m[1] !== "「" || m[4])) {
+    const rawWho = m[2].trim();
+    if (NON_SPEAKER.test(rawWho)) return { kind: "narration", text: m[5] };
+    const { name: who, action } = splitSpeakerAction(rawWho);
+    const stuck = !m[3] && action ? `（${action}）` : "";
+    return { kind: "dialogue", speaker: who, text: `${m[3] ? `${m[3]}` : ""}${stuck}${unquote(m[5])}` };
+  }
+  // 苏晴：“台词” / 苏晴（低声）：「台词」——裸名必须后接引号，避免「时间：傍晚」误判
+  const b = line.match(/^([^\s：:“"「『【\[（(]{1,12})\s*([（(][^）)]{1,16}[）)])?\s*[:：]\s*([“"「『].*[”"」』])\s*$/s);
+  if (b && isSpeakerName(b[1].trim()) && !NON_SPEAKER.test(b[1].trim()) && !NARRATED_SPEECH.test(b[1].trim())) {
+    const { name: who, action } = splitSpeakerAction(b[1].trim());
+    const stuck = !b[2] && action ? `（${action}）` : "";
+    return { kind: "dialogue", speaker: who, text: `${b[2] ?? ""}${stuck}${unquote(b[3])}` };
+  }
+  return null;
+}
+
 export function proseToSegments(prose: string): Segment[] {
   const segs: Segment[] = [];
   const lines = splitStateRepair(prose).text
@@ -518,25 +646,14 @@ export function proseToSegments(prose: string): Segment[] {
   for (const raw of lines) {
     // 去掉模型偶尔漏出的字段标签（如「【剧情正文】」「【正文】：」），避免当成旁白显示
     const line = cleanProseArtifacts(stripFieldLabel(raw));
-    if (!line || isPlayerOptionHeading(line)) continue;
+    if (!line || isPlayerOptionLine(line)) continue;
     // 模型偶尔把面向玩家的操作提示混进剧情正文，这些内容不属于故事世界。
     if (/^(?:\*?你可以接着说|系统在等你(?:的下一句)?|请继续(?:输入|行动)|轮到你(?:了|行动)|等待你的(?:回复|下一步))\s*[。！!：:]?\s*\*?$/i.test(line)) continue;
     if (isChapterTitle(line)) continue; // 「【序章 · 天光未亮】」这类章节标题不展示
-    // 约定格式「角色名」：台词——用「」时必须带冒号（不带冒号的「…」多半是台词本身）；【角色名】冒号可省；
-    // 名字后可带（动作）括注，如「苏晴」（低声）：……
-    const m = line.match(/^([【「\[])(.+?)[】」\]]\s*([（(][^）)]{1,16}[）)])?\s*([:：]?)\s*(.*)$/);
-    if (m && m[5] && isSpeakerName(m[2].trim()) && (m[1] !== "「" || m[4])) {
-      const who = m[2].trim();
-      if (NON_SPEAKER.test(who)) { segs.push({ kind: "narration", text: m[5] }); continue; }
-      segs.push({ kind: "dialogue", speaker: who, text: `${m[3] ? `${m[3]}` : ""}${unquote(m[5])}` });
-      continue;
-    }
-    // 兼容常见变体：苏晴：“台词” / 苏晴（低声）：「台词」——不带括号的名字必须后接引号台词，避免把「时间：傍晚」误判成对话
-    const b = line.match(/^([^\s：:“"「『【\[（(]{1,12})\s*([（(][^）)]{1,16}[）)])?\s*[:：]\s*([“"「『].*[”"」』])\s*$/s);
-    if (b && isSpeakerName(b[1].trim()) && !NON_SPEAKER.test(b[1].trim()) && !NARRATED_SPEECH.test(b[1].trim())) {
-      segs.push({ kind: "dialogue", speaker: b[1].trim(), text: `${b[2] ?? ""}${unquote(b[3])}` });
-      continue;
-    }
+    // 功能注释：局势回声 / 素人期阶段行不进正文（数值只认 state_diff）
+    if (sanitizeSystemTip(line) === undefined && /素人期|起步期|上升期|转型期|冲刺期|终局周|局势摘要|近况摘要/.test(line)) continue;
+    const dlg = tryParseDialogueLine(line);
+    if (dlg) { segs.push(dlg); continue; }
     segs.push({ kind: "narration", text: line });
   }
   return segs;
@@ -617,6 +734,15 @@ export function normalizeStep(raw: AIStep): AIStep {
   }
   if (st.narration) st.narration = displayText(st.narration);
   st.need_clarification = (Array.isArray(raw.need_clarification) ? raw.need_clarification : []).map(String).map((q) => q.trim()).filter(Boolean);
+  // 功能注释：scene_cast 归一为去空白全名列表；缺字段视为未提供（落座走代码兜底）
+  const sc = raw.scene_cast;
+  if (sc && typeof sc === "object") {
+    const names = (v: unknown) => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : undefined);
+    const present = names(sc.present);
+    const left = names(sc.left);
+    if (present || left) st.scene_cast = { ...(present ? { present } : {}), ...(left ? { left } : {}) };
+    else delete st.scene_cast;
+  }
   return st;
 }
 
@@ -634,34 +760,36 @@ export function buildSimSnapshot(state: GameState): string {
   if (!s) return "";
   const money = wallet.bound() ? `${wallet.name()} ${wallet.fmt(wallet.balance(s))}` : `资金 ${wallet.short(s.money)}`;
   const bonds = `${s.dating ? `｜交往中：${[s.dating, ...(s.partners ?? [])].map((id) => state.npcs.find((n) => n.id === id)?.name ?? id).join("、")}` : ""}${s.spouses?.length ? `｜配偶：${s.spouses.map((id) => state.npcs.find((n) => n.id === id)?.name ?? id).join("、")}` : ""}`;
-  // 功能注释：没装演艺事业时不把名气 / 八维 / 黑粉 / 通告塞进提示，避免模型把任何题材写成娱乐圈
+  // 功能注释：没装演艺事业时不把名气 / 八维 / 黑粉 / 通告 / 素人期塞进提示，避免模型把任何题材写成娱乐圈
   if (!entertainmentPlayOn()) {
-    return `【当前状态（幕后真实数据：这些数字与字段名严禁出现在旁白、台词或心事里）】
+    return `【当前状态（幕后真实数据：这些数字与字段名严禁出现在旁白、台词、心事或 system 字段里）】
 第 ${s.week} 周｜${money}｜行动力 ${s.energy}｜压力 ${s.stress}${bonds}`;
   }
   const stats = STAT_ORDER.map((k) => `${STAT_LABELS[k]}${s.stats[k]}`).join("、");
   const tier = fameTier(s.fame).label;
   const gig = term("gig", "工作");
   const active = s.activeGigId ? `进行中${gig}剩余 ${s.gigDaysLeft} 天` : `无在拍${gig}`;
-  return `【事业数值引擎（幕后真实数据：剧情走向须与之一致，但这些数字与字段名是给你看的，严禁出现在旁白、台词或心事里；只能写成可感知的现象，如"负责人信任低"→"她对你还不太放心"）】
-第 ${s.week} 周 · ${phaseOf(s.week)}｜${term("fame", "名气")} ${s.fame}（${tier}）｜${term("reputation", "口碑")} ${s.reputation}｜压力 ${s.stress}｜${money}｜行动力 ${s.energy}
+  const phase = phaseOf(s.week);
+  return `【事业数值引擎（幕后真实数据：剧情走向须与之一致，但这些数字与字段名是给你看的，严禁出现在旁白、台词、心事或 system 字段里；只能写成可感知的现象，如"负责人信任低"→"她对你还不太放心"）】
+第 ${s.week} 周${phase ? ` · ${phase}` : ""}｜${term("fame", "名气")} ${s.fame}（${tier}）｜${term("reputation", "口碑")} ${s.reputation}｜压力 ${s.stress}｜${money}｜行动力 ${s.energy}
 八维：${stats}
 ${term("works", "作品")} ${s.works}｜奖项 ${s.awards}｜黑粉 ${s.blackFans}｜负责人信任 ${s.trust}｜${active}${bonds}`;
 }
 
-/* 世界·社会规则块：仅当玩家在设置里开启时注入，让 AI 的世界观与叙事遵循这些设定。 */
+/* 世界·社会规则块：始终注入当前生效选项（含现实默认），让 AI 与引擎同一套约束。
+ * 功能注释：不再用 enabled 当开关——未改动时也要写清「专一 / 一夫一妻」等，避免 AI 自行发明海王或多偶。 */
 function buildWorldRules(state: GameState): string {
   const wr = state.worldRules;
-  if (!wr?.enabled) return "";
   const female = !/男/.test(state.player.gender ?? "女");
   const dims = getWorldRuleDims()?.length ? getWorldRuleDims() : WORLD_RULE_DIMS;
+  const choices = wr?.choices && typeof wr.choices === "object" ? wr.choices : {};
   const lines = dims.map((d) => {
-    const cur = wr.choices[d.id] ?? d.def;
+    const cur = (typeof choices[d.id] === "string" && choices[d.id].trim() ? choices[d.id] : d.def);
     const opt = d.options.find((o) => o.id === cur);
     const fx = ruleEffects(d.id, cur, female, hasWorldGigs());
     return `· ${d.label}：${opt?.label ?? worldRuleLabel(d.id, cur)}——${opt?.desc ?? ""}${fx.length ? `（系统已落地：${fx.join("；")}）` : ""}`;
   }).join("\n");
-  return `【世界·社会规则】（玩家设定，本局世界观须严格遵循；与现实不符处以此为准。NPC 的言行、社会舆论、称谓与家庭观念都要体现这些规则；数值效果由系统结算，叙事不得与之矛盾）
+  return `【世界·社会规则】（本局生效；表白 / 定情 / 婚礼 / 离婚 / 生育 / 姓氏 / 继承 / 收入修正由系统按下列规则结算。全员默认可攻略，只有玩家在人物页关掉的人才不可攻略。同性恋爱不拦截；若「同性婚恋」为世俗偏见，私下暧昧可以，一旦被旁人撞见或公开曝光，须写出旁人的疑惑与闲话——只写叙事反应，不要擅自改口碑、压力或其他数值（有则系统另算，没有则不要编）。NPC 言行与舆论须体现，叙事不得与之矛盾）
 ${lines}
 
 `;
@@ -758,9 +886,15 @@ export function buildSystemPrompt(state: GameState): string {
     ? `{"key":"fame","label":"${term("fame", "名气")}","delta":5}`
     : `{"key":"属性id","label":"属性名","delta":1}`;
   const moodExample = entPlay ? "刚被导演夸了，嘴角压不住" : "话到嘴边又咽了回去";
+  const customLabels = [
+    ...(state.attrDefs ?? []).map((d) => d.label).filter(Boolean),
+    ...p.attrs.map((a) => a.label).filter(Boolean),
+  ] as string[];
+  setStatLeakLabels(customLabels);
+  const leakEx = customLabels[0] ? `「${customLabels[0]} 94」` : (entPlay ? "「演技180」" : "「康健 94」");
   const numExample = entPlay
-    ? "「八维」「好感度」「名气值」等游戏术语（如「演技180」）；要评价主角，只能用该角色在剧情里亲眼所见、亲耳所闻的具体表现来说（如「你上回试镜那段哭戏还行」）"
-    : "「好感度」等游戏术语；要评价主角，只能用该角色在剧情里亲眼所见、亲耳所闻的具体表现来说（如「你刚才那句话我记住了」）";
+    ? `「八维」「好感度」「名气值」等游戏术语（如「演技180」、${leakEx}）；要评价主角，只能用该角色在剧情里亲眼所见、亲耳所闻的具体表现来说（如「你上回试镜那段哭戏还行」）`
+    : `「好感度」与建角属性面板术语（如${leakEx}）；要评价主角，只能用该角色在剧情里亲眼所见、亲耳所闻的具体表现来说（如「身子一直没养好」「你刚才那句话我记住了」）`;
   const entFence = entPlay
     ? ""
     : "【题材边界】本作品没有演艺事业。正文、选项、来电、短信和新人物都不得出现经纪公司、经纪人、通告、试镜、出道、粉丝、黑粉、名气、片场、练习生、选角、星探、综艺、代言、红毯，也不得把主角写成艺人、练习生或正在投简历进娱乐圈的人。世界观与已有人物里没有的圈子，不要自行补上。前情里如果已经出现这些圈子，那是错误内容，不要延续，改回世界观与当前人物设定里的生活。\n\n";
@@ -788,9 +922,13 @@ ${state.npcs
     const love = romanceBlock(state, n.id, true); // 家人返回空：只有亲情，不演恋爱
     const unmet = (state.sim?.metPeople ?? []).includes(n.id) ? "" : "，尚未结识";
     const toward = (worldPersonById(n.id)?.affTo ?? []).flatMap((r) => {
-      if (!r || r.id === n.id || !Number.isFinite(r.value)) return [];
+      if (!r || r.id === n.id) return [];
       const who = state.npcs.find((x) => x.id === r.id)?.name;
-      return who ? [`对${who}的好感${Math.round(r.value)}`] : [];
+      if (!who) return [];
+      const parts: string[] = [];
+      if (Number.isFinite(r.value)) parts.push(`友好${Math.round(r.value)}`);
+      if (typeof r.romantic === "number" && Number.isFinite(r.romantic) && r.romantic > 0) parts.push(`爱慕${Math.round(r.romantic)}`);
+      return parts.length ? [`对${who}的${parts.join("、")}`] : [];
     }).join("，");
     return `- ${n.name} [id: ${n.id}]（${gender ? `${gender}，` : ""}${n.identity}，与主角：${n.relation}${unmet}，好感${affinityOf(state, n.id)}${toward ? `，${toward}` : ""}${love ? `，${love}` : ""}，心情${n.mood || "平静"}）${custom ? `\n  · ${custom}（务必遵守）` : ""}${tl ? `\n  · ${tl}` : ""}${mem ? `\n  · 近况记忆：${mem}` : ""}`;
   })
@@ -811,33 +949,35 @@ ${state.memory || "（游戏刚刚开始）"}
   "tabs": {"story":"本回合一句话摘要","character":"主角状态变化要点","npc":"相关人物动向","map":"地点/事件变化","settings":"可省略"},
   "memory_updates": [{"scope":"main","text":"本回合真正发生、值得长期记住的事（一句话，写清谁做了什么）","imp":1,"who":["相关人物全名"],"keys":["可选：日后提起时可能出现的关键词"],"op":"可省略；add 新增 / update 推翻旧事实 / delete 撤销旧事实","replaces":"op 为 update/delete 时必填：被推翻的那条旧记忆原句或其关键片段"},{"scope":"npc","npc":"角色名","text":"该角色应记住的事"}],
   "scene_memory": {"facts":["仅当此地陈设/状态有新出现或改变时写，如：前台的铜铃坏了"],"looks":[{"name":"在场人物全名","outfit":"仅当其穿着变化或首次描写时写"}]},
+  "scene_cast": {"present":["本回合结束时仍当面在场的人物全名"],"left":["本回合离开此地的人物全名；无人离开则 []"]},
   "save_summary": "30字内的存档摘要：时间·地点·关键进展",
   "need_clarification": ["仅当玩家指令信息不足、无法判定结果时列出要补充的问题，否则给空数组"],
   "narration": "同 narrative（兼容字段）",
   "dialogue": [{"speaker":"角色名","text":"台词"}],
-  "system": "系统提示，可省略",
+  "system": "仅写需要玩家注意的短提示（可省略）；禁止写「第N周 · 素人期」等生涯阶段名，禁止写局势/近况摘要，数值变化只放 state_diff",
   "options": [{"label":"给玩家看的选项文案","value":"发给你的指令"}],
   "world": {"time":"游戏内时间","location":"当前地点","weather":"天气"},
   "player_changes": {"attrs":[${attrExample}],"identity":"如有变化","history_add":{"title":"","detail":""},"items_add":[]},
   "npc_changes": [{"id":"${npcEx.id}","name":"${npcEx.name}","gender":"女","aliases":["称谓，可省略"],"age":"新人物必填，如 46岁","identity":"新人物必填","relation":"与主角关系","bio":"新人物必填：一两句背景","affinity_delta":8,"dims":[{"label":"爱慕","delta":2}],"reason":"原因","interaction":"本回合互动一句话","self_event":"（可选）该角色自己身上发生的事","mood":"此刻心境，一句完整的话（10~25字，如：${moodExample}）","links":[{"id":"仅新人物可填：已有人物的 id","kind":"parent","note":"可选：具体称呼，如 养母"}]}],
-  "thoughts": [{"name":"在场角色名","text":"TA 此刻没说出口的心事，一两句","diary":"可选：当 TA 心绪起伏较大时，以 TA 第一人称写的日记，80~200字"}],
+  "thoughts": [{"name":"在场角色名","text":"TA 此刻没说出口的心事，一两句"}],
   "intimate": ["仅当本回合主角与某 NPC 发生亲密关系时填该 NPC 名字，否则省略"],
   "game_end": false,
   "epilogue": "仅当你判定结局到来时给出，≥1000字的主角生平后记"
 }
 2.0 记忆：memory_updates 里 scope=main 只记本回合真正发生的新事实（不写猜测、不复述旧事）；若本回合让【剧情记忆】或前情里的某条事实不再成立（分手、搬走、物品损坏、真相反转、承诺取消），用 op=update 写新事实并在 replaces 填旧说法，单纯失效用 op=delete，系统会让旧说法失效；imp 为重要度：1 日常、2 重要（关系转折、承诺、秘密）、3 关键（改变剧情走向、日后必须记得的事，极少使用）；who 填相关人物全名。scene_memory 只在此地陈设、状态或在场者穿着发生变化时填写，没有变化整个省略。
+2.0.1 scene_cast（必填）：回合结束时当面还在的人写入 present，已离开的写入 left，都用全名；只被谈到、电话里出现、不在此地的人不要进 present。若最后只剩主角一人，present 给 []，把走掉的人写入 left。系统用这份名单更新在场人物条。
 2.1 state_diff 与下方的 world / player_changes / npc_changes 等价，二选一填写即可，不要两边重复写同一变动。不要输出 world.note，不要写「局势」摘要。
-2.1.1 主角在本回合剧情中明确获得并留在身上的物品（如收下礼物、拿走信件、获得任务道具），必须写入 player_changes.items_add，格式为 [{"name":"物品全名","desc":"简短外观或来源"}]。若已知物品 id，补填 id 并沿用原名。仅看见、查看、短暂触碰、承诺给或回忆旧物时省略。系统已结算的拾取、购买、发放不要重复写入；金钱沿用货币字段。
+2.1.1 主角在本回合剧情中明确获得并留在身上的物品（如收下礼物、拿走信件、获得任务道具），必须写入 player_changes.items_add，格式为 [{"name":"物品全名","desc":"简短外观或来源","html":"可选：宣传单/信件/票据等可展开物件的完整 HTML"}]。书面物件（传单、机票、信件、清单等）务必在 html 里给可直接展示的完整 HTML（含内联 style），desc 只写一句外观；普通道具可省略 html。若已知物品 id，补填 id 并沿用原名。仅看见、查看、短暂触碰、承诺给或回忆旧物时省略。系统已结算的拾取、购买、发放不要重复写入；金钱沿用货币字段。
 2.2 禁止剧情重复：不得复述上一回合已经写过的段落、台词或情节，每回合都必须推进新的事件或新的情绪。
 2.4 台词与旁白去 AI 味：人物说话必须符合其身份、年龄、性格和当下处境。严禁书面腔、严禁排比与金句堆砌、严禁拿人物职业硬拗生硬比喻，严禁「把这话说得很轻，轻得像……」「那口气只有……才懂」「眼底闪过一丝不易察觉的……」「先说清楚/我只说一次」等矫揉造作的 AI 惯用语；段落结尾严禁旁白对玩家总结、喊话或抒情收尾（如「接下来怎么走，全看你自己」「故事才刚刚开始」「这一天注定不平凡」），停在具体的动作、台词或画面上即可。
 2.4.1 活人感：人说话有长有短、会停顿、会被打断、会答非所问、会用语气词（嗯、啊、欸、行吧）和口头禅；情绪多藏在潜台词和小动作里，不把心理活动直接说破；人物各有私心与习惯，不会句句围着主角转、事事都给出完美回应；同一场景里不必每段都写表情和眼神，旁白可以只写一两个关键细节。
 2.4.2 互动优先：先写在场人物这次想说或想做的事，让玩家有话可接。像问路、借东西、打招呼这样的互动，几句说清就收住。场景细节用来交代位置、动作缘由或关系变化。少写与互动无关的容貌评语，别在同一次搭话里连续补眼神、手势和环境特写。
-2.5 角色不知道游戏数值：任何人物的台词与心事里，一律不得出现属性名、数值、分数、等级、${numExample}，数值只放进 JSON。
+2.5 角色不知道游戏数值：任何人物的台词、旁白与心事里，一律不得出现属性名、数值、分数、等级、${numExample}；禁止写「属性名 + 数字」或先说数字再改口（如「去年康健 94……哦不」），只能写成可感知的说法（如「身子一直不好」）。数值只放进 JSON。
 2.6 动作与台词分开写：动作神态写在旁白里，台词放进引号「」；台词行内如需小动作，用全角括号（）包住。
 2.7 换场景：主角本回合移动到另一个地点时，world.location 必须写成目的地的正式地名（优先用地图上已有的地名：${(() => { try { return [...new Set(Object.keys(state.mapEdits ?? {}).filter((k) => k !== "_config").map((k) => (state.mapEdits as Record<string, { name?: string }>)[k]?.name).filter(Boolean))].slice(0, 30).join("、") || "按世界观地图"; } catch { return "按世界观地图"; } })()}）；地点没变就保持原值。
 2.8 好感与爱慕是两条独立的关系轴：好感（affinity_delta）决定熟络与暖意；爱慕（【核心人物】里的「爱慕 当前/上限（档位）」）是角色私下的心动，只能通过 dims 里 label 为「爱慕」的 delta 改变（单回合 -5~5，只写增减、不写绝对值）。只有剧情里真有心动契机（被打动、暧昧升温、被保护、亲密接触）或失望受伤时才写爱慕变化，日常寒暄、公事往来一律不写；主角的家人只有亲情，绝不写爱慕；标注「不可攻略」的人物同样绝不写爱慕、不写 intimate，只发展好感、信任与友情。人物言行须与当前爱慕档位一致：爱慕为 0 或不可攻略的人不暧昧、不吃醋、不说情话；低档位只含蓄流露，高档位才明显动心；未确认恋爱关系前不以恋人自居；心意只有本人知道，旁人不得替其说破。
-2.3 正文中不得出现「# 谨遵指令」「---」分隔线、markdown 标题或任何字段名。
-3. thoughts：给本回合每位在场的重要 NPC 各写一句心事（不含主角），要与台词形成反差或补充，让玩家有「偷看到」的感觉；diary 只在情绪有明显波动时写，不要每回合都写。
+2.3 正文中不得出现「# 谨遵指令」「---」分隔线、markdown 标题、任何字段名，也不得输出 HTML 注释或 MEMO 元标记（如 \`<!--MEMO:…-->\`）。
+3. thoughts：给本回合每位在场的重要 NPC 各写一句心事（不含主角），要与台词形成反差或补充，让玩家有「偷看到」的感觉。禁止每回合固定写 diary；仅当该角色心绪有剧烈波动（关系重大转折、受辱、被救、告白落空、亲人变故等）时，才可在该条 thoughts 上额外加 diary 字段（第一人称，80~200字），绝大多数回合不要写 diary。
 4. options 固定给 3 个（不要多于 3 个），文案就是玩家点击后要发生的事，具体可玩。没有数值变化的字段就省略，不要编造无意义的变动。
 5. 人物命名铁律：凡在剧情中出场或说话的人物（含来电、亲戚、路人里有台词者），都必须有完整的真实姓名（如「苏桂芬」「冯建国」「沈晚晴」，示例只示意格式）。姓名必须符合本作世界观的文化背景：西式 / 中世纪奇幻用西式名（如「艾琳·霍克」），日式背景用日式名，架空世界沿用世界书与已有人物的命名风格，不得在非中文背景里起中文名。台词行的「角色名」一律写全名，不得只写「二姨」「男人」「陌生人」「烤红薯摊主」「老板娘」「小贩」等称谓或职业；称谓/职业写进 identity，口头称呼写进 aliases。首次出场的新人物必须写进 npc_changes（含 name/gender/age/identity/relation/bio；name 必须有名有姓，identity 写身份如「街边烤红薯摊主」；gender 只能是「男」「女」或「其他」），若正文暂未揭晓姓名，使用外观或身份代称，并在同一条 npc_changes 登记完整资料及 encounterLabel（如「白衣女人」）；之后沿用同一个 NPC。已出场的人物沿用原名、id 与性别，只更新变化的字段，绝不另建同名或同一人的新角色。
 5.1 人物关系：新人物与【核心人物】里已有人物的关系，只有剧情明确交代时才写进该新人物的 links（按 [id: …] 引用，没有 id 时写对方全名到 name），kind 指对方是新人物的什么人：parent=父亲或母亲，child=子女，partner=现任伴侣或配偶，ex=前任，other=其他明确关系（note 写清是什么关系，如 同门师兄）；拿不准就不写。links 只用于新人物，不得借此改写已有人物之间的关系；【人物关系网】以外的关系一律按未设定处理。
@@ -847,7 +987,12 @@ ${pregnancyBlock(state)}
 
 【线下【对话】与微信规则】
 【对话】是线下当面交谈入口，无论是否认识对方，玩家都可以发起对话。NPC 可根据性格、心情、对玩家的印象自由选择好好回应、敷衍或直接无视。
-只有微信好友（${(state.phone?.contacts ?? []).map((id) => state.npcs.find((n) => n.id === id)?.name ?? id).join("、") || "暂无"}）可以发微信、打电话；其余人物没有微信，只能当面交谈，分开后就无法沟通，剧情里不得出现与他们的微信往来（被主角删掉的好友除外：TA 可以打电话、发邮件或重新申请好友）。${phoneLinkPrompt(state)}`;
+只有微信好友（${(state.phone?.contacts ?? []).map((id) => {
+  const trueName = state.npcs.find((n) => n.id === id)?.name ?? id;
+  const note = state.phone?.remarks?.[id]?.trim();
+  return note ? `${trueName}（通讯录备注「${note}」）` : trueName;
+}).join("、") || "暂无"}）可以发微信、打电话；其余人物没有微信，只能当面交谈，分开后就无法沟通，剧情里不得出现与他们的微信往来（被主角删掉的好友除外：TA 可以打电话、发邮件或重新申请好友）。
+写翻通讯录 / 看手机联系人时：有备注必须写备注原文，没有备注只写真名；禁止编造与存档不符的备注、单位或住址括号说明。${phoneLinkPrompt(state)}`;
 }
 
 /* 怀孕状态提示：数值本身隐藏，只把事实交给 GM 演绎 */
@@ -990,7 +1135,7 @@ export function mapSpotBlock(state: GameState): string {
         }
         const preset = worldItemById(id);
         const story = state.storyItems?.[id];
-        if (story) return `「${story.name}」(id=${id})${story.desc ? `：${story.desc}` : ""}`;
+        if (story) return `「${story.name}」(id=${id})${story.desc ? `：${story.desc}` : story.html ? "：可展开查看的书面物件" : ""}`;
         if (preset) {
           const useInfo = preset.use?.msg ? ` · 用途：${preset.use.msg}` : "";
           return `${preset.name}（${preset.desc}${useInfo}）`;
@@ -1023,7 +1168,7 @@ function presenceBlock(state: GameState): string {
   return `【此地在场人物】（由代码实时记录）
 主角所在：${roomName}
 已经在场：${here.length ? here.join("、") : "除主角外无人"}
-规则：上面这些人可以当面说话、做动作。本回合第一次当面出现的新人，必须写出完整姓名，并写入 npc_changes（name、gender、age、identity、relation、bio）。旁白里让新人做动作（站着、走进来、开口）时也要写全名，不要只用「男人」「路人」「她」。不在场的旧人不要突然出现在这个房间里。`;
+规则：上面这些人可以当面说话、做动作。本回合第一次当面出现的新人，必须写出完整姓名，并写入 npc_changes（name、gender、age、identity、relation、bio）。旁白里让新人做动作（站着、走进来、开口）时也要写全名，不要只用「男人」「路人」「她」。不在场的旧人不要突然出现在这个房间里。回合结束务必填写 scene_cast.present / scene_cast.left，与正文谁还在、谁离开保持一致。`;
 }
 
 /* 本回合可能开口的角色：只取代码判定在场的人；玩家点名的在场者优先，最多 4 位（点名不在场的人不会让 TA 开口） */
@@ -1190,8 +1335,20 @@ export function applyStep(state: GameState, step: AIStep): { next: GameState; ch
   // 模型常照抄提示里的手机时间（如「2005.01.04 上午 08:12」），若覆盖进来，顶栏会把年份读成「第 2005 周」。
   // 功能注释：不再解析 / 落账 world.note（局势摘要），顶栏也不再展示
   if (step.world) {
-    const { note: _dropNote, ...worldRest } = step.world;
+    const { note: _dropNote, sceneTime: aiScene, ...worldRest } = step.world;
     next.world = { ...next.world, ...worldRest, time: next.world.time || step.world.time || "", note: "" };
+    // 功能注释：AI「当前时间」若写成另一套 YYYY.MM.DD，丢掉，避免顶栏/锚点串成娱乐圈默认年
+    if (typeof aiScene === "string" && aiScene.trim()) {
+      const engine = dayDateLabel(next.sim?.day ?? 0);
+      const looksCal = /^\d{4}[./-]\d{2}[./-]\d{2}/.test(aiScene.trim());
+      if (!looksCal || aiScene.replace(/[-/]/g, ".").startsWith(engine)) next.world.sceneTime = aiScene.trim();
+      else delete next.world.sceneTime;
+    }
+  }
+  // 功能注释：回合落账前丢掉与引擎日历冲突的旧 sceneTime（例如已串成 2005.01.03）
+  if (next.world.sceneTime && /^\d{4}[./-]\d{2}[./-]\d{2}/.test(next.world.sceneTime.trim())) {
+    const engine = dayDateLabel(next.sim?.day ?? 0);
+    if (!next.world.sceneTime.replace(/[-/]/g, ".").startsWith(engine)) delete next.world.sceneTime;
   }
 
   // 玩家变更
@@ -1208,8 +1365,11 @@ export function applyStep(state: GameState, step: AIStep): { next: GameState; ch
           || (next.storyItems?.[key] ?? worldItemById(key) ?? findCustomItem(next, key) ?? next.itemMemo?.[key])?.name === name)) continue;
         const key = known ? id : `story-item-${uid()}`;
         if (!known) {
-          const desc = typeof item.desc === "string" ? item.desc.trim().slice(0, 240) : "";
-          (next.storyItems ??= {})[key] = { name, desc };
+          (next.storyItems ??= {})[key] = normalizeStoryItemFields({
+            name,
+            desc: typeof item.desc === "string" ? item.desc : undefined,
+            html: typeof item.html === "string" ? item.html : undefined,
+          });
         }
         bag.push(key);
         changes.push(`获得物品：${name}`);
@@ -1371,8 +1531,14 @@ export function applyStep(state: GameState, step: AIStep): { next: GameState; ch
       const gIn = typeof nc.gender === "string" ? nc.gender.trim() : "";
       if (gIn === "男" || gIn === "女" || gIn === "其他") npc.persona = { ...(npc.persona ?? {}), gender: gIn };
     }
+    // 功能注释：已结识 / 已有真名档案时不写「陌生人」类外观称呼，避免在场条把熟人挂成陌生人
     if (typeof nc.encounterLabel === "string" && nc.encounterLabel.trim()) {
-      npc.encounterLabel = nc.encounterLabel.trim().slice(0, 20);
+      const enc = nc.encounterLabel.trim().slice(0, 20);
+      const alreadyMet = (next.sim?.metPeople ?? []).includes(npc.id);
+      const strangerish = enc === "陌生人" || /^陌生/.test(enc);
+      if (!(alreadyMet || (strangerish && isProperPersonName(npc.name)))) {
+        npc.encounterLabel = enc;
+      }
     }
     if (nc.age && !npc.age) npc.age = nc.age;
     if (ncIdentity) npc.identity = ncIdentity;

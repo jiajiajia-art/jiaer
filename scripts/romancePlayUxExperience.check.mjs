@@ -112,13 +112,11 @@ test('GameShell_SETTINGS区无编辑器MenuRow_保留AI配置与游戏设置', (
   assert.match(src, /label="游戏设置"/);
 });
 
-/* ───────── 3.7 暗色一键 ───────── */
-test('SettingsPanel_暗色是单行按钮直接toggleDarkMode_不再包SettingBranch', () => {
+/* ───────── 3.7 外观固定浅色：不再提供暗色一键 ───────── */
+test('SettingsPanel_不再提供暗色模式开关', () => {
   assert.doesNotMatch(shell, /<SettingBranch[^>]*title="暗色模式"/);
-  const m = /<button[^>]*data-dark-toggle="1"[^>]*>/s.exec(shell);
-  assert.ok(m, '应有 data-dark-toggle 单行按钮');
-  assert.match(m[0], /onClick=\{toggleDarkMode\}/);
-  assert.match(m[0], /aria-pressed=\{isDark\}/);
+  assert.doesNotMatch(shell, /data-dark-toggle=/);
+  assert.doesNotMatch(shell, /toggleDarkMode/);
 });
 
 /* ───────── 3.8 / 3.9 剧情志 ───────── */

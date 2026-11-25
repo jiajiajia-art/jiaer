@@ -51,17 +51,16 @@ test('向导清单_皮肤美化不进AI勾选_去掉extSkin独立项', () => {
   assert.doesNotMatch(wizard, /name: "皮肤与动画"/);
 });
 
-test('皮肤预设_补齐配套主题且允许自定义覆盖', async () => {
+test('皮肤预设_只规范化皮肤与浅色_不改字体主色', async () => {
+  // 功能注释：换皮肤只动 CSS 皮，禁止顺带改 font / accent
   const { resolveSkinTheme } = await import(pathToFileURL(join(romance, 'lib/skins.ts')).href);
   assert.deepEqual(resolveSkinTheme({ skin: 'dream' }), {
     skin: 'dream',
-    accent: 'fuchsia',
-    font: 'elegant',
-    mode: 'auto',
+    mode: 'light',
   });
-  assert.deepEqual(resolveSkinTheme({ skin: 'paper', font: 'hand', mode: 'dark' }), {
+  assert.deepEqual(resolveSkinTheme({ skin: 'paper', font: 'hand', mode: 'dark', accent: 'jade' }), {
     skin: 'paper',
-    accent: 'gold',
+    accent: 'jade',
     font: 'hand',
     mode: 'dark',
   });

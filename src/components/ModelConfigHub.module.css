@@ -85,20 +85,20 @@
 .rail {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 4px;
   padding: 4px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--color-shadow) 35%, transparent);
   border: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent);
-  min-width: min(320px, 100%);
+  min-width: min(420px, 100%);
 }
 
 .railThumb {
   position: absolute;
   top: 4px;
   bottom: 4px;
-  width: calc(50% - 4px);
+  width: calc((100% - 16px) / 3);
   border-radius: 11px;
   background: linear-gradient(160deg, var(--color-primary) 0%, var(--color-primary) 100%);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--color-primary) 40%, transparent);
@@ -106,13 +106,17 @@
   pointer-events: none;
 }
 
-/* 功能注释：轨序为 [生文 | 生图]，高亮块须与当前 pane 对齐，禁止左右写反 */
+/* 功能注释：轨序为 [生文 | 生图 | 语音]，高亮块须与当前 pane 对齐 */
 .railThumbText {
   left: 4px;
 }
 
 .railThumbImage {
-  left: calc(50% + 0px);
+  left: calc(4px + (100% - 16px) / 3 + 4px);
+}
+
+.railThumbTts {
+  left: calc(4px + 2 * ((100% - 16px) / 3 + 4px));
 }
 
 .railBtn {

@@ -4,7 +4,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { filterReplyUiSections, parseStepJson, splitReplyStatus, splitReplyUiSections } from '../Romance/src/lib/stepParse.ts';
+import { filterReplyUiSections, parseStepJson, sanitizeSystemTip, splitReplyStatus, splitReplyUiSections } from '../Romance/src/lib/stepParse.ts';
+
+test('system_素人期局势摘要应丢弃_数值只认state_diff', () => {
+  assert.equal(sanitizeSystemTip('第一周 · 素人期: 入府两日，请安被免。主线『金丝雀的翻身局』仍在『金丝雀入笼』阶段。'), undefined);
+  assert.equal(sanitizeSystemTip('第 1 周 · 素人期：近况摘要'), undefined);
+  assert.equal(sanitizeSystemTip('获得新线索：仪门旁的铜铃坏了'), '获得新线索：仪门旁的铜铃坏了');
+});
 
 test('正文中的时间和地点可提取，附注不进入状态栏', () => {
   const story = '脚下传来枯叶的细响。';
@@ -78,5 +84,9 @@ test('支线_结束后结果交回主线；进不去支线不消耗', () => {
   assert.match(ctx, /if \(!g\.branch && isConfigured\(cfg\)\) persist\(mark\(g, "played"\)\)/);
 });
 test('转场_同场人物随主角换场景', () => {
-  assert.match(ctx, /const sceneMoved = /);
+  // 功能注释：出场名单走 resolveSceneCast；在场者落到当前房间，离场者挪开
+  assert.match(ctx, /resolveSceneCast\(/);
+  assert.match(ctx, /for \(const id of onStage\)/);
+  assert.match(ctx, /mobs\[id\] = here/);
+  assert.match(ctx, /for \(const id of departed\)/);
 });

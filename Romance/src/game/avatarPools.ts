@@ -300,7 +300,7 @@ export function usableAvatar(src?: string | null): string {
   return /^(https?:\/\/|blob:|\/)/i.test(s) ? s : "";
 }
 
-export type AvatarRef = { id?: string; avatar?: string; avatarVariant?: string; name?: string };
+export type AvatarRef = { id?: string; avatar?: string; avatarVariant?: string; name?: string; age?: string; gender?: string; persona?: { gender?: string } };
 
 function worldOf(id?: string) {
   if (!id) return undefined;
@@ -321,7 +321,7 @@ function authoredAvatar(id?: string, taken?: ReadonlySet<string>): AvatarPick {
 }
 
 /**
- * 功能注释：聊天和列表要画的头像。局内可用图优先；没有就用作品里这个人的固定头像或头像池。
+ * 功能注释：聊天和列表要画的头像。局内可用图优先；没有就用作品固定图 / 头像池；再空则按性别×年龄匹配（稳定种子，不每次换脸）。
  * byName 用于会话 id 对不上档案时按姓名补；avoidIds 用来避开还在场上的其他人，避免把对方的脸安到主角头上。
  */
 export function shownAvatar(p: AvatarRef, opt?: { byName?: boolean; avoidIds?: ReadonlySet<string>; peers?: readonly AvatarRef[] }): string | undefined {
@@ -333,6 +333,18 @@ export function shownAvatar(p: AvatarRef, opt?: { byName?: boolean; avoidIds?: R
   if (p.id && p.avatarVariant) {
     const drawn = drawAvatar(p.id, p.avatarVariant, true, undefined, taken);
     if (drawn.url) return drawn.url;
+  }
+  const w = worldOf(p.id);
+  if (p.id) {
+    const matched = drawProfileAvatar(p.id, {
+      name: p.name,
+      age: p.age || w?.age,
+      identity: w?.role,
+      bio: w?.bio,
+      gender: p.gender || p.persona?.gender || w?.gender,
+      variant: p.avatarVariant || w?.avatarVariant,
+    }, undefined, taken);
+    if (matched.url) return matched.url;
   }
   const name = p.name?.trim();
   if (!opt?.byName || !name) return undefined;
@@ -348,12 +360,20 @@ export function shownAvatar(p: AvatarRef, opt?: { byName?: boolean; avoidIds?: R
     const drawn = drawAvatar(named.id, named.avatarVariant, true, undefined, takenAvatarKeys(opt?.peers, p.avatar));
     if (drawn.url) return drawn.url;
   }
-  return undefined;
+  const namedMatch = drawProfileAvatar(named.id, {
+    name: named.name,
+    age: named.age,
+    identity: named.role,
+    bio: named.bio,
+    gender: named.gender,
+    variant: named.avatarVariant,
+  }, undefined, takenAvatarKeys(opt?.peers, p.avatar));
+  return namedMatch.url || undefined;
 }
 
 /**
- * 功能注释：局内头像是空的或坏的时，用作品里已设的头像补上。
- * 作者预设、又没设头像的人保持首字，不抽平台随机脸；只有 AI 新建的人才走平台头像库。
+ * 功能注释：局内头像是空的或坏的时先补作品固定图 / 头像池；仍空则按性别×年龄走本剧匹配（固定人物与 AI 新人都一样）。
+ * 匹配池未就绪或抽空时保持首字，等平台头像库预拉取后再跑一次即可补上。
  */
 export function fillMissingAvatars<T extends AvatarRef & { id: string; name: string; avatar: string; avatarAssetId?: string; age?: string; identity?: string; bio?: string; persona?: { gender?: string } }>(
   npcs: T[],
@@ -361,7 +381,6 @@ export function fillMissingAvatars<T extends AvatarRef & { id: string; name: str
   heroId?: string,
   playerName?: string,
 ): { npcs: T[]; playerAvatar: string; playerAssetId?: string; changed: boolean } {
-  const worldIds = new Set((getWorldNpcs() ?? []).map((n) => n.id));
   const taken = takenAvatarKeys([...npcs, { avatar: playerAvatar }]);
   let changed = false;
   const next = npcs.map((n) => {
@@ -372,8 +391,15 @@ export function fillMissingAvatars<T extends AvatarRef & { id: string; name: str
       rememberAvatarUse(taken, authored.url, authored.assetId);
       return { ...n, avatar: authored.url, ...(authored.assetId ? { avatarAssetId: authored.assetId } : {}), ...(authored.variant ? { avatarVariant: authored.variant } : {}) };
     }
-    if (worldIds.has(n.id)) return n;
-    const av = drawProfileAvatar(n.id, { name: n.name, age: n.age, identity: n.identity, bio: n.bio, gender: n.persona?.gender, variant: n.avatarVariant }, undefined, taken);
+    const w = worldOf(n.id);
+    const av = drawProfileAvatar(n.id, {
+      name: n.name,
+      age: n.age || w?.age,
+      identity: n.identity || w?.role,
+      bio: n.bio || w?.bio,
+      gender: n.persona?.gender || w?.gender,
+      variant: n.avatarVariant || w?.avatarVariant,
+    }, undefined, taken);
     if (!av.url) return n;
     changed = true;
     rememberAvatarUse(taken, av.url, av.assetId);

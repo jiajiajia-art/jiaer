@@ -100,3 +100,24 @@ test('FixedEventsPanel_事件编辑移除支线提示时限后续事件事件链
   assert.match(panel, /开局提示词/);
   assert.doesNotMatch(advanced, /ChoiceAdvanced|隐藏分支/);
 });
+test('CondRow_功能扩展MOD无扩展包时不硬塞选项_并提示改用常用条件', () => {
+  const panel = read('components/FixedEventsPanel.tsx');
+  assert.match(panel, /hasExtList\("vars"\)/);
+  assert.match(panel, /功能扩展 MOD（需先导入扩展包）/);
+  assert.match(panel, /改用常用条件/);
+  assert.match(panel, /当前没有可用的功能扩展 MOD/);
+  assert.doesNotMatch(panel, /<option value="modCfg">MOD 配置分支<\/option>/);
+  assert.doesNotMatch(panel, /（先导入功能 MOD）/);
+});
+
+test('CondRow_EffectRow_删除钮必须是删除文字按钮', () => {
+  const panel = read('components/FixedEventsPanel.tsx');
+  // 功能注释：曾出现空 button / 仅 ×，现统一为可见「删除」按钮，并钉在行右侧不跟字段换行
+  assert.match(panel, /aria-label="删除条件">删除<\/button>/);
+  assert.match(panel, /aria-label="删除效果">删除<\/button>/);
+  assert.match(panel, /删除钮钉在行右侧/);
+  assert.match(panel, /shrink-0 self-center/);
+  assert.match(panel, /simple\?:/);
+  assert.match(panel, /更多条件…/);
+  assert.doesNotMatch(panel, /onClick=\{onDelete\} className="[^"]*"><\/button>/);
+});

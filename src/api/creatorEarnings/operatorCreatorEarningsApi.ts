@@ -1,10 +1,13 @@
 import { api } from '../base';
 import type { ApiResponse } from '../api.types';
 
-export type CreatorEarningWithdrawalStatus = 'pending' | 'approved' | 'paid' | 'rejected';
+export type CreatorEarningWithdrawalStatus = 'pending' | 'approved' | 'paid' | 'rejected' | 'completed';
+export type CreatorEarningOperatorRecordType = 'withdrawal' | 'kk_exchange';
 
 export interface CreatorEarningOperatorWithdrawal {
   id: number;
+  recordId?: string;
+  type?: CreatorEarningOperatorRecordType;
   requestNo: string;
   creatorUserId: string;
   creatorUserCode?: string | null;
@@ -19,6 +22,8 @@ export interface CreatorEarningOperatorWithdrawal {
   payoutYuan: string;
   incomeTaxCents: number;
   incomeTaxYuan: string;
+  creditedKkMinor?: number | null;
+  creditedKk?: number | null;
   bankCardNumber: string;
   bankBranch: string;
   rejectionReason?: string | null;
@@ -51,18 +56,18 @@ const root = '/operator/creator-earnings/withdrawals';
 
 const operatorCreatorEarningsApi = {
   listWithdrawals: (params: {
-    status?: CreatorEarningWithdrawalStatus;
+    status?: CreatorEarningWithdrawalStatus | 'kk_exchange';
     limit?: number;
     offset?: number;
   } = {}) => api.get<ApiResponse<CreatorEarningOperatorWithdrawal[]>>(root, { params }),
   getWithdrawal: (id: number | string) =>
-    api.get<ApiResponse<CreatorEarningOperatorWithdrawalDetail>>(`${root}/${encodeURIComponent(id)}`),
+    api.get<ApiResponse<CreatorEarningOperatorWithdrawalDetail>>(`${root}/${encodeURIComponent(String(id))}`),
   approveWithdrawal: (id: number | string, remark: string) =>
-    api.post<ApiResponse<unknown>>(`${root}/${encodeURIComponent(id)}/approve`, { remark }),
+    api.post<ApiResponse<unknown>>(`${root}/${encodeURIComponent(String(id))}/approve`, { remark }),
   rejectWithdrawal: (id: number | string, reason: string) =>
-    api.post<ApiResponse<unknown>>(`${root}/${encodeURIComponent(id)}/reject`, { reason }),
+    api.post<ApiResponse<unknown>>(`${root}/${encodeURIComponent(String(id))}/reject`, { reason }),
   markWithdrawalPaid: (id: number | string, remark: string) =>
-    api.post<ApiResponse<unknown>>(`${root}/${encodeURIComponent(id)}/paid`, { remark }),
+    api.post<ApiResponse<unknown>>(`${root}/${encodeURIComponent(String(id))}/paid`, { remark }),
 };
 
 export default operatorCreatorEarningsApi;

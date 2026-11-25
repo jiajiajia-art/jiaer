@@ -4,7 +4,7 @@ import {
   RAW_STAT_LABELS, RAW_STAT_ORDER,
   type BuiltinFieldCfg, type BuiltinFieldKey, type CreationCopy, type CreationField, type CreationFieldType, type OptFx, type Option, type StatKey,
 } from "../game/data";
-import { normalizeGenderOptions, sanitizeCreationBuiltin, SYSTEM_CREATION_FIELDS } from "../game/creationSystemFields";
+import { normalizeGenderOptions, parseBirthdayPreset, sanitizeCreationBuiltin, SYSTEM_CREATION_FIELDS } from "../game/creationSystemFields";
 import type { AttrDef } from "../lib/types";
 import { OPT_METRICS, fxSummary } from "../game/optFx";
 import { AttrDefForm } from "./ModAttrsEditor";
@@ -20,8 +20,9 @@ import {
 /* 模组编辑器 · 建角字段（统一列表）：
  * 系统四项（姓名/性别/年龄/生日）→ 开局资金（货币）→ 自定义数值/货币/文本/单选/日期。
  * 对创作者不再拆「属性」「字段」「开局资金」三块；单一「＋ 添加」选类型。 */
-const inp = "min-w-0 w-full rounded-xl border border-line/80 bg-paper px-3 py-2 text-[13px] text-ink shadow-[inset_0_1px_2px_rgb(0_0_0/3%)] outline-none transition placeholder:text-ink-soft/70 focus:border-jade focus:ring-2 focus:ring-jade/10";
-const btn = "rounded-full border border-line bg-paper px-3 py-1.5 text-[11.5px] font-semibold text-ink transition hover:border-jade hover:text-jade disabled:opacity-40";
+/* 功能注释：展开编辑区输入略压高度，整块更紧凑 */
+const inp = "min-w-0 w-full rounded-lg border border-line/80 bg-paper px-2.5 py-1 text-[12.5px] leading-snug text-ink shadow-[inset_0_1px_2px_rgb(0_0_0/3%)] outline-none transition placeholder:text-ink-soft/70 focus:border-jade focus:ring-2 focus:ring-jade/10";
+const btn = "rounded-full border border-line bg-paper px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:border-jade hover:text-jade disabled:opacity-40";
 const TYPE_LABEL: Record<CreationFieldType | "date" | "currency", string> = {
   text: "文本", textarea: "长文本", select: "下拉", number: "数值", radio: "单选", date: "日期", currency: "货币",
 };
@@ -46,9 +47,9 @@ function Chips({ all, value, onChange }: { all: { id: string; name: string }[]; 
   );
 }
 
-function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: string }) {
+function Toggle({ on, onClick, children, className = "" }: { on: boolean; onClick: () => void; children: string; className?: string }) {
   return (
-    <button type="button" onClick={onClick} className="flex items-center gap-1.5 text-[11.5px] text-ink">
+    <button type="button" onClick={onClick} className={`flex shrink-0 items-center gap-1.5 text-[11px] text-ink ${className}`}>
       <span className={`relative h-4 w-7 shrink-0 rounded-full transition ${on ? "bg-jade" : "bg-line"}`}>
         <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${on ? "left-[14px]" : "left-0.5"}`} />
       </span>
@@ -75,6 +76,8 @@ export function OptFxEditor({ value, onChange, attrs, npcs, statLabels }: {
     for (const { k } of FX_KIND) { const m = Object.fromEntries(Object.entries((next[k] ?? {}) as Record<string, number>).filter(([id]) => id)); if (Object.keys(m).length) (out as Record<string, unknown>)[k] = m; }
     if (typeof next.note === "string" && next.note.trim()) out.note = next.note;
     if (typeof next.startDate === "string" && next.startDate.trim()) out.startDate = next.startDate;
+    if (typeof next.spouse === "string" && next.spouse.trim()) out.spouse = next.spouse.trim();
+    if (typeof next.dating === "string" && next.dating.trim()) out.dating = next.dating.trim();
     onChange(Object.keys(out).length ? out : undefined);
   };
   const setRow = (k: FxKind, id: string, p: { k?: FxKind; id?: string; v?: number }) => {
@@ -97,7 +100,7 @@ export function OptFxEditor({ value, onChange, attrs, npcs, statLabels }: {
   const delRow = (k: FxKind, id: string) => { const m = { ...((fx[k] ?? {}) as Record<string, number>) }; delete m[id]; commit({ ...fx, [k]: m }); };
   const dateBad = !!fx.startDate && !/^\d{4}[-./]\d{2}[-./]\d{2}$/.test(fx.startDate);
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       {rows.map((r) => (
         <div key={`${r.k}:${r.id}`} className="flex items-center gap-1">
           <select className={`${inp} !w-28 shrink-0`} value={r.k} onChange={(e) => setRow(r.k, r.id, { k: e.target.value as FxKind })} aria-label="效果类型">
@@ -119,6 +122,22 @@ export function OptFxEditor({ value, onChange, attrs, npcs, statLabels }: {
         </label>
       </div>
       {dateBad && <p className="text-[10.5px] text-danger">开局日期须形如 2008.03.01</p>}
+      {npcs.length > 0 && (
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          <label><span className="mb-0.5 block text-[10.5px] text-ink-soft">开局配偶（写入夫妻关系）</span>
+            <select className={inp} value={fx.spouse ?? ""} onChange={(e) => commit({ ...fx, spouse: e.target.value || undefined })} aria-label="开局配偶">
+              <option value="">不绑定</option>
+              {npcs.map((n) => <option key={n.id} value={n.id}>{n.name || n.id}</option>)}
+            </select>
+          </label>
+          <label><span className="mb-0.5 block text-[10.5px] text-ink-soft">开局恋人（仅确认恋爱）</span>
+            <select className={inp} value={fx.dating ?? ""} onChange={(e) => commit({ ...fx, dating: e.target.value || undefined })} aria-label="开局恋人">
+              <option value="">不绑定</option>
+              {npcs.map((n) => <option key={n.id} value={n.id}>{n.name || n.id}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
     </div>
   );
 }
@@ -160,7 +179,12 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
     merged.builtin = sanitizeCreationBuiltin(merged.builtin);
     onChange({ creation: merged });
   };
-  const cfg = (k: BuiltinFieldKey): BuiltinFieldCfg => cc.builtin?.[k] ?? {};
+  // 功能注释：兼容旧清洗把 builtin.name 收成纯字符串的脏稿，编辑器仍能回显预设
+  const cfg = (k: BuiltinFieldKey): BuiltinFieldCfg => {
+    const raw = cc.builtin?.[k] as BuiltinFieldCfg | string | undefined;
+    if (typeof raw === "string") return { value: raw };
+    return raw ?? {};
+  };
   const setCfg = (k: BuiltinFieldKey, p: Partial<BuiltinFieldCfg>) => {
     const n = { ...cfg(k), ...p };
     (Object.keys(n) as (keyof BuiltinFieldCfg)[]).forEach((x) => { if (n[x] === undefined || n[x] === "" || n[x] === false) delete n[x]; });
@@ -178,49 +202,60 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
   const row = (key: string, id: string, title: string, type: string, badges: React.ReactNode, children: React.ReactNode, extra?: React.ReactNode, opts?: { authorField?: string; flash?: boolean }) => {
     const hasBody = children != null;
     const isOpen = hasBody && open === id;
+    const head = (
+      <>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-1">
+            <span className="truncate text-[12.5px] font-semibold text-ink" title={title}>{title}</span>
+            <span className="shrink-0 rounded-full bg-paper-2 px-1.5 py-px text-[9.5px] font-medium text-ink-soft ring-1 ring-line/80">{type}</span>
+            {badges}
+          </span>
+        </span>
+        {hasBody && <span className={`shrink-0 text-ink-soft transition ${isOpen ? "rotate-180" : ""}`}><IconChevronDown size={11} /></span>}
+      </>
+    );
     return (
       <div
         key={key}
         data-author-field={opts?.authorField}
         tabIndex={opts?.authorField ? -1 : undefined}
-        className={`overflow-hidden rounded-xl border bg-paper transition ${opts?.flash ? "border-coral ring-2 ring-coral/45 shadow-[0_0_0_3px_color-mix(in_srgb,var(--coral)_18%,transparent)]" : "border-line/80"}`}
+        className={`overflow-hidden rounded-lg border bg-paper transition ${opts?.flash ? "border-coral ring-2 ring-coral/45 shadow-[0_0_0_3px_color-mix(in_srgb,var(--coral)_18%,transparent)]" : "border-line/80"}`}
       >
-        <div className="flex min-h-10 items-center gap-1.5 px-3">
+        {/* 功能注释：折叠行加高留白；展开体内边距收紧，避免「列表挤、面板空」 */}
+        <div className="flex min-h-10 items-center gap-2 px-2.5 py-1.5">
           {hasBody ? (
-            <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : id)} className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 text-left">
-              <span className="truncate text-[13px] font-semibold text-ink" title={title}>{title}</span>
-              <span className="shrink-0 rounded-full bg-[#f8eeee] px-1.5 py-0.5 text-[10px] text-ink-soft">{type}</span>
-              {badges}
-              <span className={`ml-auto shrink-0 text-ink-soft transition ${isOpen ? "rotate-180" : ""}`}><IconChevronDown size={12} /></span>
+            <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : id)} className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 text-left">
+              {head}
             </button>
           ) : (
-            <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
-              <span className="truncate text-[13px] font-semibold text-ink" title={title}>{title}</span>
-              <span className="shrink-0 rounded-full bg-[#f8eeee] px-1.5 py-0.5 text-[10px] text-ink-soft">{type}</span>
-              {badges}
-            </div>
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 text-left">{head}</div>
           )}
           {extra}
         </div>
-        {isOpen && <div className="space-y-3 border-t border-line/80 px-4 py-4">{children}</div>}
+        {isOpen && <div className="space-y-1 border-t border-line/70 px-2 py-1">{children}</div>}
       </div>
     );
   };
   const Badge = ({ tone, children }: { tone: "gold" | "soft" | "jade"; children: string }) => (
-    <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${tone === "gold" ? "bg-[#fbf3df] text-[#c39228]" : tone === "jade" ? "bg-jade/10 text-jade" : "bg-[#eef0f2] text-ink-soft"}`}>{children}</span>
+    <span className={`shrink-0 rounded-full px-1.5 py-px text-[9.5px] font-medium ${tone === "gold" ? "bg-[#fbf3df] text-[#c39228]" : tone === "jade" ? "bg-jade/10 text-jade" : "bg-[#eef0f2] text-ink-soft"}`}>{children}</span>
   );
-  const lbl = "mb-0.5 block text-[11px] text-ink-soft";
+  const lbl = "mb-0.5 block text-[10.5px] text-ink-soft";
 
+  // 功能注释：说明不单独占标签行，用占位符，展开面板更紧凑
   const fieldNote = (id: string) => (
-    <label className="block">
-      <span className={lbl}>创作者说明（选填，玩家建角时可见）</span>
-      <input className={inp} maxLength={200} value={cc.fieldNotes?.[id] ?? ""} onChange={(e) => {
+    <input
+      className={inp}
+      maxLength={200}
+      placeholder="创作者说明（选填，玩家可见）"
+      aria-label="创作者说明"
+      value={cc.fieldNotes?.[id] ?? ""}
+      onChange={(e) => {
         const notes = { ...cc.fieldNotes };
         if (e.target.value) notes[id] = e.target.value;
         else delete notes[id];
         commit({ fieldNotes: notes });
-      }} />
-    </label>
+      }}
+    />
   );
 
   /** 功能注释：同一「＋ 添加」按类型写入 fields 或 customAttrs，不再分「添加属性 / 添加字段」 */
@@ -251,7 +286,8 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
   };
 
   return (
-    <div className="space-y-1.5">
+    /* 功能注释：字段列表行距放宽，展开编辑区保持紧凑 */
+    <div className="space-y-2">
       {cc.playerNote && <label className="block">
         <span className={lbl}>旧版全局备注</span>
         <textarea className={inp} rows={2} value={cc.playerNote} maxLength={200}
@@ -260,30 +296,80 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
 
       {BUILTINS.map((b) => {
         const c = cfg(b.k);
-        const configurable = b.k === "name" || b.k === "gender";
+        const birthday = b.k === "birthday" ? parseBirthdayPreset(c.value) : undefined;
+        const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        const canLock = !!String(c.value ?? "").trim();
         return (
           row(b.k, b.k, b.label, TYPE_LABEL[b.type],
             <><Badge tone="soft">系统字段</Badge><Badge tone="gold">玩家必填</Badge>{c.value ? <Badge tone="soft">{c.locked ? "已锁定" : "有预设"}</Badge> : null}</>, <>
-            {configurable && <>
-            <div className="space-y-2.5">
-              {/* 功能注释：系统四项名称固定。姓名 / 性别只配预设默认值，可锁定；年龄 / 生日另填预设 */}
-              {b.k === "name" ? (
-                <label><span className={lbl}>预设姓名（玩家开局默认，留空 = 随机起名）</span>
-                  <input className={inp} value={c.value ?? ""} maxLength={24} placeholder="如：Arthur / 苏晚" onChange={(e) => setCfg("name", { value: e.target.value })} /></label>
-              ) : (
-                <label><span className={lbl}>预设性别（留空 = 随机）</span>
-                  <select className={inp} value={c.value ?? ""} onChange={(e) => setCfg("gender", { value: e.target.value })}>
-                    <option value="">随机</option>
-                    {normalizeGenderOptions(c.options).map((o) => <option key={o} value={o}>{o}</option>)}
-                  </select></label>
+            {/* 功能注释：系统四项均可预设 + 锁定；有有效预设值才能锁 */}
+            <div className="flex flex-wrap items-center gap-2">
+              {b.k === "name" && (
+                <input className={inp} value={c.value ?? ""} maxLength={24} placeholder="预设姓名，留空 = 随机" aria-label="预设姓名"
+                  onChange={(e) => setCfg("name", { value: e.target.value, locked: e.target.value.trim() ? c.locked : undefined })} />
               )}
-              <Toggle on={!!c.locked} onClick={() => setCfg(b.k, { locked: !c.locked || undefined })}>锁定为预设值（玩家不能改）</Toggle>
+              {b.k === "gender" && (
+                <select className={inp} value={c.value ?? ""} aria-label="预设性别"
+                  onChange={(e) => setCfg("gender", { value: e.target.value, locked: e.target.value ? c.locked : undefined })}>
+                  <option value="">预设性别 · 随机</option>
+                  {normalizeGenderOptions(c.options).map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              )}
+              {b.k === "age" && (
+                <input className={inp} type="number" min={1} step={1} value={c.value ?? ""} placeholder="预设年龄，留空随机" aria-label="预设年龄"
+                  onChange={(e) => setCfg("age", { value: e.target.value, locked: e.target.value.trim() ? c.locked : undefined })} />
+              )}
+              {b.k === "birthday" && (
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <span className="shrink-0 text-[10.5px] text-ink-soft">预设生日</span>
+                  {/* 功能注释：生日只要月日，不用年份；与玩家建角页、NPC 生日一致 */}
+                  <select
+                    className={`${inp} !w-24 shrink-0`}
+                    aria-label="预设生日 · 月"
+                    value={birthday?.birthMonth ?? ""}
+                    onChange={(e) => {
+                      const m = Number(e.target.value) || 0;
+                      if (!m) { setCfg("birthday", { value: "", locked: undefined }); return; }
+                      const maxD = daysInMonth[m - 1] ?? 31;
+                      const d = Math.min(birthday?.birthDay ?? 1, maxD);
+                      setCfg("birthday", { value: `${m}-${d}`, locked: c.locked });
+                    }}
+                  >
+                    <option value="">月</option>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m} 月</option>)}
+                  </select>
+                  <select
+                    className={`${inp} !w-24 shrink-0`}
+                    aria-label="预设生日 · 日"
+                    value={birthday?.birthDay ?? ""}
+                    disabled={!birthday?.birthMonth}
+                    onChange={(e) => {
+                      const d = Number(e.target.value) || 0;
+                      if (!birthday?.birthMonth || !d) { setCfg("birthday", { value: "", locked: undefined }); return; }
+                      setCfg("birthday", { value: `${birthday.birthMonth}-${d}`, locked: c.locked });
+                    }}
+                  >
+                    <option value="">日</option>
+                    {birthday?.birthMonth
+                      ? Array.from({ length: daysInMonth[birthday.birthMonth - 1] }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d} 日</option>)
+                      : null}
+                  </select>
+                </div>
+              )}
+              <Toggle
+                on={!!c.locked}
+                onClick={() => {
+                  if (!canLock && !c.locked) return;
+                  setCfg(b.k, { locked: !c.locked || undefined });
+                }}
+                className={`whitespace-nowrap ${!canLock && !c.locked ? "opacity-40" : ""}`}
+              >锁定</Toggle>
             </div>
             {b.k === "gender" && (() => {
               const genderOptions = normalizeGenderOptions(c.options);
-              return <div className="space-y-1.5">
-                <span className={lbl}>性别选项（男 / 女不可删除）</span>
-                {genderOptions.map((option, index) => <div key={`${option}-${index}`} className="flex items-center gap-1.5">
+              return <div className="space-y-1">
+                <span className={lbl}>性别选项（男 / 女不可删）</span>
+                {genderOptions.map((option, index) => <div key={`${option}-${index}`} className="flex items-center gap-1">
                   <input className={inp} value={option} disabled={option === "男" || option === "女"}
                     onChange={(e) => setCfg("gender", { options: normalizeGenderOptions(genderOptions.map((item, i) => i === index ? e.target.value : item)) })} />
                   {option !== "男" && option !== "女" && <button type="button" className={btn} onClick={() => setCfg("gender", { options: genderOptions.filter((_, i) => i !== index) })}>删除</button>}
@@ -291,19 +377,6 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
                 <button type="button" className={btn} onClick={() => setCfg("gender", { options: [...genderOptions, `自定义性别 ${genderOptions.length - 1}`] })}>＋ 添加性别</button>
               </div>;
             })()}
-            </>}
-            {b.k === "age" && <label className="block">
-              <span className={lbl}>预设年龄（留空随机）</span>
-              <input className={inp} type="number" min={1} step={1} value={c.value ?? ""}
-                onChange={(e) => setCfg("age", { value: e.target.value })} />
-            </label>}
-            {b.k === "birthday" && <label className="block">
-              <span className={lbl}>预设生日（留空随机）</span>
-              <input className={inp} type="date"
-                value={c.value ? `2000-${c.value.split("-").map((part) => part.padStart(2, "0")).join("-")}` : ""}
-                min="2000-01-01" max="2000-12-31"
-                onChange={(e) => setCfg("birthday", { value: e.target.value.slice(5) })} />
-            </label>}
             {fieldNote(b.k)}
           </>)
         );
@@ -313,7 +386,7 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
       {row("startMoney", "startMoney", "资金", (moneyLabel?.trim() || "请填货币名"),
         <Badge tone="gold">创作者必填</Badge>,
         <>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             <label>
               <span className={lbl}>货币名称 *</span>
               <input
@@ -346,6 +419,27 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
         undefined,
         { authorField: "author-field-start-money", flash: flashMoney })}
 
+      {/* 功能注释：开局配偶 / 恋人绑定——写入 sim.spouses / dating，世界观已婚设定在此落地 */}
+      {row("startSpouse", "startSpouse", "开局配偶", "关系绑定",
+        cc.startSpouse || cc.startDating
+          ? <Badge tone="jade">{[cc.startSpouse && "配偶", cc.startDating && "恋人"].filter(Boolean).join(" · ") || "已绑定"}</Badge>
+          : <Badge tone="soft">可选</Badge>,
+        <>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            <select className={inp} value={cc.startSpouse ?? ""} disabled={!npcs.length} aria-label="开局配偶"
+              onChange={(e) => commit({ startSpouse: e.target.value || undefined })}>
+              <option value="">{npcs.length ? "开局配偶 · 不绑定" : "请先添加固定人物"}</option>
+              {npcs.map((n) => <option key={n.id} value={n.id}>{n.name || n.id}</option>)}
+            </select>
+            <select className={inp} value={cc.startDating ?? ""} disabled={!npcs.length} aria-label="开局恋人"
+              onChange={(e) => commit({ startDating: e.target.value || undefined })}>
+              <option value="">{npcs.length ? "开局恋人 · 不绑定" : "请先添加固定人物"}</option>
+              {npcs.map((n) => <option key={n.id} value={n.id}>{n.name || n.id}</option>)}
+            </select>
+          </div>
+          {fieldNote("startSpouse")}
+        </>)}
+
       {attrList.map((a, i) => (
         row(a.id, a.id, a.label || "未命名", creationAttrKindLabel(a),
           <>{a.pin && <Badge tone="jade">顶栏主属性</Badge>}{a.hidden && <Badge tone="soft">隐藏</Badge>}{(a.tiers?.length ?? 0) > 0 && <Badge tone="soft">{`${a.tiers!.length} 档`}</Badge>}</>,
@@ -361,7 +455,7 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
 
       {fields.map((f, fieldIndex) => (
         row(f.id, f.id, f.label || "未命名字段", TYPE_LABEL[f.type] ?? f.type,
-          <>{f.required && <Badge tone="gold">玩家必填</Badge>}{(f.paths || f.bgs) && <Badge tone="jade">条件出现</Badge>}</>, <>
+          <>{f.required && <Badge tone="gold">玩家必填</Badge>}{f.locked && <Badge tone="soft">已锁定</Badge>}{(f.paths || f.bgs) && <Badge tone="jade">条件出现</Badge>}</>, <>
           <div className="grid grid-cols-2 gap-2">
             <label><span className={lbl}>字段名</span><input className={inp} value={f.label} onChange={(e) => setField(f.id, { label: e.target.value })} placeholder="如：座右铭" /></label>
             <label><span className={lbl}>类型</span>
@@ -372,7 +466,7 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
                 {f.type === "number" && <option value="number">{TYPE_LABEL.number}（旧字段）</option>}
               </select>
             </label>
-            <label><span className={lbl}>默认值</span><input className={inp} value={f.init ?? ""} onChange={(e) => setField(f.id, { init: e.target.value || undefined })} /></label>
+            <label><span className={lbl}>默认值</span><input className={inp} value={f.init ?? ""} onChange={(e) => setField(f.id, { init: e.target.value || undefined, locked: e.target.value.trim() ? f.locked : undefined })} /></label>
             {f.type === "number" ? (
               <div className="grid grid-cols-2 gap-1">
                 <label><span className={lbl}>最小</span><input type="number" className={inp} value={f.min ?? ""} onChange={(e) => setField(f.id, { min: e.target.value === "" ? undefined : Number(e.target.value) })} /></label>
@@ -413,7 +507,18 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
             </div>
           )}
           <label><span className={lbl}>给 AI 的说明（可选）</span><input className={inp} value={f.desc ?? ""} placeholder="这个字段代表什么、剧情里怎么体现" onChange={(e) => setField(f.id, { desc: e.target.value || undefined })} /></label>
-          <Toggle on={!!f.required} onClick={() => setField(f.id, { required: !f.required || undefined })}>玩家必填</Toggle>
+          <div className="flex flex-wrap items-center gap-3">
+            <Toggle on={!!f.required} onClick={() => setField(f.id, { required: !f.required || undefined })}>玩家必填</Toggle>
+            {/* 功能注释：自定义字段也可锁定为默认值；无默认值时不可锁 */}
+            <Toggle
+              on={!!f.locked}
+              onClick={() => {
+                if (!(f.init ?? "").trim() && !f.locked) return;
+                setField(f.id, { locked: !f.locked || undefined });
+              }}
+              className={!(f.init ?? "").trim() && !f.locked ? "opacity-40" : ""}
+            >锁定为默认值</Toggle>
+          </div>
           {paths.length > 0 && <div><span className={lbl}>仅在这些人物线路出现</span><Chips all={paths} value={f.paths} onChange={(v) => setField(f.id, { paths: v })} /></div>}
           {bgs.length > 0 && <div><span className={lbl}>仅在这些家庭背景出现</span><Chips all={bgs} value={f.bgs} onChange={(v) => setField(f.id, { bgs: v })} /></div>}
           <div className="flex gap-1.5">

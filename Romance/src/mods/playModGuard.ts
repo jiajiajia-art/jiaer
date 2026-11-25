@@ -85,6 +85,7 @@ const SLOT_PANEL: [string, PlayModEditorPanelId][] = [
   ["imageCrisis", "imageCrisis"], ["weeklyPaper", "weeklyPaper"], ["meals", "meals"],
   ["pregnancy", "pregnancy"], ["travel", "travel"], ["cars", "cars"],
   ["titles", "titles"],
+  ["trainings", "grow"], ["sideJobs", "grow"], ["weekendActs", "grow"], ["gameRules", "grow"],
 ];
 
 const hasValue = (v: unknown) =>
@@ -96,13 +97,14 @@ export function derivePlayModEditorPanels(content: ModContent | undefined): Play
   const out = new Set<PlayModEditorPanelId>();
   for (const [slot, panel] of SLOT_PANEL) if (hasValue(c[slot])) out.add(panel);
   if (content.features?.factionRep) out.add("factionRep");
+  if (content.growModules?.enabled === true || hasValue(content.bills) || hasValue(content.income)) out.add("grow");
   return [...out];
 }
 
 export const PLAY_MOD_PANEL_LABEL: Record<PlayModEditorPanelId, string> = {
   gigs: "通告库", contracts: "合约", projects: "项目", industry: "行业生态", imageCrisis: "舆情",
   weeklyPaper: "周报", meals: "生活开销", pregnancy: "孕育", travel: "出行", cars: "座驾",
-  titles: "头衔", relations: "关系玩法", factionRep: "阵营声望", phoneApp: "手机应用",
+  titles: "头衔", grow: "养成", relations: "关系玩法", factionRep: "阵营声望", phoneApp: "手机应用",
 };
 
 /* —— 撞名检测 —— */

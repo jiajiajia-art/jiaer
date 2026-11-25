@@ -1,6 +1,6 @@
 import { decimalToX10000 } from './aiBillingCenter.ts';
 
-export type AiModelCapability = 'text' | 'image';
+export type AiModelCapability = 'text' | 'image' | 'tts';
 export type AiModelPricingStatus = 'active' | 'scheduled' | 'draft' | 'unpriced';
 
 export interface AiModelCatalogCard {
@@ -41,10 +41,12 @@ export interface ImagePricingDraftForm {
 }
 
 export function toModelCatalogCards(rows: AiModelCatalogCard[]) {
-  return rows.reduce<{ text: AiModelCatalogCard[]; image: AiModelCatalogCard[] }>((groups, row) => {
-    groups[row.capability].push({ ...row });
+  return rows.reduce<{ text: AiModelCatalogCard[]; image: AiModelCatalogCard[]; tts: AiModelCatalogCard[] }>((groups, row) => {
+    if (row.capability === 'tts') groups.tts.push({ ...row });
+    else if (row.capability === 'image') groups.image.push({ ...row });
+    else groups.text.push({ ...row });
     return groups;
-  }, { text: [], image: [] });
+  }, { text: [], image: [], tts: [] });
 }
 
 export function serializeTextPricingDraft(form: TextPricingDraftForm) {

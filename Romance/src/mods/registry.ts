@@ -9,7 +9,7 @@ import { resolveWorldCommsBrand } from "../lib/worldTheme";
 import { loadGlobal, saveGlobal } from "../lib/saveScope";
 import { useSyncExternalStore } from "react";
 import { SLOT_KEYS, type ContentSlots, type FeatureFlags, type LoadIssue, type LoadReport, type MapVisuals, type Mod, type ModContent, type PromptFragments, type ResolvedWorld, type SlotKey, type TermKey } from "./types";
-import { findIdClashes, forbiddenPlayFields, forbiddenFieldLabels, sanitizeConflictIds, sortByDeps } from "./playModGuard";
+import { findIdClashes, forbiddenPlayFields, forbiddenFieldLabels, sanitizeConflictIds, sortByDeps, stripForbiddenPlayFields } from "./playModGuard";
 import { stampFromChain, type ItemMemoEntry, type ModStampEntry } from "./modStamp";
 import type { LibraryGroup } from "../game/eventLibrary";
 import { setSlotReader, setTermReader, termFallback, liveArray, liveRecord, hasSlot, withResolvingWorld, setWorldOwnReader } from "./live";
@@ -17,7 +17,7 @@ import entMod from "./ent";
 import campusMod from "./campus";
 import titlesPlusMod from "./titlesPlus";
 import { entPacks, ENT_PACK_IDS } from "./entPacks";
-import { ENT_WORLD_ID, resolveInstallAddonModIds, shouldAutoAttachEntPacks } from "./playModCatalog";
+import { ENT_WORLD_ID, installedPlayModSlugSet, resolveInstallAddonModIds, shouldAutoAttachEntPacks } from "./playModCatalog";
 import { WORLD_RULE_DIMS, type Gig, type MapLocation } from "../game/data";
 import { isGrowEnabled, type GrowContentLike } from "../game/growModules";
 import { applyGigPrices } from "../game/gigLibrary";
@@ -368,7 +368,12 @@ const ENT_PLAY_TERMS: Partial<Record<TermKey, string>> = {
 
 function resolve(sel: ModSelection): ResolvedWorld {
   let world = modById(sel.world);
-  if (!world || world.kind !== "world") world = entMod;
+  // 功能注释：作者预览中草稿必须当世界根；找不到时禁止静默掉进娱乐圈「本体」，否则建角标题变「本体」且读不到表单预设
+  if (authorPreviewMod?.kind === "world") {
+    world = authorPreviewMod;
+  } else if (!world || world.kind !== "world") {
+    world = entMod;
+  }
   // 功能注释：合并期间玩法包 getter 读的世界 id / 世界自身内容走解析上下文，禁止回调 getWorld() 递归
   const w = world;
   return withResolvingWorld({
@@ -415,6 +420,10 @@ function resolveChain(sel: ModSelection, world: Mod): ResolvedWorld {
         if (c.slot === "zodiacs") continue;
         issues.push({ kind: "idClash", mod: id, ...c });
       }
+      // 功能注释：玩法包禁止改建角/开场等世界本体槽；只警告会让 creation:{cta} 整槽盖掉作品预设姓名
+      const { content: stripped } = stripForbiddenPlayFields(a.content);
+      chain.push(stripped === a.content ? a : { ...a, content: stripped });
+      continue;
     }
     chain.push(a);
   }
@@ -482,7 +491,10 @@ function resolveChain(sel: ModSelection, world: Mod): ResolvedWorld {
     phoneCommSkin: wc.phoneCommSkin,
     features: { ...(wc.features ?? {}) },
     theme: { ...(wc.theme ?? {}) },
-    // 功能注释：题材在 Mod 根字段；解析结果挂到 content 便于 UI 读
+    // 功能注释：题材在 Mod 根字段；解析结果挂到 content 便于 UI 读；themeTagIds 最多 2 个
+    themeTagIds: Array.isArray(world.themeTagIds)
+      ? world.themeTagIds.map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(0, 2)
+      : undefined,
     themeTagId: world.themeTagId ?? null,
     themeLabel: typeof world.themeLabel === "string" ? world.themeLabel : undefined,
     themeCode: typeof world.themeCode === "string" ? world.themeCode : undefined,
@@ -625,15 +637,21 @@ function readSlot(key: string) {
   let r = m.get(key);
   if (!r) {
     r = { has: false, value: undefined };
-    // 自前向后叠：merge 模式的模组对 id 列表按 id 合并，其余整槽替换
-    for (const mod of w.chain) {
-      const v = (mod.content as Record<string, unknown>)[key];
-      if (v === undefined) continue;
-      const canMerge: boolean = mod.slotMerge === "merge" && r.has && Array.isArray(r.value) && Array.isArray(v) && v.every((x) => x && typeof (x as WithId).id === "string");
-      const isObj = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
-      // 对象槽（stats / tuning / bills…）在 merge 模式下浅合并：只改写到的键
-      const objMerge: boolean = mod.slotMerge === "merge" && r.has && isObj(r.value) && isObj(v);
-      r = { has: true, value: canMerge ? mergeById(r.value as WithId[], v as WithId[]) : objMerge ? merge2(r.value as Record<string, unknown>, v as Record<string, unknown>) : v };
+    // 功能注释：creation 与 selectedSlot 同规则——后包可补文案，世界 builtin 预设不丢
+    if (key === "creation") {
+      const merged = mergeCreationSlot(w.chain);
+      r = merged !== undefined ? { has: true, value: merged } : { has: false, value: undefined };
+    } else {
+      // 自前向后叠：merge 模式的模组对 id 列表按 id 合并，其余整槽替换
+      for (const mod of w.chain) {
+        const v = (mod.content as Record<string, unknown>)[key];
+        if (v === undefined) continue;
+        const canMerge: boolean = mod.slotMerge === "merge" && r.has && Array.isArray(r.value) && Array.isArray(v) && v.every((x) => x && typeof (x as WithId).id === "string");
+        const isObj = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
+        // 对象槽（stats / tuning / bills…）在 merge 模式下浅合并：只改写到的键
+        const objMerge: boolean = mod.slotMerge === "merge" && r.has && isObj(r.value) && isObj(v);
+        r = { has: true, value: canMerge ? mergeById(r.value as WithId[], v as WithId[]) : objMerge ? merge2(r.value as Record<string, unknown>, v as Record<string, unknown>) : v };
+      }
     }
     m.set(key, r);
   }
@@ -938,29 +956,57 @@ setTermReader((k) => resolveLiveTerm(getWorld(), k as TermKey));
 /* 功能开关：未声明=开启（娱乐圈完整玩法为引擎默认） */
 /* 依赖内容槽的功能：世界未提供对应内容时自动关闭（界面随之隐藏） */
 const FEATURE_NEEDS: Partial<Record<Exclude<keyof FeatureFlags, "phoneApps" | "phoneAppsExtra">, (w: ResolvedWorld) => boolean>> = {
-  imageCrisis: () => hasSlot("imageCrisis"),
+  // 功能注释：声誉舆情 / 形象页——以 features 或已装 pack-image 为准；世界里残留 imageCrisis 内容槽不算开启
+  imageCrisis: (w) =>
+    w.content.features.imageCrisis === true
+    || installedPlayModSlugSet(w.content.playModInstalls).has("pack-image"),
   cars: () => hasSlot("cars"),
   weeklyPaper: () => hasSlot("industry"),
   industryTab: () => hasSlot("industry"),
   career: (w) => w.content.gigs.length > 0 || hasSlot("projects"),
-  // 孕育没有内容槽可判：须已添加孕育包 / features.pregnancy（未声明 = 关闭）
-  pregnancy: (w) => w.content.features.pregnancy === true,
   // 阵营声望：须已添加 pack-faction-rep（未声明 = 关闭；势力只作设定与人物归属）
   factionRep: (w) => w.content.features.factionRep === true,
+  pregnancy: (w) => w.content.features.pregnancy === true,
 };
 export const feature = (k: Exclude<keyof FeatureFlags, "phoneApps" | "phoneAppsExtra">): boolean => {
   const w = getWorld();
-  // 功能注释：表白、婚礼、牵线、伴侣加成是游戏本体。旧稿里的 relationsPlay:false 只表示当时没装玩法包，不再据此关闭。
+  // 功能注释：表白、婚礼、牵线与伴侣加成是游戏本体；旧稿 features 关断不再生效。孕育仍由玩法包开关。
   if (k === "relationsPlay") return true;
   if (w.content.features[k] === false) return false;
   const need = FEATURE_NEEDS[k];
   return need ? need(w) : true;
 };
 /* 「选择中」的世界（建角页用：尚未提交为生效时也能按所选世界观调整流程） */
-export const getSelectedWorld = (): ResolvedWorld => resolve(authorPreviewSelection ?? selection);
+export const getSelectedWorld = (): ResolvedWorld => {
+  // 功能注释：预览期优先用预览选择；若预览草稿在但选择丢失，仍按草稿 id 解析，避免建角落回「本体」
+  if (authorPreviewMod?.kind === "world") {
+    const sel = authorPreviewSelection ?? { world: authorPreviewMod.id, addons: [] as string[] };
+    return resolve(sel);
+  }
+  return resolve(authorPreviewSelection ?? selection);
+};
+/**
+ * 功能注释：建角 creation 对象槽——后包可补 cta/文案，但世界本体的 builtin 预设（姓名/性别锁定）始终优先，
+ * 禁止被玩法包整槽盖掉导致开局随机名。
+ */
+function mergeCreationSlot(chain: Mod[]): ContentSlots["creation"] | undefined {
+  let out: Record<string, unknown> | undefined;
+  for (const mod of chain) {
+    const v = mod.content?.creation;
+    if (v === undefined || typeof v !== "object" || Array.isArray(v)) continue;
+    out = out ? { ...out, ...v } : { ...v };
+  }
+  if (!out) return undefined;
+  const worldBuiltin = chain[0]?.content?.creation?.builtin;
+  if (worldBuiltin && typeof worldBuiltin === "object" && !Array.isArray(worldBuiltin)) {
+    out = { ...out, builtin: worldBuiltin };
+  }
+  return out as ContentSlots["creation"];
+}
 /** 读「当前选中（尚未开局）」世界的内容槽：封面在开局前展示，取选中的世界 + 叠加包 */
 export function selectedSlot<K extends SlotKey>(k: K): ContentSlots[K] | undefined {
   const chain = getSelectedWorld().chain;
+  if (k === "creation") return mergeCreationSlot(chain) as ContentSlots[K] | undefined;
   for (let i = chain.length - 1; i >= 0; i--) {
     const v = (chain[i].content as ContentSlots)[k];
     if (v !== undefined) return v;
@@ -1002,7 +1048,13 @@ export const getWorldRuleDims = () => {
   const dims = getWorld().content.worldRules;
   if (!Array.isArray(dims) || !dims.length) return WORLD_RULE_DIMS;
   const ok = dims.map(normalizeWorldRuleDim).filter((d): d is WorldRuleDim => !!d);
-  return ok.length ? ok : WORLD_RULE_DIMS;
+  if (!ok.length) return WORLD_RULE_DIMS;
+  // 功能注释：AI 常把读心/案件等叙事规则整表顶掉恋爱生育；社会维始终保留，同 id 可覆盖，额外维追加
+  const stdIds = new Set(WORLD_RULE_DIMS.map((d) => d.id));
+  const byId = new Map(WORLD_RULE_DIMS.map((d) => [d.id, d] as const));
+  for (const d of ok) byId.set(d.id, d);
+  const extras = ok.filter((d) => !stdIds.has(d.id));
+  return [...WORLD_RULE_DIMS.map((d) => byId.get(d.id)!), ...extras];
 };
 
 /**

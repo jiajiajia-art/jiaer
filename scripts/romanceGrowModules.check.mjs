@@ -54,6 +54,15 @@ test('growModules纯逻辑_总开关与子项勾选判定', async () => {
   assert.equal(off.growModules.enabled, false);
   assert.equal(mod.isGrowModuleOn(off, 'courses'), false);
   assert.equal(off.trainings.length, 1);
+
+  const seeded = mod.enableGrowModule({ growModules: { enabled: true } }, 'courses');
+  assert.equal(seeded.growModules.courses, true);
+  assert.ok((seeded.schedule?.cats ?? []).some((c) => c.id === 'lesson'), '勾选课程须挂上学习课程分类');
+  const jobs = mod.enableGrowModule(seeded, 'jobs');
+  assert.ok((jobs.schedule?.cats ?? []).some((c) => c.id === 'job'));
+  assert.ok((jobs.schedule?.cats ?? []).some((c) => c.id === 'social'));
+  const again = mod.ensureGrowScheduleCats(jobs);
+  assert.equal(again.schedule.cats.length, jobs.schedule.cats.length, '已挂分类不重复添加');
 });
 
 test('编辑器_总养成开关合并三块_无经济与收官', () => {
@@ -61,7 +70,10 @@ test('编辑器_总养成开关合并三块_无经济与收官', () => {
   assert.doesNotMatch(panel, /title="开局资源"/);
   assert.match(panel, /GROW_MODULE_META/);
   assert.match(panel, /GROW_TUNING_SUB_META/);
+  assert.match(panel, /showPlay\("grow"\)/);
   assert.match(panel, /title="总养成开关"/);
+  // 功能注释：养成配置须由玩法包 pack-grow / showPlay("grow") 包住
+  assert.match(panel, /showPlay\("grow"\) && \(<>/);
   assert.match(panel, /setGrowEnabled/);
   assert.match(panel, /isGrowEnabled\(c\)/);
   assert.match(panel, /isGrowModuleOn\(c, "courses"\)/);
@@ -80,6 +92,13 @@ test('编辑器_总养成开关合并三块_无经济与收官', () => {
   assert.match(panel, /showModulePicker=\{false\}/);
   assert.match(panel, /showCareer=\{false\}/);
   assert.ok(panel.indexOf('title="日程分类"') < panel.indexOf('title="培训课程"'), '日程分类须排在养成子项之前');
+  assert.match(panel, /ensureGrowScheduleCats/);
+  assert.match(panel, /lesson: isGrowModuleOn\(c, "courses"\)/);
+  assert.match(panel, /job: isGrowModuleOn\(c, "jobs"\)/);
+  const acts = read('components/ModActsEditor.tsx');
+  assert.doesNotMatch(acts, /jl\.length > 0 \|\| categories/);
+  assert.match(acts, /＋ 添加打工/);
+
   const create = panel.slice(panel.indexOf('title="建角"'), panel.indexOf('title="地点"'));
   assert.match(create, /startMoney=\{c\.startMoney\}/);
   assert.match(create, /onStartMoney=/);
@@ -159,4 +178,22 @@ test('关养成_底栏改推进且不打开日程板', () => {
   assert.match(registry, /worldGrowEnabled\(w\)/);
   assert.match(registry, /fromTerms \|\| "推进"/);
   assert.match(registry, /worldGrowEnabled\(\) \? getWorld\(\)\.content\.gameRules : \[\]/);
+});
+
+test('编辑器养成表单由养成包门控', async () => {
+  const cat = await import(pathToFileURL(join(romance, 'mods/playModCatalog.ts')).href);
+  const grow = cat.LOCAL_PLAY_MOD_CATALOG.find((x) => x.slug === 'pack-grow');
+  assert.ok(grow, '目录须有养成包');
+  assert.deepEqual(grow.editorPanels, ['grow']);
+  assert.equal(grow.romanceAddonId, 'pack-grow');
+  assert.ok(cat.resolveInstalledEditorPanels([{ slug: 'pack-grow', enabled: true, editorPanels: ['grow'] }]).has('grow'));
+  assert.ok(!cat.resolveInstalledEditorPanels([]).has('grow'));
+  const panel = read('components/ModEditorPanel.tsx');
+  assert.match(panel, /showPlay\("grow"\) && \(<>/);
+  assert.match(panel, /pack-grow/);
+  assert.match(panel, /setGrowEnabled\(\{ \.\.\.c, \.\.\.patch \}, true\)/);
+  assert.match(panel, /setGrowEnabled\(\{ \.\.\.c, \.\.\.patch \}, false\)/);
+  assert.match(panel, /patch\.growModules = /);
+  const packs = read('mods/entPacks.ts');
+  assert.match(packs, /pack\("pack-grow"/);
 });

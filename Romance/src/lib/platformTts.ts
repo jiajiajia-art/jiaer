@@ -1,10 +1,12 @@
 /**
  * 平台语音合成：已登录平台 → POST /api/romance/tts/synthesize（运营「AI 模型中心」配置的语音线路 + 积分）。
  * 线路与音色列表走 GET /api/romance/ai-routes?capability=tts（每条线路带 voices）。
- * 计费：创作（编辑器 / 作者试玩）扣织梦豆 billCurrency="points"；玩家游玩扣 KK 币 billCurrency="kk"。倍率由平台语音线路决定，前端不传 routeId。
+ * 计费：创作（编辑器 / 作者试玩）扣织梦豆 billCurrency="points"；玩家游玩扣 KK 币 billCurrency="kk"。
+ * 功能注释：带上当前选中的 tts routeId；编辑器「试听」传 preview:true，不扣费，只播后台已配音色。
  * 返回 JSON { data: { audio } }（dataURL 或 https）或直接返回音频二进制，两种都认。
  */
 import { aiTraceBody } from "./aiTrace";
+import { aiRouteBody } from "./platformAiRoutes.ts";
 import { readFunloomAuthToken, resolveFunloomApiBase } from "./platformAvatarLibrary.ts";
 
 export function platformTtsUrl(apiBase = resolveFunloomApiBase()): string {
@@ -17,9 +19,13 @@ export function ttsBilling(feature?: string) {
   return { ...trace, billCurrency: trace.scene === "play_tts" ? ("kk" as const) : ("points" as const) };
 }
 
-export async function synthSpeechViaPlatform(text: string, opts: { voice?: string; gender?: string; speed?: number; feature?: string } = {}): Promise<string> {
+export async function synthSpeechViaPlatform(
+  text: string,
+  opts: { voice?: string; gender?: string; speed?: number; feature?: string; /** 编辑器试听：不扣费 */ preview?: boolean } = {},
+): Promise<string> {
   const token = readFunloomAuthToken();
   if (!token) throw Object.assign(new Error("请先登录平台账号后再使用语音。"), { status: 401, code: "NOT_LOGGED_IN" });
+  const preview = !!opts.preview;
   const res = await fetch(platformTtsUrl(), {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json, audio/*", "Content-Type": "application/json" },
@@ -28,7 +34,14 @@ export async function synthSpeechViaPlatform(text: string, opts: { voice?: strin
       ...(opts.voice ? { voice: opts.voice } : {}),
       ...(opts.gender ? { gender: opts.gender } : {}),
       speed: opts.speed ?? 1,
-      ...ttsBilling(opts.feature),
+      ...aiRouteBody("tts"),
+      ...(preview
+        ? {
+            preview: true,
+            ...aiTraceBody("tts", { feature: opts.feature || "editor:tts-preview" }),
+            billCurrency: "points" as const,
+          }
+        : ttsBilling(opts.feature)),
     }),
   });
   const type = res.headers.get("content-type") || "";

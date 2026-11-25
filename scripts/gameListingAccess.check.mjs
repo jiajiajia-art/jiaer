@@ -1,5 +1,5 @@
 /**
- * 前端：公开进入门禁 + Romance 平台本体门禁 + 题材单选
+ * 前端：公开进入门禁 + Romance 平台本体门禁 + 题材最多 2 个
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -51,14 +51,15 @@ test('GameDetail_非在架应只显示说明', () => {
   assert.match(src, /navigate\('\/home'\)[^<]*className=\{styles\.backButton\}[\s\S]{0,80}gameDetail\.backToHome/);
 });
 
-test('WorldPanel_题材单选与停用展示', () => {
+test('WorldPanel_题材最多2个与停用展示', () => {
   const panel = readFileSync(join(root, 'src/components/GameSettingEditor/WorldPanel/WorldPanel.tsx'), 'utf8');
   const form = readFileSync(join(root, 'src/components/GameSettingEditor/WorldPanel/WorldSettingForm.tsx'), 'utf8');
   const edit = readFileSync(join(root, 'src/utils/novelEdit.ts'), 'utf8');
-  assert.match(edit, /THEME_TAG_MAX = 1/);
+  assert.match(edit, /THEME_TAG_MAX = 2/);
   assert.match(edit, /validateEnabledThemeTagSelection/);
   assert.match(panel, /disabledSelectedThemeTagIds/);
   assert.match(panel, /themeTagDisabled/);
+  assert.match(panel, /prev\.length >= 2/);
   assert.match(form, /已停用/);
 });
 

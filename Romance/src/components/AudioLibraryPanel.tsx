@@ -225,7 +225,7 @@ export default function AudioLibraryPanel() {
         <div className="grid gap-1.5 sm:grid-cols-2">
           {SKINS.map((s) => (
             <label key={s.id} className="flex items-center gap-2 text-[11.5px] text-ink-soft">
-              <span className="w-14 shrink-0">{s.label}</span>
+              <span className="w-16 shrink-0">{s.label}</span>
               <AudioPicker value={game.skinBgm?.[s.id]} kind="bgm" empty="（不联动）" className={inp} onChange={(id) => { const m = { ...(game.skinBgm ?? {}) }; if (id) m[s.id] = id; else delete m[s.id]; commitGame({ ...game, skinBgm: Object.keys(m).length ? m : undefined }); }} />
             </label>
           ))}

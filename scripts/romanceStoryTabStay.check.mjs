@@ -54,6 +54,15 @@ test('safeConds_缺conds时旧写法会炸_新写法不炸', async () => {
   const groups = mod.asCondGroups([{ id: 'g1', match: 'all' }, { id: 'g2', match: 'any', conds: [{ kind: 'time' }] }]);
   assert.deepEqual(groups[0].conds, []);
   assert.equal(groups[1].conds.length, 1);
+  assert.deepEqual(
+    mod.pruneEmptyCondGroups([
+      { kind: 'flag', key: 'a', op: 'gte', value: 1 },
+      { kind: 'group', match: 'any', conds: [] },
+      { kind: 'group', match: 'all', conds: [{ kind: 'group', match: 'any', conds: [] }] },
+      { kind: 'group', match: 'any', conds: [{ kind: 'flag', key: 'b', op: 'gte', value: 1 }] },
+    ]).map((c) => c.kind),
+    ['flag', 'group'],
+  );
   // 功能注释：模拟 FixedEventsPanel / refAudit 挂载路径上的 length 读取
   assert.doesNotThrow(() => {
     for (const gr of groups) {

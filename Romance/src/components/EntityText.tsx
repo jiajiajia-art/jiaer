@@ -4,7 +4,7 @@ import { useGame } from "../store/gameCtx";
 import { Modal, Chip } from "./ui";
 import { locOf, mobsHere, roomBgOf, roomStatus } from "../game/mud";
 import { spotBackground, spotName } from "../game/mapedits";
-import { getWorldItems, getWorldLocations, getWorldMap, worldItemById } from "../mods/registry";
+import { getWorldItems, getWorldLocations, getWorldMap, useMods, worldItemById } from "../mods/registry";
 
 /* ═══ 纪事实体高亮：人物靛 / 地点青 / 物品金，皆可点选（只读详情，不自动移动/对话） ═══
  * 名录取自内容池（LOCATIONS / 各房间物品 ）与当前存档人物（game.npcs）。 */
@@ -32,15 +32,39 @@ function escapeRe(s: string) {
 /* ── 全局实体详情弹层的上下文 ── */
 const EntityCtx = createContext<(ref: EntityRef) => void>(() => {});
 
+/** 功能注释：人物/地点/物品名录 + 正则只在 Provider 建一次，避免每个 EntityText 实例各自拼巨型 alternation */
+type EntityLexicon = { re: RegExp | null; lookup: Map<string, EntityRef> };
+const EntityLexiconCtx = createContext<EntityLexicon>({ re: null, lookup: new Map() });
+
+function buildEntityLexicon(npcs: { id: string; name?: string }[] | undefined): EntityLexicon {
+  const npcList = Array.isArray(npcs) ? npcs : [];
+  const people = npcList.filter((n) => namedEnough(n.name)).map((n) => ({ name: n.name as string, type: "person" as const, id: n.id }));
+  const all = [...people, ...locEntries(), ...itemEntries()];
+  const map = new Map<string, EntityRef>();
+  for (const e of all) if (!map.has(e.name)) map.set(e.name, { type: e.type, id: e.id });
+  const names = [...map.keys()].sort((a, b) => b.length - a.length);
+  if (names.length === 0) return { re: null, lookup: map };
+  return { re: new RegExp(names.map(escapeRe).join("|"), "g"), lookup: map };
+}
+
 export function EntityProvider({ children }: { children: ReactNode }) {
   const { game } = useGame();
+  const { world } = useMods();
   const [ref, setRef] = useState<EntityRef | null>(null);
+  // 功能注释：地点/物品随生效世界变；NPC 列表或世界 id 变时重建，避免每个 EntityText 各自拼正则
+  const lexicon = useMemo(
+    () => buildEntityLexicon(game?.npcs),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- world.id 覆盖世界切换
+    [game?.npcs, world.id],
+  );
 
   return (
-    <EntityCtx.Provider value={setRef}>
-      {children}
-      {ref && game && <EntityDetail refr={ref} onClose={() => setRef(null)} />}
-    </EntityCtx.Provider>
+    <EntityLexiconCtx.Provider value={lexicon}>
+      <EntityCtx.Provider value={setRef}>
+        {children}
+        {ref && game && <EntityDetail refr={ref} onClose={() => setRef(null)} />}
+      </EntityCtx.Provider>
+    </EntityLexiconCtx.Provider>
   );
 }
 
@@ -171,29 +195,17 @@ export function useOpenEntity() {
   return useContext(EntityCtx);
 }
 
-/* 把一段文字按实体名录切分，命中处渲染成带色+下划线的可点选 token。 */
+/* 把一段文字按实体名录切分，命中处渲染成带色 + 细下划线的可点选 token。 */
 export function EntityText({ text, className }: { text: string; className?: string }) {
-  const { game } = useGame();
   const open = useOpenEntity();
-
-  const { re, lookup } = useMemo(() => {
-    // 功能注释：存档/草稿 NPC 可能无 name；filter 内读 .length 会让作者预览整页 ErrorBoundary
-    const npcList = Array.isArray(game?.npcs) ? game.npcs : [];
-    const people = npcList.filter((n) => namedEnough(n.name)).map((n) => ({ name: n.name, type: "person" as const, id: n.id }));
-    const all = [...people, ...locEntries(), ...itemEntries()];
-    // 同名去重（人物优先），并按长度降序，保证最长匹配优先
-    const map = new Map<string, EntityRef>();
-    for (const e of all) if (!map.has(e.name)) map.set(e.name, { type: e.type, id: e.id });
-    const names = [...map.keys()].sort((a, b) => b.length - a.length);
-    if (names.length === 0) return { re: null as RegExp | null, lookup: map };
-    return { re: new RegExp(names.map(escapeRe).join("|"), "g"), lookup: map };
-  }, [game?.npcs]);
+  const { re, lookup } = useContext(EntityLexiconCtx);
 
   if (!re) return <span className={className}>{text}</span>;
 
   const nodes: ReactNode[] = [];
   let last = 0;
   let m: RegExpExecArray | null;
+  // 功能注释：共享 RegExp 需每次清 lastIndex，避免多实例交替匹配错位
   re.lastIndex = 0;
   let key = 0;
   while ((m = re.exec(text)) !== null) {
@@ -205,8 +217,10 @@ export function EntityText({ text, className }: { text: string; className?: stri
       nodes.push(
         <button
           key={key++}
+          type="button"
+          data-etype={ref.type}
           onClick={() => open(ref)}
-          className="inline appearance-none border-0 bg-transparent p-0 font-[inherit] no-underline outline-none transition hover:brightness-110"
+          className="entity-token inline appearance-none border-0 bg-transparent p-0 font-[inherit] outline-none transition hover:brightness-110"
           style={{ color: style.color }}
         >
           {name}

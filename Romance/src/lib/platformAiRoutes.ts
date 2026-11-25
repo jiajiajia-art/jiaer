@@ -66,7 +66,7 @@ function normalize(raw: unknown): PlatformAiRoute | null {
   const priceUnitRaw = r.priceUnit ?? r.price_unit ?? (r.pricing as Record<string, unknown> | undefined)?.priceUnit;
   return {
     id,
-    name: String(r.name ?? r.displayName ?? id),
+    name: String(r.displayName ?? r.name ?? id),
     desc: r.desc ? String(r.desc) : undefined,
     tag: r.tag ? String(r.tag) : undefined,
     multiplier: Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1,
@@ -174,9 +174,9 @@ function fmtPriceNum(v: number): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 }
 
-/** 功能注释：线路右侧 / 下拉里的计价短签；生图优先固定单价 */
+/** 功能注释：线路右侧 / 下拉里的计价短签；生图 / 语音优先固定单价，文本仍展示倍率 */
 export function fmtRoutePriceBadge(r: PlatformAiRoute, capability: AiCapability, prefer: "points" | "kk" = "points"): string {
-  if (capability === "image") {
+  if (capability === "image" || capability === "tts") {
     if (prefer === "kk" && r.priceKk != null) return `${fmtPriceNum(r.priceKk)} KK/次`;
     if (prefer !== "kk" && r.pricePoints != null) return `${fmtPriceNum(r.pricePoints)} 豆/次`;
     if (r.pricePoints != null) return `${fmtPriceNum(r.pricePoints)} 豆/次`;
@@ -210,7 +210,7 @@ export function fmtImageChargeHint(
 /** 功能注释：下拉选项文案 */
 export function fmtRouteOptionLabel(r: PlatformAiRoute, capability: AiCapability): string {
   const maint = r.available === false ? "（维护中）" : "";
-  if (capability === "image") {
+  if (capability === "image" || capability === "tts") {
     const badge = fmtRoutePriceBadge(r, capability);
     return `${r.name} · ${badge}${maint}`;
   }

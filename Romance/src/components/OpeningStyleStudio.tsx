@@ -2,15 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { OpeningCopy } from "../mods/types";
 import { friendlyAIError } from "../lib/aiError";
 import { loadGlobal, saveGlobal } from "../lib/saveScope";
-import { loadAssets } from "../lib/freeStyle";
+import { loadAssets, uploadImage } from "../lib/freeStyle";
 import { SAMPLE_OPENING, extractHtml, openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
 import { readFunloomAuthToken } from "../lib/platformAvatarLibrary";
 import { completeViaPlatform, type PlatformWorldGenChatMsg } from "../lib/platformWorldGenAi";
+import { fmtRouteOptionLabel, fmtRoutePriceBadge, useAiRoutes } from "../lib/platformAiRoutes";
 import { asModArray } from "../lib/asModArray";
 import { sanitizeDescriptionHtml } from "../../../src/utils/gameDescriptionHtml";
+import { IconChevronDown, IconPlus } from "../lib/icons";
 import { BuiltInOpening } from "./Opening";
-import { AssetLibrary } from "./FreeStylePanel";
-import { AiModelBillingBadge, AssistantMsg, ChatThread, Composer, PlusMenu, Suggestions, UserMsg, ViewSwitch, WorkLine, type GenView } from "./CodexChat";
+import { AssistantMsg, ChatThread, Composer, MenuItem, MenuLabel, MenuSep, Pop, Suggestions, UserMsg, ViewSwitch, WorkLine, type GenView } from "./CodexChat";
+import { Modal } from "./ui";
 
 /* 模组编辑器 · 自定义开场页样式：对话式让 AI 生成整页 HTML，多轮微调；版本 / 撤销 / 粘贴代码 / 模拟流式预览。
  * 生效的只有 opening.page 一份；对话与历史版本存在本机（按模组 id），不进模组文件。
@@ -56,6 +58,208 @@ function fillPreview(text: string): string {
   return text.replace(/\{name\}/g, SAMPLE_OPENING.name).replace(/\{money\}/g, "5,000").replace(/\{\w+\}/g, "……");
 }
 
+/** 功能注释：底栏线路胶囊——Pop 菜单选线路，对齐对话底栏 LinePill 观感，避免原生 select 挤成灰条 */
+function OpeningRouteChip({ disabled }: { disabled?: boolean }) {
+  const { routes, current, select, loading } = useAiRoutes("text");
+  if (loading) {
+    return <span className="opening-route-chip opening-route-chip--mute">加载线路…</span>;
+  }
+  if (!routes.length) {
+    return (
+      <span className="opening-route-chip opening-route-chip--mute" title="后台未配置线路时走默认文案模型">
+        <span className="opening-route-chip__dot" aria-hidden />
+        平台文案
+      </span>
+    );
+  }
+  const label = current?.name || "选择线路";
+  const tip = current ? fmtRouteOptionLabel(current, "text") : "选择平台文案模型线路";
+  return (
+    <Pop
+      trigger={(open, toggle) => (
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={disabled}
+          title={tip}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          aria-label="平台文案模型线路"
+          className={`opening-route-chip ${open ? "opening-route-chip--open" : ""}`}
+        >
+          <span className={`opening-route-chip__dot ${current?.available === false ? "opening-route-chip__dot--warn" : ""}`} aria-hidden />
+          <span className="opening-route-chip__name">{label}</span>
+          {current ? <span className="opening-route-chip__meta">{fmtRoutePriceBadge(current, "text")}</span> : null}
+          <IconChevronDown width={12} height={12} className="opening-route-chip__chev" />
+        </button>
+      )}
+    >
+      {(close) => (
+        <>
+          <MenuLabel>文案线路 · 按量计费</MenuLabel>
+          {routes.map((r) => (
+            <MenuItem
+              key={r.id}
+              active={r.id === current?.id}
+              hint={fmtRoutePriceBadge(r, "text")}
+              onClick={() => {
+                if (r.available === false) return;
+                select(r.id);
+                close();
+              }}
+            >
+              {r.name}{r.available === false ? "（维护中）" : ""}
+            </MenuItem>
+          ))}
+        </>
+      )}
+    </Pop>
+  );
+}
+
+/** 功能注释：「＋」菜单：快捷风格 / 上传 / 粘贴代码 / 素材库图片 */
+function OpeningPlusMenu({
+  disabled,
+  page,
+  onPickStyle,
+  onPasteCode,
+  onPickAsset,
+  onUploadedImage,
+  onUploadedHtml,
+}: {
+  disabled?: boolean;
+  page?: string;
+  onPickStyle: (prompt: string) => void;
+  onPasteCode: () => void;
+  onPickAsset: () => void;
+  onUploadedImage: (url: string, name: string) => void;
+  onUploadedHtml: (html: string) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const onFile = async (file?: File | null) => {
+    if (!file) return;
+    try {
+      if (/^image\//i.test(file.type)) {
+        const { url } = await uploadImage(file);
+        onUploadedImage(url, file.name);
+        return;
+      }
+      if (/\.(html?|txt|css|js)$/i.test(file.name) || /text\/|javascript|json/i.test(file.type)) {
+        onUploadedHtml(await file.text());
+        return;
+      }
+      // 功能注释：其它文件当文本试读；失败再提示
+      onUploadedHtml(await file.text());
+    } catch (e) {
+      window.alert(`上传失败：${(e as Error).message || e}`);
+    }
+  };
+  return (
+    <>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*,.html,.htm,.txt,.css,.js,text/html,text/plain"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          void onFile(f);
+        }}
+      />
+      <Pop
+        trigger={(open, toggle) => (
+          <button
+            type="button"
+            onClick={toggle}
+            disabled={disabled}
+            aria-label="添加"
+            aria-expanded={open}
+            title="上传文件、粘贴代码或选用素材库图片"
+            className={`grid h-7 w-7 place-items-center rounded-full transition disabled:opacity-40 ${
+              open ? "bg-ink/[0.07] text-ink" : "text-ink-soft hover:bg-ink/[0.05] hover:text-ink"
+            }`}
+          >
+            <IconPlus width={16} height={16} />
+          </button>
+        )}
+      >
+        {(close) => (
+          <>
+            <MenuLabel>快捷风格</MenuLabel>
+            {PRESETS.map(([l, d]) => (
+              <MenuItem
+                key={l}
+                onClick={() => {
+                  onPickStyle(page ? `整体改成${d}` : d);
+                  close();
+                }}
+              >
+                {l}
+              </MenuItem>
+            ))}
+            <MenuSep />
+            <MenuLabel>附件</MenuLabel>
+            <MenuItem
+              onClick={() => {
+                close();
+                fileRef.current?.click();
+              }}
+            >
+              上传文件
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                close();
+                onPasteCode();
+              }}
+            >
+              粘贴代码
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                close();
+                onPickAsset();
+              }}
+            >
+              素材库图片
+            </MenuItem>
+          </>
+        )}
+      </Pop>
+    </>
+  );
+}
+
+function AssetPickModal({ onClose, onPick }: { onClose: () => void; onPick: (url: string, name: string) => void }) {
+  const assets = loadAssets().filter((a) => /^https?:\/\//.test(a.url));
+  return (
+    <Modal title="选用素材库图片" onClose={onClose} panelClassName="max-w-lg"
+      footer={<button type="button" className={btn} onClick={onClose}>取消</button>}>
+      {assets.length === 0 ? (
+        <p className="text-[12.5px] leading-relaxed text-ink-soft">
+          素材库里还没有可引用的网络图片。请先在设置里的「素材库与图床」上传或配置图床，再回来选用。
+        </p>
+      ) : (
+        <div className="grid max-h-[50dvh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
+          {assets.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              title={a.name}
+              onClick={() => onPick(a.url, a.name)}
+              className="group overflow-hidden rounded-lg border border-line bg-paper-2 text-left transition hover:border-jade"
+            >
+              <img src={a.url} alt="" className="aspect-square w-full object-cover" />
+              <span className="block truncate px-1.5 py-1 text-[10.5px] text-ink-soft group-hover:text-jade">{a.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
   value?: OpeningCopy; onPage: (page?: string) => void; modId: string; modName: string;
 }) {
@@ -72,7 +276,7 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
   const [chars, setChars] = useState(0);
   const [err, setErr] = useState("");
   const [paste, setPaste] = useState<string | null>(null);
-  const [assetsOpen, setAssetsOpen] = useState(false);
+  const [assetPickOpen, setAssetPickOpen] = useState(false);
   const [replay, setReplay] = useState(0);
   const abort = useRef<AbortController | null>(null);
   const [started, setStarted] = useState(0);
@@ -147,8 +351,6 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
   };
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  const status = busy ? `生成中 · ${chars ? `${(chars / 1000).toFixed(1)}k 字符` : "等待模型"}` : curIdx >= 0 ? `v${curIdx + 1} · 生效中` : page ? "自定义 · 生效中" : "未生成";
-
   const [view, setView] = useState<GenView>("preview");
   const replayOpening = () => {
     setStartedPage(null);
@@ -172,23 +374,10 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
     // 自定义页面初次加载和重播由 iframe 的 onLoad 处理。
   }, [value, page, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 功能注释：直接排在「开场剧情」下，不再套一层圆角卡片大框
+  // 功能注释：直接排在「开场剧情」下，不再套一层圆角卡片大框；右上角素材库入口已拿掉（「＋」可选图）；底栏保留缩小版线路胶囊
   return (
     <div className="space-y-3">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h4 className="text-[13.5px] font-black text-ink">自定义开场页样式</h4>
-          <AiModelBillingBadge mode="platform" />
-          {/* 功能注释：禁止 span.rounded-full.bg-paper——world-gen 开关规则会刷成近白底，暗色壳里字看不清 */}
-          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ring-1 ${page ? "bg-jade/15 text-coral ring-jade/35" : "bg-ink/10 text-ink-soft ring-line"}`}>{status}</span>
-        </div>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">
-          在「AI 对话」里描述版式与氛围、连续微调，到「实时预览」看效果和切换版本。要用真实图片 / 视频时先打开
-          <button type="button" onClick={() => setAssetsOpen((o) => !o)} className="mx-0.5 font-bold text-jade underline underline-offset-2">素材库</button>
-          上传，AI 会写入 CDN 地址。
-        </p>
-        {assetsOpen && <div className="mt-2 rounded-xl border border-line bg-paper-2 p-2.5"><AssetLibrary /></div>}
-      </div>
+      <h4 className="text-[13.5px] font-black text-ink">自定义开场页样式</h4>
 
       <ViewSwitch value={view} onChange={setView} />
 
@@ -207,7 +396,7 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
           <ChatThread className="h-[min(56dvh,34rem)]" tick={`${st.turns.length}:${busy}:${chars > 0}`}
             empty={!st.turns.length && !busy ? (loggedIn
               ? <Suggestions title="想要什么样的开场页？" hint="点一个风格起步，或直接描述版式、配色、字体与正文出现的方式。" items={PRESETS} onPick={(d) => setInput(page ? `整体改成${d}` : d)} />
-              : <p className="px-1 py-6 text-center text-[12px] text-ink-soft">请先登录平台账号（使用运营后台「文案配置」模型）；也可以到「实时预览」里直接粘贴 HTML。</p>) : undefined}>
+              : <p className="px-1 py-6 text-center text-[12px] text-ink-soft">请先登录平台账号（使用平台文案模型）；也可以到「实时预览」里直接粘贴 HTML。</p>) : undefined}>
             {st.turns.map((x, i) => x.role === "user" ? <UserMsg key={i} text={x.text} /> : (
               <AssistantMsg key={i} text={x.text} failed={x.failed}>
                 {x.ver && (
@@ -221,42 +410,46 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
             {busy && <WorkLine running label={chars ? `正在排版 · ${(chars / 1000).toFixed(1)}k 字符` : "正在思考"} start={started} />}
           </ChatThread>
           {err && <p role="alert" className="rounded-[var(--radius-ui-sm)] border border-danger/25 bg-danger/5 px-3 py-2 text-xs leading-relaxed text-danger">{err}</p>}
-          <Composer value={input} onChange={setInput} onSend={() => void send(input)} onStop={() => abort.current?.abort()} busy={busy} disabled={!loggedIn}
+          <Composer
+            className="opening-style-composer"
+            value={input}
+            onChange={setInput}
+            onSend={() => void send(input)}
+            onStop={() => abort.current?.abort()}
+            busy={busy}
+            disabled={!loggedIn}
             placeholder={page ? "继续微调：如「标题再大一点」「正文改成竖排」「按钮换成朱砂印章」…" : "描述开场页风格；生成后可多轮连续微调…"}
-            tools={<>
-              <PlusMenu title="快捷风格" items={PRESETS.map(([l, d]) => [l, page ? `整体改成${d}` : d] as [string, string])} onPick={setInput} disabled={busy} />
-              <span className="min-w-0 truncate text-[10.5px] text-ink-soft" title="与管理面板「文案配置」同一套模型">平台文案模型</span>
-            </>} />
-          <p className="px-1 text-[10.5px] text-ink-soft/80">Enter 发送 · Shift + Enter 换行 · 对话与历史版本只存在本机 · 模型走平台文案配置</p>
+            tools={
+              <>
+                <OpeningPlusMenu
+                  disabled={busy || !loggedIn}
+                  page={page}
+                  onPickStyle={setInput}
+                  onPasteCode={() => setPaste(page ?? "")}
+                  onPickAsset={() => setAssetPickOpen(true)}
+                  onUploadedImage={(url, name) => {
+                    setInput((prev) => {
+                      const tip = `请把素材库图片「${name}」用作开场页视觉元素：${url}`;
+                      return prev.trim() ? `${prev.trim()}\n${tip}` : tip;
+                    });
+                  }}
+                  onUploadedHtml={(html) => setPaste(html)}
+                />
+                <OpeningRouteChip disabled={busy || !loggedIn} />
+              </>
+            }
+          />
+          <p className="px-1 text-[10.5px] text-ink-soft/80">Enter 发送 · Shift + Enter 换行 · 可上传文件 / 粘贴代码 / 选用素材库图片</p>
         </div>
       ) : (
-        /* —— 预览：只看效果 + 版本管理 —— */
+        /* —— 预览：只看效果；粘贴代码走弹窗 —— */
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] font-bold text-ink">开场页预览</span>
             <span className="flex-1" />
             <button type="button" className={btn} disabled={!page || busy} onClick={undo} title={curIdx > 0 ? `回到 v${curIdx}` : "回到内置排版"}>撤销</button>
-            <select value={page ? String(curIdx) : "none"} disabled={busy || (!st.versions.length && !page)} aria-label="版本"
-              onChange={(e) => { const v = e.target.value; if (v === "none") apply(undefined); else if (st.versions[Number(v)]) apply(st.versions[Number(v)].html); }}
-              className="max-w-36 rounded-full border border-line bg-paper px-2 py-1 text-[11.5px] font-semibold text-ink focus:border-jade focus:outline-none disabled:opacity-40">
-              <option value="none">版本 · 内置排版</option>
-              {page && curIdx < 0 && <option value="-1">当前（未存档）</option>}
-              {st.versions.map((v, i) => <option key={i} value={i}>v{i + 1} · {v.note.slice(0, 14)}</option>)}
-            </select>
-            <button type="button" className={btn} disabled={busy} onClick={() => setPaste(paste === null ? page ?? "" : null)}>{paste === null ? "粘贴代码" : "收起"}</button>
+            <button type="button" className={btn} disabled={busy} onClick={() => setPaste(page ?? "")}>粘贴代码</button>
           </div>
-          {paste !== null && (
-            <div className="space-y-1.5">
-              <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={8} spellCheck={false}
-                placeholder={"<!doctype html>\n<html>…\n<script>\n  addEventListener(\"opening\", e => render(e.detail))\n</script>"}
-                className="w-full rounded-xl border border-line bg-paper-2 px-2.5 py-2 font-mono text-[11px] text-ink focus:border-jade focus:outline-none" />
-              <div className="flex items-center gap-1.5">
-                <span className="min-w-0 flex-1 text-[10.5px] leading-snug text-ink-soft">监听 <code className="font-mono">opening</code> 事件取序章数据，按钮调 <code className="font-mono">startGame()</code>。</span>
-                <button type="button" className={btn} onClick={() => setPaste(null)}>取消</button>
-                <button type="button" className={btn} disabled={!paste.trim() || paste === page} onClick={() => { addVersion(paste.trim(), "手动粘贴"); setPaste(null); }}>应用为新版本</button>
-              </div>
-            </div>
-          )}
           {page ? (
             <div className="relative overflow-hidden rounded-[14px] border border-line bg-black shadow-inner">
               <iframe key={`${replay}:${curIdx}`} ref={frame} title="开场页预览" sandbox="allow-scripts" srcDoc={openingSrcDoc(page)} onLoad={() => { setStartedPage(null); simulate(); }}
@@ -273,6 +466,40 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
           {busy && <p className="text-[11.5px] text-ink-soft"><span className="animate-pulse">▍</span> AI 正在生成新版本，完成后自动刷新预览</p>}
           <p className="text-[10.5px] leading-relaxed text-ink-soft">{page ? "自定义排版支持重播逐段展示。" : "内置排版实时显示已填写的内容。"} 含主角名等占位符时，预览使用示例值。</p>
         </div>
+      )}
+
+      {/* 功能注释：粘贴 / 素材选用弹窗挂在根上，对话与预览共用 */}
+      {paste !== null && (
+        <Modal title="粘贴开场页代码" onClose={() => setPaste(null)} panelClassName="max-w-2xl"
+          footer={
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button type="button" className={btn} onClick={() => setPaste(null)}>取消</button>
+              <button type="button" className={btn} disabled={!paste.trim() || paste === page}
+                onClick={() => { addVersion(paste.trim(), "手动粘贴"); setPaste(null); setView("preview"); }}>
+                应用为新版本
+              </button>
+            </div>
+          }>
+          <p className="mb-2 text-[11.5px] leading-relaxed text-ink-soft">
+            粘贴完整 HTML。监听 <code className="font-mono">opening</code> 事件取序章数据，开始按钮调 <code className="font-mono">startGame()</code>。
+          </p>
+          <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={14} spellCheck={false}
+            placeholder={"<!doctype html>\n<html>…\n<script>\n  addEventListener(\"opening\", e => render(e.detail))\n</script>"}
+            className="w-full rounded-xl border border-line bg-paper-2 px-2.5 py-2 font-mono text-[11px] text-ink focus:border-jade focus:outline-none" />
+        </Modal>
+      )}
+      {assetPickOpen && (
+        <AssetPickModal
+          onClose={() => setAssetPickOpen(false)}
+          onPick={(url, name) => {
+            setAssetPickOpen(false);
+            setView("chat");
+            setInput((prev) => {
+              const tip = `请把素材库图片「${name}」用作开场页视觉元素：${url}`;
+              return prev.trim() ? `${prev.trim()}\n${tip}` : tip;
+            });
+          }}
+        />
       )}
     </div>
   );

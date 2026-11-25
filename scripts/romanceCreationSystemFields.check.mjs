@@ -65,7 +65,7 @@ test("字段编辑器_系统四项不可删除且不预置旧内置标签", () =
   assert.match(editor, /玩家必填/);
   assert.match(editor, /上移/);
   assert.match(editor, /下移/);
-  assert.match(editor, /男 \/ 女不可删除/);
+  assert.match(editor, /男 \/ 女不可删/);
   // 功能注释：统一添加类型为文本/单选/日期；旧 textarea/select/number 仅兼容已有字段
   for (const type of ["text", "radio", "date"]) assert.match(editor, new RegExp(`"${type}"`));
   assert.match(editor, /＋ 添加</);
@@ -88,7 +88,7 @@ test("玩家建角页_只渲染系统四项和作者字段且必填会阻止继�
   assert.match(runtime, /const systemFieldsComplete =/);
   assert.match(runtime, /const customFieldsComplete = CUSTOM\.every/);
   assert.match(runtime, /disabled=\{step\.k === "who" && !whoComplete\}/);
-  assert.match(runtime, /who: <div className="space-y-2">\{stepWho\}<\/div>/);
+  assert.match(runtime, /who: <div className="space-y-1\.5">\{stepWho\}<\/div>/);
   assert.match(runtime, /\{stepCustom\}/);
   assert.doesNotMatch(runtime, /stepTalent|stepFamily/);
   assert.doesNotMatch(runtime, /shown\(/);
@@ -106,4 +106,30 @@ test("年龄和生日预设保留有效值", () => {
   assert.equal(systemFields.sanitizeCreationBuiltin({
     age: { value: "0" }, birthday: { value: "2-30" },
   }), undefined);
+});
+
+test("系统四项均可锁定_年龄生日有预设时可保留locked", () => {
+  assert.deepEqual(systemFields.sanitizeCreationBuiltin({
+    age: { value: "18", locked: true },
+    birthday: { value: "3-15", locked: true },
+    name: { value: "林川", locked: true },
+  }), {
+    age: { value: "18", locked: true },
+    birthday: { value: "3-15", locked: true },
+    name: { value: "林川", locked: true },
+  });
+  // 无有效值时锁定丢弃
+  assert.equal(systemFields.sanitizeCreationBuiltin({ age: { locked: true } }), undefined);
+});
+
+test("字段编辑器_系统四项可锁定且预设生日仅月日", () => {
+  assert.match(editor, /锁定/);
+  assert.match(editor, /parseBirthdayPreset/);
+  assert.match(editor, /预设生日 · 月/);
+  assert.match(editor, /预设生日 · 日/);
+  assert.match(editor, /生日只要月日，不用年份/);
+  assert.doesNotMatch(editor, /type="date"/);
+  assert.match(editor, /锁定为默认值/);
+  assert.match(runtime, /ageFixed/);
+  assert.match(runtime, /birthdayFixed/);
 });

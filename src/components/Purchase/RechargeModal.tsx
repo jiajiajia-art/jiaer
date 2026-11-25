@@ -15,6 +15,7 @@ import type { DefaultPayMethod } from '../../lib/geoRegion';
 import { useAlipayCheckout } from '../../hooks/useAlipayCheckout';
 import AlipayCheckoutPanel from './AlipayCheckoutPanel';
 import RechargeSuccessReceipt from './RechargeSuccessReceipt';
+import CurrencyIcon from '../CurrencyIcon';
 import { createDiamondReceipt, createMembershipReceipt, saveRechargeReceiptToStorage } from '../../lib/rechargeReceipt';
 import type { RechargeReceipt } from '../../lib/rechargeReceipt';
 import {
@@ -775,6 +776,8 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                             >
                                 {isFirst && <span className={styles.tileRibbon}>首充</span>}
                                 <span className={styles.tileCoins}>
+                                    {/* 功能注释：档位数量前挂 KK 币图标，与资产/兑换页同一套 CurrencyIcon */}
+                                    <CurrencyIcon currency="diamonds" className={styles.tileCoinIcon} draggable={false} alt="" aria-hidden="true" />
                                     <b>{plan.baseDiamonds} KK币</b>
                                 </span>
                                 {/* 首充 / 非首充共用同一标签位，卡片高度一致 */}
@@ -832,6 +835,10 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                     {MEMBERSHIP_PLANS.map((plan, index) => {
                         const active = selectedPlanIndex === index;
                         const recommend = plan.planId === 'month_v2';
+                        const payLabel = fmt(toPayPrice(plan.price));
+                        const currencyMatch = payLabel.match(/^([^\d]*)([\d.,]+)$/);
+                        const priceCurrency = currencyMatch?.[1] || '';
+                        const priceValue = currencyMatch?.[2] || payLabel;
                         return (
                             <button
                                 key={plan.planId}
@@ -843,10 +850,14 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
                                 {recommend ? <span className={styles.planRecommendBadge}>推荐</span> : null}
                                 <span className={styles.planItemName}>{plan.name}</span>
                                 <span className={styles.planItemPrice}>
-                                    {fmt(toPayPrice(plan.price))}
+                                    {priceCurrency ? <small className={styles.planPriceCurrency}>{priceCurrency}</small> : null}
+                                    <b>{priceValue}</b>
                                 </span>
                                 <span className={styles.planRewardSummary}>
-                                    {plan.durationLabel} · {plan.totalReward.toLocaleString()} KK币
+                                    <span>{plan.durationLabel}</span>
+                                    <span className={styles.planRewardDot} aria-hidden="true" />
+                                    <CurrencyIcon currency="diamonds" className={styles.planCoinIcon} draggable={false} alt="" aria-hidden="true" />
+                                    <span>{plan.totalReward.toLocaleString()} KK币</span>
                                 </span>
                                 <span className={styles.planDailyHint}>
                                     每日约 {plan.dailyReward} 币
@@ -860,13 +871,14 @@ const RechargeModal: React.FC<RechargeModalProps> = ({
             <div className={styles.membershipPerksCard}>
                 <p className={styles.membershipPerksTitle}>开通即享</p>
                 <div className={styles.membershipPerkStrip} aria-label="会员权益">
-                    <span>
+                    <span className={styles.membershipPerkChip}>
+                        <CurrencyIcon currency="diamonds" className={styles.perkCoinIcon} draggable={false} alt="" aria-hidden="true" />
                         {selectedMembershipPlan
                             ? `每日 ${selectedMembershipPlan.dailyReward} 币`
                             : '每日领币'}
                     </span>
-                    <span>AI 文游 85 折</span>
-                    <span>同档顺延</span>
+                    <span className={styles.membershipPerkChip}>AI 文游 85 折</span>
+                    <span className={styles.membershipPerkChip}>同档顺延</span>
                 </div>
                 <p className={styles.membershipFootNote}>
                     需每日签到领取；周卡/月卡可同时持有，未签到可补签后领取。

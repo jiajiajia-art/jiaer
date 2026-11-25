@@ -72,7 +72,7 @@ export default function PlayerPlayBootstrap({
       // 功能注释：清单没写题材时，用平台作品题材补上（通讯换皮 / 玩法适用题材）；只补缺，失败不阻断进局
       let playMod = mod;
       const hint = readWorldThemeHint(mod);
-      if (hint.themeTagId == null || !hint.themeLabel) {
+      if (!hint.themeTagIds.length || !hint.themeLabel) {
         const theme = await fetchPlatformGameTheme(fileId);
         if (cancelled) return;
         playMod = applyPlatformThemeToMod(mod, theme);

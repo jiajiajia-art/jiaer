@@ -1,5 +1,5 @@
 /**
- * ①基础页 IA：三块头像合并为「头像」；建角 → 人物线路 → 地点。
+ * ①基础页 IA：三块头像合并为「头像」；建角 → 地点（建角下不再挂人物线路）。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -27,7 +27,8 @@ test('基础页_头像合并单块_建角在地点之上', () => {
   const createAt = panel.indexOf('title="建角"');
   
   const locAt = panel.indexOf('title="地点"');
-  assert.ok(timeAt >= 0 && avatarAt > timeAt && createAt > avatarAt && locAt > createAt, '顺序：时间与推进→头像→建角→人物线路→地点');
+  assert.ok(timeAt >= 0 && avatarAt > timeAt && createAt > avatarAt && locAt > createAt, '顺序：时间与推进→头像→建角→地点');
+  assert.doesNotMatch(panel, /ModPathsEditor/);
 
   // 功能注释：私库/公库/分类同在一块里配，禁止拆成三个 Section 级大标题；创作者不看变量名长说明
   assert.match(pools, /单块/);

@@ -55,7 +55,9 @@ test('ModEditorPanel_建角统一字段编辑器且不再展示人物线路', ()
   const createSec = panel.slice(jian, loc);
   assert.match(createSec, /ModCreationFieldsEditor/);
   assert.doesNotMatch(panel, /title="人物线路"/);
+  assert.doesNotMatch(createSec, /ModPathsEditor/);
   assert.doesNotMatch(createSec, /ModAttrsEditor/);
+  assert.doesNotMatch(createSec, /人物线路/);
 });
 
 test('CharacterCreate_开局不预填DEFAULT_ATTRS_只渲染系统四项与自定义字段', () => {

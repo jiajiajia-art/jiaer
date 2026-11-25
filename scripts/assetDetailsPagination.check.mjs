@@ -26,3 +26,11 @@ test('PointsDetails and DiamondsDetails read totalPages from API', () => {
   assert.doesNotMatch(points, /setTotalPages\(1\);\s*setPage\(nextPage\)/);
   assert.doesNotMatch(diamonds, /setTotalPages\(1\);\s*setPage\(nextPage\)/);
 });
+
+test('AssetDetails dedupes load-failed toast and invalidates in-flight on cleanup', () => {
+  const src = readFileSync(join(root, 'src/page/AssetDetails.tsx'), 'utf8');
+  const zh = JSON.parse(readFileSync(join(root, 'src/i18n/locales/zh.json'), 'utf8'));
+  assert.match(src, /id:\s*'asset-details-activities'/);
+  assert.match(src, /requestIdRef\.current \+= 1/);
+  assert.equal(zh.assetDetails.loadFailed, '获取明细失败');
+});

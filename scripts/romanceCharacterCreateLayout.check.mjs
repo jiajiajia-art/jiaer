@@ -1,5 +1,5 @@
 /**
- * 建角人设向导：姓名风格条上移；双骰子；属性整组重掷；卡片间距收紧；弹窗 85vw×85dvh
+ * 建角人设向导：姓名风格条上移；双骰子；属性整组重掷；卡片间距收紧；居中弹窗 85vw×85dvh
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -50,7 +50,8 @@ test('CharacterCreate_重掷用IconDiceDuo且属性标题可整组重掷', () =>
 });
 
 test('CharacterCreate_基本信息与属性间距收紧', () => {
-  assert.match(create, /who: <div className="space-y-2"/);
+  // 功能注释：人设页字段多，间距收成 space-y-1.5，禁止再回到宽松的 space-y-3
+  assert.match(create, /who: <div className="space-y-1\.5"/);
   assert.doesNotMatch(create, /who: <div className="space-y-3"/);
 });
 
@@ -63,14 +64,30 @@ test('CharacterCreate_底栏走Modal.footer禁止sticky盖住属性', () => {
   assert.match(ui, /panelClassName\?: string/);
 });
 
+test('CharacterCreate_世界规则在开局第二页且标题去掉自设', () => {
+  // 功能注释：世界规则放开局第二页，不再单独挂「世界规则」大标题；禁止「自设」与独立步骤条
+  assert.match(create, /WorldRuleCards/);
+  assert.match(create, /setWorldRules/);
+  assert.doesNotMatch(create, /title="世界规则"/);
+  assert.match(create, /stepRules/);
+  assert.match(create, /\{ k: "setup", label: "开局" \}/);
+  assert.match(create, /setup: <div className="space-y-3">\{needSigning && stepSign\}\{stepFactions\}\{stepEndless\}\{stepRules\}<\/div>/);
+  assert.match(create, /who: <div className="space-y-1\.5">\{stepWho\}<\/div>/);
+  assert.match(create, /\$\{formTitle\} · \$\{step\.label\}/);
+  assert.match(create, /replace\(\/\\s\*·\\s\*自设\\s\*\$\/u/);
+  assert.doesNotMatch(create, /aria-current=\{on \? "step"/);
+  assert.doesNotMatch(create, /建角不再让玩家选/);
+});
+
 test('uiDialogCreate_宽85vw高度随内容最高85dvh', () => {
   const box = rule('.ui-dialog.ui-dialog-create');
   assert.match(box, /width:\s*85vw/);
   assert.match(box, /max-width:\s*85vw/);
-  // 建角框高度随内容，最高 85dvh；body 不 flex-grow
   assert.match(box, /(?<![\w-])height:\s*auto/);
   assert.match(box, /max-height:\s*85vh/);
   assert.match(box, /max-height:\s*85dvh/);
+  assert.doesNotMatch(css, /\.ui-overlay:has\(> \.ui-dialog-create\)/);
   const body = rule('.ui-dialog.ui-dialog-create > .ui-dialog-body');
   assert.match(body, /flex:\s*0 1 auto/);
+  assert.match(css, /--create-pad-x:/);
 });

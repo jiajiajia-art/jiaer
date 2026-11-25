@@ -11,7 +11,7 @@ try {
   await page.getByText("下一步 · 开局").click(); await page.waitForTimeout(1500);
   const step2 = await body();
   ok("建角：无「跟随世界观」，三种人称", !step2.includes("跟随世界观") && step2.includes("第一人称") && step2.includes("第三人称"));
-  ok("建角：世界规则卡已移除", !step2.includes("世界规则"));
+  ok("建角：开局可选世界规则（含生育制度）", step2.includes("恋爱模式") && step2.includes("生育制度"));
   await page.getByRole("radio", { name: "第二人称" }).click();
   await page.getByRole("button", { name: "开始", exact: true }).click();
   await page.waitForTimeout(9000);
@@ -76,20 +76,13 @@ try {
     t = await body();
     ok("关闭明细后仍在游戏内（存档未丢）", t.includes("第2回合") && !(await page.locator('[role="dialog"][aria-label="消耗明细"]').count()));
   }
-  // 刷新恢复
+  // 刷新恢复：建角页已去掉「读取存档」，依赖自动存档回局或仍停在建角
   await page.waitForTimeout(3000);
   await page.reload({ timeout: 60000 }); await page.waitForTimeout(9000);
+  t = await body();
   const loadBtn = page.getByRole("button", { name: "读取存档" });
-  ok("刷新后建角页出现「读取存档」", (await loadBtn.count()) > 0);
-  if (await loadBtn.count()) {
-    await loadBtn.first().click(); await page.waitForTimeout(2000);
-    await page.screenshot({ path: "/tmp/e2e-r_saves.png" });
-    const slotTexts = (await page.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).filter(Boolean);
-    const slot = page.getByRole("button", { name: "读取", exact: true }).first();
-    if (await slot.count()) { await slot.click(); await page.waitForTimeout(6000); }
-    t = await body();
-    ok("读取存档后回到游戏内进度", t.includes("第2回合"), slotTexts.slice(0, 6).join(" / "));
-  }
+  ok("建角页不再出现「读取存档」", (await loadBtn.count()) === 0);
+  ok("刷新后仍可见进度或回到建角", t.includes("第2回合") || t.includes("人设") || t.includes("下一步"), t.slice(0, 120));
 } catch (e) { R.push("ERROR " + e.message.slice(0, 300)); await page.screenshot({ path: "/tmp/e2e-r_err.png" }); }
 ok("全程无未捕获脚本错误", !errors.length, errors.join(" | "));
 console.log(R.join("\n"));

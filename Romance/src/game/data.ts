@@ -662,69 +662,69 @@ export type WorldRuleDim = { id: string; label: string; hint: string; def: strin
 
 export const WORLD_RULE_DIMS: WorldRuleDim[] = [
   {
-    id: "love", label: "恋爱模式", hint: "谈恋爱时能否同时交往多人", def: "loyal",
+    id: "love", label: "恋爱模式", hint: "能否同时交往多人", def: "loyal",
     options: [
-      { id: "loyal", label: "专一", desc: "一次只谈一段恋爱" },
-      { id: "player", label: "海王", desc: "可同时与多人交往，但恋人之间会吃醋" },
+      { id: "loyal", label: "专一", desc: "同时只能有一位恋人；再表白会被拒" },
+      { id: "player", label: "海王", desc: "可同时多人交往；新恋情时旧恋人会吃醋" },
     ],
   },
   {
-    id: "marriage", label: "婚姻制度", hint: "恋人之间能否、能与几人缔结夫妻（需举办婚礼）", def: "mono",
+    id: "marriage", label: "婚姻制度", hint: "能否成婚、能与几人成婚", def: "mono",
     options: [
-      { id: "mono", label: "一夫一妻", desc: "只能与一位恋人缔结婚约" },
-      { id: "poly_wife", label: "一夫多妻", desc: "男性可与多位恋人成婚" },
-      { id: "poly_husband", label: "一妻多夫", desc: "女性可与多位恋人成婚" },
-      { id: "free", label: "自由伴侣", desc: "没有婚姻制度，无法举办婚礼" },
+      { id: "mono", label: "一夫一妻", desc: "好感≥80 可办婚礼；只能有一位配偶" },
+      { id: "poly_wife", label: "一夫多妻", desc: "男性可多娶；好感≥80 可办婚礼" },
+      { id: "poly_husband", label: "一妻多夫", desc: "女性可多嫁；好感≥80 可办婚礼" },
+      { id: "free", label: "自由伴侣", desc: "没有婚礼，不能结为夫妻" },
     ],
   },
   {
-    id: "samesex", label: "同性婚恋", hint: "同性之间能否确认交往、缔结婚姻", def: "allow",
+    id: "samesex", label: "同性婚恋", hint: "被发现暧昧时，旁人会不会起疑", def: "allow",
     options: [
-      { id: "allow", label: "允许", desc: "同性恋人可交往，也可举办婚礼" },
-      { id: "forbid", label: "禁止", desc: "社会不认可同性关系，无法确认交往或成婚" },
+      { id: "allow", label: "社会接纳", desc: "公开暧昧也很少有人说闲话" },
+      { id: "forbid", label: "世俗偏见", desc: "仍可恋爱成婚；被发现会有人疑惑、说闲话" },
     ],
   },
   {
-    id: "divorce", label: "离婚权限", hint: "婚姻能否解除、需要谁同意", def: "mutual",
+    id: "divorce", label: "离婚权限", hint: "婚姻能否解除、谁说了算", def: "mutual",
     options: [
-      { id: "mutual", label: "双方同意", desc: "需配偶也愿意分开（好感 ≤ 40）" },
-      { id: "unilateral", label: "单方可离", desc: "任一方提出即可离婚，但伤感情" },
-      { id: "forbid", label: "禁止离异", desc: "婚姻一经缔结不可解除" },
+      { id: "mutual", label: "双方同意", desc: "对方好感≤40 才肯分开" },
+      { id: "unilateral", label: "单方可离", desc: "一方提出即可离，但伤感情" },
+      { id: "forbid", label: "禁止离异", desc: "结了就不能离" },
     ],
   },
   {
-    id: "inherit", label: "子嗣继承权", hint: "子女如何分配家产与名望", def: "equal",
+    id: "inherit", label: "子嗣继承权", hint: "子女如何分家产与名望", def: "equal",
     options: [
-      { id: "equal", label: "均分继承", desc: "婚生子女均分，非婚生子女得半份" },
-      { id: "eldest", label: "长子优先", desc: "最年长的婚生儿子继承全部，无子则长女" },
-      { id: "legit", label: "仅婚生继承", desc: "只有婚内所生的子女有继承权" },
-      { id: "any", label: "私生同等", desc: "无论婚生与否，所有子女均分" },
+      { id: "equal", label: "均分继承", desc: "婚生均分，非婚生得半份" },
+      { id: "eldest", label: "长子优先", desc: "最年长婚生子继承全部，无子则长女" },
+      { id: "legit", label: "仅婚生继承", desc: "只有婚内所生子女有继承权" },
+      { id: "any", label: "私生同等", desc: "不论婚生与否，子女均分" },
     ],
   },
   {
-    id: "surname", label: "冠姓权", hint: "子女随谁的姓氏", def: "father",
+    id: "surname", label: "冠姓权", hint: "子女随谁的姓", def: "father",
     options: [
-      { id: "father", label: "随父姓", desc: "子女默认承袭父姓" },
-      { id: "mother", label: "随母姓", desc: "子女默认承袭母姓" },
-      { id: "either", label: "父母皆可", desc: "由双方协商决定" },
-      { id: "new", label: "另立新姓", desc: "可创立全新姓氏" },
+      { id: "father", label: "随父姓", desc: "子女默认跟父姓" },
+      { id: "mother", label: "随母姓", desc: "子女默认跟母姓" },
+      { id: "either", label: "父母皆可", desc: "出生时由双方商量" },
+      { id: "new", label: "另立新姓", desc: "可为孩子另起姓氏" },
     ],
   },
   {
-    id: "birth", label: "生育制度", hint: "谁能怀胎生子（十月怀胎，第十一个月分娩）", def: "female",
+    id: "birth", label: "生育制度", hint: "谁能怀胎生子", def: "female",
     options: [
-      { id: "female", label: "女子生育", desc: "现实默认：仅女性可怀孕" },
-      { id: "male", label: "男子生育", desc: "男性怀胎生子，女性不孕" },
-      { id: "both", label: "男女皆可", desc: "无论男女，亲密后皆可能受孕" },
+      { id: "female", label: "女子生育", desc: "仅女性可怀孕（约十月）" },
+      { id: "male", label: "男子生育", desc: "男性可怀孕，女性不孕" },
+      { id: "both", label: "男女皆可", desc: "双方都可能因亲密受孕" },
     ],
   },
   {
-    id: "order", label: "社会秩序", hint: "两性在社会中的地位格局", def: "standard",
+    id: "order", label: "社会秩序", hint: "两性在社会里的地位", def: "standard",
     options: [
       { id: "standard", label: "标准规范", desc: "贴近现实的两性格局" },
-      { id: "matriarchy", label: "女尊社会", desc: "女性主导社会与话语权" },
-      { id: "patriarchy", label: "男尊社会", desc: "男性主导社会与话语权" },
-      { id: "egalitarian", label: "绝对平权", desc: "彻底的性别平等" },
+      { id: "matriarchy", label: "女尊社会", desc: "女性更有话语权与资源" },
+      { id: "patriarchy", label: "男尊社会", desc: "男性更有话语权与资源" },
+      { id: "egalitarian", label: "绝对平权", desc: "性别不影响地位与机会" },
     ],
   },
 ];
@@ -892,6 +892,11 @@ export type CreationPath = {
   lockConds?: import("../lib/pathDeps").PathLockCond[];
   /** 功能注释：自建预设主角（不从已有人物里选时填写）；与 hero 二选一，hero 优先 */
   heroCustom?: { name: string; age?: number; gender?: string; bio?: string; avatar?: string };
+  /**
+   * 功能注释：本线路主角个人描述（开局写入 player.description，档案「个人描述」展示，AI 可读）。
+   * 有预设主角时优先用人物 bio / heroCustom.bio；玩家自建主角时用本字段。支持 {name} 占位。
+   */
+  heroDesc?: string;
 };
 /* 人物线路的开局人际：选这条路径开局时，对指定固定人物直接设定 */
 export type PathNpc = {
@@ -900,6 +905,8 @@ export type PathNpc = {
   rel?: number; // 初始好感（0~100，直接设为该值）
   romantic?: number; // 初始爱慕
   met?: boolean; // 开局即已相识
+  /** 功能注释：开局关系绑定——dating=已确认恋爱；spouse=已结为夫妻（写入 spouses） */
+  bond?: "dating" | "spouse";
 };
 /* 路径弹窗里可对玩家隐藏的内容块 */
 export type PathCardPart = "about" | "choose" | "fixed" | "perks" | "npcs" | "soon";
@@ -919,7 +926,7 @@ export type CreationField = {
   desc?: string; // 给 AI 的说明
   optFx?: Record<string, OptFx>; // 下拉选项 → 开局效果（选中哪项就结算哪项）
 };
-/* 建角选项的开局效果：数值增减、写入档案的文本、NPC 初始好感、改开局日期 */
+/* 建角选项的开局效果：数值增减、写入档案的文本、NPC 初始好感、改开局日期、开局恋爱/配偶绑定 */
 export type OptFx = {
   stats?: Partial<Record<StatKey, number>>; // 八维 / 能力 ±
   metrics?: Partial<Record<"money" | "fame" | "reputation" | "stress" | "looks", number>>; // 资金 / 名气 / 口碑 / 压力 / 容貌 ±（容貌为永久加成）
@@ -927,6 +934,10 @@ export type OptFx = {
   rel?: Record<string, number>; // NPC 对主角的初始好感 ±
   note?: string; // 写进角色档案的一句设定（AI 可读），如「自幼随外婆长大」
   startDate?: string; // 改开局日期「YYYY.MM.DD」（如「穿越到 2008 年」）
+  /** 功能注释：开局即与该固定人物结为夫妻（写入 sim.spouses） */
+  spouse?: string;
+  /** 功能注释：开局即与该固定人物确认恋爱（写入 dating / partners） */
+  dating?: string;
 };
 /* 旧模组兼容：选项没配 fx、但用旧写法填过数值（stats / money / fame / reputation / stress）时，自动转成等价 fx。
    引擎默认选项已不含数值，所以这里只会转换模组作者自己写的数值。looksBonus 转为容貌永久加成。 */
@@ -955,7 +966,7 @@ export type CreationCopy = {
   /* 文案均支持占位符（见 game/creationText.ts）：{world} {path} {city} {year} {season} {date} {school} {openPaths} {lock} */
   pathTitle?: string; // 「人物线路选择」
   pathIntro?: string; // 路径页引导语
-  formTitle?: string; // 自设页标题（缺省「{path} · 自设」，无路径时「{world} · 自设」）
+  formTitle?: string; // 建角页标题底文（缺省「{path}」/「{world}」；界面再拼当前步「人设/开局」，旧稿「· 自设」会剥掉）
   formIntro?: string; // 自设页引导语（路径可单独覆盖）
   identityLabel?: string; // 「出道身份」
   identityOpts?: string[]; // 身份登记可选值（缺省=自由输入）
@@ -976,6 +987,10 @@ export type CreationCopy = {
   seedDescription?: string; // 随机人物描述（占位 {name}）
   startFactions?: StartFaction[]; // 开局可勾选加入的势力（创作者自设）：开局时全部装入存档的阵营，勾选的给初始声望
   factionPickMax?: number; // 最多可勾选几个（缺省 = 不限）
+  /** 功能注释：建角绑定开局配偶（固定人物 id）；开局写入 sim.spouses，成亲页直接显示已结为夫妻 */
+  startSpouse?: string;
+  /** 功能注释：建角绑定开局恋人（固定人物 id）；开局确认恋爱，不自动成婚 */
+  startDating?: string;
 };
 export type StartFaction = { id: string; name: string; desc?: string; tags?: string[]; rep?: number /* 加入后的初始声望，缺省 20 */; rooms?: string[] /* 势力范围：控制的地点 id；选上级地点即包含其下所有子地点 */ };
 export const RAW_CREATION: CreationCopy = {
@@ -1064,7 +1079,7 @@ export const RAW_CREATION: CreationCopy = {
 };
 const PATH_LOCK_KEY = "star_path_locks_v1";
 /* 游戏内编辑器对线路的本地覆盖；hero / room / memory / event 存 "" 表示清空作者设定 */
-export type PathLockOverride = { open?: boolean; lockTag?: string; lockHint?: string; lockConds?: import("../lib/pathDeps").PathLockCond[]; hero?: string; room?: string; memory?: string; event?: string; eventId?: string;
+export type PathLockOverride = { open?: boolean; lockTag?: string; lockHint?: string; lockConds?: import("../lib/pathDeps").PathLockCond[]; hero?: string; room?: string; memory?: string; event?: string; eventId?: string; heroDesc?: string;
   name?: string; blurb?: string; perksLabel?: string; fx?: import("./routeFx").RouteFx; perks?: string; // 线路管理面板里改写的名称 / 简介 / 开局数值（结构化 JSON；perks 只是由 fx 渲染出的预览）
 };
 export function loadPathLocks(): Record<string, PathLockOverride> {
@@ -1103,7 +1118,7 @@ export const creationCopy = (base: CreationCopy = slot<CreationCopy>("creation",
         ...(ov.name?.trim() ? { name: ov.name } : {}),
         ...(ov.blurb !== undefined ? { blurb: ov.blurb } : {}),
         ...("fx" in ov ? { fx: ov.fx, perks: ov.perks ?? "" } : {}),
-        ...Object.fromEntries((["hero", "room", "memory", "event", "eventId", "perksLabel"] as const).filter((k) => ov[k] !== undefined).map((k) => [k, ov[k] || undefined])),
+        ...Object.fromEntries((["hero", "room", "memory", "event", "eventId", "perksLabel", "heroDesc"] as const).filter((k) => ov[k] !== undefined).map((k) => [k, ov[k] || undefined])),
       };
     }),
   };
@@ -1189,16 +1204,16 @@ export const RAW_MEALS: MealPlan[] = [
   { id: "dine", name: "下馆子", desc: "约上朋友吃顿好的，心情大好", cost: 6000, stress: -6 },
   { id: "chef", name: "营养师私厨", desc: "专人配餐，体能气色双双在线", cost: 12000, stress: -2, gain: { tineng: 3 }, styling: 3, reqs: [{ metric: "fame", min: 150 }] },
 ];
-/* 孕育参数（模组槽 pregnancy；孕育包提供，全部可选，缺省=引擎默认） */
+/* 功能注释：旧档可能仍带 pregnancy 槽；运行时已改用引擎写死参数，不再读取本槽 */
 export type PregnancySlot = {
-  gestationDays?: number; // 孕期天数（默认 300 = 怀胎十月）
-  baseChance?: number; // 基础受孕率 %（× 生育率/100；默认 25）
-  maxChance?: number; // 单次受孕率上限 %（默认 50）
-  stressFrom?: number; // 压力超过多少开始降低受孕率（默认 50）
-  revealMin?: number; revealMax?: number; // 受孕后第几天察觉（默认 14~30）
-  fertilityMin?: number; fertilityMax?: number; // 开局隐藏生育率随机区间（默认 20~80）
-  birthStress?: number; // 分娩带来的压力（默认 10）
-  childNames?: string[]; // 孩子名字池（不含姓）
+  gestationDays?: number;
+  baseChance?: number;
+  maxChance?: number;
+  stressFrom?: number;
+  revealMin?: number; revealMax?: number;
+  fertilityMin?: number; fertilityMax?: number;
+  birthStress?: number;
+  childNames?: string[];
 };
 export const MEALS: MealPlan[] = liveArray(() => slot<MealPlan[]>("meals", () => [], () => []));
 /** 当前所选伙食（未选 / 已失效 → 默认档 → 第一档；本世界没有饮食玩法时为 undefined） */

@@ -10,6 +10,8 @@ import { Avatar } from "../ui";
 import { useWxSettings, WX_FONT_PX } from "./wxSettings";
 import {
   applyChatEffects,
+  contactRemark,
+  displayName,
   ensurePhone,
   gameMinutes,
   gameTimeLabel,
@@ -17,6 +19,8 @@ import {
   msgId,
   needsDivider,
   pushMsg,
+  realName,
+  setContactRemark,
   setMsgStatus,
   togglePinned,
   setThreadCustom,
@@ -30,7 +34,7 @@ import { EmotionBadge, IconClose, IconHeart, IconMessage, IconMic, IconMonitor, 
 import { requestChatReply, requestGroupReply, groupMemoryOf, notAMessage } from "../../lib/phoneChat";
 import { shownAvatar } from "../../game/avatarPools";
 import { moneyDecision, moneyStance, type Gift } from "../../lib/chatMoney";
-import { relOf } from "../../game/relations";
+import { noteContactDay, relOf } from "../../game/relations";
 import { isConfigured } from "../../lib/ai";
 import type { GameState } from "../../lib/types";
 import { delay, Dot, fmtDur } from "./shared";
@@ -42,6 +46,7 @@ import { talkAllowance } from "../../lib/allowance";
 import { IconPlus, IconArrowUp, IconSmiley } from "./icons";
 import { walletDef, wallet } from "../../game/wallet";
 import { emitInterrupt, logAct, removeFriend, rollInterrupt } from "../../game/phoneLink";
+import { heuristicInvite } from "../../game/storyAppts";
 import { useCommsBrand } from "./commsBrand";
 
 /* 发消息 → AI 回复逐条落库。每一步都在最新存档上修改（patchGame）：等 AI、逐条出气泡要好几秒，
@@ -116,7 +121,11 @@ export function useChat() {
     // 手机流水：和谁聊了什么（连续发送合并为一条）；聊天消耗线下时间，下回合线下剧情会知晓
     const bit = kind === "redpacket" ? `[红包 ${wallet.fmt(amount, g)}]` : kind === "transfer" ? `[转账 ${wallet.fmt(amount, g)}]`
       : kind === "sticker" ? "[表情包]" : kind === "photo" ? `[图片]${t0 ? " " + t0 : ""}` : kind === "voice" ? `[语音] ${t0}` : t0;
-    if (!trigger) step((cur) => logAct(cur, { app: brand.appName, text: thread?.kind === "group" ? `在群「${thread.title}」里说` : `和${thread?.title ?? "好友"}聊${brand.appName}`, pid: thread?.personId, key: `wx:${threadId}`, bit, min: 2 }));
+    if (!trigger) {
+      step((cur) => logAct(cur, { app: brand.appName, text: thread?.kind === "group" ? `在群「${thread.title}」里说` : `和${thread?.title ?? "好友"}聊${brand.appName}`, pid: thread?.personId, key: `wx:${threadId}`, bit, min: 2 }));
+      // 功能注释：私聊往来算真实联系，替代已下线的「私下联系」按钮
+      if (thread?.kind === "private" && thread.personId) step((cur) => ({ ...cur, sim: noteContactDay(cur.sim, thread.personId!) }));
+    }
     // 明明当面在一起，却低头给对方发消息：对方可能直接打断你，转入线下当面交谈
     // 攒着再回：只发出，等玩家点羽毛
     if (mode.queue) return true;
@@ -262,6 +271,13 @@ export function useChat() {
       reply.memory ? `TA 记住了：${reply.memory.slice(0, 24)}${reply.memory.length > 24 ? "…" : ""}` : "",
     ].filter(Boolean);
     if (fb.length) window.dispatchEvent(new CustomEvent("phone:feedback", { detail: { threadId, lines: fb } }));
+    // 功能注释：双方敲定线下邀约 → 弹窗问是否加入赴约日程；到约定日系统开对应剧情
+    const invite = reply.invite?.accepted ? reply.invite : heuristicInvite(aiText, reply.bubbles);
+    if (invite?.accepted) {
+      window.dispatchEvent(new CustomEvent("phone:apptInvite", {
+        detail: { invite, withPid: pid, playerLine: aiText, npcLines: reply.bubbles, source: "wechat" as const },
+      }));
+    }
     return true;
   }
 
@@ -745,14 +761,49 @@ function ChatInfoPage({ thread, onClose, onBg, onJump }: { thread: Thread; onClo
   const c = customOf(thread);
   const [q, setQ] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<false | "clear" | "delete">(false);
+  const [remarkOpen, setRemarkOpen] = useState(false);
+  const [remarkDraft, setRemarkDraft] = useState("");
   const isGroup = thread.kind === "group";
   const canDelete = !isGroup && !!thread.personId && (game!.phone?.contacts ?? []).includes(thread.personId);
   const people = (isGroup ? thread.members ?? [] : [thread.personId!]).map((id) => {
     const n = game!.npcs.find((x) => x.id === id) ?? strangers[id];
-    return { id, name: n?.name ?? "成员", avatar: n?.avatar };
+    return { id, name: displayName(game!, id) || n?.name || "成员", avatar: n?.avatar };
   });
   const setC = (p: Partial<XCustom>) => commitGame(setThreadCustom(game!, thread.id, p as Partial<NonNullable<Thread["custom"]>>));
   const nameOf = (m: ChatMsg) => (m.role === "me" ? game!.player.name : isGroup ? people.find((p) => p.id === m.from)?.name ?? "成员" : thread.title);
+  const remark = !isGroup && thread.personId ? contactRemark(game!, thread.personId) : "";
+  const trueName = !isGroup && thread.personId ? realName(game!, thread.personId) : "";
+
+  if (remarkOpen && thread.personId) {
+    return (
+      <div className="comm-sheet absolute inset-0 z-40 flex flex-col bg-[#ededed]">
+        <div className="relative flex h-11 shrink-0 items-center px-3">
+          <button type="button" onClick={() => setRemarkOpen(false)} className="text-[16px] text-ink">取消</button>
+          <span className="absolute left-1/2 -translate-x-1/2 text-[17px] font-semibold text-ink">设置备注</span>
+          <button
+            type="button"
+            onClick={() => { commitGame(setContactRemark(game!, thread.personId!, remarkDraft)); setRemarkOpen(false); }}
+            className="ml-auto text-[16px] font-medium text-[#576b95]"
+          >
+            完成
+          </button>
+        </div>
+        <div className="mt-2 space-y-2">
+          <div className="bg-white px-4 py-3">
+            <p className="mb-1.5 text-[13px] text-ink-soft">备注名</p>
+            <input
+              autoFocus
+              value={remarkDraft}
+              onChange={(e) => setRemarkDraft(e.target.value.slice(0, 32))}
+              placeholder="添加备注名"
+              className="w-full bg-transparent text-[16px] text-ink outline-none placeholder:text-ink-soft/45"
+            />
+          </div>
+          <p className="px-4 text-[12.5px] text-ink-soft">对方昵称：{trueName || "—"} · 留空则显示真名</p>
+        </div>
+      </div>
+    );
+  }
 
   if (q !== null) {
     const k = q.trim();
@@ -798,6 +849,16 @@ function ChatInfoPage({ thread, onClose, onBg, onJump }: { thread: Thread; onClo
           ))}
         </div>
         {isGroup && <div><InfoRow label="群聊名称" right={<span className="max-w-[60%] truncate text-[15px] text-ink-soft">{thread.title}</span>} last /></div>}
+        {!isGroup && thread.personId && (
+          <div>
+            <InfoRow
+              label="设置备注"
+              right={<span className="max-w-[50%] truncate text-[15px] text-ink-soft">{remark || "未设置"}</span>}
+              onClick={() => { setRemarkDraft(remark); setRemarkOpen(true); }}
+              last
+            />
+          </div>
+        )}
         <div><InfoRow label="查找聊天记录" onClick={() => setQ("")} last /></div>
         <div>
           <InfoRow label="消息免打扰" right={<InfoToggle on={!!c.muted} onChange={(v) => setC({ muted: v })} />} />

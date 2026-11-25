@@ -21,6 +21,10 @@ test('ModRoomTreeEditor_不展示房间id且无方向出口表', () => {
   assert.doesNotMatch(src, /地点树自动连通/);
   assert.doesNotMatch(src, /无需再配东南西北出口/);
   assert.match(src, /大地图/);
+  // 功能注释：合并重复列表，只留一处「地点列表」，详情全宽在地图下方
+  assert.match(src, /地点列表/);
+  assert.doesNotMatch(src, /地点结构/);
+  assert.equal((src.match(/aria-label="地点列表"/g) || []).length >= 1, true);
   assert.match(src, /scenePortrait/);
   assert.match(src, /aiGen=\{\{/);
   assert.match(src, /initialParts/);

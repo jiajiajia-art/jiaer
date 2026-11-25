@@ -95,9 +95,10 @@ test('ModelConfigHub_同页双轨配置且模型只能拉取导入', () => {
   assert.match(css, /\.presetChip/);
   assert.match(css, /\.gatewayTabBar/);
   assert.match(css, /\.fetchBtn/);
-  // 功能注释：轨序 [生文|生图]，text 高亮靠左、image 靠右，防止再写反
+  // 功能注释：轨序 [生文|生图|语音]，text 靠左、image 居中、tts 靠右，防止再写反
   assert.match(css, /\.railThumbText\s*\{\s*left:\s*4px;/);
-  assert.match(css, /\.railThumbImage\s*\{\s*left:\s*calc\(50%/);
+  assert.match(css, /\.railThumbImage\s*\{\s*left:\s*calc\(4px \+ \(100% - 16px\) \/ 3/);
+  assert.match(css, /\.railThumbTts\s*\{\s*left:\s*calc\(4px \+ 2 \*/);
   assert.match(hub, /pane === 'image' \? styles\.railThumbImage : styles\.railThumbText/);
 
   const api = readFileSync(join(root, 'src/api/admin/textLlmConfigApi.ts'), 'utf8');

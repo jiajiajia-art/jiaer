@@ -11,6 +11,8 @@ interface Props {
     error: boolean;
     profileComplete: boolean;
     benefitLabel: string;
+    /** 功能注释：仅签约/特邀展示分成比例；未签约只提示 KK 币结算 */
+    cashShareEnabled?: boolean;
     editorShareRatio?: number;
     customShareRatio?: number;
     onRetry: () => void;
@@ -26,6 +28,7 @@ const CreatorEarningsOverview: React.FC<Props> = ({
     error,
     profileComplete,
     benefitLabel,
+    cashShareEnabled = false,
     editorShareRatio,
     customShareRatio,
     onRetry,
@@ -52,6 +55,14 @@ const CreatorEarningsOverview: React.FC<Props> = ({
         { label: t('creatorCenter.month'), value: summary.monthGrossYuan },
         { label: t('creatorCenter.cumulativePretax'), value: summary.cumulativeGrossYuan },
     ];
+    const heroHint = cashShareEnabled
+        ? (reached ? t('creatorCenter.thresholdReached') : t('creatorCenter.thresholdPending'))
+        : t('creatorCenter.thresholdUnsigned');
+    const withdrawLabel = data.activeWithdrawal
+        ? t('creatorCenter.viewWithdrawal')
+        : cashShareEnabled
+            ? t('creatorCenter.requestWithdrawal')
+            : t('creatorCenter.requestKkExchange');
 
     return (
         <section className={styles.panel} aria-labelledby="creator-earnings-overview-title">
@@ -59,18 +70,23 @@ const CreatorEarningsOverview: React.FC<Props> = ({
                 <h2 id="creator-earnings-overview-title">{t('creatorCenter.overviewTitle')}</h2>
                 <button type="button" className={styles.rulesButton} onClick={onRules}>
                     <span>{benefitLabel}</span>
-                    {editorShareRatio !== undefined && customShareRatio !== undefined && (
+                    {cashShareEnabled && editorShareRatio !== undefined && customShareRatio !== undefined ? (
                         <><i aria-hidden="true">·</i><span>TXT {formatCreatorShareRatio(editorShareRatio)} / {t('creatorCenter.customShort')} {formatCreatorShareRatio(customShareRatio)}</span></>
+                    ) : (
+                        <><i aria-hidden="true">·</i><span>{t('creatorCenter.unsignedShareHint')}</span></>
                     )}
-                    <i aria-hidden="true">·</i><span>{t('creatorCenter.shareRules')}</span><IoHelpCircle aria-hidden="true" />
+                    <i aria-hidden="true">·</i><span>{cashShareEnabled ? t('creatorCenter.shareRules') : t('creatorCenter.settlementRules')}</span><IoHelpCircle aria-hidden="true" />
                 </button>
             </div>
             {error && <button type="button" className={styles.textButton} onClick={onRetry}>{t('creatorCenter.refreshFailed')}</button>}
+            {!cashShareEnabled ? (
+                <p className={styles.unsignedNotice}>{t('creatorCenter.unsignedShareDetail')}</p>
+            ) : null}
 
             <div className={styles.overviewHero}>
                 <div className={styles.heroMeta}>
-                    <span>{t('creatorCenter.withdrawable')}</span>
-                    <strong>{reached ? t('creatorCenter.thresholdReached') : t('creatorCenter.thresholdPending')}</strong>
+                    <span>{cashShareEnabled ? t('creatorCenter.withdrawable') : t('creatorCenter.withdrawableKk')}</span>
+                    <strong>{heroHint}</strong>
                 </div>
                 <b>{formatYuan(summary.availableGrossYuan)}</b>
             </div>
@@ -84,12 +100,14 @@ const CreatorEarningsOverview: React.FC<Props> = ({
                 ))}
             </div>
 
-            <div className={styles.overviewActions}>
-                <button type="button" onClick={onProfile} className={styles.profileAction}>
-                    {t('creatorCenter.profile')}{!profileComplete && <span>{t('creatorCenter.profileIncomplete')}</span>}
-                </button>
+            <div className={`${styles.overviewActions}${cashShareEnabled ? '' : ` ${styles.overviewActionsSingle}`}`}>
+                {cashShareEnabled ? (
+                    <button type="button" onClick={onProfile} className={styles.profileAction}>
+                        {t('creatorCenter.profile')}{!profileComplete && <span>{t('creatorCenter.profileIncomplete')}</span>}
+                    </button>
+                ) : null}
                 <button type="button" onClick={onWithdraw} className={styles.withdrawAction}>
-                    {data.activeWithdrawal ? t('creatorCenter.viewWithdrawal') : t('creatorCenter.requestWithdrawal')}
+                    {withdrawLabel}
                 </button>
             </div>
 

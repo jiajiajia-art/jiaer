@@ -1,8 +1,8 @@
 /**
- * 「本次需要 AI 生成的模组」UI 契约（图注）：
- * - 删除顶部说明文字，不展示给创作者
- * - 删除「展开扩展玩法」整块；孕育/通告/座驾等不得在此勾选生成
- * - 扩展玩法只走编辑器「添加玩法」；此处只保留基础世界项
+ * 生成世界首屏「将生成的内容」UI 契约：
+ * - 不再暴露模组全选/清空/逐项勾选
+ * - 固定生成完整基础世界；扩展玩法只走编辑器「添加玩法」
+ * - 正式文案预览六项基础能力
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,14 +14,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const romance = join(root, 'Romance/src');
 const wizUi = readFileSync(join(romance, 'components/WorldGenWizard.tsx'), 'utf8');
 
-test('生成模组区_删除顶部说明与扩展玩法展开块', () => {
-  const idx = wizUi.indexOf('生成内容');
-  assert.ok(idx >= 0);
+test('生成内容区_改为正式预览_禁止模组勾选与扩展展开', () => {
+  const idx = wizUi.indexOf('将生成的内容');
+  assert.ok(idx >= 0, '须有「将生成的内容」预览卡');
   const section = wizUi.slice(idx, wizUi.indexOf('world-gen-dock', idx));
 
   assert.doesNotMatch(section, /首次默认只生成基础世界/);
-  assert.doesNotMatch(section, /玩法组件、孕育、通告、座驾/);
-  assert.doesNotMatch(section, /可在下方展开后自行勾选/);
   assert.doesNotMatch(section, /展开扩展玩法/);
   assert.doesNotMatch(section, /收起扩展玩法/);
   assert.doesNotMatch(section, /含扩展全选/);
@@ -29,14 +27,18 @@ test('生成模组区_删除顶部说明与扩展玩法展开块', () => {
   assert.doesNotMatch(wizUi, /showExtendedModules/);
   assert.doesNotMatch(section, /tieredModules\.extended/);
 
-  // 勾选区现为「生成内容」+ 全选/清空，只渲染基础世界 core
-  assert.match(section, />\s*全选\s*</);
-  assert.match(section, />\s*清空\s*</);
-  assert.match(section, /renderModulePicker\(\)/);
-  assert.match(wizUi, /tieredModules\.core/);
-  assert.match(wizUi, /全选 = 基础世界模组/);
-  assert.match(section, /已选 \{selectedCount\}\/\{allCount\}/);
-  assert.doesNotMatch(section, /基础默认 \{coreCount\}/);
+  // 禁止再暴露全选/清空与逐项勾选
+  assert.doesNotMatch(section, />\s*全选\s*</);
+  assert.doesNotMatch(section, />\s*清空\s*</);
+  assert.doesNotMatch(wizUi, /renderModulePicker\s*\(/);
+  assert.doesNotMatch(wizUi, /selectAllModules|clearAllModules/);
+  assert.doesNotMatch(wizUi, /selectedCount|allCount/);
+
+  assert.match(section, /WORLD_GEN_BASICS_PREVIEW/);
+  assert.match(section, /完整基础世界/);
+  assert.match(section, /添加玩法/);
+  assert.match(wizUi, /ensureBasicsScope/);
+  assert.match(wizUi, /DEFAULT_WORLD_GEN_EDITOR_STEP_IDS/);
 });
 
 test('规范化_扩展玩法id一律剥掉只留基础世界', async () => {
@@ -65,8 +67,21 @@ test('规范化_扩展玩法id一律剥掉只留基础世界', async () => {
   assert.equal(mod.validateWorldGenStep1({ ...base, editorStepIds: ['prompt', 'npcs'] }), null);
 });
 
-test('勾选切换_只允许基础世界id', () => {
-  assert.match(wizUi, /isWorldGenCoreStep\(id\)/);
-  assert.match(wizUi, /DEFAULT_WORLD_GEN_EDITOR_STEP_IDS\.filter/);
-  assert.doesNotMatch(wizUi, /ALL_WORLD_GEN_EDITOR_STEP_IDS\.filter/);
+test('提交前_强制回写基础全套模组', () => {
+  assert.match(wizUi, /ensureBasicsScope/);
+  assert.match(wizUi, /DEFAULT_WORLD_GEN_EDITOR_STEP_IDS/);
+  assert.match(wizUi, /contentIdsFromEditorSteps\(editorStepIds\)/);
+});
+
+test('WORLD_GEN_BASICS_PREVIEW_六项正式文案', async () => {
+  const mod = await import(pathToFileURL(join(romance, 'lib/worldGenWizard.ts')).href);
+  assert.equal(mod.WORLD_GEN_BASICS_PREVIEW.length, 6);
+  assert.deepEqual(
+    mod.WORLD_GEN_BASICS_PREVIEW.map((x) => x.label),
+    ['人物', '地点', '建角', '时间', '剧情', '规则'],
+  );
+  for (const row of mod.WORLD_GEN_BASICS_PREVIEW) {
+    assert.ok(row.tip && row.tip.length >= 4, row.label);
+    assert.doesNotMatch(row.tip, /怎么玩|帮你|好听/);
+  }
 });

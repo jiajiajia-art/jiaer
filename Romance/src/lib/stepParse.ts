@@ -8,6 +8,89 @@ const UI_SECTIONS = new Set(["游戏信息", "剧情选项", "行动选项", "�
 
 const STATUS_LINE = /^\s*(?:#{1,6}\s*)?\*{0,2}\s*(?:[【\[]\s*)?(当前时间|当前地点|当前天气)\s*[】\]]?\s*[:：]\s*(.*)$/;
 const STATUS_NOTE = /^\s*[〔【\[(（]\s*注\s*[:：]/;
+/** 演艺生涯阶段词：非演艺题材也常被模型抄进 system / 旁白，展示前要剥掉 */
+const CAREER_PHASE = /素人期|起步期|上升期|转型期|冲刺期|终局周/;
+const WEEK_PHASE_LEAD = /^\s*第\s*[一二三四五六七八九十百零\d]+\s*周\s*[·•・]\s*(?:素人期|起步期|上升期|转型期|冲刺期|终局周)\s*[:：]?\s*/;
+const SITUATION_DUMP = /局势(?:摘要)?|近况摘要|状态摘要|仍在『[^』]+』阶段/;
+
+/* 兜底：模型把面板数值抄进正文（「康健 94」「演技185」）。按属性名就地剥掉，保留前后剧情。 */
+let leakRe: RegExp | null = null;
+let extraLeakLabels: string[] = [];
+const BUILTIN_LEAK = [
+  "名气", "口碑", "压力", "负责人信任", "信任值", "黑粉", "好感度?", "爱慕值?", "心动值?",
+  "行动点", "行动力", "精力值?", "八维", "康健", "体力", "心情", "资金", "银两", "声望",
+  "演技", "歌艺", "舞蹈", "外形", "微操", "商务", "综艺", "直播",
+];
+const escapeLeak = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** 功能注释：同步本局建角属性中文名，供正文剥「属性名 + 数字」泄露 */
+export function setStatLeakLabels(labels: Iterable<string> | undefined) {
+  const next = [...new Set(
+    [...(labels ?? [])]
+      .map((x) => String(x ?? "").trim())
+      .filter((x) => x.length >= 2 && x.length <= 12 && !/^\d+$/.test(x)),
+  )].sort((a, b) => b.length - a.length);
+  const same = next.length === extraLeakLabels.length && next.every((x, i) => x === extraLeakLabels[i]);
+  if (same) return;
+  extraLeakLabels = next;
+  leakRe = null;
+}
+function leakPattern(): RegExp {
+  if (leakRe) return leakRe;
+  const names = [...BUILTIN_LEAK, ...extraLeakLabels.map(escapeLeak)];
+  // 功能注释：只剥「康健 94 / 康健：94」这类绝对面板数；带 ± 的变化值留给正文彩色标签解析
+  leakRe = new RegExp(
+    `(?:${names.join("|")})\\s*(?:值|度|分)?\\s*(?:[:：为是]\\s*)?\\s*(?![+＋\\-−－])\\d{1,4}(?![万千百元块岁年月日号点时分秒周天])`,
+    "g",
+  );
+  return leakRe;
+}
+/** 功能注释：剥掉模型漏出的 HTML 注释 / MEMO 元标记（如 `<!--MEMO:相识-->`），不当剧情展示 */
+export function stripProseNoise(text: string): string {
+  return String(text ?? "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<\/?(?:MEMO|NOTE|SYSTEM|DEBUG|META|STATUS)(?:\s[^>]*)?\/?>/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+/** 功能注释：就地去掉「康健 94」这类面板泄露；「康健 +2 / 压力-4」等变化值保留，供 UI 解析成标签 */
+export function dropStatLeaks(line: string): string {
+  const base = stripProseNoise(line);
+  if (!base) return "";
+  if (!/\d/.test(base)) return base.trim();
+  const scrubbed = base
+    .replace(leakPattern(), "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/([「『“‘])\s+/g, "$1")
+    .replace(/\s+([」』”’])/g, "$1")
+    .replace(/(去年|近来|眼下|此刻|当下)\s*(……|…|\.{2,})/g, "$1$2")
+    .trim();
+  if (!scrubbed || /^[「『“‘]?[」』”’]?$/.test(scrubbed)) return "";
+  return scrubbed;
+}
+
+/**
+ * 功能注释：丢掉「第 N 周 · 素人期：……」这类局势回声。
+ * 真数值走 state_diff；system 只留玩家需要看的短提示。
+ */
+export function sanitizeSystemTip(text: string | undefined | null): string | undefined {
+  const raw = String(text ?? "").trim();
+  if (!raw) return undefined;
+  const cleaned = raw
+    .replace(WEEK_PHASE_LEAD, "")
+    .replace(/(^|[；;\n])\s*第\s*[一二三四五六七八九十百零\d]+\s*周\s*[·•・]\s*(?:素人期|起步期|上升期|转型期|冲刺期|终局周)\s*[:：]?/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (!cleaned) return undefined;
+  // 整段仍是阶段回声 / 局势摘要：不展示
+  if (CAREER_PHASE.test(cleaned) && /主线|阶段|入府|仍在/.test(cleaned)) return undefined;
+  if (/^(?:局势(?:摘要)?|近况摘要|状态摘要)\s*[:：]?$/u.test(cleaned)) return undefined;
+  if (SITUATION_DUMP.test(cleaned) && (cleaned.length > 12 || CAREER_PHASE.test(raw))) return undefined;
+  if (/^第\s*[一二三四五六七八九十百零\d]+\s*周\s*[·•・]/.test(cleaned) && /主线|阶段/.test(cleaned)) return undefined;
+  // 原文带生涯阶段词且剥完只剩空泛摘要：仍丢弃
+  if (CAREER_PHASE.test(raw) && /^(?:局势(?:摘要)?|近况摘要|状态摘要)/u.test(cleaned)) return undefined;
+  return cleaned;
+}
 
 export function splitReplyStatus(text: string) {
   const world: { time?: string; location?: string; weather?: string } = {};

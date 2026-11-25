@@ -10,6 +10,7 @@ import { IconSearch, IconClock, IconPin, IconTicket, IconStar, IconFire, IconChe
 import { liveTerm as T } from "../../mods/live";
 import { wallet } from "../../game/wallet";
 import { logAct } from "../../game/phoneLink";
+import { draftFromTicket } from "../../game/storyAppts";
 
 const ACCENT = "#ff2d55";
 const IMG = (id: string, w = 480, h = 640) => `https://images.unsplash.com/photo-${id}?w=${w}&h=${h}&fit=crop&auto=format&q=75`;
@@ -141,6 +142,9 @@ export default function TicketApp({ onBack }: { onBack: () => void }) {
     next = logAct(next, { app: "票团团", text: `买了 ${want} 张「${s.name}」${tier.label}（${s.when} · ${s.venue}）`, min: 5 });
     commitGame(next);
     flash(`出票成功！${tier.label} × ${want} · 已支付 ${wallet.fmt(tier.price * want, game!)}`);
+    // 功能注释：购票成功后询问是否加入赴约日程，到点开观演剧情
+    const draft = draftFromTicket(next, { name: s.name, when: s.when, venue: s.venue, artist: s.artist });
+    if (draft) window.dispatchEvent(new CustomEvent("phone:apptAsk", { detail: draft }));
     return want;
   };
 

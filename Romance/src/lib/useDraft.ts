@@ -176,6 +176,12 @@ export function useDraft<T>(id: string, value: T, baseline: string, dirty: boole
   }, [dirty]);
 
   return {
+    /** 立刻写盘（如预览前），不关掉关闭页提醒 */
+    flushNow: () => {
+      const at = flush();
+      if (at != null) setSavedAt(at);
+      return at;
+    },
     prepareToLeave: () => {
       leavingWithDraft.current = flush() !== null;
     },

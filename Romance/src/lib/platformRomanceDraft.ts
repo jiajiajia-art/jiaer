@@ -202,18 +202,21 @@ export async function patchRomancePlatformDraft(
 }
 
 /**
- * 功能注释：发布前把 mod.themeTagId 全量写到平台 game_tag_map，并顺带写入面向人群。
+ * 功能注释：发布前把 mod 题材 id（最多 2 个）全量写到平台 game_tag_map，并顺带写入面向人群。
  * 失败返回 false；调用方应阻止继续 publish，避免题材缺失 400。
  */
 export async function syncRomancePlatformThemeTags(
   fileId: string,
-  themeTagId: number,
+  themeTagIds: number | readonly number[],
   audienceType: "male" | "female" | "all",
   apiBase = resolveFunloomApiBase(),
 ): Promise<boolean> {
   const id = String(fileId || "").trim();
-  const tagId = Number(themeTagId);
-  if (!id || !Number.isFinite(tagId) || tagId <= 0) return false;
+  const raw = Array.isArray(themeTagIds) ? themeTagIds : [themeTagIds];
+  const tagIds = Array.from(
+    new Set(raw.map(Number).filter((n) => Number.isFinite(n) && n > 0)),
+  ).slice(0, 2);
+  if (!id || !tagIds.length) return false;
   const token = readFunloomAuthToken();
   if (!token) return false;
   const base = String(apiBase || "").trim().replace(/\/$/, "");
@@ -227,7 +230,7 @@ export async function syncRomancePlatformThemeTags(
       },
       body: JSON.stringify({
         fileId: id,
-        tagIds: [tagId],
+        tagIds,
         audienceType,
       }),
     });
@@ -533,8 +536,15 @@ export async function publishRomancePlatformDraft(
     if (!coverUrl) {
       return { ok: false, message: "请先设置作品封面后再提交发布审核" };
     }
-    const themeTagId = Number(prep.mod.themeTagId);
-    if (!Number.isFinite(themeTagId) || themeTagId <= 0) {
+    const fromIds = Array.isArray(prep.mod.themeTagIds) ? prep.mod.themeTagIds : [];
+    const themeTagIds = Array.from(
+      new Set(
+        (fromIds.length ? fromIds : [prep.mod.themeTagId])
+          .map(Number)
+          .filter((n) => Number.isFinite(n) && n > 0),
+      ),
+    ).slice(0, 2);
+    if (!themeTagIds.length) {
       return { ok: false, message: "请先选择作品题材后再提交发布审核" };
     }
     const title = prep.title || prep.mod.name || "";
@@ -542,7 +552,7 @@ export async function publishRomancePlatformDraft(
     if (!coverOk) {
       return { ok: false, message: "同步封面到平台失败，请检查网络后重试" };
     }
-    const tagsOk = await syncRomancePlatformThemeTags(id, themeTagId, input.audienceType, base);
+    const tagsOk = await syncRomancePlatformThemeTags(id, themeTagIds, input.audienceType, base);
     if (!tagsOk) {
       return { ok: false, message: "同步作品题材失败，请检查网络后重试" };
     }

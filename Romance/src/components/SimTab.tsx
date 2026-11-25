@@ -144,12 +144,15 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
               {factLine ? <p className="mt-1 text-[12px] leading-snug text-ink-soft">{factLine}</p> : null}
             </div>
           </div>
-          {bio && (
-            <div className="mt-3 border-t border-line pt-3">
-              <h3 className="text-[12px] font-bold text-ink">人物小传</h3>
+          {/* 功能注释：主角个人描述——与 NPC 小传对等；建角线路 heroDesc / 预设 bio / 玩家自填 */}
+          <div className="mt-3 border-t border-line pt-3">
+            <h3 className="text-[12px] font-bold text-ink">个人描述</h3>
+            {bio ? (
               <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-soft">{bio}</p>
-            </div>
-          )}
+            ) : (
+              <p className="mt-1 text-[12px] leading-relaxed text-ink-soft/70">暂无个人描述。新开局选带描述的人物线路，或在建角「个人描述」里填写。</p>
+            )}
+          </div>
         </section>
 
         {/* ═══ 属性：每行「深色名 + 深色当前值 + 下方通栏深色进度条」；不展示满值；行底分隔线加深 ═══ */}

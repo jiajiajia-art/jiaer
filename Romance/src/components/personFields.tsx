@@ -1,4 +1,4 @@
-import { IconBook, IconExternal, IconThought } from "../lib/icons";
+import { IconBook, IconExternal, IconPencil, IconThought } from "../lib/icons";
 /* 人物档案·统一字段块——「人脉」与「艺人」两处详情共用同一套字段，
  * 保证每个人展示的属性集合一致（缺省一律显示占位，不会这人有那人没有）。
  * 纯展示、确定性，不调用 AI。 */
@@ -277,8 +277,8 @@ export function ProfileRelations({ values, noParents, compact = false }: { value
   );
 }
 
-/* 情感关系汇总（人脉详情 / 场景人物资料 / 艺人资料共用）：统一取自人物关系网（game/relNet），
- * 只列明确设定、且对方真实存在的人物，不按姓氏 / 称谓 / 常识推导。noParents = 明确设定了没有父母（区别于「未知」）。 */
+/* 情感关系汇总（人脉详情 / 场景人物资料 / 艺人资料共用）：统一取自人物关系网（game/relNet）。
+ * 不按姓氏或常识猜人；身份原文点名了花名册里的配偶时，现任伴侣与身份对齐。noParents = 明确设定了没有父母（区别于「未知」）。 */
 export { PLAYER_REF } from "../game/relNet";
 export function relationRefsOf(game: GameState | null | undefined, pid: string): Record<RelationKey, FamilyRef[]> & { noParents: boolean } {
   const r = relationsOf(game, pid);
@@ -351,7 +351,7 @@ export function ProfileBio({ bio, story }: { bio?: string; story?: string }) {
   );
 }
 
-/* TA 的记忆：对你的回忆 / 记得的事实（听闻），可手动添加与删除，写回 NPC 知识库 */
+/* TA 的记忆：对你的回忆 / 记得的事实（听闻），可手动添加、编辑与删除，写回 NPC 知识库 */
 export function ProfileMemory({ pid, button }: { pid: string; button?: boolean }) {
   const { game } = useGame();
   const [open, setOpen] = useState(false);
@@ -373,7 +373,7 @@ export function ProfileMemory({ pid, button }: { pid: string; button?: boolean }
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[var(--coral)] to-[var(--gold)] text-white"><IconThought size="md" className="text-white" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[13.5px] font-bold text-ink">TA 的记忆</span>
-          <span className="block text-[11px] text-ink-soft">对你的回忆 · 记得的事实 · 可手动添加</span>
+          <span className="block text-[11px] text-ink-soft">对你的回忆 · 记得的事实 · 可添加 / 编辑 / 删除</span>
         </span>
         <span className="shrink-0 rounded-full bg-coral/12 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-coral">{n} 条</span>
         <span className="text-[14px] text-coral">›</span>
@@ -383,26 +383,55 @@ export function ProfileMemory({ pid, button }: { pid: string; button?: boolean }
   );
 }
 
+type MemKind = "playerMemory" | "selfMemory" | "heard";
+
 function MemoryBody({ pid }: { pid: string }) {
   const { game, commitGame } = useGame();
   const [adding, setAdding] = useState<null | "playerMemory" | "selfMemory">(null);
+  const [editing, setEditing] = useState<null | { kind: MemKind; index: number }>(null);
   const [draft, setDraft] = useState("");
   const [view, setView] = useState<"playerMemory" | "selfMemory">("playerMemory");
   if (!game) return null;
   const raw = kbOf(game, pid);
   // 旧存档兜底：记忆列表可能缺失
   const kb = { ...raw, playerMemory: raw.playerMemory ?? [], selfMemory: raw.selfMemory ?? [], heard: raw.heard ?? [] };
-  const write = (key: "playerMemory" | "selfMemory", next: KbMem[]) => commitGame({ ...game, npcKb: { ...(game.npcKb ?? {}), [pid]: { ...kb, [key]: next } } });
+  const write = (key: MemKind, next: KbMem[]) => commitGame({ ...game, npcKb: { ...(game.npcKb ?? {}), [pid]: { ...kb, [key]: next } } });
+  const cancelForm = () => { setDraft(""); setAdding(null); setEditing(null); };
   const save = () => {
-    const t = draft.trim();
-    if (t && adding) write(adding, [...kb[adding], { t: gameTimeLabel(game), text: t.slice(0, 160) }]);
-    setDraft(""); setAdding(null);
+    const t = draft.trim().slice(0, 160);
+    if (!t) return;
+    if (editing) {
+      const src = kb[editing.kind];
+      write(editing.kind, src.map((m, j) => (j === editing.index ? { ...m, text: t } : m)));
+      cancelForm();
+      return;
+    }
+    if (adding) {
+      write(adding, [...kb[adding], { t: gameTimeLabel(game), text: t }]);
+      cancelForm();
+    }
   };
-  // 合并为一块「记忆」：回忆 / 事实 两个页签共用一个添加入口
-  const [tab, setTab] = [adding ?? view, (k: "playerMemory" | "selfMemory") => { setView(k); if (adding) setAdding(k); }];
+  // 合并为一块「记忆」：回忆 / 事实 两个页签共用一个添加入口；切换页签时结束编辑，添加态跟着页签走
+  const tab = adding ?? view;
+  const setTab = (k: "playerMemory" | "selfMemory") => {
+    setView(k);
+    if (editing) { setEditing(null); setDraft(""); }
+    if (adding) setAdding(k);
+  };
   const list = kb[tab];
   const extra = tab === "selfMemory" ? kb.heard : [];
   const TABS = [["playerMemory", "TA 对你的回忆", kb.playerMemory.length], ["selfMemory", "TA 记得的事实", kb.selfMemory.length + kb.heard.length]] as const;
+  const startEdit = (kind: MemKind, index: number, text: string) => {
+    setAdding(null);
+    setEditing({ kind, index });
+    setDraft(text);
+  };
+  const formOpen = !!adding || !!editing;
+  const placeholder = editing
+    ? "修改这条记忆…"
+    : tab === "playerMemory"
+      ? "写一件 TA 会记住的、和你有关的事…"
+      : "写一条 TA 认定的事实…";
   return (
     <section>
       <div className="mb-2 flex gap-1.5">
@@ -410,27 +439,57 @@ function MemoryBody({ pid }: { pid: string }) {
           <button key={k} onClick={() => setTab(k)} className={`flex-1 rounded-full border px-2 py-1 text-[12px] font-semibold transition ${tab === k ? "border-coral bg-coral/10 text-coral" : "border-line text-ink-soft"}`}>{l} · {n}</button>
         ))}
       </div>
-      {adding && (
+      {formOpen && (
         <div className="mb-2 flex gap-1.5">
-          <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} placeholder={tab === "playerMemory" ? "写一件 TA 会记住的、和你有关的事…" : "写一条 TA 认定的事实…"} className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12.5px] text-ink outline-none focus:border-coral" />
-          <button onClick={save} className="shrink-0 rounded-lg bg-coral px-3 text-[12px] font-bold text-white">保存</button>
-          <button onClick={() => setAdding(null)} className="shrink-0 rounded-lg border border-line px-2.5 text-[12px] text-ink-soft">取消</button>
+          <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} maxLength={160} placeholder={placeholder} className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[12.5px] text-ink outline-none focus:border-coral" />
+          <button onClick={save} disabled={!draft.trim()} className="shrink-0 rounded-lg bg-coral px-3 text-[12px] font-bold text-white disabled:opacity-40">{editing ? "保存修改" : "保存"}</button>
+          <button onClick={cancelForm} className="shrink-0 rounded-lg border border-line px-2.5 text-[12px] text-ink-soft">取消</button>
         </div>
       )}
-      {!adding && <button onClick={() => { setAdding(tab); setDraft(""); }} className="mb-2.5 w-full rounded-xl border border-dashed border-coral/50 py-2 text-[12.5px] font-bold text-coral transition hover:bg-coral/5">＋ 手动添加一条</button>}
+      {!formOpen && <button onClick={() => { setEditing(null); setAdding(tab); setDraft(""); }} className="mb-2.5 w-full rounded-xl border border-dashed border-coral/50 py-2 text-[12.5px] font-bold text-coral transition hover:bg-coral/5">＋ 手动添加一条</button>}
       {list.length + extra.length === 0 ? (
-        <p className="py-4 text-center text-[12px] leading-relaxed text-ink-soft">暂无记录；相处、私聊后会自动记下，也可手动添加或纠正。</p>
+        <p className="py-4 text-center text-[12px] leading-relaxed text-ink-soft">暂无记录；相处、私聊后会自动记下，也可手动添加、编辑或删除。</p>
       ) : (
         <ul className="space-y-1">
-          {list.map((m, i) => (
-            <li key={i} className="flex gap-2 text-[12.5px] leading-relaxed text-ink/85">
-              {/* 功能注释：时间戳强制 UI 圆体，避免中文数字走叙事衬线、阿拉伯数字走另一套字 */}
-              <span className="shrink-0 font-sans text-[11px] tabular-nums text-ink-soft" style={{ fontFamily: "'Sarasa Gothic Rounded', 'Source Han Rounded SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" }}>{m.t}</span>
-              <span className="min-w-0 flex-1">{m.text}</span>
-              <button aria-label="删除" onClick={() => write(tab, list.filter((_, j) => j !== i))} className="shrink-0 text-ink-soft/50 hover:text-danger">×</button>
-            </li>
-          ))}
-          {extra.map((m, i) => <li key={`h${i}`} className="text-[12.5px] leading-relaxed text-ink-soft"><span className="mr-2 text-[11px]">传闻</span>{m.text}</li>)}
+          {list.map((m, i) => {
+            const on = editing?.kind === tab && editing.index === i;
+            return (
+              <li key={i} className={`flex gap-2 text-[12.5px] leading-relaxed ${on ? "rounded-lg bg-coral/8 px-1.5 py-1 text-coral" : "text-ink/85"}`}>
+                {/* 功能注释：时间戳强制 UI 圆体，避免中文数字走叙事衬线、阿拉伯数字走另一套字 */}
+                <span className="shrink-0 font-sans text-[11px] tabular-nums text-ink-soft" style={{ fontFamily: "'Sarasa Gothic Rounded', 'Source Han Rounded SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" }}>{m.t}</span>
+                <span className="min-w-0 flex-1">{m.text}</span>
+                <span className="flex shrink-0 items-start gap-0.5">
+                  <button aria-label="编辑" title="编辑" onClick={() => startEdit(tab, i, m.text)} className="rounded p-0.5 text-ink-soft/55 transition hover:bg-coral/10 hover:text-coral"><IconPencil width={12} height={12} /></button>
+                  <button aria-label="删除" title="删除" onClick={() => {
+                    if (editing?.kind === tab) {
+                      if (editing.index === i) cancelForm();
+                      else if (editing.index > i) setEditing({ kind: tab, index: editing.index - 1 });
+                    }
+                    write(tab, list.filter((_, j) => j !== i));
+                  }} className="rounded px-0.5 text-[14px] leading-none text-ink-soft/50 transition hover:bg-danger/10 hover:text-danger">×</button>
+                </span>
+              </li>
+            );
+          })}
+          {extra.map((m, i) => {
+            const on = editing?.kind === "heard" && editing.index === i;
+            return (
+              <li key={`h${i}`} className={`flex gap-2 text-[12.5px] leading-relaxed ${on ? "rounded-lg bg-coral/8 px-1.5 py-1 text-coral" : "text-ink-soft"}`}>
+                <span className="shrink-0 text-[11px]">传闻</span>
+                <span className="min-w-0 flex-1">{m.text}</span>
+                <span className="flex shrink-0 items-start gap-0.5">
+                  <button aria-label="编辑" title="编辑" onClick={() => startEdit("heard", i, m.text)} className="rounded p-0.5 text-ink-soft/55 transition hover:bg-coral/10 hover:text-coral"><IconPencil width={12} height={12} /></button>
+                  <button aria-label="删除" title="删除" onClick={() => {
+                    if (editing?.kind === "heard") {
+                      if (editing.index === i) cancelForm();
+                      else if (editing.index > i) setEditing({ kind: "heard", index: editing.index - 1 });
+                    }
+                    write("heard", extra.filter((_, j) => j !== i));
+                  }} className="rounded px-0.5 text-[14px] leading-none text-ink-soft/50 transition hover:bg-danger/10 hover:text-danger">×</button>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

@@ -63,7 +63,8 @@ export const entPacks: Mod[] = [
     features: { cars: true },
     get cars() { return packBase("cars", () => ent().cars, () => structuredClone(RAW_CARS) as ModContent["cars"]); },
   }),
-  pack("pack-pregnancy", "孕育包", "亲密关系可能带来怀孕：征兆、孕期状态与分娩会随日程推进。", {
+  /* 功能注释：旧档可能仍挂此包。孕育与亲密已是游戏本体，不靠本包开关。 */
+  pack("pack-pregnancy", "孕育包", "兼容旧档。孕育与亲密已在游戏本体内，人物页常驻「亲密」。", {
     features: { pregnancy: true },
   }),
   /* 生活开销包：核心是「每周吃什么」——玩家在日程板自选伙食，周日随账单结算；外加随名气分档的住行账单。
@@ -77,6 +78,9 @@ export const entPacks: Mod[] = [
   /* 功能注释：头衔玩法包——目录只声明面板；具体头衔写在作品 content.titles，未添加玩法则不出现编辑区 */
   pack("pack-titles", "头衔包", "达标即获得的头衔表。需要的剧本才添加；数值分档请在建角属性里配。", {
     titles: [],
+  }),
+  /* 功能注释：养成玩法包——目录只声明面板；开关与子项写在作品 growModules，安装时由编辑器 setGrowEnabled */
+  pack("pack-grow", "养成包", "日程板、课程、打工、账单与玩法规则。需要的剧本才添加；未添加时本体只用推进与周记。", {
   }),
   /* 功能注释：旧娱乐圈安装记录仍挂此包。表白/婚礼/牵线已是游戏本体，不靠本包开关。 */
   pack("pack-faction-rep", "阵营声望", "势力声望、建角加入势力、按声望调价、好感外溢；未添加时势力只作设定与人物归属。", {

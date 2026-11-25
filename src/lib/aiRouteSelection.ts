@@ -117,12 +117,13 @@ export function normalizeAiRoute(raw: unknown): AiRouteOption | null {
   const modeRaw = r.billingMode ?? (r.pricing as Record<string, unknown> | undefined)?.billingMode;
   const mode = modeRaw === 'per_call' || modeRaw === 'per_token' ? modeRaw : undefined;
   const priceUnitRaw = r.priceUnit ?? r.price_unit ?? (r.pricing as Record<string, unknown> | undefined)?.priceUnit;
+  // 功能注释：展示名优先 displayName / name；分组用运营自定义 group，与上游真实 id 解耦
   return {
     id,
-    name: String(r.name ?? r.displayName ?? id),
+    name: String(r.displayName ?? r.name ?? id),
     desc: r.desc ? String(r.desc) : undefined,
     tag,
-    group: String(r.group ?? r.vendor ?? tag ?? '平台线路'),
+    group: String(r.group ?? r.vendor ?? r.groupLabel ?? tag ?? '平台线路'),
     groupIcon: r.groupIcon ? String(r.groupIcon) : undefined,
     multiplier: m > 0 ? m : 1,
     isDefault: r.isDefault === true,

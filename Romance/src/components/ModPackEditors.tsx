@@ -7,7 +7,7 @@ import { mealsPackStarter } from "../lib/mealsPackStarter";
 import { BonusRow } from "./ModCarsEditor";
 import type { AttrDef } from "../lib/types";
 
-/* ═══ 玩法包专用编辑器：饮食生活 · 通告库与价目 · 孕育参数 ═══
+/* ═══ 玩法包专用编辑器：饮食生活 · 通告库与价目 ═══
  * 结构扁平、条目多的内容用专门的表单；嵌套很深的（合约 / 项目 / 舆情 / 行业）走通用的 DataForm。 */
 const inp = "min-w-0 w-full rounded-lg border border-line bg-paper px-2 py-1 text-[12.5px] text-ink outline-none focus:border-jade";
 const btn = "rounded-full border border-line bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-ink transition hover:border-jade hover:text-jade disabled:opacity-40";
@@ -296,3 +296,4 @@ export function ModPregnancyEditor({ value, onChange }: { value?: PregnancySlot;
     </div>
   );
 }
+

@@ -589,6 +589,8 @@
     "generationInProgress": "Story generation is still in progress. Please try again later.",
     "exportVisualNovel": "Export Visual Novel",
     "exportShort": "Export",
+    "menu": "Menu",
+    "menuShort": "Menu",
     "back": "Back",
     "historyBack": "Back",
     "exportVisualNovelDefaultTitle": "My Visual Novel",
@@ -607,6 +609,10 @@
     "musicUnavailable": "No background music for this scene",
     "settingsActionOpen": "Open",
     "settingsTextToggle": "Toggle text mode",
+    "playSkin": "Play skin",
+    "playSkinDesc": "Galgame HUD only — separate from Romance",
+    "playSkinBlack": "Black",
+    "playSkinPaper": "Paper",
     "settingsAutoToggle": "Auto-play toggle",
     "debugMemory": "Memory debug",
     "debugCompression": "Compression stress",
@@ -3182,7 +3188,8 @@
     "ledgerExternalRefund": "External game refund",
     "ledgerExternalSpend": "External game spend",
     "totalsLoaded": "Total of {{count}} loaded",
-    "totalsAll": "Total"
+    "totalsAll": "Total",
+    "loadFailed": "Failed to load activity details"
   },
   "creatorStats": {
     "pageTitle": "Creator Dashboard",
@@ -3263,7 +3270,7 @@
     "guideOpen": "View creator levels and benefits",
     "guideClose": "Close creator levels and benefits",
     "guideTitle": "Creator Levels & Benefits",
-    "guideDescription": "Levels upgrade automatically when play-count thresholds are reached. Pending revenue uses the current level ratio at settlement.",
+    "guideDescription": "Levels are reviewed each quarter by effective volume. Contracting requires the official group and an admin.",
     "guideLevel": "Level",
     "guideLevel1": "Level 1",
     "guideLevel2": "Level 2",
@@ -3311,7 +3318,7 @@
       "deleted": "Deleted"
     },
     "contractedTitle": "You are a contracted author Lv.{{level}}",
-    "contractedHint": "Contracted authors are rated Lv.4 or Lv.5 by quarterly effective volume.",
+    "contractedHint": "Signed authors start at Lv.4, then are reviewed each quarter as Lv.4 or Lv.5.",
     "unrankedTitle": "Not ranked yet",
     "unrankedHint": "Publish a public playable work to enter quarterly level stats.",
     "effectiveCount": "Quarterly effective volume",
@@ -3319,7 +3326,8 @@
     "quarterHint": "AI interactive fiction counts successful generation rounds; other public modes count visits. Failures, timeouts, moderation blocks, and duplicate callbacks do not count.",
     "txtPlayRounds": "AI interactive fiction rounds",
     "otherModePv": "Other mode visits",
-    "guideConfigured": "Official invite"
+    "guideConfigured": "Official invite",
+    "guideUnsignedBanner": "Unsigned: no RMB share. You can withdraw 10% as KK coins directly in Creator Center. To contract, join the official group and contact an admin."
   },
   "creatorBenefitsAdmin": {
     "eyebrow": "Creator Program",
@@ -5856,6 +5864,7 @@
       "importHint": "Only the model ID returned from upstream this time can be selected, and it cannot be entered manually.",
       "capabilityText": "Shengwen",
       "capabilityImage": "Raw Image",
+      "capabilityTts": "Voice",
       "closeImportAria": "Disable Model Import",
       "searchModelId": "Search Model ID",
       "searchModelIdAria": "Search Model ID",
@@ -5886,14 +5895,17 @@
       "capabilitySwitchAria": "Model Capability Switch",
       "textConfigTab": "Language Configuration",
       "imageConfigTab": "Raw Image Configuration",
+      "ttsConfigTab": "Voice Configuration",
       "textMastTitle": "Unified generative model across all platforms",
       "imageMastTitle": "Independently select image generation models for each business scenario",
-      "mastDesc": "The administrator maintains the URL and key, and imports the model into the directory after pulling it from upstream. The model ID cannot be entered manually. Text generation models are enabled once the pricing takes effect, while image generation models are selected independently for each business scenario.",
+      "ttsMastTitle": "Platform text-to-speech models",
+      "mastDesc": "The administrator maintains the URL and key, and imports the model into the directory after pulling it from upstream. The model ID cannot be entered manually. Text and voice models are enabled once the pricing takes effect, while image generation models are selected independently for each business scenario.",
       "refresh": "Refresh",
       "processing": "Processing…",
       "saveGateway": "Save Gateway Configuration",
       "textPanelAria": "Raw Text Operation Configuration",
       "imagePanelAria": "Raw Image Operation Configuration",
+      "ttsPanelAria": "Voice Operation Configuration",
       "requestSettings": "Limits Settings",
       "apiKeyAdminHint": "Only administrators can display the key as needed",
       "apiUrl": "API URL",
@@ -5936,7 +5948,10 @@
       "emptyTextModels": "There is no training model yet. Please ask the administrator to pull and import it in the runtime configuration.",
       "imageModelsTitle": "AI Image Generation Model",
       "imageModelsDesc": "The actual cost and the unit price for users based on the model configuration multiplier and different scale levels.",
-      "emptyImageModels": "There is no image generation model yet. Please have the administrator pull and import it in the runtime configuration."
+      "emptyImageModels": "There is no image generation model yet. Please have the administrator pull and import it in the runtime configuration.",
+      "ttsModelsTitle": "AI Voice Models",
+      "ttsModelsDesc": "Configure per-call cost and user price. Player voice routes use published TTS models.",
+      "emptyTtsModels": "There is no voice model yet. Please have the administrator pull and import it in the runtime configuration."
     },
     "imageBusiness": {
       "ai_text_creation": "AI-Generated Literary and Travel Content",
@@ -6370,6 +6385,9 @@
     "statusApproved": "Awaiting payout",
     "statusPaid": "Paid",
     "statusRejected": "Rejected",
-    "statusCompleted": "Completed"
+    "statusCompleted": "Completed",
+    "exchangeBodyUnsigned": "This share is {{gross}}, about {{kk}} KK. Unsigned creators can only withdraw KK. Signing unlocks RMB payouts.",
+    "exchangeGross": "Share to extract",
+    "exchangeArrival": "Expected KK"
   }
 }

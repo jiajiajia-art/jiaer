@@ -28,6 +28,7 @@ test('ModEditorPanel_养成无经济_结局挂经济规则面板', () => {
   assert.doesNotMatch(panel, /g="grow"[\s\S]*?ModBalancePanel/);
   assert.doesNotMatch(panel, /g="grow"[\s\S]*?title="引擎规则"/);
   assert.match(panel, /import ModEconomyRulesPanel/);
+  assert.match(panel, /showPlay\("grow"\)/);
   assert.match(panel, /title="总养成开关"/);
   // 功能注释：结局小节挂经济规则；无账单时面板自身隐藏；养成区不得再堆破产/扣费
   assert.match(panel, /end=\{[\s\S]*?ModEconomyRulesPanel/);

@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { splitStateRepair } from "../lib/liveStatus";
 import { rulesOf } from "../game/engineRules";
 import { useGame, useLive } from "../store/gameCtx";
 import type { Npc, Segment, Thought, Turn } from "../lib/types";
 import { Avatar } from "./ui";
-import { IconAlert, IconChevronDown, IconPencil, IconRefresh, IconSend, IconSparkle, IconThought, IconUndo, IconWallet } from "../lib/icons";
+import { IconAlert, IconChevronDown, IconPencil, IconRefresh, IconSend, IconSparkle, IconStar, IconThought, IconUndo, IconWallet } from "../lib/icons";
 import { useConfirm } from "./EditorKit";
+import { gameToast } from "../lib/gameToast";
 import { EntityText } from "./EntityText";
-import { looksGarbled, looksTruncatedNarrative, repairSegments, proseToSegments } from "../lib/ai";
+import { looksGarbled, looksLikeParseMess, looksTruncatedNarrative, repairSegments, proseToSegments } from "../lib/ai";
+import { sanitizeSystemTip } from "../lib/stepParse";
 import { findNpc } from "../lib/npcIdentity";
+import { stageNpcIdsFromTurn } from "../game/stageCast";
 import { resolveSpeakerLabel, sameSpeakerLabel } from "../lib/speakerLabel";
 import { openPerson } from "./NpcTab";
 import { openCloudRecharge } from "../lib/cloudSaves";
@@ -30,6 +33,24 @@ export function useStoryScroll(gameId?: string) {
 /* 流式实时文本：单独订阅 LiveCtx，AI 逐帧吐字只重渲染这一小块，
  * 并让它自己把滚动容器滚到底，避免整页跟着刷新。 */
 /** 功能注释：叠图旁白半透明底；小说内容卡用普通段落（plain）；对白仍走气泡 */
+/** 功能注释：表白 / 成亲等弹窗行动的实时正文，不依赖主剧情滚动容器 */
+export function StreamingBody() {
+  const rawLive = useLive();
+  const { game } = useGame();
+  const { text: live } = splitStateRepair(rawLive);
+  const status = /^（[^）\n]*…… \d+s）/.test(live);
+  const segs = useMemo(() => (live && !status ? proseToSegments(live) : []), [live, status]);
+  if (segs.length && game) {
+    // 功能注释：流式中不做「解析脏/截断」整页拦截，避免半截回复误判成重新生成卡
+    return <Segments segments={segs} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} streaming />;
+  }
+  return (
+    <p className="story-prose whitespace-pre-line leading-[1.85] text-ink-soft">
+      {live || "正在演绎…"}
+    </p>
+  );
+}
+
 export function LiveNarration({ scrollRef, following, overlay, plain }: { scrollRef: RefObject<HTMLDivElement | null>; following: RefObject<boolean>; overlay?: boolean; plain?: boolean }) {
   const rawLive = useLive();
   const { game } = useGame();
@@ -45,7 +66,7 @@ export function LiveNarration({ scrollRef, following, overlay, plain }: { scroll
   return (
     <div className="animate-pop">
       {repairing && !live ? null : segs.length && game ? (
-        <Segments segments={segs} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} overlay={overlay} plain={plain} />
+        <Segments segments={segs} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} overlay={overlay} plain={plain} streaming />
       ) : live ? (
         <p className={overlay
           ? "story-prose story-narration-panel rounded-xl px-3 py-2 leading-relaxed"
@@ -78,14 +99,19 @@ function SpeakerAvatar({ name, src }: { name: string; src?: string }) {
   /* 功能注释：对话头像默认圆角方；设置里选圆形才会被 data-avatar=circle 盖成圆 */
   const [failed, setFailed] = useState(false);
   if (src && !failed)
-    return <img src={src} alt={name} onError={() => setFailed(true)} className="dlg-avatar h-8 w-8 shrink-0 rounded-[8px] object-cover object-top ring-1 ring-line/60 shadow-sm" />;
+    return <img src={src} alt={name} onError={() => setFailed(true)} className="dlg-avatar h-7 w-7 shrink-0 rounded-[7px] object-cover object-top ring-1 ring-black/5" />;
   return (
-    <span
-      className={`dlg-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-coral text-[13px] font-semibold text-white ring-1 ring-line/50 shadow-sm`}
-    >
+    <span className="dlg-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-coral/85 text-[11px] font-semibold text-white">
       {name.slice(0, 1)}
     </span>
   );
+}
+
+/** 功能注释：台词开头的（动作）单独提出来当舞台指示，正文更干净 */
+function splitStageDir(text: string): { dir?: string; body: string } {
+  const m = text.trim().match(/^([（(][^）)]{1,28}[）)])\s*([\s\S]+)$/);
+  if (m?.[2]?.trim()) return { dir: m[1], body: m[2].trim() };
+  return { body: text };
 }
 
 /* AI 输出异常（一大段连续汉字、无标点）时的拦截卡片：不把乱码渲染给玩家，
@@ -107,20 +133,23 @@ function GarbleNotice() {
   );
 }
 
-/* 解析括号里的属性/结算信息，如「（仪态 +4、压力 -4）」「（地铁 · 交通费 ¥42 · 行程点 -3）」，
- * 拆成彩色小标签：增益绿、损失红（压力等反向），金钱金色，数值灰底，纯文字作场景标签。 */
-const DELTA_GROUP = /[（(]([^（）()]*?(?:\d|¥)[^（）()]*)[）)]/g;
-const DELTA_ITEM = /^(.*?)\s*([+\-−])\s*(¥?)\s*(\d+(?:\.\d+)?%?)$/;
+/* 解析正文里的数值变化：
+ * · 括号 / 方括号：「（仪态 +4、压力 -4）」「【交通费 ¥42】」
+ * · 裸露增量：「康健 +2」「压力-4」「行动点 −1」（不再当面板泄露剥掉）
+ * 拆成彩色小标签：增益绿、损失红（压力等反向），金钱金色，数值灰底。 */
+const DELTA_GROUP = /[（(【\[]([^（）()】\[]*?(?:\d|¥)[^（）()】\]]*)[）)】\]]/g;
+const BARE_DELTA = /([\u4e00-\u9fffA-Za-z]{1,12}?)\s*(?:值|度|分)?\s*([+＋\-−－])\s*(¥?)(\d{1,4}(?:\.\d+)?%?)(?![万千百元块岁年月日号点时分秒周天楼层])/g;
+const DELTA_ITEM = /^(.*?)\s*([+\-−＋－])\s*(¥?)\s*(\d+(?:\.\d+)?%?)$/;
 const VALUE_ITEM = /^(.*?)\s*(¥?)\s*(\d+(?:\.\d+)?%?)\s*(元|点|次|天|小时|分钟)?$/;
 const INVERTED = /压力|疲劳|负面|黑料|焦虑|费|花费|支出|消耗/;
-const MONEY = /¥|金钱|存款|钱|收入|片酬|工资/;
+const MONEY = /¥|金钱|存款|钱|收入|片酬|工资|银两|余额|资金/;
 const chip = "mx-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-px text-[0.88em] font-semibold not-italic";
 function DeltaChip({ item }: { item: string }) {
   const t = item.trim();
   const d = t.match(DELTA_ITEM);
   if (d) {
     const [, label, sign, yen, num] = d;
-    const up = sign === "+";
+    const up = sign === "+" || sign === "＋";
     const good = INVERTED.test(label) ? !up : up;
     const tone = good ? "bg-jade/12 text-jade" : "bg-danger/12 text-danger";
     return <span className={`${chip} ${tone}`}>{label}<b>{up ? "+" : "−"}{yen}{num}</b></span>;
@@ -134,17 +163,43 @@ function DeltaChip({ item }: { item: string }) {
   }
   return <span className={`${chip} bg-coral/12 text-coral font-medium`}>{t}</span>;
 }
+function chipsFromGroup(inner: string, key: string) {
+  const items = inner.split(/[、，,；;·•|｜]/).filter((x) => x.trim());
+  if (!items.some((x) => DELTA_ITEM.test(x.trim()) || VALUE_ITEM.test(x.trim()))) return null;
+  return <span key={key} className="inline">{items.map((it, i) => <DeltaChip key={i} item={it} />)}</span>;
+}
+/** 功能注释：先吃括号组，再把裸露「属性 ±N」提成标签 */
 function StatText({ text }: { text: string }) {
+  type Piece = { start: number; end: number; node: ReactNode };
+  const marks: Piece[] = [];
+  for (const m of text.matchAll(DELTA_GROUP)) {
+    const node = chipsFromGroup(m[1], `g${m.index}`);
+    if (node) marks.push({ start: m.index!, end: m.index! + m[0].length, node });
+  }
+  const covered = (i: number) => marks.some((p) => i >= p.start && i < p.end);
+  for (const m of text.matchAll(BARE_DELTA)) {
+    if (covered(m.index!)) continue;
+    const label = m[1];
+    // 功能注释：楼层/日期口语别误伤（「3楼」「周一」已由后顾断言挡住；这里再挡纯方位词）
+    if (/^(?:第|楼|层|号|点|分|秒)$/.test(label)) continue;
+    const sign = m[2] === "+" || m[2] === "＋" ? "+" : "−";
+    const item = `${label} ${sign}${m[3]}${m[4]}`;
+    marks.push({
+      start: m.index!,
+      end: m.index! + m[0].length,
+      node: <DeltaChip key={`b${m.index}`} item={item} />,
+    });
+  }
+  if (!marks.length) return <EntityText text={text} />;
+  marks.sort((a, b) => a.start - b.start);
   const out: React.ReactNode[] = [];
   let last = 0;
-  for (const m of text.matchAll(DELTA_GROUP)) {
-    const items = m[1].split(/[、，,；;·•|｜]/).filter((x) => x.trim());
-    if (!items.some((x) => DELTA_ITEM.test(x.trim()) || VALUE_ITEM.test(x.trim()))) continue;
-    if (m.index! > last) out.push(<EntityText key={last} text={text.slice(last, m.index)} />);
-    out.push(<span key={`d${m.index}`} className="inline">{items.map((it, i) => <DeltaChip key={i} item={it} />)}</span>);
-    last = m.index! + m[0].length;
+  for (const p of marks) {
+    if (p.start < last) continue;
+    if (p.start > last) out.push(<EntityText key={last} text={text.slice(last, p.start)} />);
+    out.push(p.node);
+    last = p.end;
   }
-  if (!out.length) return <EntityText text={text} />;
   if (last < text.length) out.push(<EntityText key={last} text={text.slice(last)} />);
   return <>{out}</>;
 }
@@ -171,14 +226,16 @@ function ProseWithSpeech({ text }: { text: string }) {
   );
 }
 
-/* 台词气泡内的动作：（…）/(…)/*…* 抽出来以动作色显示，台词本身保持正文色 */
+/* 台词气泡内的动作：（…）/(…)/*…* 抽出来弱化显示，台词本体更突出 */
 const ACTION_RE = /(（[^（）]*）|\([^()]*\)|\*[^*]+\*)/g;
 export function SpeechWithActions({ text }: { text: string }) {
   const parts = text.split(ACTION_RE).filter(Boolean);
   return (
     <>
       {parts.map((p, i) =>
-        /^[（(*]/.test(p) ? <span key={i} className="story-action text-[0.92em]">{p.replace(/^\*|\*$/g, "")}</span> : <EntityText key={i} text={p} />,
+        /^[（(*]/.test(p)
+          ? <span key={i} className="story-action dlg-stage-dir text-[0.9em] text-ink-soft">{p.replace(/^\*|\*$/g, "")}</span>
+          : <EntityText key={i} text={p} />,
       )}
     </>
   );
@@ -219,39 +276,57 @@ function SegmentView({ s, npcs, tightTop, cont, player, overlay, plain }: {
       </div>
       )
     );
-  // 人物对话：真实对话框——头像 + 名字 + 气泡；主角的台词靠右。
-  // cont=同一人连续发言：省略头像与名字，气泡紧贴上一条
-  // 功能注释：小说内容卡气泡只读皮肤变量，不写死白底/圆角；名字经别名解析成档案全名（姓+名）
+  // 人物对话：头像 + 淡名字 + 干净气泡；主角靠右。少装饰，避免叠景上显得花。
+  // cont=同一人连续发言：省略头像与名字
   const who = resolveSpeakerLabel(s.speaker, npcs, player?.name);
   const me = who.me;
   const npc = me ? undefined : who.npc;
   const showName = who.label;
+  const { dir, body } = splitStageDir(s.text);
   const npcBubble = plain
     ? "dlg-bubble relative w-fit max-w-full rounded-[var(--radius-ui)] rounded-tl-[5px] border border-line/70 bg-paper px-4 py-2.5 text-[15px] leading-[1.75] text-ink shadow-[0_5px_14px_-10px_var(--coral)]"
-    : "dlg-bubble relative w-fit max-w-full rounded-2xl rounded-bl-md border border-coral/20 bg-paper/95 px-4 py-2.5 text-[15px] leading-[1.75] text-ink shadow-[0_5px_16px_-8px_var(--dream-glow,rgba(0,0,0,0.2))] backdrop-blur-sm";
+    : "dlg-bubble relative w-fit max-w-full rounded-xl border border-white/30 bg-paper/92 px-2.5 py-1.5 text-[14.5px] leading-[1.55] text-ink shadow-[0_5px_14px_-12px_rgba(30,20,40,0.35)] backdrop-blur-[2px]";
   const meBubble = plain
-    ? "dlg-bubble-me max-w-[82%] rounded-[var(--radius-ui)] rounded-br-[var(--radius-ui-sm)] bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-3.5 py-2 text-[15px] leading-relaxed text-paper-2 shadow-[var(--shadow-ui)]"
-    : "dlg-bubble-me max-w-[86%] rounded-2xl rounded-br-md bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-4 py-2.5 text-[15px] leading-[1.75] text-white shadow-sm";
+    ? "dlg-bubble-me max-w-[82%] rounded-xl bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-2.5 py-1.5 text-[14.5px] leading-[1.55] text-white shadow-[0_4px_12px_-10px_rgba(40,30,40,0.35)]"
+    : "dlg-bubble-me max-w-[84%] rounded-xl bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-2.5 py-1.5 text-[14.5px] leading-[1.55] text-white shadow-sm";
+  const speechBody = (
+    <>
+      {dir ? <p className="dlg-stage-dir mb-0.5 text-[11.5px] leading-snug text-ink-soft">{dir}</p> : null}
+      <SpeechWithActions text={body} />
+    </>
+  );
+  // 功能注释：名字已由 resolveSpeakerLabel 定稿，不必再跑 EntityText 巨型正则；有档案则可点开
+  const nameLabel = !cont ? (
+    <p className="dlg-name px-0.5 text-[11px] leading-none text-ink-soft">
+      {npc ? (
+        <button
+          type="button"
+          onClick={() => openPerson(npc.id)}
+          className="entity-token inline appearance-none border-0 bg-transparent p-0 font-[inherit] text-[inherit] outline-none transition hover:brightness-110"
+          style={{ color: "var(--char)" }}
+        >
+          {showName}
+        </button>
+      ) : showName}
+    </p>
+  ) : null;
   if (me)
     return (
-      <div className={`flex items-end justify-end gap-2 ${cont ? "-mt-1.5" : ""}`}>
-        <div className={meBubble}>
-          <SpeechWithActions text={s.text} />
+      <div className={`dlg-line flex items-end justify-end gap-2.5 ${cont ? "dlg-line--cont -mt-2" : ""}`}>
+        <div className="flex min-w-0 max-w-[86%] flex-col items-end gap-1">
+          {nameLabel}
+          <div className={meBubble}>{speechBody}</div>
         </div>
-        {cont ? <span className="w-8 shrink-0" /> : <SpeakerAvatar name={showName} src={player!.avatar || undefined} />}
+        {cont ? <span className="w-7 shrink-0" /> : <SpeakerAvatar name={showName} src={player!.avatar || undefined} />}
       </div>
     );
   return (
-    <div className={`flex items-start gap-2.5 ${cont ? "-mt-1.5" : ""}`}>
-      {cont ? <span className="w-10 shrink-0" /> : <SpeakerAvatar name={showName} src={npc?.avatar || undefined} />}
-      <div className="min-w-0 max-w-[88%]">
-        {!cont && (
-          <p className={`dlg-name mb-1.5 flex min-h-5 items-center pl-0.5 text-[13px] font-semibold leading-snug ${plain ? "text-ink-soft" : "text-coral/90"}`}>
-            <EntityText text={showName} />
-          </p>
-        )}
-        <div className={npcBubble}>
-          <SpeechWithActions text={s.text} />
+    <div className={`dlg-line ${cont ? "dlg-line--cont -mt-2" : ""}`}>
+      <div className="flex items-start gap-2.5">
+        {cont ? <span className="w-7 shrink-0" /> : <SpeakerAvatar name={showName} src={npc?.avatar || undefined} />}
+        <div className="flex min-w-0 max-w-[86%] flex-col items-start gap-1">
+          {nameLabel}
+          <div className={npcBubble}>{speechBody}</div>
         </div>
       </div>
     </div>
@@ -285,15 +360,14 @@ export function Thoughts({ thoughts, npcs }: { thoughts?: Thought[]; npcs: Npc[]
 }
 
 /** AI 请求失败提示条：右侧「重新生成」从失败前快照原样重跑（不重复扣点、不重复插入玩家气泡） */
-/** 本段出场人物：从台词与「结识 X」「初遇 X」解析，点按查看人物资料 */
+/** 本段出场人物：台词 / 正文点名 /「结识·初遇」，点按查看人物资料 */
 export function CastRow({ segments: raw, changes = [], npcs, onOpen }: { segments: Segment[]; changes?: string[]; npcs: Npc[]; onOpen?: () => void }) {
-  const segments = repairSegments(raw);
-  const names = [
-    ...segments.filter((s) => s.kind === "dialogue").map((s) => (s as { speaker: string }).speaker),
-    ...changes.map((c) => /^(?:结识|初遇) (.+)$/.exec(c)?.[1]).filter(Boolean) as string[],
-  ];
+  // 功能注释：出场人物只读说话人，轻量清洗即可，避免再走完整 repair 链
+  const segments = useMemo(() => repairSegments(raw), [raw]);
+  const fromText = stageNpcIdsFromTurn(segments, npcs).map((id) => npcs.find((n) => n.id === id)).filter(Boolean) as Npc[];
+  const fromChanges = changes.map((c) => /^(?:结识|初遇) (.+)$/.exec(c)?.[1]).filter(Boolean).map((n) => findNpc(npcs, n, n)).filter(Boolean) as Npc[];
   const seen = new Set<string>();
-  const cast = names.map((n) => findNpc(npcs, n, n)).filter((n): n is Npc => !!n && !seen.has(n.id) && !!seen.add(n.id));
+  const cast = [...fromText, ...fromChanges].filter((n) => !seen.has(n.id) && !!seen.add(n.id));
   if (!cast.length) return null;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -320,30 +394,55 @@ export function sameTurnError(
 
 export function ErrorBanner({ error }: { error: { title: string; text: string; preview?: string } }) {
   const { regenerate, busy } = useGame();
+  const [showPreview, setShowPreview] = useState(false);
   const blob = `${error.title}\n${error.text}`;
   const beanShort = /织梦豆|积分不足|额度不足/.test(blob);
   const loginNeed = /重新登录|登录状态/.test(blob);
-  // 功能注释：紧凑一行说明 + 按钮，不再单独画差额条（数字已在文案里）
+  // 功能注释：解析失败必须醒目提醒玩家，并允许展开已生成片段核对
+  const parseFail = /解析|状态块|状态没|剧情没/.test(blob);
+  const preview = error.preview?.trim();
   return (
     <div
+      role="alert"
       className={`rounded-[var(--radius-ui)] border px-3 py-2.5 ${
-        beanShort ? "border-coral/25 bg-coral/[0.06]" : "border-line/70 bg-paper-2/70"
+        beanShort ? "border-coral/25 bg-coral/[0.06]"
+          : parseFail ? "border-danger/35 bg-danger/[0.07]"
+          : "border-line/70 bg-paper-2/70"
       }`}
     >
       <div className="flex items-center gap-2.5">
         <span
           className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
-            beanShort ? "bg-coral/15 text-coral" : "bg-jade/12 text-jade"
+            beanShort ? "bg-coral/15 text-coral"
+              : parseFail ? "bg-danger/15 text-danger"
+              : "bg-jade/12 text-jade"
           }`}
           aria-hidden
         >
           {beanShort ? <IconWallet width={15} height={15} /> : <IconAlert width={15} height={15} />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-bold leading-tight text-ink">{error.title}</p>
-          <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-ink-soft">{error.text}</p>
+          <p className={`text-[13px] font-bold leading-tight ${parseFail ? "text-danger" : "text-ink"}`}>{error.title}</p>
+          <p className="mt-0.5 text-[11.5px] leading-snug text-ink-soft">{error.text}</p>
         </div>
       </div>
+      {preview ? (
+        <div className="mt-2 pl-[42px]">
+          <button
+            type="button"
+            className="text-[11.5px] font-semibold text-ink-soft underline-offset-2 hover:text-ink hover:underline"
+            onClick={() => setShowPreview((v) => !v)}
+            aria-expanded={showPreview}
+          >
+            {showPreview ? "收起已生成片段" : "查看已生成片段"}
+          </button>
+          {showPreview ? (
+            <pre className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line/60 bg-paper px-2.5 py-2 text-[11.5px] leading-relaxed text-ink-soft">
+              {preview}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-[42px]">
         {beanShort ? (
           <>
@@ -380,27 +479,48 @@ export function ErrorBanner({ error }: { error: { title: string; text: string; p
   );
 }
 
-/** 功能注释：有快照的 AI 回合可回溯，最新回合还可重新生成。
- * 只对本次会话里成功落地、留有快照的回合显示。 */
+/** 功能注释：正文可收藏进剧情志；有快照的 AI 回合可回溯，最新回合还可重新生成。 */
 export function TurnActions({ turnId, latest }: { turnId: string; latest: boolean }) {
-  const { snapIds, rerollTurn, rewindTo, busy } = useGame();
+  const { game, snapIds, rerollTurn, rewindTo, favStoryTurn, busy } = useGame();
   const [confirm, confirmEl] = useConfirm();
-  if (busy || !snapIds.includes(turnId)) return null;
+  const turn = game?.story.find((t) => t.id === turnId);
+  const canFav = !!turn && turn.role === "ai" && !turn.error && turn.segments.some((s) => s.text?.trim());
+  const faved = !!(game?.journal ?? []).some((e) => e.srcId === `story:${turnId}`);
+  const hasSnap = snapIds.includes(turnId);
+  if (busy || (!canFav && !hasSnap)) return null;
   const btn = "inline-flex items-center gap-1 rounded-full border border-line/70 bg-paper/70 px-2.5 py-1 text-[11.5px] font-semibold text-ink-soft transition hover:border-jade/50 hover:text-jade";
+  const favBtn = faved
+    ? "inline-flex items-center gap-1 rounded-full border border-gold/45 bg-gold/10 px-2.5 py-1 text-[11.5px] font-semibold text-gold transition hover:border-gold/70"
+    : btn;
   return (
     <div className="mt-1.5 flex flex-wrap justify-end gap-1.5">
       {confirmEl}
-      <button
-        type="button"
-        className={btn}
-        onClick={async () => {
-          if (await confirm("回溯到这一回合？之后的剧情、数值、地点、记忆和任务进度都会撤销，且无法恢复。想保留当前进度请先手动存档。")) rewindTo(turnId);
-        }}
-      >
-        <IconUndo width={12} height={12} aria-hidden />
-        回溯
-      </button>
-      {latest && (
+      {canFav && (
+        <button
+          type="button"
+          className={favBtn}
+          onClick={() => {
+            const on = favStoryTurn(turnId);
+            gameToast(on ? "已收藏到剧情志" : "已取消收藏", on ? "fav" : "off");
+          }}
+        >
+          <IconStar width={12} height={12} aria-hidden />
+          {faved ? "已收藏" : "收藏"}
+        </button>
+      )}
+      {hasSnap && (
+        <button
+          type="button"
+          className={btn}
+          onClick={async () => {
+            if (await confirm("回溯到这一回合？之后的剧情、数值、地点、记忆和任务进度都会撤销，且无法恢复。想保留当前进度请先手动存档。", { ok: "确认" })) rewindTo(turnId);
+          }}
+        >
+          <IconUndo width={12} height={12} aria-hidden />
+          回溯
+        </button>
+      )}
+      {hasSnap && latest && (
         <button
           type="button"
           className={btn}
@@ -427,9 +547,12 @@ function readingSegments(segments: Segment[]): Segment[] {
     if (segment.kind !== "system" && !(segment.kind === "dialogue" && /^系统\s*[·•・：:]\s*\S/.test(segment.speaker))) {
       return [segment];
     }
-    const text = segment.kind === "dialogue"
+    const raw = segment.kind === "dialogue"
       ? `【${segment.speaker.replace(/^系统\s*[·•・：:]\s*/, "").trim()}】 ${segment.text}`
       : segment.text;
+    // 功能注释：旧回合里粘上的「第 N 周 · 素人期」局势回声，阅读时一并剥掉
+    const text = sanitizeSystemTip(raw);
+    if (!text) return [];
     const key = text.replace(/\s+/g, "");
     if (seen.has(key)) return [];
     seen.add(key);
@@ -437,16 +560,22 @@ function readingSegments(segments: Segment[]): Segment[] {
   });
 }
 
-export function Segments({ segments: raw, npcs, playerAvatar, playerName, overlay, plain }: {
+export function Segments({ segments: raw, npcs, playerAvatar, playerName, overlay, plain, streaming }: {
   segments: Segment[]; npcs: Npc[]; playerAvatar: string; playerName: string; overlay?: boolean; plain?: boolean;
+  /** 功能注释：流式预览——跳过脏检整页卡，且用轻量 repair，避免半截回复误报 */
+  streaming?: boolean;
 }) {
-  const segments = repairSegments(plain ? readingSegments(raw) : raw);
-  // 乱码拦截：把所有文字拼起来判断，命中则整段替换为「重新生成」提示。
-  const joined = segments.map((s) => s.text).join("\n");
+  const segments = useMemo(
+    () => repairSegments(plain ? readingSegments(raw) : raw),
+    [raw, plain],
+  );
+  // 乱码 / 截断 / 选项混进正文：结算后拦截；流式中只挡极端乱码，避免「重新生成」卡抢戏
+  const joined = useMemo(() => segments.map((s) => s.text).join("\n"), [segments]);
   if (looksGarbled(joined)) return <GarbleNotice />;
-  if (looksTruncatedNarrative(joined)) return <TruncatedNotice />;
+  if (!streaming && looksLikeParseMess(joined)) return <ParseMessNotice />;
+  if (!streaming && looksTruncatedNarrative(joined)) return <TruncatedNotice />;
   return (
-    <div className={plain ? "space-y-3.5" : "space-y-3"}>
+    <div className={plain ? "space-y-3" : "space-y-2.5"}>
       {segments.map((s, i) => (
         <SegmentView key={i} s={s} npcs={npcs} tightTop={segments[i - 1]?.kind === "system"} cont={sameSpeaker(segments[i - 1], s, npcs, playerName)} player={{ name: playerName, avatar: playerAvatar }} overlay={overlay} plain={plain} />
       ))}
@@ -457,11 +586,32 @@ export function Segments({ segments: raw, npcs, playerAvatar, playerName, overla
 function TruncatedNotice() {
   const { regenerate, busy } = useGame();
   return (
-    <div className="flex flex-col items-start gap-2 rounded-2xl border border-gold/35 bg-gold/[0.08] px-3.5 py-3">
+    <div role="alert" className="flex flex-col items-start gap-2 rounded-2xl border border-gold/35 bg-gold/[0.08] px-3.5 py-3">
       <p className="text-[13px] font-semibold text-gold">剧情生成可能被截断</p>
       <p className="text-[12px] leading-relaxed text-ink-soft">这回合的正文没有完整结束，可能还没生成完选项。你可以重新生成这一回合。</p>
       <button type="button" onClick={() => regenerate()} disabled={busy} className="rounded-lg bg-gold px-3.5 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-50">
         {busy ? "重新生成中…" : "重新生成"}
+      </button>
+    </div>
+  );
+}
+
+/** 功能注释：选项 / JSON 漏进旁白时的醒目提醒——解析脏了也要让玩家知道，而不是当正常剧情读 */
+function ParseMessNotice() {
+  const { regenerate, busy } = useGame();
+  return (
+    <div role="alert" className="flex flex-col items-start gap-2 rounded-2xl border border-danger/35 bg-danger/[0.07] px-3.5 py-3">
+      <p className="text-[13px] font-semibold text-danger">本回合解析异常</p>
+      <p className="text-[12px] leading-relaxed text-ink-soft">
+        正文里混进了选项列表或未读完的状态数据，已为你拦截。请点下方「重新生成」，用同样的行动再写一版。
+      </p>
+      <button
+        type="button"
+        onClick={() => regenerate()}
+        disabled={busy}
+        className="mt-0.5 flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-[#a68bec] to-[#e2a6d6] px-3.5 py-1.5 text-[12.5px] font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+      >
+        <IconRefresh width={14} height={14} /> {busy ? "重新生成中…" : "重新生成"}
       </button>
     </div>
   );
@@ -499,8 +649,9 @@ function splitRaw(text: string): string[] {
 /* 把片段展开为「节拍」：对话/系统各占一拍，旁白按句拆成多拍——
  * 用于传统文字游戏式的「一句一句」逐拍显示。 */
 function toBeats(segments: Segment[]): Segment[] {
+  // 功能注释：PacedSegments 入参通常已是展示用段落，此处不再二次 repair，避免长回合重复清洗
   const beats: Segment[] = [];
-  for (const s of repairSegments(segments)) {
+  for (const s of segments) {
     if (s.kind === "narration") {
       for (const sent of splitSentences(s.text)) beats.push({ kind: "narration", text: sent });
     } else {
@@ -527,8 +678,9 @@ export function PacedSegments({
   onAdvance?: () => void;
   onComplete?: () => void;
 }) {
-  const joined = segments.map((s) => s.text).join("\n");
-  const beats = useMemo(() => toBeats(segments), [segments]);
+  const cleaned = useMemo(() => repairSegments(segments), [segments]);
+  const joined = cleaned.map((s) => s.text).join("\n");
+  const beats = useMemo(() => toBeats(cleaned), [cleaned]);
   const [revealed, setRevealed] = useState(1);
   const doneRef = useRef(false);
 

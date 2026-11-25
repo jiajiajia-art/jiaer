@@ -4,7 +4,7 @@
 import { useMemo, useState, type DragEvent, type JSX } from "react";
 import type { RoomContent, Requirement } from "../worlds/star2005/content";
 import { childrenOf, pathOf, rootsOf, subtreeOf, wouldCycle } from "../game/roomTree";
-import { EmptyState, Help, SearchBox, matches } from "./EditorKit";
+import { EmptyState } from "./EditorKit";
 import ImagePicker from "./ImagePicker";
 import MapPlacer, { useImageRatio } from "./MapPlacer";
 import ModBatchImageGen from "./ModBatchImageGen";
@@ -35,8 +35,8 @@ import {
 type Rooms = Record<string, RoomContent>;
 const inp = "w-full rounded-full border border-line bg-paper px-2.5 py-1 text-[12.5px] text-ink outline-none focus:border-jade";
 const area = "w-full rounded-2xl border border-line bg-paper px-3 py-2 text-[12.5px] text-ink outline-none focus:border-jade";
-const pill = "rounded-full border border-line bg-paper px-3 py-1 text-[12px] text-ink transition hover:border-jade hover:text-jade";
-const lbl = "mb-0.5 block text-[11px] text-ink-soft";
+const pill = "rounded-full border border-line bg-paper px-2.5 py-0.5 text-[12px] text-ink transition hover:border-jade hover:text-jade";
+const lbl = "mb-0.5 block text-[10.5px] leading-none text-ink-soft";
 const rid = () => `room_${Math.random().toString(36).slice(2, 8)}`;
 /** 功能注释：地点库 / 手工添加时若缺场景描述，用地名补一句，避免必填框交白卷。 */
 const sceneDescFallback = (name: string) => `你来到了「${name}」。`;
@@ -79,9 +79,12 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
   const ids = Object.keys(mapRooms);
   const [sel, setSel] = useState<string | null>(ids[0] ?? null);
   const [tab, setTab] = useState<"base" | "flags">("base");
-  const [q, setQ] = useState("");
   const [drag, setDrag] = useState<string | null>(null);
+  // 功能注释：「批量生图」开关挂到地点列表标题行，面板铺在地图区下方
+  const [batchToggleHost, setBatchToggleHost] = useState<HTMLElement | null>(null);
   const [libOpen, setLibOpen] = useState(false);
+  // 功能注释：大地图栏「＋ 新增」点开再选：空白大地图 / 从地点库整图导入
+  const [addOpen, setAddOpen] = useState(false);
   // 功能注释：大地图标点——选中待摆放的顶层地点；为空时点空白处新建地点
   const [pinTarget, setPinTarget] = useState<string | null>(null);
   // 功能注释：子地点在父地点内部地图上的待摆放目标
@@ -177,31 +180,31 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
     onDrop: (e: DragEvent) => { e.preventDefault(); if (drag) reorder(parent, drag, id); setDrag(null); },
   });
 
-  const tree = (id: string, ancestors: string[], forPins = false): JSX.Element | null => {
+  /** 功能注释：单树兼顾选中编辑 / 拖拽排序 / 大地图标点，避免「结构」与「列表」两套重复 */
+  const tree = (id: string, ancestors: string[]): JSX.Element | null => {
     const kids = childrenOf(mapRooms, id).filter((child) => !ancestors.includes(child));
-    const hit = forPins || !String(q ?? "").trim() || subtreeOf(mapRooms, id).some((x) => matches(q, x, mapRooms[x].name, mapRooms[x].desc));
-    if (!hit) return null;
     const room = mapRooms[id];
-    const canPin = forPins && !room.parent;
+    const canPin = !room.parent;
     const placed = typeof room.mapX === "number" && typeof room.mapY === "number";
-    const on = canPin ? id === pinTarget : id === cur;
+    const selected = id === cur;
+    const pinning = canPin && id === pinTarget;
     return (
       <li key={id}>
-        <button type="button" {...(!forPins ? dragProps(id, room.parent) : {})} aria-pressed={on} onClick={() => {
-          if (forPins) setPinTarget(canPin && !on ? id : null);
+        <button type="button" {...dragProps(id, room.parent)} aria-pressed={selected || pinning} onClick={() => {
           setSel(id);
           setTab("base");
+          if (canPin) setPinTarget(pinning ? null : id);
         }}
           style={{ paddingLeft: 8 + ancestors.length * 14 }}
-          className={`flex w-full items-center gap-1.5 rounded-full py-1 pr-2 text-left text-[12.5px] transition ${on ? "bg-jade text-paper-2" : "text-ink hover:bg-jade/10"} ${drag === id ? "opacity-40" : ""}`}>
-          <span className={`shrink-0 text-[10px] ${on ? "text-paper-2/80" : "text-ink-soft"}`} aria-hidden>{kids.length ? <IconChevronDown size={10} /> : "•"}</span>
+          className={`flex w-full items-center gap-1.5 rounded-full py-1 pr-2 text-left text-[12.5px] transition ${selected || pinning ? "bg-jade text-paper-2" : "text-ink hover:bg-jade/10"} ${drag === id ? "opacity-40" : ""}`}>
+          <span className={`shrink-0 text-[10px] ${selected || pinning ? "text-paper-2/80" : "text-ink-soft"}`} aria-hidden>{kids.length ? <IconChevronDown size={10} /> : "•"}</span>
           <span className="min-w-0 flex-1 truncate">{nm(id)}</span>
           {canPin && !placed && <span className="shrink-0 text-[10px]">未标点</span>}
-          {id === startRoom && <span className={`shrink-0 rounded-full border px-1.5 text-[9.5px] font-bold leading-[14px] ${on ? "border-white/60 text-white" : "border-gold/40 bg-gold/15 text-gold"}`}>开局</span>}
+          {id === startRoom && <span className={`shrink-0 rounded-full border px-1.5 text-[9.5px] font-bold leading-[14px] ${selected || pinning ? "border-white/60 text-white" : "border-gold/40 bg-gold/15 text-gold"}`}>开局</span>}
           {mapRooms[id].locked && <span className="shrink-0 text-[10px]" title="上锁">锁</span>}
           {mapRooms[id].hidden && <span className="shrink-0 text-[10px]" title="隐藏">隐</span>}
         </button>
-        {!!kids.length && <ul>{kids.map((k) => tree(k, [...ancestors, id], forPins))}</ul>}
+        {!!kids.length && <ul>{kids.map((k) => tree(k, [...ancestors, id]))}</ul>}
       </li>
     );
   };
@@ -212,39 +215,61 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
     if (next.changed > 0) commit(next.rooms, startRoom, next.maps);
   };
   const batchPanel = (
-    <ModBatchImageGen rooms={allRooms} maps={maps} curMapId={curMapId} imageGen={imageGen} onApply={applyBatchImages} />
+    <ModBatchImageGen rooms={allRooms} maps={maps} curMapId={curMapId} imageGen={imageGen} onApply={applyBatchImages} toggleHost={batchToggleHost} detachToggle />
   );
 
   const mapBar = (
-    <div className="@container/map-editor space-y-1.5 rounded-2xl border border-line bg-paper-2 p-2">
+    <div className="@container/map-editor space-y-1 rounded-2xl border border-line bg-paper-2 p-1.5">
       <div className="flex flex-wrap items-center gap-1">
         <b className="px-1 text-[12px] text-ink">地图 · {maps.length} 张</b>
         {maps.map((m) => (
           <button
             key={m.id}
             type="button"
-            onClick={() => { setMapId(m.id); setSel(null); }}
-            className={`rounded-full px-3 py-1 text-[12px] font-bold transition ${m.id === curMapId ? "bg-ink text-paper-2" : "bg-paper text-ink-soft hover:text-ink"}`}
+            onClick={() => { setAddOpen(false); setMapId(m.id); setSel(null); }}
+            className={`rounded-full px-2.5 py-0.5 text-[12px] font-bold transition ${m.id === curMapId ? "bg-ink text-paper-2" : "bg-paper text-ink-soft hover:text-ink"}`}
           >
             {m.name || m.id}
             <span className="ml-1 font-normal opacity-60">{Object.keys(roomsOfMap(allRooms, m.id)).length}</span>
           </button>
         ))}
-        <button type="button" className={pill} onClick={addMap}>＋ 新大地图</button>
-        <button type="button" className={pill} onClick={() => setLibOpen(true)}>从地点库添加</button>
+        <div className="relative">
+          <button
+            type="button"
+            className={pill}
+            aria-expanded={addOpen}
+            aria-haspopup="menu"
+            onClick={() => setAddOpen((v) => !v)}
+          >＋ 新增</button>
+          {addOpen && (
+            <div
+              role="menu"
+              aria-label="新增大地图"
+              className="absolute left-0 top-full z-30 mt-1 min-w-[10.5rem] overflow-hidden rounded-xl border border-line bg-paper py-1 shadow-[var(--shadow-ui)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-1.5 text-left text-[12px] text-ink transition hover:bg-jade/10 hover:text-jade"
+                onClick={() => { setAddOpen(false); addMap(); }}
+              >新增大地图</button>
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-1.5 text-left text-[12px] text-ink transition hover:bg-jade/10 hover:text-jade"
+                onClick={() => { setAddOpen(false); setLibOpen(true); }}
+              >从地点库添加</button>
+            </div>
+          )}
+        </div>
         {maps.length > 1 && curMapId ? (
-          <button type="button" className={`${pill} !text-danger`} aria-label="删除当前大地图" onClick={() => delMap(curMapId)}>删除地图</button>
+          <button type="button" className={`${pill} ml-auto !border-danger/40 !px-2.5 !py-0.5 !text-danger hover:!bg-danger/10`} aria-label="删除当前大地图" onClick={() => delMap(curMapId)}>删除</button>
         ) : null}
       </div>
       {curMap && (
-        <div className="space-y-1.5">
-          <div className="grid items-start gap-1.5 @[350px]/map-editor:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <label className="block min-w-0">
-              <span className={lbl}>大地图名称</span>
-              <input className={inp} value={curMap.name} onChange={(e) => patchMap(curMap.id, { name: e.target.value })} placeholder="如：雾色旅馆" />
-            </label>
-            {/* 功能注释：大地图图统一竖版 9:16 / 1080×1920；界面文案对创作者白话说明 */}
-            <div className="min-w-0">
+        <div className="space-y-1">
+          {/* 功能注释：大地图图统一竖版 9:16 / 1080×1920；界面文案对创作者白话说明 */}
+          <div className="min-w-0">
               <span className={lbl}>大地图封面（竖版）</span>
               <ImagePicker
                 value={curMap.bg}
@@ -265,15 +290,14 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                   onPartsCommit: imageGen?.onCommit,
                 }}
               />
-            </div>
           </div>
           {/* 功能注释：上传大地图图后直接在图上点点位 */}
           {curMap.bg ? (() => {
             const tops = Object.entries(mapRooms).filter(([, x]) => !x.parent);
             const target = pinTarget && mapRooms[pinTarget] && !mapRooms[pinTarget].parent ? pinTarget : null;
             return (
-              <div className="grid items-start gap-2 @[280px]/map-editor:grid-cols-[min(48%,13rem)_minmax(0,1fr)]" data-map-pins>
-                <div className="w-full max-w-[208px]">
+              <div className="grid items-stretch gap-1.5 @[280px]/map-editor:grid-cols-[minmax(0,11.5rem)_minmax(0,1fr)]" data-map-pins>
+                <div className="w-full max-w-[184px] justify-self-start">
                   <MapPlacer
                     bg={curMap.bg}
                     aspect="aspect-[9/16]"
@@ -290,24 +314,44 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                     }}
                   />
                 </div>
-                <aside aria-label="地点结构" className="min-w-0 rounded-xl border border-line bg-paper p-1.5">
-                  <h4 className="px-2 pb-1 text-[12px] font-bold text-ink">地点结构</h4>
-                  <ul className="max-h-44 space-y-0.5 overflow-y-auto @[280px]/map-editor:max-h-[20rem]">
-                    {sortedRoots.map((id) => tree(id, [], true))}
-                    {orphans.map((id) => tree(id, [], true))}
+                <aside aria-label="地点列表" className="flex min-h-0 min-w-0 flex-col rounded-xl border border-line bg-paper p-1.5">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-1 px-0.5">
+                    <h4 className="text-[12px] font-bold text-ink">地点列表</h4>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button type="button" className={pill} onClick={() => add()}>＋ 添加地点</button>
+                      <span ref={setBatchToggleHost} className="inline-flex" />
+                    </div>
+                  </div>
+                  <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+                    {sortedRoots.map((id) => tree(id, []))}
+                    {orphans.map((id) => tree(id, []))}
                   </ul>
-                </aside>
-                {target && (
-                  <p className="col-span-full text-[10.5px] text-ink-soft">
-                    点地图，把「{mapRooms[target]?.name || target}」放到这里
-                    {typeof mapRooms[target]?.mapX === "number" && (
-                      <button type="button" className="ml-2 text-coral underline" onClick={() => { set(target, { mapX: undefined, mapY: undefined }); setPinTarget(null); }}>移除标记</button>
-                    )}
+                  <p className="mt-1 px-0.5 text-[10.5px] leading-snug text-ink-soft">
+                    {target
+                      ? <>点左侧地图，把「{mapRooms[target]?.name || target}」放到这里{typeof mapRooms[target]?.mapX === "number" && (
+                        <button type="button" className="ml-1 text-coral underline" onClick={() => { set(target, { mapX: undefined, mapY: undefined }); setPinTarget(null); }}>移除标记</button>
+                      )}</>
+                      : "点地点可选中编辑；顶层地点再点一次可准备在地图上标点。"}
                   </p>
-                )}
+                </aside>
               </div>
             );
-          })() : null}
+          })() : (
+            <div className="rounded-xl border border-dashed border-line bg-paper px-3 py-2.5">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                <h4 className="text-[12px] font-bold text-ink">地点列表</h4>
+                <div className="flex flex-wrap items-center gap-1">
+                  <button type="button" className={pill} onClick={() => add()}>＋ 添加地点</button>
+                  <span ref={setBatchToggleHost} className="inline-flex" />
+                </div>
+              </div>
+              <ul aria-label="地点列表" className="max-h-52 space-y-0.5 overflow-y-auto">
+                {sortedRoots.map((id) => tree(id, []))}
+                {orphans.map((id) => tree(id, []))}
+              </ul>
+              <p className="mt-1 text-[10.5px] text-ink-soft">先上传大地图封面，才能在图上标点。</p>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -315,10 +359,10 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
 
   if (!Object.keys(allRooms).length && !ids.length) {
     return (
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         {mapBar}
         <EmptyState>{emptyHint}</EmptyState>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1">
           <button data-author-field="author-field-rooms" className={pill} onClick={() => add()}>＋ 添加地点</button>
           <button type="button" className={pill} onClick={() => setLibOpen(true)}>从地点库添加</button>
         </div>
@@ -336,26 +380,13 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
   const setReqs = (next: Requirement[]) => cur && set(cur, { access: next.length || r?.access?.note ? { note: r?.access?.note ?? "", requires: next.length ? next : undefined } : undefined });
 
   return (
-    <div className="@container space-y-2">
+    <div className="@container space-y-1.5">
       {mapBar}
-      <div className="grid items-start gap-2 @[340px]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] @[620px]:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
-        <div className="min-w-0 rounded-2xl border border-line bg-paper-2 p-1.5">
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-1 px-1">
-            <b className="text-[12px] text-ink">地点列表</b>
-            <button type="button" className={pill} onClick={() => add()}>＋ 添加地点</button>
-          </div>
-          <p className="mb-1 px-1 text-[10.5px] leading-snug text-ink-soft">拖动排序，缩进表示下级</p>
-          {ids.length > 6 && <div className="mb-1"><SearchBox value={q} onChange={setQ} placeholder="搜索地点" /></div>}
-          <ul aria-label="地点列表" className="max-h-28 space-y-0.5 overflow-y-auto @[340px]:max-h-[22rem]">
-            {sortedRoots.map((x) => tree(x, []))}
-            {orphans.map((x) => tree(x, []))}
-          </ul>
-        </div>
-
-        {cur && r && (
-          <div className="min-w-0 space-y-1.5 rounded-2xl border border-line bg-paper-2 p-2">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <div className="min-w-0 break-words px-1 text-[12px] font-bold leading-snug text-ink">
+      {batchPanel}
+      {cur && r ? (
+          <div className="min-w-0 space-y-1 rounded-2xl border border-line bg-paper-2 p-1.5">
+            <div className="flex flex-wrap items-center gap-1">
+              <div className="min-w-0 flex-1 break-words px-1 text-[12px] font-bold leading-snug text-ink">
                 {path.map(nm).join(" › ")}
                 {path.length > 1 && (
                   <button type="button" onClick={() => setSel(path[path.length - 2]!)} className="ml-1 text-left text-[11px] text-jade">
@@ -363,27 +394,25 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                   </button>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1" role="tablist" aria-label="地点内容">
+              <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="地点内容">
                 {(["base", "flags"] as const).map((k) => (
                   <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                    className={`rounded-lg border px-2 py-1 text-center text-[12px] font-bold leading-snug transition ${tab === k ? "border-ink bg-ink !text-white" : "border-line bg-white text-ink"}`}>
+                    className={`rounded-lg border px-2 py-0.5 text-center text-[12px] font-bold leading-snug transition ${tab === k ? "border-ink bg-ink !text-white" : "border-line bg-white text-ink"}`}>
                     {k === "base" ? "地点信息" : "进入条件"}
                   </button>
                 ))}
               </div>
+              <button type="button" className={`${pill} !border-danger/40 !px-2.5 !py-0.5 !text-danger hover:!bg-danger/10`} onClick={() => onDelete(cur)}>删除</button>
             </div>
 
             {tab === "base" && (
-              <div className="space-y-1.5">
-                <div className="flex min-w-0 items-end gap-1.5">
-                  <label className="min-w-0 flex-1">
-                    <span className={lbl}>地点名称</span>
-                    <input className={`${inp} min-w-0`} value={r.name ?? ""} placeholder="如：禅房" onChange={(e) => set(cur, { name: e.target.value })} />
-                  </label>
-                  <button type="button" className={`${pill} mb-1 shrink-0 !border-danger/40 !text-danger hover:!bg-danger/10`} onClick={() => onDelete(cur)}>删除</button>
-                </div>
-                <div className="rounded-xl border border-line bg-paper p-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
+              <div className="space-y-1">
+                <label className="block min-w-0">
+                  <span className={lbl}>地点名称</span>
+                  <input className={`${inp} min-w-0`} value={r.name ?? ""} placeholder="如：禅房" onChange={(e) => set(cur, { name: e.target.value })} />
+                </label>
+                <div className="rounded-xl border border-line bg-paper p-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <label className="flex min-w-0 flex-[1_1_8rem] items-center gap-1.5">
                       <span className="shrink-0 text-[12px] font-bold text-ink">所属</span>
                       <select className={`${inp} min-w-0`} value={parentVal} onChange={(e) => {
@@ -409,9 +438,9 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                 </div>
                 <label className="block">
                   <span className={lbl}>地点描述 *</span>
-                  <textarea className={`${area} block resize-y leading-normal ${String(r.desc ?? "").trim() ? "" : "!border-danger"}`} rows={4} value={String(r.desc ?? "")} placeholder="玩家走进这里时看到的描述" onChange={(e) => set(cur, { desc: e.target.value })} />
+                  <textarea className={`${area} block resize-y leading-normal ${String(r.desc ?? "").trim() ? "" : "!border-danger"}`} rows={3} value={String(r.desc ?? "")} placeholder="玩家走进这里时看到的描述" onChange={(e) => set(cur, { desc: e.target.value })} />
                 </label>
-                <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5 rounded-xl border border-line bg-paper p-1.5">
+                <div className="flex flex-wrap items-start gap-x-2 gap-y-1 rounded-xl border border-line bg-paper p-1">
                   <div className="min-w-0 flex-[2_1_11rem]"><span className={lbl}>背景图（竖版）</span>
                     <ImagePicker
                       value={r.bg}
@@ -450,7 +479,7 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
             )}
 
             {tab === "flags" && (
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <div className="grid gap-1 sm:grid-cols-2">
                   {([
                     ["hidden", "隐藏地点", "仅在玩家到访或解锁后显示"],
@@ -458,14 +487,14 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                     ["noNpcVisit", "禁止 NPC 自主到访", "此地点不纳入 NPC 的自主移动范围"],
                     ["inheritEvents", "继承上级地点活动", "同时显示上级地点可进行的活动"],
                   ] as const).map(([k, t, d]) => (
-                    <label key={k} className="flex cursor-pointer items-start gap-2 rounded-2xl border border-line bg-jade/5 px-3 py-2 text-[12px] text-ink">
+                    <label key={k} className="flex cursor-pointer items-start gap-2 rounded-2xl border border-line bg-jade/5 px-2.5 py-1.5 text-[12px] text-ink">
                       <input type="checkbox" className="mt-0.5 accent-jade" checked={!!r[k]} onChange={(e) => set(cur, { [k]: e.target.checked || undefined })} />
                       <span><b>{t}</b><span className="block text-[11px] text-ink-soft">{d}</span></span>
                     </label>
                   ))}
                 </div>
                 {r.locked && <input className={inp} value={r.lockNote ?? ""} placeholder="地点未解锁时显示的提示" onChange={(e) => set(cur, { lockNote: e.target.value || undefined })} />}
-                <div className="space-y-1 rounded-2xl border border-line bg-jade/5 p-2">
+                <div className="space-y-1 rounded-2xl border border-line bg-jade/5 p-1.5">
                   <p className="text-[12px] font-bold text-ink">准入条件 <span className="font-normal text-ink-soft">· 需满足全部条件</span></p>
                   {reqs.map((q2, i) => {
                     const isFlag = q2.metric.startsWith("flag:");
@@ -489,7 +518,7 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
                       </div>
                     );
                   })}
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1">
                     <button className={pill} onClick={() => setReqs([...reqs, { metric: "", op: "gte", value: 1, hint: "" }])}>＋ 添加条件</button>
                     {!!reqs.length && <input className={`${inp} min-w-0 flex-1`} value={r.access?.note ?? ""} placeholder="未满足条件时显示的提示" onChange={(e) => set(cur, { access: { requires: reqs, note: e.target.value } })} />}
                   </div>
@@ -497,13 +526,9 @@ export default function ModRoomTreeEditor({ rooms, worldMaps, startRoom, tracks,
               </div>
             )}
           </div>
-        )}
-        {!cur && (
-          <EmptyState>这张大地图还没有地点。点「＋ 添加地点」，或从地点库整图导入。</EmptyState>
-        )}
-        {/* 功能注释：批量生图属于地点区，跨两栏铺开，展开后不挤在窄列表里 */}
-        <div className="col-span-full">{batchPanel}</div>
-      </div>
+      ) : (
+        <EmptyState>这张大地图还没有地点。点「＋ 添加地点」，或从地点库整图导入。</EmptyState>
+      )}
       {libPicker}
     </div>
   );

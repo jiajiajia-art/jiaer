@@ -1,56 +1,67 @@
 import { useGame } from "../store/gameCtx";
 import { defaultWorldRules } from "../game/data";
-import { getWorldRuleDims, hasWorldGigs, useMods } from "../mods/registry";
-import { activeGender, ruleEffects } from "../game/worldRules";
+import { getWorldRuleDims, useMods } from "../mods/registry";
 import { ScopeBanner } from "./EditorKit";
 import type { WorldRules } from "../lib/types";
 
-/* 世界规则选择器：所有维度合并在一张卡里，每行「规则名 + 可选项」。
- * 没有单独的总开关——任一维度偏离默认即视为启用，全部为默认即沿用现实设定。
- * （开局与游戏内共用） */
-export function WorldRuleCards({ rules, onChange, female }: { rules: WorldRules; onChange: (r: WorldRules) => void; female?: boolean; compact?: boolean }) {
-  // 功能注释：AI 脏 worldRules 可能含 null/缺 options；一律收成可渲染维度，禁止预览建角再炸 reading 'length'
+/**
+ * 功能注释：世界规则选择——开局与局内共用。
+ * 文案：标题与 hint 同一行；选项说明放按钮 title，不再在胶囊下另起一段。
+ */
+export function WorldRuleCards({ rules, onChange }: { rules: WorldRules; onChange: (r: WorldRules) => void; female?: boolean; compact?: boolean }) {
+  // 功能注释：AI 脏 worldRules 可能含 null/缺 options；一律收成可渲染维度
   const rawDims = getWorldRuleDims();
   const dims = (Array.isArray(rawDims) ? rawDims : [])
     .filter((d): d is NonNullable<typeof d> => !!d && typeof d === "object" && Array.isArray(d.options) && d.options.length > 0);
-  if (!dims.length) return <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-ink-soft">当前世界观没有定义规则维度。</p>;
-  // 旧存档可能存有选择但总开关关闭：此时按默认显示，与引擎实际结算一致
+  if (!dims.length) {
+    return <p className="py-4 text-center text-[12.5px] text-ink-soft">当前世界观没有定义规则维度。</p>;
+  }
   const choiceMap = rules?.choices && typeof rules.choices === "object" ? rules.choices : {};
-  const curOf = (id: string, def: string) => (rules?.enabled ? choiceMap[id] ?? def : def);
+  // 功能注释：展示以 choices 为准；enabled 只标记「相对默认有改动」，不遮盖已选项
+  const curOf = (id: string, def: string) => {
+    const v = choiceMap[id];
+    return typeof v === "string" && v.trim() ? v : def;
+  };
   const pick = (dim: string, opt: string) => {
     const choices = { ...Object.fromEntries(dims.map((d) => [d.id, curOf(d.id, d.def)])), [dim]: opt };
     onChange({ enabled: dims.some((d) => choices[d.id] !== d.def), choices });
   };
 
   return (
-    <div className="rounded-2xl border border-line bg-paper/80 px-3.5" data-world-rule-cards="1">
-      {dims.map((d, i) => {
+    <div className="divide-y divide-line/40" data-world-rule-cards="1">
+      {dims.map((d) => {
         const options = d.options;
         const cur = curOf(d.id, d.def);
-        const fx = ruleEffects(d.id, cur, female ?? activeGender() === "女", hasWorldGigs()) ?? [];
         return (
-          <div key={d.id} className={`py-3 ${i ? "border-t border-line" : ""}`}>
-            <p className="mb-2 text-[11px] font-medium tracking-[0.18em] text-ink-soft">{d.label}</p>
-            <div role="radiogroup" aria-label={d.label} className="grid overflow-hidden rounded-lg border border-line" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-              {options.map((o, j) => {
+          <div key={d.id} className="py-3 first:pt-0 last:pb-0">
+            <div className="mb-2 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <h4 className="shrink-0 text-[13px] font-bold text-ink">{d.label}</h4>
+              {d.hint ? <p className="min-w-0 flex-1 text-[11px] leading-snug text-ink-soft">{d.hint}</p> : null}
+            </div>
+            <div role="radiogroup" aria-label={d.label} className="flex flex-wrap gap-1.5">
+              {options.map((o) => {
                 if (!o) return null;
                 const on = !!o.id && o.id === cur;
                 return (
-                  <button key={o.id} type="button" role="radio" aria-checked={on} title={o.desc}
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    title={o.desc || o.label}
                     onClick={() => pick(d.id, o.id)}
-                    className={`truncate px-1 py-2 text-[12.5px] transition-colors ${j ? "border-l border-line" : ""} ${
-                      on ? "bg-ink font-semibold text-paper" : "bg-paper text-ink-soft hover:bg-paper-2 hover:text-ink"
-                    }`}>
+                    className={`rounded-full px-3 py-1.5 text-[12.5px] transition ${
+                      on
+                        ? "bg-[var(--coral)] font-semibold text-white shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--coral)_70%,transparent)]"
+                        : "bg-ink/[0.04] font-medium text-ink hover:bg-ink/[0.07]"
+                    }`}
+                  >
                     {o.label}
                   </button>
                 );
               })}
             </div>
-            {fx.length > 0 && (
-              <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] leading-relaxed text-ink-soft">
-                {fx.map((t) => <li key={t} className="before:mr-1 before:text-jade before:content-['·']">{t}</li>)}
-              </ul>
-            )}
+            {options.find((o) => o?.id === cur)?.desc ? <p className="mt-2 text-[11px] leading-snug text-ink-soft">{options.find((o) => o?.id === cur)?.desc}</p> : null}
           </div>
         );
       })}
@@ -67,10 +78,16 @@ export default function WorldRulesPanel() {
 
   return (
     <div className="space-y-3">
-      <ScopeBanner scope="save">世界规则只作用于当前存档，切换即时生效。</ScopeBanner>
+      <ScopeBanner scope="save">只改本档；点选后表白、婚礼、离婚等立刻按规则结算。</ScopeBanner>
       <WorldRuleCards rules={wr} onChange={setWorldRules} />
       {wr.enabled && (
-        <button onClick={() => setWorldRules(defaultWorldRules())} className="w-full rounded-xl border border-line py-2 text-[12.5px] font-medium text-ink-soft transition hover:text-ink">恢复默认规则</button>
+        <button
+          type="button"
+          onClick={() => setWorldRules(defaultWorldRules())}
+          className="w-full py-2 text-[12.5px] font-medium text-ink-soft transition hover:text-ink"
+        >
+          恢复默认规则
+        </button>
       )}
     </div>
   );

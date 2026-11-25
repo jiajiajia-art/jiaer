@@ -644,6 +644,7 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
       onClose={handleClose}
       hideHeader={mode === 'chat' || mode === 'form'}
       showBack={mode === 'list'}
+      stableHeight={mode === 'chat'}
       onHeaderBack={
         mode === 'detail' || mode === 'import'
           ? backToList
@@ -1116,7 +1117,7 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
                     <p className={shell.avatarPreviewMeta}>关系：{introRelation}</p>
                   ) : null}
                 </header>
-                <div className={shell.profileTabs} role="tablist"><span className={`${shell.profileTab} ${shell.profileTabActive}`}>资料</span><span className={shell.profileTab}>情感</span></div>
+                {/* 功能注释：人物笺只展示介绍，不再挂「资料/情感」空页签，避免叠名、窄屏挤版 */}
                 <div className={shell.avatarPreviewIntro}>
                   <h4 className={shell.avatarPreviewIntroTitle}>人物介绍</h4>
                   {hasIntro ? (

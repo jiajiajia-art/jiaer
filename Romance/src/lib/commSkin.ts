@@ -7,5 +7,10 @@ const ANCIENT: Record<keyof typeof MODERN, string> = { app: "传讯", moments: "
 export type CommTermKey = keyof typeof MODERN;
 export const isAncientComm = () => worldPhoneCommSkinSet();
 export const commTerm = (k: CommTermKey): string => (isAncientComm() ? ANCIENT[k] : MODERN[k]);
-/** 发给 AI 的用语约束：古风时禁止现代通讯词 */
-export const commPromptHint = () => (isAncientComm() ? `（本作为古风世界：通讯法器叫「传讯」，动态叫「雅集」，通话叫「传音 / 传影」；不得出现绿信、朋友圈、手机、视频等现代词。）` : "");
+/** 功能注释：婚礼入口用语——现代用「结婚」，古风用「成亲」，禁止现代世界写死成亲 */
+export const weddingTerm = (): string => (isAncientComm() ? "成亲" : "结婚");
+export const weddingPromptTag = (): string => (isAncientComm() ? "成亲" : "结婚");
+/** 发给 AI 的用语约束：古风时禁止现代通讯词与现代口语 */
+export const commPromptHint = () => (isAncientComm()
+  ? `（本作为古风世界：通讯法器叫「传讯」，动态叫「雅集」，通话叫「传音 / 传影」。言谈须合时代：不得出现绿信、朋友圈、手机、视频、电脑、OK、洋话、行了行了、搞定、差不多得了、芭比Q 等现代词与现代顶撞口吻；可用「奴婢」「回主子话」「喏」等合身份的旧称。）`
+  : "");

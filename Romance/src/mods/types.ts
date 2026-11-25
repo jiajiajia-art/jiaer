@@ -35,9 +35,10 @@ export type ModManifest = {
   nativeDeps?: NativeDep[]; // 依赖的原生组件（关闭时阻断启用）
   origin?: ModOrigin; // 安装来源：用于增量更新判断「作者二次修改」
   /* —— 世界题材（由宿主 / 发布流程写入，可缺省）：安装玩法的题材提示与通讯 App 换皮读这里 —— */
-  themeTagId?: number | null; // 平台题材 id
-  themeLabel?: string; // 题材名，如「现代都市」「古代仙侠」
-  themeCode?: string; // 题材 code
+  themeTagIds?: number[]; // 平台题材 id，最多 2 个
+  themeTagId?: number | null; // 主题材 id（= themeTagIds[0]），兼容旧读法
+  themeLabel?: string; // 主题材名，如「现代都市」「古代仙侠」
+  themeCode?: string; // 主题材 code
   commsSkin?: string; // 创作者显式覆盖通讯皮肤：modern | letter
 };
 
@@ -326,7 +327,7 @@ export type ModContent = ContentSlots & {
   terms?: Terminology;
   /** 底栏页签：顺序 / 改名 / 显隐（新局写入存档 navTabs；与 terms.tab* 同步） */
   navTabs?: { id: string; label?: string; on?: boolean }[];
-  /** 底栏格数（不含中央「日程」；2 的倍数，至少 4） */
+  /** 底栏格数（不含中央「日程」；可选 4 / 6 / 8，展示上限仍受可用牌位约束） */
   navSize?: 4 | 6 | 8;
   /** 手机各应用：名称 / 图标 / 顺序 / 开局预装（旧 locked/hidden/disabled 读取时归一为商店可下） */
   phoneAppsCfg?: PhoneAppDef[];
@@ -387,7 +388,8 @@ export type ResolvedWorld = {
     phoneCommSkin?: "lvxin" | "chuanxun";
     features: FeatureFlags;
     theme: ModTheme;
-    /** 功能注释：平台题材（安装提示 / 形象种子 / 工坊） */
+    /** 功能注释：平台题材（安装提示 / 形象种子 / 工坊）；themeTagId 为主题材 */
+    themeTagIds?: number[];
     themeTagId?: number | null;
     themeLabel?: string;
     themeCode?: string;

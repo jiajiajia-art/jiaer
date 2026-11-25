@@ -152,7 +152,7 @@ export default function AIConfigPanel() {
           <div className="flex items-center gap-2">
             <button type="button" disabled={ttsBusy} onClick={async () => {
               setTtsMsg(""); setTtsBusy(true);
-              try { const url = await synthSpeech(draft, "你好呀，今天也要好好的。"); await new Audio(url).play(); setTtsMsg("试听成功"); }
+              try { const url = await synthSpeech(draft, "你好呀，今天也要好好的。", undefined, undefined, { preview: true, feature: "editor:tts-preview" }); await new Audio(url).play(); setTtsMsg("试听成功"); }
               catch (e) {
                 const code = (e as { code?: string }).code;
                 if ((code === "TTS_NOT_CONFIGURED" || code === "TTS_UPSTREAM_FAILED") && window.speechSynthesis) {

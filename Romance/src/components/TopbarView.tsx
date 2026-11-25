@@ -4,7 +4,7 @@ import { limitDays, type GameState } from "../lib/types";
 import { tierOf } from "../game/data";
 import { walletDef, wallet } from "../game/wallet";
 import { apPerMove, tripPoints, tripPointsMax } from "../game/mud";
-import { startDateLabel } from "../game/logic";
+import { dayDateLabel, startDateLabel } from "../game/logic";
 import { IconClock, IconFlag, IconPin, IconWallet, IconMenu } from "../lib/icons";
 import DiyIcon from "./DiyIcon";
 import {
@@ -40,6 +40,13 @@ export function topbarDataOf(game: GameState, worldName = ""): TopbarData {
   const weekNum = String(sim?.week ?? weekTxt.match(/第\s*(\d+)\s*周/)?.[1] ?? 1).padStart(2, "0");
   const name = game.player?.name || "叶见月";
   const ap = sim ? tripPoints(sim) : undefined;
+  // 功能注释：顶栏日期以引擎日历为准；AI sceneTime 若是另一套 YYYY.MM.DD（如串成 2005）则忽略
+  const engineDate = sim != null ? dayDateLabel(sim.day ?? 0) : "";
+  const scene = String(game.world?.sceneTime ?? "").trim();
+  const sceneLooksCalendar = /^\d{4}[./-]\d{2}[./-]\d{2}/.test(scene);
+  const dateShown = engineDate
+    || (!sceneLooksCalendar && scene)
+    || (typeof prefix === "string" && /^\d{4}[./-]\d{2}[./-]\d{2}/.test(date) ? `${prefix.trim().slice(0, 16)}${date}` : date);
   return {
     name,
     age: (game.player as { age?: string | number } | undefined)?.age ?? 22,
@@ -47,7 +54,7 @@ export function topbarDataOf(game: GameState, worldName = ""): TopbarData {
     initial: name.trim()[0] ?? "?",
     week: `第 ${weekNum} 周`,
     weekNum,
-    date: game.world?.sceneTime || (typeof prefix === "string" && /^\d{4}[./-]\d{2}[./-]\d{2}/.test(date) ? `${prefix.trim().slice(0, 16)}${date}` : date),
+    date: dateShown,
     time,
     location: game.world?.location ?? "",
     weather: game.world?.weather || undefined,
@@ -418,10 +425,11 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
   if (novelLayout && !compact && !questOnly) {
     const pct = Math.round(Math.min(1, Math.max(0, data.questProgress ?? 0)) * 100);
     const hasQuest = !!(data.questStep?.trim());
-    const novelAva = Math.min(Math.max(ava, 40), 44);
+    // 功能注释：小说顶栏加高——头像与内边距略放大，名牌区更易点按
+    const novelAva = Math.min(Math.max(ava, 44), 50);
     const novelMenu = (
       <Press preview={preview} label="牌坊菜单" expanded={menuOpen} onPress={onMenu}
-        className={`diy-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border transition ${
+        className={`diy-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border transition ${
           menuOpen
             ? "border-transparent bg-gradient-to-br from-[color:var(--jade)] to-[color:var(--coral)] text-white shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--jade)_55%,transparent)]"
             : "border-line/70 bg-paper/90 text-jade-deep hover:border-jade/40 hover:text-jade"
@@ -429,34 +437,46 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
         <DiyIcon slot="top.menu" size={16}><IconMenu width={15} height={15} /></DiyIcon>
       </Press>
     );
-    /* 功能注释：名牌——方头像 + 大名/年龄 + 日期一行，属性最多 2 个内联，不另堆胶囊 */
+    /* 功能注释：名牌——方头像 + 大名/年龄；日期与主属性分作小胶囊，避免挤成「·」串 */
     const heroAttrs = (data.heroAttrs ?? []).slice(0, TOPBAR_HERO_ATTR_LIMIT);
     const novelDate = data.date?.replace(/\s*(?:星期|周)[一二三四五六日天](?=\s|$)/g, "").trim();
     const novelProfile = (
       <Press preview={preview} label="打开人物档案" onPress={onProfile}
-        className="topbar-profile-card group relative z-10 flex min-w-0 flex-1 items-center gap-2.5 text-left">
-        <TopbarAvatar data={data} shape="rounded" frame={c.avatarFrame && c.avatarFrame !== "none" ? c.avatarFrame : "white"} size={novelAva}
-          frameImg={c.active ? c.avatarFrameImg : undefined} frameScale={c.frameScale} />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-[16px] font-bold tracking-[0.04em] text-ink group-hover:text-jade-deep">
+        className="topbar-profile-card group relative z-10 flex min-w-0 max-w-full items-center gap-3 text-left">
+        <span className="relative shrink-0">
+          <TopbarAvatar data={data} shape="rounded" frame={c.avatarFrame && c.avatarFrame !== "none" ? c.avatarFrame : "white"} size={novelAva}
+            frameImg={c.active ? c.avatarFrameImg : undefined} frameScale={c.frameScale} />
+          <span aria-hidden className="pointer-events-none absolute -inset-0.5 rounded-[12px] bg-gradient-to-br from-jade/20 via-transparent to-coral/15 opacity-70" />
+        </span>
+        <span className="min-w-0 flex-1 py-0.5">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate text-[17px] font-bold leading-snug tracking-[0.04em] text-ink group-hover:text-jade-deep">
               <Rx v={nameRx} />
             </span>
-            <span className="shrink-0 text-[11.5px] font-medium tabular-nums text-ink-soft">{data.age}岁</span>
+            <span className="shrink-0 rounded-full bg-ink-soft/8 px-1.5 py-px text-[11px] font-semibold tabular-nums text-ink-soft">{data.age}岁</span>
           </span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-ink-soft">
-            {novelDate ? <span className="flex min-w-0 items-center gap-1"><span className="shrink-0 text-jade/75"><CalGlyph /></span><span className="truncate tabular-nums">{novelDate}</span></span> : null}
-            {heroAttrs.map((h) => {
-              const accent = h.color?.startsWith("#") ? h.color : h.color ? `var(--${h.color})` : "var(--jade)";
-              return (
-                <span key={h.id} className="inline-flex min-w-0 max-w-[6.5rem] items-center gap-0.5" title={`${h.label} ${h.text}`}>
-                  <span className="text-ink-soft/70">·</span>
-                  <span className="truncate">{h.label}</span>
-                  <span className="shrink-0 font-semibold tabular-nums" style={{ color: accent }}>{h.text}</span>
-                </span>
-              );
-            })}
-          </span>
+          {/* 功能注释：属性一行；日期单独隔开在下一行，避免和健康/体力挤在一起 */}
+          {heroAttrs.length > 0 ? (
+            <span className="mt-1.5 inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-full border border-line/65 bg-paper/80 px-2 py-0.5 text-[11px] leading-none text-ink-soft">
+              {heroAttrs.map((h) => {
+                const accent = h.color?.startsWith("#") ? h.color : h.color ? `var(--${h.color})` : "var(--jade)";
+                // 功能注释：只显示属性名+数值，不加「·」或图标，避免中间多出一块方点
+                const label = String(h.label ?? "").replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\s]+/u, "").trim() || h.label;
+                return (
+                  <span key={h.id} title={`${h.label} ${h.text}`} className="inline-flex max-w-[6.5rem] items-center gap-0.5">
+                    <span className="truncate">{label}</span>
+                    <span className="shrink-0 font-bold tabular-nums text-ink" style={{ color: accent }}>{h.text}</span>
+                  </span>
+                );
+              })}
+            </span>
+          ) : null}
+          {novelDate ? (
+            <span className={`${heroAttrs.length > 0 ? "mt-1" : "mt-1.5"} inline-flex max-w-full min-w-0 items-center gap-1 text-[11px] leading-none text-ink-soft`}>
+              <span className="shrink-0 text-jade/75"><CalGlyph /></span>
+              <span className="truncate tabular-nums">{novelDate}</span>
+            </span>
+          ) : null}
         </span>
       </Press>
     );
@@ -464,9 +484,28 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
     const questStep = data.questStep?.trim();
     const questTitle = questStep || questLine || "暂无主线目标";
     const apPercent = data.apMax && data.ap != null ? Math.min(100, Math.max(0, data.ap / data.apMax * 100)) : 0;
-    const metricCell = "flex min-w-0 flex-col justify-center gap-0.5 px-2 py-1.5 leading-none";
+    const metricCell = "flex min-w-0 flex-col justify-center gap-0.5 px-2.5 py-2 leading-none";
+    const novelLoc = data.location?.trim();
+    const novelWeather = data.weather?.trim();
+    // 功能注释：宽屏中缝用地名/天气填上，避免名牌与数值之间空洞
+    const novelPlace = (novelLoc || novelWeather) ? (
+      <div className="hidden min-w-0 max-w-[14rem] flex-1 items-center justify-center gap-1.5 px-2 @min-[36rem]:flex" aria-hidden={!novelLoc && !novelWeather}>
+        {novelLoc ? (
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1 truncate rounded-full border border-line/60 bg-paper/70 px-2.5 py-1 text-[11.5px] font-semibold text-ink">
+            <IconPin width={12} height={12} className="shrink-0 text-coral" aria-hidden />
+            <span className="truncate">{novelLoc}</span>
+          </span>
+        ) : null}
+        {novelWeather ? (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line/60 bg-paper/70 px-2 py-1 text-[11px] text-ink-soft">
+            <span className="text-gold"><CloudGlyph /></span>
+            <span className="truncate max-w-[4.5rem]">{novelWeather}</span>
+          </span>
+        ) : null}
+      </div>
+    ) : <div className="hidden min-w-0 flex-1 @min-[36rem]:block" aria-hidden />;
     const novelMetrics = (data.ap != null || data.money != null) ? (
-      <div className="flex max-w-[45%] shrink-0 divide-x divide-line/70 rounded-[10px] border border-line/75 bg-paper/65 text-[12px] tabular-nums">
+      <div className="flex shrink-0 divide-x divide-line/60 rounded-[10px] border border-line/70 bg-gradient-to-b from-paper/90 to-paper/55 text-[12px] shadow-[0_4px_12px_-10px_rgba(80,60,120,0.35)] tabular-nums">
         {data.ap != null && (
           <span data-tour={preview ? undefined : "ap"} className={`${metricCell} shrink-0 font-semibold ${data.apLow ? "text-danger" : "text-ink"}`}>
             <span className="text-[10px] font-medium text-ink-soft">行动点</span>
@@ -488,11 +527,15 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
       </div>
     ) : null;
     body = (
-      <div className="novel-topbar flex flex-col gap-2" data-layout="novel">
-        <div className="relative flex items-center gap-2">
-          {novelProfile}
-          {novelMetrics}
-          {novelMenu}
+      /* 功能注释：名牌贴左、数值+菜单贴右，中缝补地点，避免宽屏两侧大片留白 */
+      <div className="novel-topbar flex w-full flex-col gap-2.5" data-layout="novel">
+        <div className="relative flex w-full items-center justify-between gap-3">
+          <div className="min-w-0 shrink">{novelProfile}</div>
+          {novelPlace}
+          <div className="flex shrink-0 items-center gap-2">
+            {novelMetrics}
+            {novelMenu}
+          </div>
         </div>
         <div className="novel-quest">
           <button
@@ -503,7 +546,7 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
               e.stopPropagation();
               openQuest();
             }}
-            className="group flex w-full items-center gap-2 rounded-[10px] border border-line/60 bg-paper/55 px-2.5 py-1.5 text-left transition hover:border-jade/30 hover:bg-paper/80 active:scale-[0.995]"
+            className="group flex w-full items-center gap-2 rounded-[10px] border border-line/60 bg-paper/55 px-2.5 py-2 text-left transition hover:border-jade/30 hover:bg-paper/80 active:scale-[0.995]"
           >
             <span className="shrink-0 rounded-[6px] bg-jade/12 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-jade-deep">
               主线
@@ -606,7 +649,7 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
         <div aria-hidden className="pointer-events-none absolute -right-10 -bottom-12 h-32 w-40 rounded-full bg-jade/35 blur-3xl" />
       </>)}
       {topbar !== "plain" && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-line to-transparent" />}
-      <div className={`topbar-inner relative ${compact ? "px-4 py-1.5" : novelLayout ? "w-full px-4 py-2.5 @min-[40rem]:px-6" : "mx-auto max-w-3xl px-3.5 py-1.5 @min-[40rem]:px-5"}`}>
+      <div className={`topbar-inner relative ${compact ? "px-4 py-2" : novelLayout ? "w-full px-3 py-3.5 @min-[40rem]:px-4" : "mx-auto max-w-3xl px-3.5 py-2 @min-[40rem]:px-5"}`}>
         {body}
         {data.note ? <p className="topbar-note truncate px-0.5 pt-1 text-[11px] leading-snug text-ink-soft">{data.note}</p> : null}
       </div>

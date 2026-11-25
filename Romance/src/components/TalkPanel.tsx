@@ -12,7 +12,8 @@ import { IconClose, IconSend } from "../lib/icons";
 import { streamChat, complete, isConfigured, mapSpotBlock } from "../lib/ai";
 import { affinityOf, kbBlock, kbOf, toNpcPov, recentStoryBlock, remember, romanceBlock, toneCue } from "../game/npcKnowledge";
 import { applyChatEffects, gameTimeLabel, ensurePhone, wxApply, wxRelation, wxResolve } from "../game/phone";
-import { relOf } from "../game/relations";
+import { grantTalkItems, notifyTalkLoot, type TalkLootItem } from "../game/talkLoot";
+import { noteContactDay, relOf } from "../game/relations";
 import { meetPerson } from "../game/npcIntro";
 import { apPerTalk, tripPoints } from "../game/mud";
 
@@ -20,14 +21,34 @@ import { apPerTalk, tripPoints } from "../game/mud";
  * - NPC 可自主选择好好回应 / 敷衍 / 无视（ignore）；无视时面板保持打开但无有效台词。
  * - non_friend / pending 底部有添加联系入口（pending 置灰）。
  * - 微信关系只认 AI 输出的 agree / reject / shelve 指令，口头表态不改变关系。
+ * - 当面可递东西 / 一起做事（items_give · act），获物写入行囊。
  * - 玩家 room（location_id）一旦变化，强制结束本次交谈。 */
 
 // hint：只给玩家看的系统提示（如爱慕变化），不回传给模型，避免它提起数值
 type Line = { who: "me" | "npc" | "sys"; text: string; hint?: boolean };
-type Reply = { mode?: string; reply?: string; wx?: string; memo?: string; love?: number | string };
+type Reply = {
+  mode?: string;
+  reply?: string;
+  wx?: string;
+  memo?: string;
+  love?: number | string;
+  favor?: number | string;
+  act?: string;
+  items_give?: TalkLootItem[];
+};
 const GESTURES = ["微微一笑", "轻轻点头", "皱起眉头", "欲言又止", "压低声音", "移开视线"];
+const INTERACTS_MODERN = ["接过对方递来的东西", "请对方帮个小忙", "和对方一道做点眼前的事"];
+const INTERACTS_ANCIENT = ["接过对方递来的东西", "请对方帮个小忙", "和对方一道做点手头的事"];
 
-const talkSystem = (contact: string, ancient: boolean) => `【对话】是当面交谈入口，无论是否认识对方，玩家都可以发起对话。
+type TalkRank = "subordinate" | "peer" | "superior";
+function talkRankOf(blob: string): TalkRank {
+  if (/丫鬟|奴婢|婢女|侍女|下人|小厮|仆妇|宫女|太监|家丁|侍卫|随从|跑堂|店小二/.test(blob)) return "subordinate";
+  if (/主子|主人|老爷|夫人|世子|太子|皇|妃|小姐|少爷|公子|掌柜|大人/.test(blob) && /服侍|贴身|身边|主家/.test(blob)) return "subordinate";
+  if (/师父|师傅|前辈|上司|老板|领导|老师/.test(blob)) return "superior";
+  return "peer";
+}
+
+const talkSystem = (contact: string, ancient: boolean, rank: TalkRank) => `【对话】是当面交谈入口，无论是否认识对方，玩家都可以发起对话。
 你可以根据自身性格、心情、对玩家的印象，自由选择好好回应、敷衍，或是直接无视玩家。
 无视的时候输出：\`ignore\`，描述：对方并没有打算搭理你。
 
@@ -37,16 +58,22 @@ pending代表已经收到${contact}请求，你可以当场决定同意/拒绝�
 friend状态：既可以当面【对话】，也可以随时用${contact}联系，不受地点约束。
 一旦玩家离开当前地点，本次当面交谈直接结束。
 
+【当面互动 · 可获物】你们可以递东西、帮个忙、一起做手头的事。若本轮你真的把一件具体物件交到主角手里并让其留下，写入 items_give（[{"name":"物品全名","desc":"一句外观或来源"}]）；只是提到、暂放、或主角没收下则省略。共同做过的一件小事可写入 act（一句客观叙述，如「帮她把灶台擦净」），没有就省略。favor 为好感小幅变化（-2~2），普通寒暄省略。
+
 【活人感·演绎要求】你是一个正在过自己日子的真人，不是 NPC，也不是客服：
 · 你此刻手上有自己的事（在忙、等人、用饭……），注意力不全在玩家身上，可以边做事边答、被打断、走神。
-· 说人话：口语、短句、断句，可以有「嗯」「啊？」「哈」「等下」这类语气词，也可以说一半咽回去；不要工整的书面长句，不要排比，不要说教，不要一次把信息讲完。
-· 有自己的立场和情绪：会反问、会开玩笑、会嫌麻烦、会试探、会护短、会嘴硬；态度由性格、心情和你们的过往决定，不必讨好玩家，也不必每句都接得圆满。
+· 说人话：口语、短句、断句；${ancient ? "可用「嗯」「啊」「欸」等合时代的语气，勿用现代网络口气" : "可以有「嗯」「啊？」「哈」「等下」这类语气词"}；也可以说一半咽回去；不要工整的书面长句，不要排比，不要说教，不要一次把信息讲完。
+· ${rank === "subordinate"
+    ? "你是下人/侍从一辈：可有小心思与碎碎念，但对主子须恭敬——自称合身份（如奴婢），勿用「行了行了」「随便你」等驳主子的口气，勿训斥、平辈玩笑式顶撞。"
+    : rank === "superior"
+      ? "你的辈分/地位高于主角：口吻可威严或慈和，但不要无故辱骂；态度由性格与过往决定。"
+      : "有自己的立场和情绪：会反问、会开玩笑、会嫌麻烦、会试探、会护短、会嘴硬；态度由性格、心情和你们的过往决定，不必讨好玩家，也不必每句都接得圆满。"}
 · 记得之前发生过的事（见上方知识库与近期剧情），会自然提起、翻旧账或刻意回避。
 · 动作神态用全角括号，只写一两个具体的小动作（拢了拢衣袖、把杯子推过来），别写成大段旁白，也别写心理独白。
-· 玩家消息括号里的神态和动作是你当面观察到的举止，可以据此回应。
+· 玩家消息括号里的神态和动作是你当面观察到的举止，可以据此回应；玩家若要接东西、请你帮忙、一起做事，优先用当面动作接住，必要时再配 items_give / act。
 · 回复长短随情绪变化：可以只有一个字，也可以多说几句；想连着说几句时，用换行分成 1~3 条，像当面一句接一句地讲。
 · 严禁提到好感度、心情值等任何数值或游戏术语；严禁"作为……我""总之""希望你……"这类 AI 腔。
-${ancient ? `${commPromptHint()} 言谈、称谓与举止须符合本世界的时代与人物身份，避免现代俚语与物件。` : ""}`;
+${ancient ? `${commPromptHint()} 言谈、称谓与举止须符合本世界的时代与人物身份。` : ""}`;
 
 function parse(raw: string): Reply | null {
   const t = raw.replace(/```(?:json)?/gi, "").trim();
@@ -130,7 +157,8 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
     const bondBlock = bond && known
       ? `\n【你和主角的关系 · 既定事实】${bond}。你们早就认识，你清楚主角是谁、和你是什么关系，交谈必须以此为前提，绝不能表现得像陌生人或忘了这层关系；尚未建立${contact}联系不影响你们原有的交情。`
       : "";
-    const persona = npc ? `${pov(npc.identity) || npc.identity}，对主角好感${affinityOf(g0, pid)}，心情${npc.mood || "平常"}${npc.tags?.length ? `，性格标签：${npc.tags.join("、")}（口吻、态度要体现这些标签）` : ""}${(() => { const f = npcFactionOf(pid, PERSON_BY_ID_TALK[pid]?.factionId); return f ? `，所属势力：${f.name}${f.desc ? `（${f.desc.slice(0, 60)}）` : ""}（立场与说话要符合这个身份）` : ""; })()}${npc.persona?.text ? `，人设：${npc.persona.text}` : ""}${npc.persona?.voice ? `，口吻：${npc.persona.voice}` : ""}` : role;
+    const persona = npc ? `${pov(npc.identity) || npc.identity}，与主角关系：${pov(npc.relation) || npc.relation || "相识"}，对主角好感${affinityOf(g0, pid)}，心情${npc.mood || "平常"}${npc.tags?.length ? `，性格标签：${npc.tags.join("、")}（口吻、态度要体现这些标签）` : ""}${(() => { const f = npcFactionOf(pid, PERSON_BY_ID_TALK[pid]?.factionId); return f ? `，所属势力：${f.name}${f.desc ? `（${f.desc.slice(0, 60)}）` : ""}（立场与说话要符合这个身份）` : ""; })()}${npc.persona?.text ? `，人设：${npc.persona.text}` : ""}${npc.persona?.voice ? `，口吻：${npc.persona.voice}` : ""}` : role;
+    const rank = talkRankOf([npc?.identity, npc?.relation, role, persona].filter(Boolean).join(" "));
     // 爱慕段落 + 相处分寸：只给爱慕段落的话，不熟但爱慕很高的人仍容易被演成冷淡
     const romance = [romanceBlock(g0, pid), npc ? `【相处分寸】${toneCue(g0, pid)}。` : ""].filter(Boolean).join("\n");
     const spotCtx = mapSpotBlock(g0);
@@ -140,7 +168,7 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
       let tThink = 0, tFirst = 0, chunks = 0;
       const sec = (t: number) => ((t - t0) / 1000).toFixed(1);
       const out = await streamChat(withPlaySampling(cfg, "dialogue"), [
-        { role: "system", content: `${talkSystem(contact, ancient)}\n\n你现在扮演「${name}」（${persona}）。你与玩家${known ? "已经认识" : "还不认识"}，当前${contact}联系状态：${r}。${bondBlock}${romance ? `\n${romance}` : ""}${spotCtx ? `\n\n${spotCtx}` : ""}\n\n${kbBlock(g0, pid)}\n\n${recentStoryBlock(g0)}\n\n只输出 JSON：{"mode":"talk|perfunctory|ignore","reply":"你说的话或动作描写（ignore 时留空）","wx":"agree|reject|shelve 或省略","memo":"用你的第一人称，把这一轮交谈概括成一句记忆（≤30字，只记事实与约定，不写动作神态）","love":0}。wx 只在你真正做出决定时输出；未收到申请（non_friend）时不要输出 wx。love 是这轮交谈后你对主角爱慕（私下心动）的变化，-2~3 的整数：只有真被打动、心动（正）或失望、受伤（负）时才写，普通寒暄省略；你是主角的家人或不可攻略时不写。` },
+        { role: "system", content: `${talkSystem(contact, ancient, rank)}\n\n你现在扮演「${name}」（${persona}）。你与玩家${known ? "已经认识" : "还不认识"}，当前${contact}联系状态：${r}。${bondBlock}${romance ? `\n${romance}` : ""}${spotCtx ? `\n\n${spotCtx}` : ""}\n\n${kbBlock(g0, pid)}\n\n${recentStoryBlock(g0)}\n\n只输出 JSON：{"mode":"talk|perfunctory|ignore","reply":"你说的话或动作描写（ignore 时留空）","wx":"agree|reject|shelve 或省略","memo":"用你的第一人称，把这一轮交谈概括成一句记忆（≤30字，只记事实与约定，不写动作神态）","love":0,"favor":0,"act":"可选：本轮共同做的一件事","items_give":[{"name":"交到主角手里的物品","desc":"外观或来源"}] }。wx 只在你真正做出决定时输出；未收到申请（non_friend）时不要输出 wx。love 是爱慕变化（-2~3），favor 是好感小幅变化（-2~2），普通寒暄都省略；家人或不可攻略不写 love。没有递物就省略 items_give，没有共事就省略 act。` },
         { role: "user", content: `【当前】${gameTimeLabel(g0)}，地点：${g0.world?.location || g0.sim.room || "此地"}\n主角：${g0.player.name}（${g0.player.identity}）\n【本次当面交谈】\n${history || "（刚开口）"}\n${applying ? `（玩家当面提出：${invitation} 你已收到${contact}请求，状态为 pending。）` : "（请回应玩家最后一句）"}` },
       ], (_d, full) => { chunks++; if (!tFirst) tFirst = performance.now(); setThinking(false); setLive(liveText(full)); }, undefined, (full) => { if (!tThink) tThink = performance.now(); setThinking(true); setThinkText(full); });
       const tEnd = performance.now();
@@ -159,11 +187,26 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
         if (!known) g = meetPerson(g, pid); // 当面聊上了就算结识（顺带收起剧情里还没处理的初遇名片）
         // 当面交谈同样会让人心动：爱慕变化与微信同一套落账（单次封顶、家人不计）
         const love = Number(p.love) || 0;
-        if (love) {
+        const favor = Number(p.favor) || 0;
+        if (love || favor) {
           const love0 = relOf(g.sim, pid).romantic;
-          g = applyChatEffects(g, pid, { romanticDelta: love });
-          const d = relOf(g.sim, pid).romantic - love0;
-          if (d) add.push({ who: "sys", text: `${name} 对你的爱慕 ${d > 0 ? "+" : ""}${d}`, hint: true });
+          const aff0 = affinityOf(g, pid);
+          g = applyChatEffects(g, pid, {
+            ...(love ? { romanticDelta: love } : {}),
+            ...(favor ? { relDelta: Math.max(-2, Math.min(2, Math.round(favor))) } : {}),
+          });
+          const dLove = relOf(g.sim, pid).romantic - love0;
+          const dAff = affinityOf(g, pid) - aff0;
+          if (dLove) add.push({ who: "sys", text: `${name} 对你的爱慕 ${dLove > 0 ? "+" : ""}${dLove}`, hint: true });
+          if (dAff) add.push({ who: "sys", text: `${name} 对你的好感 ${dAff > 0 ? "+" : ""}${dAff}`, hint: true });
+        }
+        const act = typeof p.act === "string" ? p.act.trim().slice(0, 80) : "";
+        if (act) add.push({ who: "sys", text: act });
+        const loot = grantTalkItems(g, Array.isArray(p.items_give) ? p.items_give : undefined);
+        if (loot.gained.length) {
+          g = loot.next;
+          notifyTalkLoot(loot.gained);
+          for (const it of loot.gained) add.push({ who: "sys", text: `获得物品：${it.name}` });
         }
       }
       // 对方回应了才扣行动点（没搭理 / 请求失败不扣），整段对话只扣一次
@@ -177,6 +220,8 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
         g = wxResolve(ensurePhone(g), pid, cmd);
         add.push({ who: "sys", text: cmd === "agree" ? `${name} 接受了你的${contact}请求，日后可以用${contact}联系` : cmd === "reject" ? `${name} 婉拒了你的${contact}请求` : `${name} 把申请先搁置了` });
       }
+      // 功能注释：当面交谈算真实联系，替代已下线的「私下联系」按钮，避免只剩冷落衰减
+      if (p?.reply?.trim() && p.mode !== "ignore") g = { ...g, sim: noteContactDay(g.sim, pid) };
       if (g !== gRef.current) commitGame(g);
       setLines((l) => [...l, ...add]);
     } catch (e) {
@@ -359,6 +404,19 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
               ))}
             </div>
           )}
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {(ancient ? INTERACTS_ANCIENT : INTERACTS_MODERN).map((act) => (
+              <button
+                key={act}
+                type="button"
+                disabled={busy}
+                onClick={() => sayText(`（${act}）`)}
+                className="rounded-full border border-jade/30 bg-jade/[0.06] px-2.5 py-1 text-[11.5px] font-medium text-jade-deep transition hover:bg-jade/12 disabled:opacity-50"
+              >
+                {act}
+              </button>
+            ))}
+          </div>
           <div className="talk-composer flex items-center gap-1.5 p-1.5">
             <button
               type="button"

@@ -100,17 +100,18 @@ test('worldGenForbid_落模组extraRules且生成提示注入', async () => {
   assert.match(src, /k === ["']extraRules["']/);
 });
 
-test('worldGenForbid_UI位于故事设定与AI整理之间', () => {
+test('worldGenForbid_UI位于AI整理之后且默认折叠', () => {
   const ui = readFileSync(join(romance, 'components/WorldGenWizard.tsx'), 'utf8');
-  // 功能注释：故事设定标签后接必填红星，不能再用 >故事设定< 紧邻匹配
+  // 功能注释：故事设定 → AI 整理 → 禁止生成（折叠选填）
   const settingIdx = ui.search(/故事设定\s*<span className="world-gen-req"/);
-  const forbidIdx = ui.indexOf('<span>禁止生成</span>');
   const polishIdx = ui.indexOf('由 AI 整理设定');
-  assert.ok(settingIdx > 0 && forbidIdx > settingIdx, '禁止生成应在故事设定下方');
-  assert.ok(polishIdx > forbidIdx, 'AI 整理应在禁止生成下方');
+  const forbidIdx = ui.indexOf('world-gen-more');
+  assert.ok(settingIdx > 0 && polishIdx > settingIdx, 'AI 整理应在故事设定下方');
+  assert.ok(forbidIdx > polishIdx, '禁止生成折叠区应在 AI 整理下方');
   assert.match(ui, /forbidGen/);
   assert.match(ui, /WORLD_FORBID_MAX/);
   assert.match(ui, /不会被「由 AI/);
+  assert.match(ui, /world-gen-more-summary[\s\S]{0,80}禁止生成/);
   assert.doesNotMatch(ui, /内容禁区/);
 
   const paths = readFileSync(join(romance, 'components/ModPathsEditor.tsx'), 'utf8');

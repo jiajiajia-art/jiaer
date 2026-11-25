@@ -34,8 +34,11 @@ export function assessRomancePublishReady(mod: Mod | null | undefined): RomanceP
       target: "author-field-cover",
     });
   }
-  const themeTagId = mod.themeTagId;
-  if (!(typeof themeTagId === "number" && Number.isFinite(themeTagId) && themeTagId > 0)) {
+  const fromIds = Array.isArray(mod.themeTagIds) ? mod.themeTagIds : [];
+  const themeTagIds = (fromIds.length ? fromIds : [mod.themeTagId])
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (!themeTagIds.length) {
     issues.push({
       field: "themeTag",
       label: "作品题材",

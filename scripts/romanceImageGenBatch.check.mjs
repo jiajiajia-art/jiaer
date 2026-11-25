@@ -187,10 +187,10 @@ test('ModRoomTreeEditor_挂载批量生图并一次commit回写', () => {
   assert.match(src, /import ModBatchImageGen from "\.\/ModBatchImageGen"/);
   assert.match(src, /<ModBatchImageGen[^>]*imageGen=\{imageGen\}/);
   assert.match(src, /applyBatchPatch\(allRooms, maps, patch\)/);
-  // 功能注释：地点区按容器宽度分栏，批量生图用 col-span-full 跨满当前栏，空态与正常态共用同一处
+  // 功能注释：地点列表与地图并排、详情全宽在下；批量生图只挂一处
   assert.equal((src.match(/\{batchPanel\}/g) ?? []).length, 1, '只挂一处，空态与正常态共用');
-  assert.match(src, /@\[340px\]:grid-cols-/);
-  assert.match(src, /col-span-full">\{batchPanel\}/);
+  assert.match(src, /data-map-pins/);
+  assert.doesNotMatch(src, /地点结构/);
 });
 
 test('单张与批量生图上传后使用云端地址入库', () => {

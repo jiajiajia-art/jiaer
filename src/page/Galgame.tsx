@@ -4,7 +4,7 @@ import { copyTextToClipboard as copyTextWithFallback } from '../utils/clipboard'
 import { useAuthStore } from "../store/useAuthStore";
 import { useGameStore } from "../store/gameStore";
 import { RiLogoutCircleRLine } from "react-icons/ri";
-import { MdSettings, MdTimeline, MdPerson, MdOutlineAssessment, MdFlag, MdDns, MdContentCopy, MdAutoStories, MdArrowBack } from "react-icons/md";
+import { MdSettings, MdTimeline, MdPerson, MdOutlineAssessment, MdFlag, MdDns, MdContentCopy, MdAutoStories, MdArrowBack, MdMenu } from "react-icons/md";
 import {
   buildOpeningRoutesFromWorldKeyEvents,
   buildSilentDefaultGameStartConfig,
@@ -44,6 +44,11 @@ import {
     resolveSessionProfileBalancePatch,
 } from '../lib/sessionProfileBilling';
 import { ensureMinPlayChoiceOptions } from "../lib/galgame/playChoiceOptions";
+import {
+  readGalgamePlaySkin,
+  writeGalgamePlaySkin,
+  type GalgamePlaySkin,
+} from "../lib/galgame/playSkin";
 import type { SystemsConfigPatch } from "../components/Galgame/panels/SystemsPanel";
 import type { PlayerEditableNpc } from "../lib/galgame/characterProfile";
 import {
@@ -86,15 +91,6 @@ import GameConfirmModal from "../components/Galgame/GameConfirmModal";
 import { useGameDurationTracking } from "../hooks/useGameDurationTracking";
 import { logVisualButtonClick } from "../api/statistics/scriptButtonEvent";
 import type { AxiosError } from "axios";
-import {
-    beginHorizontalDrag,
-    createInitialHorizontalDragState,
-    DESKTOP_MEDIA_QUERY,
-    getNextHorizontalScrollLeft,
-    getNextHorizontalWheelScrollLeft,
-    hasExceededHorizontalDragThreshold,
-    type HorizontalDragState,
-} from "./galgameControlBarDrag";
 import {
     togglePlayBottomPanel,
     type PlayBottomPanelId,
@@ -150,6 +146,15 @@ const Galgame = () => {
         sessionAvatarPricing,
     );
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    /** 功能注释：局内功能入口收进右上角下拉，底栏不再常驻 */
+    const [isPlayMenuOpen, setIsPlayMenuOpen] = useState(false);
+    const playMenuRef = useRef<HTMLDivElement | null>(null);
+    // 功能注释：局内 HUD 皮肤，默认黑色；与 Romance / 全站 theme 隔离
+    const [playSkin, setPlaySkin] = useState<GalgamePlaySkin>(() => readGalgamePlaySkin());
+    const handlePlaySkinChange = useCallback((next: GalgamePlaySkin) => {
+        setPlaySkin(next);
+        writeGalgamePlaySkin(next);
+    }, []);
     const [isExportNovelOpen, setIsExportNovelOpen] = useState(false);
     const [isReplayControlsOpen, setIsReplayControlsOpen] = useState(false);
     const [activePlayPanel, setActivePlayPanel] = useState<PlayBottomPanelId | null>(null);
@@ -209,10 +214,6 @@ const Galgame = () => {
     const autoStartInFlightRef = useRef(false);
     const playUiHydrateInFlightRef = useRef(false);
     const panelLlmTriedRef = useRef<PlayBottomPanelId | null>(null);
-    const buttonContainerRef = useRef<HTMLDivElement | null>(null);
-    const buttonBarDragStateRef = useRef<HorizontalDragState>(createInitialHorizontalDragState());
-    const [isDesktopButtonBarInteraction, setIsDesktopButtonBarInteraction] = useState(false);
-    const [isButtonBarDragging, setIsButtonBarDragging] = useState(false);
 
     // 使用统一的控制器 hook
     const controller = useGalgameController({
@@ -556,31 +557,6 @@ const Galgame = () => {
         && !controller.stepHandlers.currentStep
         && !controller.currentMessage;
 
-    useEffect(() => {
-        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-            return undefined;
-        }
-
-        const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
-        const syncDesktopInteraction = () => {
-            setIsDesktopButtonBarInteraction(mediaQuery.matches);
-        };
-
-        syncDesktopInteraction();
-
-        if (typeof mediaQuery.addEventListener === 'function') {
-            mediaQuery.addEventListener('change', syncDesktopInteraction);
-            return () => {
-                mediaQuery.removeEventListener('change', syncDesktopInteraction);
-            };
-        }
-
-        mediaQuery.addListener(syncDesktopInteraction);
-        return () => {
-            mediaQuery.removeListener(syncDesktopInteraction);
-        };
-    }, []);
-
     // 处理历史按钮点击（切换显示/隐藏）
     const handleHistoryClick = () => {
         logVisualButtonClick('history');
@@ -604,9 +580,33 @@ const Galgame = () => {
     };
 
     const openPlayPanel = useCallback((id: PlayBottomPanelId) => {
+        setIsPlayMenuOpen(false);
         setIsSettingsOpen(false);
         setActivePlayPanel((prev) => togglePlayBottomPanel(prev, id));
     }, []);
+
+    useEffect(() => {
+        if (!isPlayMenuOpen) return;
+        const onPointerDown = (event: PointerEvent) => {
+            const root = playMenuRef.current;
+            if (root && !root.contains(event.target as Node)) {
+                setIsPlayMenuOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setIsPlayMenuOpen(false);
+        };
+        document.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [isPlayMenuOpen]);
+
+    useEffect(() => {
+        if (controller.showGalgameHistory) setIsPlayMenuOpen(false);
+    }, [controller.showGalgameHistory]);
 
     const npcsList = useMemo(
         () => (controller.presetData?.npcs?.npcs || []) as NpcProfileLike[],
@@ -1405,140 +1405,6 @@ const Galgame = () => {
         setIsDeleteConfirmOpen(true);
     };
 
-    const finishButtonBarDragging = (currentTarget?: HTMLDivElement, pointerId?: number) => {
-        const activePointerId = pointerId ?? buttonBarDragStateRef.current.pointerId;
-        const hadCaptured = buttonBarDragStateRef.current.hasCaptured;
-
-        if (!buttonBarDragStateRef.current.isDragging && buttonBarDragStateRef.current.pointerId === null) {
-            return;
-        }
-
-        buttonBarDragStateRef.current.isDragging = false;
-        buttonBarDragStateRef.current.pointerId = null;
-        buttonBarDragStateRef.current.hasCaptured = false;
-        window.setTimeout(() => {
-            buttonBarDragStateRef.current.moved = false;
-        }, 0);
-        setIsButtonBarDragging(false);
-
-        if (hadCaptured && activePointerId !== null && currentTarget?.hasPointerCapture(activePointerId)) {
-            currentTarget.releasePointerCapture(activePointerId);
-        }
-    };
-
-    const handleButtonBarPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-        if (!isDesktopButtonBarInteraction || event.pointerType !== 'mouse' || event.button !== 0 || !buttonContainerRef.current) {
-            return;
-        }
-
-        buttonBarDragStateRef.current = beginHorizontalDrag(
-            event.pointerId,
-            event.clientX,
-            buttonContainerRef.current.scrollLeft,
-        );
-    };
-
-    const handleButtonBarPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-        if (
-            !isDesktopButtonBarInteraction ||
-            buttonBarDragStateRef.current.pointerId !== event.pointerId ||
-            !buttonBarDragStateRef.current.isDragging ||
-            !buttonContainerRef.current
-        ) {
-            return;
-        }
-
-        if (hasExceededHorizontalDragThreshold(buttonBarDragStateRef.current, event.clientX)) {
-            buttonBarDragStateRef.current.moved = true;
-            setIsButtonBarDragging(true);
-
-            if (!buttonBarDragStateRef.current.hasCaptured) {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                buttonBarDragStateRef.current.hasCaptured = true;
-            }
-        }
-
-        if (!buttonBarDragStateRef.current.moved) {
-            return;
-        }
-
-        buttonContainerRef.current.scrollLeft = getNextHorizontalScrollLeft(
-            buttonBarDragStateRef.current,
-            event.clientX,
-        );
-        event.preventDefault();
-    };
-
-    const handleButtonBarPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-        if (!isDesktopButtonBarInteraction || buttonBarDragStateRef.current.pointerId !== event.pointerId) {
-            return;
-        }
-
-        finishButtonBarDragging(event.currentTarget, event.pointerId);
-    };
-
-    const handleButtonBarPointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
-        if (!isDesktopButtonBarInteraction || buttonBarDragStateRef.current.pointerId !== event.pointerId) {
-            return;
-        }
-
-        finishButtonBarDragging(event.currentTarget, event.pointerId);
-    };
-
-    const handleButtonBarLostPointerCapture = (event: React.PointerEvent<HTMLDivElement>) => {
-        if (!isDesktopButtonBarInteraction || buttonBarDragStateRef.current.pointerId !== event.pointerId) {
-            return;
-        }
-
-        finishButtonBarDragging();
-    };
-
-    const handleButtonBarClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (!buttonBarDragStateRef.current.moved) {
-            return;
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-    };
-
-    const handleButtonBarWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-        const buttonContainer = buttonContainerRef.current;
-        if (!buttonContainer) {
-            return;
-        }
-
-        if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
-            return;
-        }
-
-        const maxScrollLeft = buttonContainer.scrollWidth - buttonContainer.clientWidth;
-        if (maxScrollLeft <= 0) {
-            return;
-        }
-
-        const nextScrollLeft = getNextHorizontalWheelScrollLeft(
-            buttonContainer.scrollLeft,
-            event.deltaY,
-            maxScrollLeft,
-        );
-
-        if (nextScrollLeft === buttonContainer.scrollLeft) {
-            return;
-        }
-
-        buttonContainer.scrollLeft = nextScrollLeft;
-        event.preventDefault();
-    };
-
-    const handleButtonBarDragStartCapture = (event: React.DragEvent<HTMLDivElement>) => {
-        if (!isDesktopButtonBarInteraction) {
-            return;
-        }
-
-        event.preventDefault();
-    };
-
     const handleConfirmDeleteSession = async () => {
         logVisualButtonClick("settings_restart");
         const userId = user?.user?.id;
@@ -1744,7 +1610,7 @@ const Galgame = () => {
     return (
         <>
             {aiRouteFab}
-            <div className={styles.pageRoot}>
+            <div className={styles.pageRoot} data-play-skin={playSkin}>
                 <div
                     className={`${styles.mainContent} ${characterAnimation === 'injury' ? styles.worldInjury : ''}${controller.isTextMode ? ` ${styles.mainContentTextMode}` : ''}`}
                     style={{
@@ -1836,25 +1702,132 @@ const Galgame = () => {
                                 </span>
                             ) : null}
                         </div>
-                        {!controller.isReplay && controller.gameStarted && !controller.showGalgameHistory ? (
-                            <button
-                                type="button"
-                                className={styles.topExportButton}
-                                disabled={!sessionId || !fileId || controller.history.length === 0}
-                                onClick={() => {
-                                    logVisualButtonClick('export_visual_novel');
-                                    setIsExportNovelOpen(true);
-                                }}
-                                aria-label={t('galgame.exportVisualNovel')}
-                            >
-                                <span className={styles.topExportButtonInner}>
-                                    <MdAutoStories aria-hidden />
-                                    <span>{t('galgame.exportShort')}</span>
-                                </span>
-                            </button>
-                        ) : (
-                            <div className={styles.topExportSpacer} aria-hidden />
-                        )}
+                        <div className={styles.topBarRight}>
+                            {!controller.isReplay && controller.gameStarted && !controller.showGalgameHistory ? (
+                                <button
+                                    type="button"
+                                    className={styles.topExportButton}
+                                    disabled={!sessionId || !fileId || controller.history.length === 0}
+                                    onClick={() => {
+                                        logVisualButtonClick('export_visual_novel');
+                                        setIsPlayMenuOpen(false);
+                                        setIsExportNovelOpen(true);
+                                    }}
+                                    aria-label={t('galgame.exportVisualNovel')}
+                                >
+                                    <span className={styles.topExportButtonInner}>
+                                        <MdAutoStories aria-hidden />
+                                        <span>{t('galgame.exportShort')}</span>
+                                    </span>
+                                </button>
+                            ) : null}
+                            {controller.gameStarted && !controller.showGalgameHistory ? (
+                                <div className={styles.playMenuWrap} ref={playMenuRef}>
+                                    <button
+                                        type="button"
+                                        className={`${styles.topMenuButton} ${isPlayMenuOpen ? styles.topMenuButtonOpen : ''}`}
+                                        onClick={() => {
+                                            logVisualButtonClick('play_menu');
+                                            setIsPlayMenuOpen((prev) => !prev);
+                                        }}
+                                        aria-label={t('galgame.menu')}
+                                        aria-expanded={isPlayMenuOpen}
+                                        title={t('galgame.menu')}
+                                    >
+                                        <span className={styles.topMenuButtonInner}>
+                                            <MdMenu aria-hidden />
+                                            <span>{t('galgame.menuShort')}</span>
+                                        </span>
+                                    </button>
+                                    {isPlayMenuOpen ? (
+                                        <div className={styles.playMenuDropdown} role="menu">
+                                            {!controller.isReplay ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        role="menuitem"
+                                                        className={`${styles.playMenuItem} ${activePlayPanel === 'character' ? styles.playMenuItemActive : ''}`}
+                                                        onClick={() => openPlayPanel('character')}
+                                                    >
+                                                        <MdPerson aria-hidden />
+                                                        <span>{t('galgame.tabCharacter')}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        role="menuitem"
+                                                        className={`${styles.playMenuItem} ${activePlayPanel === 'attrs' ? styles.playMenuItemActive : ''}`}
+                                                        onClick={() => openPlayPanel('attrs')}
+                                                    >
+                                                        <MdOutlineAssessment aria-hidden />
+                                                        <span>{t('galgame.tabAttrs')}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        role="menuitem"
+                                                        className={`${styles.playMenuItem} ${activePlayPanel === 'quests' ? styles.playMenuItemActive : ''}`}
+                                                        onClick={() => openPlayPanel('quests')}
+                                                    >
+                                                        <MdFlag aria-hidden />
+                                                        <span>{t('galgame.tabQuests')}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        role="menuitem"
+                                                        className={`${styles.playMenuItem} ${activePlayPanel === 'systems' ? styles.playMenuItemActive : ''}`}
+                                                        onClick={() => openPlayPanel('systems')}
+                                                    >
+                                                        <MdDns aria-hidden />
+                                                        <span>{t('galgame.tabSystems')}</span>
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    role="menuitem"
+                                                    className={`${styles.playMenuItem} ${isReplayControlsOpen ? styles.playMenuItemActive : ''}`}
+                                                    onClick={() => {
+                                                        setIsPlayMenuOpen(false);
+                                                        setIsReplayControlsOpen((prev) => !prev);
+                                                    }}
+                                                >
+                                                    <MdTimeline aria-hidden />
+                                                    <span>{t('galgame.progress')}</span>
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                className={`${styles.playMenuItem} ${isSettingsOpen ? styles.playMenuItemActive : ''}`}
+                                                onClick={() => {
+                                                    setIsPlayMenuOpen(false);
+                                                    setActivePlayPanel(null);
+                                                    setIsSettingsOpen((prev) => !prev);
+                                                }}
+                                            >
+                                                <MdSettings aria-hidden />
+                                                <span>{t('galgame.settings')}</span>
+                                            </button>
+                                            {controller.isReplay ? (
+                                                <button
+                                                    type="button"
+                                                    role="menuitem"
+                                                    className={styles.playMenuItem}
+                                                    onClick={() => {
+                                                        setIsPlayMenuOpen(false);
+                                                        controller.handleExitGame();
+                                                    }}
+                                                >
+                                                    <RiLogoutCircleRLine aria-hidden />
+                                                    <span>{t('galgame.exit')}</span>
+                                                </button>
+                                            ) : null}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            ) : (
+                                <div className={styles.topExportSpacer} aria-hidden />
+                            )}
+                        </div>
                     </div>
                     {/* {!controller.isReplay && controller.gameStarted && (
                         <div className={styles.contextMemoryMeter}>
@@ -2008,22 +1981,11 @@ const Galgame = () => {
                         </div>
                     )}
 
-                    {/* 按钮栏：历史打开时隐藏常规按钮，仅保留「导出视觉小说 / 返回」 */}
+                    {/* 功能注释：常驻底栏已迁到右上角下拉；历史页仍用底条「导出 / 返回」 */}
+                    {controller.showGalgameHistory ? (
                     <div
-                        ref={buttonContainerRef}
-                        className={`${styles.buttonContainer} ${controller.showGalgameHistory ? styles.historyActionBar : ''} ${isButtonBarDragging ? styles.buttonContainerDragging : ''}`}
-                        onPointerDown={controller.showGalgameHistory ? undefined : handleButtonBarPointerDown}
-                        onPointerMove={controller.showGalgameHistory ? undefined : handleButtonBarPointerMove}
-                        onPointerUp={controller.showGalgameHistory ? undefined : handleButtonBarPointerUp}
-                        onPointerCancel={controller.showGalgameHistory ? undefined : handleButtonBarPointerCancel}
-                        onLostPointerCapture={controller.showGalgameHistory ? undefined : handleButtonBarLostPointerCapture}
-                        onClickCapture={controller.showGalgameHistory ? undefined : handleButtonBarClickCapture}
-                        onDoubleClickCapture={controller.showGalgameHistory ? undefined : handleButtonBarClickCapture}
-                        onWheel={controller.showGalgameHistory ? undefined : handleButtonBarWheel}
-                        onDragStartCapture={controller.showGalgameHistory ? undefined : handleButtonBarDragStartCapture}
+                        className={`${styles.buttonContainer} ${styles.historyActionBar}`}
                     >
-                        {controller.showGalgameHistory ? (
-                            <>
                                 <button
                                     type="button"
                                     className={styles.historyExportButton}
@@ -2050,109 +2012,8 @@ const Galgame = () => {
                                 >
                                     {t('galgame.historyBack')}
                                 </button>
-                            </>
-                        ) : (
-                            <>
-                        {!controller.isReplay && controller.gameStarted && (
-                            <>
-                                <div className={styles.buttonSlot}>
-                                    <div
-                                        className={`${styles.buttonItem} ${activePlayPanel === 'character' ? styles.buttonItemActive : ''}`}
-                                        onClick={() => openPlayPanel('character')}
-                                        style={{ cursor: 'pointer' }}
-                                    >
-                                        <div className={styles.buttonInner}>
-                                            <MdPerson />
-                                            <span>{t('galgame.tabCharacter')}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className={styles.buttonSlot}>
-                                    <div
-                                        className={`${styles.buttonItem} ${activePlayPanel === 'attrs' ? styles.buttonItemActive : ''}`}
-                                        onClick={() => openPlayPanel('attrs')}
-                                        style={{ cursor: 'pointer' }}
-                                    >
-                                        <div className={styles.buttonInner}>
-                                            <MdOutlineAssessment />
-                                            <span>{t('galgame.tabAttrs')}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className={styles.buttonSlot}>
-                                    <div
-                                        className={`${styles.buttonItem} ${activePlayPanel === 'quests' ? styles.buttonItemActive : ''}`}
-                                        onClick={() => openPlayPanel('quests')}
-                                        style={{ cursor: 'pointer' }}
-                                    >
-                                        <div className={styles.buttonInner}>
-                                            <MdFlag />
-                                            <span>{t('galgame.tabQuests')}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className={styles.buttonSlot}>
-                                    <div
-                                        className={`${styles.buttonItem} ${activePlayPanel === 'systems' ? styles.buttonItemActive : ''}`}
-                                        onClick={() => openPlayPanel('systems')}
-                                        style={{ cursor: 'pointer' }}
-                                    >
-                                        <div className={styles.buttonInner}>
-                                            <MdDns />
-                                            <span>{t('galgame.tabSystems')}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                        {controller.isReplay && (
-                            <div className={styles.buttonSlot}>
-                                <div
-                                    className={`${styles.buttonItem} ${isReplayControlsOpen ? styles.buttonItemActive : ''}`}
-                                    onClick={() => {
-                                        setIsReplayControlsOpen((prev) => !prev);
-                                    }}
-                                    style={{ cursor: 'pointer' }}
-                                >
-                                    <div className={styles.buttonInner}>
-                                        <MdTimeline />
-                                        <span>{t('galgame.progress')}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                        <div className={styles.buttonSlot}>
-                            <div
-                                className={`${styles.buttonItem} ${isSettingsOpen ? styles.buttonItemActive : ''}`}
-                                onClick={() => {
-                                    setActivePlayPanel(null);
-                                    setIsSettingsOpen(!isSettingsOpen);
-                                }}
-                                style={{ cursor: 'pointer' }}
-                            >
-                                <div className={styles.buttonInner}>
-                                    <MdSettings />
-                                    <span>{t('galgame.settings')}</span>
-                                </div>
-                            </div>
-                        </div>
-                        {controller.isReplay && (
-                            <div className={styles.buttonSlot}>
-                                <div
-                                    className={styles.buttonItem}
-                                    onClick={controller.handleExitGame}
-                                    style={{ cursor: 'pointer' }}
-                                >
-                                    <div className={styles.buttonInner}>
-                                        <RiLogoutCircleRLine />
-                                        <span>{t('galgame.exit')}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                            </>
-                        )}
                     </div>
+                    ) : null}
 
                     <GalgameHistoryModal
                         isOpen={controller.showGalgameHistory}
@@ -2324,6 +2185,8 @@ const Galgame = () => {
                                       handleHistoryClick();
                                   }
                         }
+                        playSkin={playSkin}
+                        onPlaySkinChange={handlePlaySkinChange}
                         isTextMode={controller.isTextMode}
                         onToggleTextMode={handleTextModeToggle}
                         isAutoPlay={controller.isAutoPlay}

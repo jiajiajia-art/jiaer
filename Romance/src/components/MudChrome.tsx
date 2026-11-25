@@ -123,8 +123,8 @@ export function navPool(): { id: MudTab; label: string; glyph: GlyphName }[] {
   ] as { id: MudTab; glyph: GlyphName; label: string; on: boolean }[]).filter((x) => x.on).map(({ id, label, glyph }) => ({ id, label, glyph }));
 }
 
-/* 可选格数：2 的倍数且不小于 4，受可用牌位数量约束（与 lib/navTabsConfig 同源） */
-export const navSizes = (poolLen: number): (4 | 6 | 8)[] => navSizesFor(poolLen);
+/* 可选格数：始终 4 / 6 / 8（与 lib/navTabsConfig 同源；实机展示上限仍受牌位约束） */
+export const navSizes = (poolLen?: number): (4 | 6 | 8)[] => navSizesFor(poolLen);
 
 /* 解析底栏：委托纯函数，保证与模组编辑器预览一致；「世界」固定首位 */
 export function resolveNav(navTabs: { id: string; label?: string; on?: boolean }[] | undefined, size?: number) {
@@ -165,7 +165,7 @@ export function NavTabsEditor() {
             </button>
           ))}
         </div>
-        {sizes.length < 3 && <p className="mt-1 px-1 text-[10.5px] text-ink-soft">当前世界观可用功能共 {pool.length} 个，最多放 {sizes[sizes.length - 1] ?? pool.length} 格。</p>}
+        {pool.length < size && <p className="mt-1 px-1 text-[10.5px] text-ink-soft">当前可用页签 {pool.length} 个，先显示这些；装更多玩法或从菜单打开功能后可填满 {size} 格。</p>}
       </div>
       <p className="px-1 text-[11px] text-ink-soft">已放 <b className="text-jade-deep">{onCount}</b> / {size} 格</p>
       {cfg.map((c, i) => {

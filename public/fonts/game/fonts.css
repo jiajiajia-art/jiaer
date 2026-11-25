@@ -1,7 +1,8 @@
 /**
  * 功能注释：Romance / 主站展示字体本地包。
  * 禁止 fonts.googleapis.com / fonts.loli.net；部署随 public/ 同源提供。
- * 典雅宋体/现代黑体走系统栈（PingFang / 微软雅黑 / Source Han），不自托管完整 Noto CJK。
+ * 预设 4 款：宋/黑走系统栈；雅致(ZCOOL XiaoWei)·圆体(ZCOOL KuaiLe) 本地 OFL。
+ * 其余 woff 仅兼容旧存档 brush/hand/cursive/pixel，新预设不再露出。
  */
 
 @font-face {

@@ -8,6 +8,45 @@
     display: flex;
     justify-content: center;
     align-items: center;
+    /* 功能注释：局内对话色默认走 on-media（黑色玻璃 HUD）；米色皮肤在下方覆盖 */
+    --play-dialogue-fg: var(--color-on-media);
+    --play-dialogue-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --play-name-fg: var(--color-on-media);
+    --play-name-accent: var(--color-primary-light);
+    --play-name-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --play-name-chip-bg: color-mix(in srgb, var(--color-shadow) 55%, transparent);
+    --play-side-btn-fg: var(--color-on-media);
+}
+
+/* 功能注释：米色纸面皮肤仅覆盖 Galgame HUD，不碰 Romance / 全站 theme */
+.pageRoot[data-play-skin='paper'] {
+    --color-primary: #c97924;
+    --color-primary-light: #e09a46;
+    --color-surface: #f8efdf;
+    --color-surface-2: #efe2cd;
+    --color-bg: #e7d8c0;
+    --color-border: #ddc9a9;
+    --color-text: #4b4035;
+    --color-text-secondary: #8c7b65;
+    --color-text-muted: #a8957d;
+    --color-shadow: #604d38;
+    --color-on-media: #fffaf1;
+    --play-dialogue-fg: #4e4337;
+    --play-dialogue-shadow: none;
+    /* 功能注释：人名牌加深墨色 + 浅晕，避免叠在半透底缘上看不清 */
+    --play-name-fg: #2f2316;
+    --play-name-accent: #a65f12;
+    --play-name-shadow: 0 1px 0 rgba(255, 250, 241, 0.95), 0 0 0.35rem rgba(248, 239, 223, 0.9);
+    --play-name-chip-bg: rgba(248, 239, 223, 0.92);
+    --play-side-btn-fg: #514335;
+    --play-choice-fg: #4e4337;
+    --play-choice-border: #ddc7a5;
+    --play-choice-radius: 0.8rem;
+    --play-choice-bg: rgba(248, 239, 223, 0.92);
+    --play-choice-shadow: 0 0.25rem 0.75rem rgba(112, 80, 38, 0.1);
+    --play-choice-text-shadow: none;
+    background: #e6d6bd;
+    font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
 }
 
 .mainContent {
@@ -20,6 +59,11 @@
     flex-direction: column;
     position: relative; /* 确保子元素的 absolute 定位相对于此容器 */
     overflow: hidden;
+}
+
+.pageRoot[data-play-skin='paper'] .mainContent {
+    background: #e6d6bd;
+    box-shadow: 0 0 2rem rgba(97, 72, 39, .12);
 }
 
 .gameBackground {
@@ -64,7 +108,7 @@
     font-size: 16px;
 }
 
-/* 顶部栏容器 - 左返回/音乐 · 中地点 · 右导出 */
+/* 顶部栏容器 - 左返回/音乐 · 中地点 · 右导出/菜单 */
 .topBar {
     position: absolute;
     top: 0;
@@ -73,14 +117,31 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    padding: 1rem 0.75rem 0;
-    z-index: 100;
+    /* 功能注释：顶栏叠加刘海安全区，避免返回/地点贴齐状态栏；高于对白层以便菜单下拉不被盖住 */
+    padding: calc(1rem + env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px)) 0 max(0.75rem, env(safe-area-inset-left, 0px));
+    z-index: 200;
+}
+
+.topBarRight {
+    display: flex;
+    align-items: flex-start;
+    /* 功能注释：菱形旋转后视觉对角线更宽，间距要大于盒模型 gap，避免导出/菜单叠角 */
+    gap: clamp(1.15rem, 4.8vw, 1.6rem);
+    margin-left: auto;
+    margin-right: 0.55rem;
+    flex-shrink: 0;
+    z-index: 3;
+}
+
+.pageRoot[data-play-skin='paper'] .topBar {
+    padding: calc(0.8rem + env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px)) 0 max(0.75rem, env(safe-area-inset-left, 0px));
+    background: linear-gradient(180deg, rgba(250,241,224,.96), rgba(250,241,224,.72), transparent);
 }
 
 .topBarLeft {
     display: flex;
     align-items: flex-start;
-    gap: 0.85rem;
+    gap: clamp(0.35rem, 2vw, 0.85rem);
     flex-shrink: 0;
     z-index: 2;
 }
@@ -91,19 +152,21 @@
     transform: translateX(-50%);
 }
 
-/* 左上角返回：与导出菱形对仗 */
+/* 左上角返回：与导出菱形对仗；默认用 on-media 亮色，避免深景立绘上发黑看不清 */
 .topBackButton {
     flex-shrink: 0;
     width: 2.625rem;
     height: 2.625rem;
-    margin-left: 0.85rem;
-    background: color-mix(in srgb, var(--color-text) 10%, transparent);
+    margin-left: clamp(0.35rem, 2.2vw, 0.85rem);
+    background: color-mix(in srgb, var(--color-on-media) 28%, transparent);
     backdrop-filter: blur(0.625rem);
     -webkit-backdrop-filter: blur(0.625rem);
     border-radius: 0.75rem;
     transform: rotate(45deg);
-    border: 0.0625rem solid color-mix(in srgb, var(--color-text) 20%, transparent);
-    box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--color-shadow) 10%, transparent);
+    border: 0.0625rem solid color-mix(in srgb, var(--color-on-media) 62%, transparent);
+    box-shadow:
+        0 0.125rem 0.65rem color-mix(in srgb, var(--color-shadow) 35%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--color-on-media) 45%, transparent);
     transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease;
     cursor: pointer;
     padding: 0;
@@ -116,7 +179,8 @@
 .topBackButtonInner {
     width: 100%;
     height: 100%;
-    color: var(--color-text);
+    color: var(--color-on-media);
+    filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--color-shadow) 70%, transparent));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -141,21 +205,39 @@
     white-space: nowrap;
 }
 
+.pageRoot[data-play-skin='paper'] .topBackButton {
+    background: color-mix(in srgb, var(--color-text) 12%, transparent);
+    border-color: color-mix(in srgb, var(--color-text) 28%, transparent);
+    box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--color-shadow) 12%, transparent);
+}
+
+.pageRoot[data-play-skin='paper'] .topBackButtonInner {
+    color: var(--color-text);
+    filter: none;
+}
+
 .topHeader {
     background: color-mix(in srgb, var(--color-shadow) 50.2%, transparent);
-    padding: 0.625rem 1.25rem; /* 10px 20px */
+    padding: 0.625rem clamp(0.7rem, 3vw, 1.25rem);
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem; /* 8px */
     color: var(--color-on-media);
-    font-size: 0.875rem; /* 14px */
+    font-size: clamp(0.75rem, 3.4vw, 0.875rem);
     font-weight: 600;
     position: relative;
     border-radius: 1.25rem; /* 20px */
-    min-width: 11.25rem; /* 180px */
+    /* 功能注释：窄屏收最小宽，避免与左右菱形顶钮相撞 */
+    min-width: 0;
+    max-width: min(11.25rem, calc(100vw - 9.5rem));
     transition: all 0.3s ease;
-    flex-shrink: 0;
+    flex-shrink: 1;
+}
+
+.pageRoot[data-play-skin='paper'] .topHeader {
+    background: rgba(248,239,223,.9);
+    color: #6b5842;
 }
 
 .topHeader svg {
@@ -195,6 +277,7 @@
 .topHeaderLocationText {
     display: inline-block;
     overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: bottom;
     max-width: 0;
@@ -292,8 +375,8 @@
     flex-shrink: 0;
     width: 2.625rem;
     height: 2.625rem;
-    margin-left: auto;
-    margin-right: 0.85rem;
+    margin-left: 0;
+    margin-right: 0;
     background: linear-gradient(145deg, color-mix(in srgb, var(--color-primary-light) 95%, transparent) 0%, color-mix(in srgb, var(--color-primary) 92%, transparent) 100%);
     backdrop-filter: blur(0.625rem);
     -webkit-backdrop-filter: blur(0.625rem);
@@ -307,6 +390,169 @@
     cursor: pointer;
     padding: 0;
     z-index: 2;
+}
+
+/* 右上角菜单：收纳角色/属性/任务/系统/设置 */
+.playMenuWrap {
+    position: relative;
+    flex-shrink: 0;
+    z-index: 4;
+}
+
+.topMenuButton {
+    flex-shrink: 0;
+    width: 2.625rem;
+    height: 2.625rem;
+    background: color-mix(in srgb, var(--color-on-media) 28%, transparent);
+    backdrop-filter: blur(0.625rem);
+    -webkit-backdrop-filter: blur(0.625rem);
+    border-radius: 0.75rem;
+    transform: rotate(45deg);
+    border: 0.0625rem solid color-mix(in srgb, var(--color-on-media) 62%, transparent);
+    box-shadow:
+        0 0.125rem 0.65rem color-mix(in srgb, var(--color-shadow) 35%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--color-on-media) 45%, transparent);
+    transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease;
+    cursor: pointer;
+    padding: 0;
+}
+
+.topMenuButtonOpen,
+.topMenuButton:active {
+    transform: rotate(45deg) scale(0.92);
+    background: color-mix(in srgb, var(--color-on-media) 38%, transparent);
+}
+
+.topMenuButtonInner {
+    width: 100%;
+    height: 100%;
+    color: var(--color-on-media);
+    filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--color-shadow) 70%, transparent));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.05rem;
+    padding: 0.3rem;
+    transform: rotate(-45deg);
+    pointer-events: none;
+}
+
+.topMenuButtonInner svg {
+    width: 1rem;
+    height: 1rem;
+    display: block;
+}
+
+.topMenuButtonInner span {
+    font-weight: 700;
+    font-size: 0.5rem;
+    letter-spacing: 0.06em;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+
+.pageRoot[data-play-skin='paper'] .topMenuButton {
+    background: color-mix(in srgb, var(--color-text) 12%, transparent);
+    border-color: color-mix(in srgb, var(--color-text) 28%, transparent);
+    box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--color-shadow) 12%, transparent);
+}
+
+.pageRoot[data-play-skin='paper'] .topMenuButtonInner {
+    color: var(--color-text);
+    filter: none;
+}
+
+.playMenuDropdown {
+    position: absolute;
+    top: calc(100% + 0.75rem);
+    right: -0.15rem;
+    min-width: 9.75rem;
+    max-height: min(68dvh, 22rem);
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 0.4rem;
+    border-radius: 0.9rem;
+    border: 1px solid color-mix(in srgb, var(--color-on-media) 18%, transparent);
+    background: color-mix(in srgb, var(--color-shadow) 78%, transparent);
+    backdrop-filter: blur(0.85rem);
+    -webkit-backdrop-filter: blur(0.85rem);
+    box-shadow: 0 0.75rem 1.75rem color-mix(in srgb, var(--color-shadow) 42%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    z-index: 20;
+    animation: playMenuDropIn 0.18s ease-out;
+}
+
+.pageRoot[data-play-skin='paper'] .playMenuDropdown {
+    border-color: color-mix(in srgb, var(--color-text) 14%, transparent);
+    background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+    box-shadow: 0 0.75rem 1.5rem color-mix(in srgb, var(--color-shadow) 18%, transparent);
+}
+
+@keyframes playMenuDropIn {
+    from {
+        opacity: 0;
+        transform: translateY(-0.35rem);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.playMenuItem {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    margin: 0;
+    padding: 0.7rem 0.75rem;
+    border: none;
+    border-radius: 0.6rem;
+    background: transparent;
+    color: var(--color-on-media);
+    font-size: 0.9rem;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.playMenuItem svg {
+    width: 1.15rem;
+    height: 1.15rem;
+    flex-shrink: 0;
+    opacity: 0.92;
+}
+
+.playMenuItem:hover,
+.playMenuItem:focus-visible {
+    background: color-mix(in srgb, var(--color-on-media) 14%, transparent);
+    outline: none;
+}
+
+.playMenuItemActive {
+    background: color-mix(in srgb, var(--color-primary) 28%, transparent);
+    color: var(--color-on-media);
+}
+
+.pageRoot[data-play-skin='paper'] .playMenuItem {
+    color: var(--color-text);
+}
+
+.pageRoot[data-play-skin='paper'] .playMenuItem:hover,
+.pageRoot[data-play-skin='paper'] .playMenuItem:focus-visible {
+    background: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.pageRoot[data-play-skin='paper'] .playMenuItemActive {
+    background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+    color: var(--color-text);
 }
 
 .topExportButton:active:not(:disabled) {
@@ -351,8 +597,8 @@
 .topExportSpacer {
     width: 2.625rem;
     height: 2.625rem;
-    margin-left: auto;
-    margin-right: 0.85rem;
+    margin-left: 0;
+    margin-right: 0;
     pointer-events: none;
     visibility: hidden;
 }
@@ -986,24 +1232,46 @@
 }
 
 .gameContentWrapper {
+    /* 功能注释：底栏已收进菜单后，对白仍需明显抬离屏幕底缘 / 手势条，避免贴底裁切 */
+    --play-nav-clearance: calc(3.5rem + env(safe-area-inset-bottom, 0px));
     position: absolute;
     bottom: 0;
     left: 0;
     right: 0;
     width: 100%;
-    height: auto;
-    /* 功能注释：底部区随文案伸缩，避免空内容时仍盖住三分之一场景 */
-    min-height: 0;
+    height: calc(min(40dvh, 17.5rem) + var(--play-nav-clearance));
+    min-height: calc(min(40dvh, 17.5rem) + var(--play-nav-clearance));
+    max-height: calc(min(46dvh, 20rem) + var(--play-nav-clearance));
+    padding-top: 4.25rem;
+    padding-bottom: var(--play-nav-clearance);
+    box-sizing: border-box;
     background: linear-gradient(to top,
             color-mix(in srgb, var(--color-shadow) 88%, transparent) 0%,
-            color-mix(in srgb, var(--color-shadow) 72%, transparent) 28%,
-            color-mix(in srgb, var(--color-shadow) 42%, transparent) 58%,
-            color-mix(in srgb, var(--color-shadow) 18%, transparent) 82%,
+            color-mix(in srgb, var(--color-shadow) 72%, transparent) 18%,
+            color-mix(in srgb, var(--color-shadow) 55%, transparent) 36%,
+            color-mix(in srgb, var(--color-shadow) 32%, transparent) 58%,
+            color-mix(in srgb, var(--color-shadow) 12%, transparent) 78%,
+            color-mix(in srgb, var(--color-shadow) 4%, transparent) 90%,
             transparent 100%);
     z-index: 150;
     pointer-events: none;
     display: flex;
     flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+}
+
+.pageRoot[data-play-skin='paper'] .gameContentWrapper {
+    background: linear-gradient(
+        to top,
+        rgba(211, 193, 165, 0.97) 0%,
+        rgba(218, 202, 178, 0.92) 16%,
+        rgba(224, 209, 186, 0.78) 34%,
+        rgba(230, 216, 193, 0.5) 54%,
+        rgba(230, 216, 193, 0.22) 74%,
+        rgba(230, 216, 193, 0.08) 88%,
+        rgba(230, 216, 193, 0) 100%
+    );
 }
 
 .gameContentWrapper>* {
@@ -1018,18 +1286,22 @@
 .gameContentWrapperTextMode {
     position: absolute;
     top: 3.5rem;
-    bottom: 5.75rem;
+    /* 功能注释：文本模式同样抬离底缘，避免末行贴手势条 */
+    bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
     left: 0;
     right: 0;
     width: 100%;
     height: auto;
     min-height: 0;
     max-height: none;
+    padding-top: 0;
     background: none;
     z-index: 2;
     pointer-events: auto;
     display: flex;
     flex-direction: column;
+    justify-content: flex-start;
+    overflow: hidden;
 }
 
 .narrationMessage {
@@ -1092,6 +1364,12 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem; /* 12px */
+}
+
+.pageRoot[data-play-skin='paper'] .choiceOption {
+    background-color: rgba(248,239,223,.84);
+    border: 1px solid #dfc9a5;
+    box-shadow: 0 2px 8px rgba(113,83,42,.08);
 }
 
 .choiceText {
@@ -1232,27 +1510,51 @@
 }
 
 .buttonContainer {
+    /* 功能注释：底栏随屏宽均分菱形槽；安全区叠加算；上缘向上渐隐，避免实心条硬切场景 */
+    --nav-slot: clamp(2.85rem, 18vw, 3.75rem);
+    --nav-diamond: clamp(2.05rem, 12.5vw, 2.625rem);
+    --nav-icon: clamp(0.85rem, 4.2vw, 1rem);
+    --nav-label: clamp(0.5625rem, 2.8vw, 0.625rem);
     position: absolute; /* 相对于 mainContent 定位，跟随主体区域居中 */
     bottom: 0;
     left: 0;
     right: 0;
     width: 100%;
-    /* 功能注释：左右/上下留白按旋转菱形外接方（≈42×√2）算，避免首尾尖角被 overflow 裁切 */
-    padding: 1.15rem 1.35rem;
-    padding-bottom: max(1.15rem, env(safe-area-inset-bottom, 0px));
+    padding: 1.35rem clamp(0.45rem, 2.8vw, 1rem) calc(0.85rem + env(safe-area-inset-bottom, 0px));
     display: flex;
     align-items: center;
-    justify-content: flex-start;
-    gap: 0.85rem;
-    overflow-x: auto;
+    justify-content: space-evenly;
+    gap: clamp(0.15rem, 1.2vw, 0.55rem);
+    /* 功能注释：底栏渐变更淡、上缘更柔，叠在对白层连续渐变之上，避免中间断层硬切 */
+    background: linear-gradient(
+        to top,
+        color-mix(in srgb, var(--color-shadow) 72%, transparent) 0%,
+        color-mix(in srgb, var(--color-shadow) 38%, transparent) 48%,
+        color-mix(in srgb, var(--color-shadow) 10%, transparent) 82%,
+        transparent 100%
+    );
+    border-top: none;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    overflow-x: hidden;
     z-index: 3100; /* 确保显示在历史弹窗（z-index: 3000）和设置弹窗（z-index: 3050）之上 */
     box-sizing: border-box;
     -ms-overflow-style: none;
     scrollbar-width: none;
     overflow-y: visible;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    touch-action: pan-x;
+}
+
+.pageRoot[data-play-skin='paper'] .buttonContainer {
+    background: linear-gradient(
+        to top,
+        rgba(249, 240, 225, 0.94) 0%,
+        rgba(249, 240, 225, 0.62) 48%,
+        rgba(249, 240, 225, 0.18) 82%,
+        rgba(249, 240, 225, 0) 100%
+    );
+    border-top: none;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
 }
 
 .buttonContainer::-webkit-scrollbar {
@@ -1261,7 +1563,7 @@
 
 /* 历史记录打开时：底栏仅展示导出 / 返回（Funloom 珊瑚甲板条） */
 .historyActionBar {
-    padding: 0.85rem 1rem max(0.85rem, env(safe-area-inset-bottom));
+    padding: 0.85rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
     padding-right: 1rem;
     gap: 0.65rem;
     overflow-x: hidden;
@@ -1311,10 +1613,10 @@
 }
 
 .historyBackButton {
-    flex: 0 0 auto;
-    min-width: 5.75rem;
+    flex: 0 1 auto;
+    min-width: 0;
     min-height: 3.15rem;
-    padding: 0 1.15rem;
+    padding: 0 clamp(0.7rem, 3vw, 1.15rem);
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, var(--color-text) 28%, transparent);
     background: color-mix(in srgb, var(--color-text) 14%, transparent);
@@ -1342,7 +1644,7 @@
     position: absolute;
     left: 1rem;
     right: 1rem;
-    bottom: 4.875rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
     z-index: 3090;
     padding: 0.75rem 0.875rem;
     border: 0.0625rem solid color-mix(in srgb, var(--color-text) 18%, transparent);
@@ -1430,32 +1732,34 @@
     cursor: grabbing;
 }
 
-/* 功能注释：槽位按菱形外接方占位（42×√2），旋转菱形完整落在槽内，首尾不再被裁角 */
+/* 功能注释：槽位按菱形外接方占位，尺寸跟 --nav-slot 自适应，均分整行避免左挤右空 */
 .buttonSlot {
-    flex: 0 0 auto;
+    flex: 1 1 0;
     align-self: center;
-    width: 3.75rem; /* ≈ 42px × √2 */
-    height: 3.75rem;
+    width: var(--nav-slot);
+    max-width: var(--nav-slot);
+    height: var(--nav-slot);
     position: relative;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
 }
 
 .buttonItem {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 2.625rem; /* 42px */
-    height: 2.625rem; /* 42px */
-    /* 功能注释：戏内底栏压在暗蒙层上，边框/底用 on-media，浅色主题也不发灰发糊 */
-    background: color-mix(in srgb, var(--color-on-media) 14%, transparent);
+    width: var(--nav-diamond);
+    height: var(--nav-diamond);
+    /* 功能注释：米杏底栏上用墨色描边，禁止再用 on-media 近白导致菱形发糊看不见 */
+    background: color-mix(in srgb, var(--color-text) 8%, transparent);
     backdrop-filter: blur(0.625rem); /* 10px */
     -webkit-backdrop-filter: blur(0.625rem); /* 10px */
     border-radius: 0.75rem; /* 12px */
     transform: translate(-50%, -50%) rotate(45deg);
     transform-origin: center center;
     overflow: hidden;
-    border: 0.0625rem solid color-mix(in srgb, var(--color-on-media) 28%, transparent);
-    box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--color-shadow) 28%, transparent);
+    border: 0.0625rem solid color-mix(in srgb, var(--color-text) 22%, transparent);
+    box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--color-shadow) 18%, transparent);
     transition: transform 0.3s ease, background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
@@ -1464,17 +1768,17 @@
 }
 
 .buttonItemActive {
-    background: color-mix(in srgb, var(--color-primary) 30%, transparent);
-    border-color: color-mix(in srgb, var(--color-primary) 50%, transparent);
-    box-shadow: 0 0.125rem 0.75rem color-mix(in srgb, var(--color-primary) 30%, transparent); /* 0 2px 12px */
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+    border-color: color-mix(in srgb, var(--color-primary) 48%, transparent);
+    box-shadow: 0 0.125rem 0.75rem color-mix(in srgb, var(--color-primary) 26%, transparent); /* 0 2px 12px */
 }
 
 .buttonItemDisabled {
     pointer-events: none;
     /* 禁用状态下恢复为普通按钮样式，不使用激活状态的红色 */
-    background: color-mix(in srgb, var(--color-on-media) 10%, transparent);
-    border-color: color-mix(in srgb, var(--color-on-media) 18%, transparent);
-    box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--color-shadow) 20%, transparent);
+    background: color-mix(in srgb, var(--color-text) 5%, transparent);
+    border-color: color-mix(in srgb, var(--color-text) 14%, transparent);
+    box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--color-shadow) 12%, transparent);
 }
 
 .buttonItemDisabled .buttonInner {
@@ -1484,7 +1788,7 @@
 .buttonItemDisabled .buttonInner span,
 .buttonItemDisabled .buttonInner svg {
     opacity: 0.5;
-    color: color-mix(in srgb, var(--color-on-media) 70%, transparent);
+    color: color-mix(in srgb, var(--color-text-secondary) 80%, transparent);
 }
 
 .buttonItem .buttonInner {
@@ -1493,7 +1797,7 @@
     padding: 0;
     border: none;
     border-radius: 0.75rem; /* 12px */
-    color: var(--color-on-media);
+    color: #75634e;
     font-size: 0.75rem; /* 12px */
     cursor: pointer;
     transition: all 0.3s ease;
@@ -1509,10 +1813,14 @@
     -webkit-tap-highlight-color: transparent;
 }
 
+.buttonItemActive .buttonInner {
+    color: #b9691b;
+}
+
 .buttonItem .buttonInner img,
 .buttonItem .buttonInner svg {
-    width: 1rem; /* 16px */
-    height: 1rem; /* 16px */
+    width: var(--nav-icon);
+    height: var(--nav-icon);
     object-fit: contain;
     display: block;
     flex-shrink: 0;
@@ -1520,7 +1828,7 @@
 
 .buttonItem .buttonInner span {
     font-weight: 600;
-    font-size: 0.5625rem; /* 9px */
+    font-size: var(--nav-label);
     text-align: center;
     line-height: 1.2;
     white-space: nowrap;
@@ -1533,7 +1841,7 @@
     --quest-accent-border: color-mix(in srgb, var(--color-primary) 48%, transparent);
     --quest-accent-glow: color-mix(in srgb, var(--color-primary) 20%, transparent);
     position: absolute;
-    top: 4.25rem;
+    top: calc(4.25rem + env(safe-area-inset-top, 0px));
     left: 50%;
     transform: translateX(-50%);
     width: min(22rem, calc(100% - 1.5rem));
@@ -1628,7 +1936,8 @@
     background: color-mix(in srgb, var(--color-surface) 90%, transparent);
     border-radius: 1rem; /* 16px */
     padding: 1.25rem 1.5rem; /* 20px 24px */
-    width: 20rem; /* 320px */
+    width: min(20rem, calc(100vw - 2rem));
+    box-sizing: border-box;
     box-shadow: 0 0.625rem 1.875rem color-mix(in srgb, var(--color-shadow) 15%, transparent); /* 0 10px 30px */
     border: 0.0625rem solid color-mix(in srgb, var(--color-text) 60%, transparent); /* 1px */
 }
@@ -1911,24 +2220,59 @@
     }
 
     .buttonContainer {
-        padding: 1rem 1.25rem;
-        padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
-        gap: 0.65rem;
+        /* 功能注释：窄屏槽位再收一档，五枚菱形仍均分满宽；保留上缘渐隐高度 */
+        --nav-slot: clamp(2.6rem, 17vw, 3.4rem);
+        --nav-diamond: clamp(1.9rem, 11.5vw, 2.4rem);
+        padding: 1.2rem clamp(0.35rem, 2.2vw, 0.85rem) calc(0.75rem + env(safe-area-inset-bottom, 0px));
+        gap: clamp(0.1rem, 1vw, 0.45rem);
         margin-bottom: 0;
         align-items: center;
-        /* 功能注释：给旋转菱形按钮留出外接方，避免尖角被裁 */
-        overflow-x: auto;
+        overflow-x: hidden;
         overflow-y: visible;
     }
 
     .historyActionBar {
         padding-right: 1.125rem;
+        overflow-x: hidden;
     }
 
     .replayControlBar {
         left: 0.875rem;
         right: 0.875rem;
-        bottom: 5.5rem;
+        bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .topHeader {
+        max-width: min(10rem, calc(100vw - 9.5rem));
+        padding-inline: 0.7rem;
+    }
+
+    .topBackButtonInner span,
+    .topMenuButtonInner span,
+    .musicButtonInner span {
+        font-size: clamp(0.55rem, 2.8vw, 0.625rem);
+    }
+
+    .topBarRight {
+        margin-right: 0.4rem;
+        gap: 1.1rem;
+    }
+}
+
+@media (max-width: 360px) {
+    .topBarLeft {
+        gap: 0.35rem;
+    }
+
+    .topBackButton {
+        margin-left: 0.25rem;
+        width: 2.35rem;
+        height: 2.35rem;
+    }
+
+    .topHeader {
+        max-width: min(8.5rem, calc(100vw - 7.5rem));
+        font-size: 0.75rem;
     }
 }
 

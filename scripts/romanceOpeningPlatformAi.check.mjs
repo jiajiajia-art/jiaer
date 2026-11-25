@@ -20,7 +20,18 @@ test("OpeningStyleStudio_走completeViaPlatform_禁止个人Key", () => {
   assert.match(src, /readFunloomAuthToken/);
   assert.match(src, /请先登录平台账号/);
   assert.match(src, /平台文案模型/);
-  assert.match(src, /AiModelBillingBadge mode="platform"/);
+  // 功能注释：计费徽章与右上角素材库入口已拿掉；底栏线路用 Pop 胶囊（opening-route-chip）+「＋」上传/粘贴/选图
+  assert.doesNotMatch(src, /AiModelBillingBadge/);
+  assert.doesNotMatch(src, /assetsOpen|收起素材库/);
+  assert.match(src, /OpeningRouteChip/);
+  assert.match(src, /useAiRoutes\("text"\)/);
+  assert.match(src, /opening-route-chip/);
+  assert.match(src, /文案线路 · 按量计费/);
+  assert.doesNotMatch(src, /<select[\s\S]*?平台文案模型线路/);
+  assert.match(src, /OpeningPlusMenu/);
+  assert.match(src, /opening-style-composer/);
+  assert.match(src, /上传文件/);
+  assert.match(src, /素材库图片/);
   assert.doesNotMatch(src, /from "\.\.\/lib\/ai"/);
   assert.doesNotMatch(src, /from "\.\.\/lib\/store"/);
   assert.doesNotMatch(src, /loadConfig\(/);

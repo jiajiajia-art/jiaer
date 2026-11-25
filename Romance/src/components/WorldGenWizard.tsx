@@ -1,8 +1,7 @@
 /**
- * 创作游戏 · 生成世界向导
- * 第 1 步：作品名称 / 故事设定 / AI 线路 / 勾选本次 AI 生成模组
- * 点击「进入完整编辑器」后：按勾选真实调用 AI 分模组生成（温和进度条）→ 打开完整编辑器
- * 未勾选模组不请求、不覆盖；取消保留已完成内容。进度页不提供失败重试入口（时间与推进等须生成时自愈）。
+ * 创建世界 · 生成向导
+ * 第 1 步：作品名称 / 故事设定 / AI 整理 / 创作引擎 / 可选禁止生成（固定生成完整基础世界）
+ * 点「开始生成」后：真实 AI 分模组生成 → 完整编辑器。进度页不提供失败重试入口。
  * 再进入：已生成完成（step2）刷新直达编辑器；未生成则停设定入口。按用户+作品隔离会话。
  */
 import AiRoutePicker from "./AiRoutePicker";
@@ -11,19 +10,16 @@ import type { Mod } from "../mods/types";
 import {
   DEFAULT_WORLD_GEN_EDITOR_STEP_IDS,
   WORLD_FORBID_MAX,
-  WORLD_GEN_PICKER_HIDDEN_STEP_IDS,
+  WORLD_GEN_BASICS_PREVIEW,
   WORLD_SETTING_MAX,
   WORLD_TITLE_MAX,
   contentIdsFromEditorSteps,
   defaultWorldGenStep1,
   draftModFromWorldGen,
-  groupWorldGenEditorStepsByTier,
-  isWorldGenCoreStep,
   normalizeWorldGenDraft,
   normalizeWorldGenStep1,
   validateWorldGenStep1,
   WORLD_GEN_SCOPE_VERSION,
-  worldGenPickerVisibleStepIds,
   type WorldGenDraft,
   type WorldGenStep1,
 } from "../lib/worldGenWizard";
@@ -557,93 +553,21 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
     };
   }, [persistNow]);
 
-  const tieredModules = useMemo(() => groupWorldGenEditorStepsByTier(), []);
-  const selected = useMemo(() => new Set(s1.editorStepIds ?? []), [s1.editorStepIds]);
-  // 功能注释：勾选区只渲染可见基础模组；隐藏项（如开局资金）不计入「已选」
-  const { selectedCount, allCount } = useMemo(() => {
-    const coreIds = worldGenPickerVisibleStepIds(
-      tieredModules.core.flatMap((g) => g.steps.map((s) => s.id)),
-    );
-    return {
-      selectedCount: coreIds.filter((id) => selected.has(id)).length,
-      allCount: coreIds.length,
-    };
-  }, [tieredModules, selected]);
-
   const patch1 = (p: Partial<WorldGenStep1>) => {
     setS1((prev) => ({ ...prev, ...p }));
     setErr("");
   };
 
-  const toggleModule = (id: string) => {
-    // 功能注释：扩展玩法不在此勾选生成，忽略误触；隐藏项不可点
-    if (!isWorldGenCoreStep(id) || WORLD_GEN_PICKER_HIDDEN_STEP_IDS.has(id)) return;
-    setS1((prev) => {
-      const set = new Set(prev.editorStepIds ?? []);
-      if (set.has(id)) set.delete(id);
-      else set.add(id);
-      // 功能注释：建角开则带上开局资金；建角关则一并去掉（勾选区不单独展示资金）
-      if (id === "creation") {
-        if (set.has("creation")) set.add("startResources");
-        else set.delete("startResources");
-      }
-      const editorStepIds = DEFAULT_WORLD_GEN_EDITOR_STEP_IDS.filter((x) => set.has(x));
-      return {
-        ...prev,
-        editorStepIds,
-        contentIds: contentIdsFromEditorSteps(editorStepIds),
-        scopeVersion: WORLD_GEN_SCOPE_VERSION,
-      };
-    });
-    setErr("");
-  };
-
-  /** 功能注释：全选 = 基础世界模组；扩展玩法只走编辑器「添加玩法」 */
-  const selectAllModules = () => {
-    patch1({
-      editorStepIds: [...DEFAULT_WORLD_GEN_EDITOR_STEP_IDS],
-      contentIds: contentIdsFromEditorSteps(DEFAULT_WORLD_GEN_EDITOR_STEP_IDS),
+  /** 功能注释：首屏不再暴露模组勾选；提交前强制回基础全套，避免旧会话清空后生成残缺世界 */
+  const ensureBasicsScope = (src: WorldGenStep1): WorldGenStep1 => {
+    const editorStepIds = [...DEFAULT_WORLD_GEN_EDITOR_STEP_IDS];
+    return {
+      ...src,
+      editorStepIds,
+      contentIds: contentIdsFromEditorSteps(editorStepIds),
       scopeVersion: WORLD_GEN_SCOPE_VERSION,
-    });
+    };
   };
-
-  const clearAllModules = () => {
-    patch1({ editorStepIds: [], contentIds: [] });
-  };
-
-  /** 功能注释：扁平勾选——只展示模块名；隐藏已并入他处的项 */
-  const coreModuleSteps = useMemo(
-    () =>
-      tieredModules.core
-        .flatMap((g) => g.steps)
-        .filter((s) => !WORLD_GEN_PICKER_HIDDEN_STEP_IDS.has(s.id)),
-    [tieredModules],
-  );
-
-  const renderModulePicker = () => (
-    <div className="world-gen-mod-grid" role="group" aria-label="要生成的模块">
-      {coreModuleSteps.map((s) => {
-        const on = selected.has(s.id);
-        return (
-          <button
-            key={s.id}
-            type="button"
-            role="checkbox"
-            aria-checked={on}
-            aria-label={s.desc ? `${s.name}：${s.desc}` : s.name}
-            title={s.desc || s.name}
-            onClick={() => toggleModule(s.id)}
-            className={`world-gen-mod-pick${on ? " is-on" : ""}`}
-          >
-            <span className="world-gen-mod-pick-check" aria-hidden>
-              {on ? <IconCheck size={11} /> : null}
-            </span>
-            <span className="world-gen-mod-pick-name">{s.name}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
 
   // 功能注释：本机自动草稿按平台 draftId 隔离，禁止多部作品共用 mod.new
   const worldGenDraftId = useMemo(
@@ -821,8 +745,13 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
         return;
       }
     }
-    const normalized = normalizeWorldGenStep1(working);
-    if (normalized.editorStepIds.join("\0") !== (working.editorStepIds ?? []).join("\0")) {
+    // 功能注释：首屏不暴露模组勾选，提交一律基础全套（normalize 再兜底）
+    const scoped = ensureBasicsScope(working);
+    const normalized = normalizeWorldGenStep1(scoped);
+    if (
+      normalized.editorStepIds.join("\0") !== (s1.editorStepIds ?? []).join("\0") ||
+      scoped.setting !== s1.setting
+    ) {
       setS1(normalized);
     }
     const msg = validateWorldGenStep1(normalized);
@@ -974,7 +903,7 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
         <div className="world-gen-progress-card">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <p className="world-gen-kicker">创作游戏 · 生成中</p>
+              <p className="world-gen-kicker">创建世界 · 生成中</p>
               <h1 className="world-gen-title" style={{ fontSize: "1.35rem" }}>
                 正在为世界填充模组
               </h1>
@@ -1222,6 +1151,8 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
     );
   }
 
+  const forbidFilled = worldGenForbidLen(s1.forbidGen) > 0;
+
   return (
     <div className="world-gen-shell">
       <div className="world-gen-page">
@@ -1229,15 +1160,18 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
           <button type="button" onClick={onBack} className="world-gen-back">
             ← 返回
           </button>
-          <h1 className="world-gen-title">创作游戏</h1>
+          <h1 className="world-gen-title">创建世界</h1>
         </header>
 
         <div className="world-gen-stack">
-          {/* 功能注释：首卡无「设定」标题；禁止生成直接展示，不收进更多选项 */}
+          <p className="world-gen-lead">
+            填写作品设定后，由 AI 生成可游玩的基础世界；生成完成后可在编辑器中继续调整。
+          </p>
+
+          {/* 功能注释：首卡只留必填故事 + AI 整理；禁止清单收进「更多」 */}
           <section className="world-gen-card">
             <label className="world-gen-field">
               <div className="world-gen-field-label">
-                {/* 功能注释：作品名称为必填；红 * 与校验「请填写作品名称」对齐，禁止生成不加 */}
                 <span>
                   作品名称
                   <span className="world-gen-req" aria-hidden="true">
@@ -1260,7 +1194,6 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
             </label>
             <label className="world-gen-field">
               <div className="world-gen-field-label">
-                {/* 功能注释：故事设定为必填；红 * 与校验「请填写故事设定」对齐 */}
                 <span>
                   故事设定
                   <span className="world-gen-req" aria-hidden="true">
@@ -1276,10 +1209,10 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
               </div>
               <textarea
                 ref={settingRef}
-                className="world-gen-textarea"
+                className="world-gen-textarea world-gen-textarea--story"
                 value={s1.setting}
-                rows={2}
-                placeholder="例如：玩家继承海边旅店，在往来旅客中寻找姐姐。"
+                rows={3}
+                placeholder={"例如：玩家继承海边旅店，在往来旅客中寻找姐姐。\n可写明时代背景、主角身份、核心目标与关键人物。"}
                 required
                 aria-required="true"
                 onChange={(e) => {
@@ -1287,29 +1220,7 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
                   fitWorldGenSettingTextarea(e.currentTarget);
                 }}
               />
-            </label>
-            <label className="world-gen-field">
-              <div className="world-gen-field-label">
-                <span>禁止生成</span>
-                <span
-                  className={`world-gen-field-count${isWorldGenForbidOverLimit(s1.forbidGen) ? " is-over" : ""}`}
-                  aria-live="polite"
-                >
-                  {worldGenForbidLen(s1.forbidGen)}/{WORLD_FORBID_MAX}
-                </span>
-              </div>
-              <textarea
-                ref={forbidRef}
-                className="world-gen-textarea"
-                value={s1.forbidGen}
-                rows={2}
-                placeholder="例如：不要出现血腥虐杀；不要生成未成年恋爱。"
-                onChange={(e) => {
-                  patch1({ forbidGen: e.target.value });
-                  fitWorldGenSettingTextarea(e.currentTarget);
-                }}
-              />
-              <p className="world-gen-field-hint">不会被「由 AI 整理设定」改写，会写入生成规则。</p>
+              <p className="world-gen-field-hint">可先简要填写；勾选下方选项后，可由 AI 整理完善。</p>
             </label>
             <button
               type="button"
@@ -1323,32 +1234,59 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
               </span>
               <span className="world-gen-polish-copy">
                 <span className="world-gen-polish-title">由 AI 整理设定</span>
-                <span className="world-gen-polish-desc">顺带润色作品名称，让设定更完整好读</span>
+                <span className="world-gen-polish-desc">顺带润色作品名称，使设定更完整、便于阅读</span>
               </span>
             </button>
+
+            <details className="world-gen-more" open={forbidFilled || undefined}>
+              <summary className="world-gen-more-summary">
+                禁止生成
+                {forbidFilled ? <span className="world-gen-more-badge">已填写</span> : <span className="world-gen-more-optional">选填</span>}
+              </summary>
+              <label className="world-gen-field world-gen-more-body">
+                <div className="world-gen-field-label">
+                  <span className="sr-only">禁止生成</span>
+                  <span
+                    className={`world-gen-field-count${isWorldGenForbidOverLimit(s1.forbidGen) ? " is-over" : ""}`}
+                    aria-live="polite"
+                  >
+                    {worldGenForbidLen(s1.forbidGen)}/{WORLD_FORBID_MAX}
+                  </span>
+                </div>
+                <textarea
+                  ref={forbidRef}
+                  className="world-gen-textarea"
+                  value={s1.forbidGen}
+                  rows={2}
+                  placeholder="例如：不要出现血腥虐杀；不要生成未成年恋爱。"
+                  onChange={(e) => {
+                    patch1({ forbidGen: e.target.value });
+                    fitWorldGenSettingTextarea(e.currentTarget);
+                  }}
+                />
+                <p className="world-gen-field-hint">写入生成规则；不会被「由 AI 整理设定」改写。</p>
+              </label>
+            </details>
           </section>
 
-          {/* 功能注释：创作引擎 = 后台线路；无线路时整卡仍显示，文案写明联系平台配置 */}
+          {/* 功能注释：创作引擎 = 后台线路；无线路时整卡仍显示 */}
           <AiRoutePicker capability="text" embedded asCard title="创作引擎" />
 
-          <section className="world-gen-card">
+          {/* 功能注释：只展示将生成内容预览，禁止再做模组清空/漏勾 */}
+          <section className="world-gen-card" aria-label="将生成的内容">
             <div className="world-gen-card-head">
-              <h2 className="world-gen-card-title">生成内容</h2>
-              <span className="world-gen-field-count">
-                已选 {selectedCount}/{allCount}
-              </span>
+              <h2 className="world-gen-card-title">将生成的内容</h2>
+              <span className="world-gen-field-count">完整基础世界</span>
             </div>
-            <div className="world-gen-chip-row">
-              <button type="button" onClick={selectAllModules} className="world-gen-chip">
-                全选
-              </button>
-              <button type="button" onClick={clearAllModules} className="world-gen-chip">
-                清空
-              </button>
-            </div>
-            <div className="world-gen-mod-scroll">
-              {renderModulePicker()}
-            </div>
+            <p className="world-gen-mod-lead">生成后可在编辑器中修改；出行、孕育等扩展玩法请在编辑器中「添加玩法」。</p>
+            <ul className="world-gen-promise" role="list">
+              {WORLD_GEN_BASICS_PREVIEW.map((item) => (
+                <li key={item.label} className="world-gen-promise-chip" title={item.tip}>
+                  <span className="world-gen-promise-name">{item.label}</span>
+                  <span className="world-gen-promise-tip">{item.tip}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         </div>
       </div>
@@ -1361,7 +1299,7 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
             </button>
           ) : null}
           <button type="button" onClick={() => void goEditor()} disabled={generating} className="world-gen-cta shrink-0">
-            {mod && draft ? "重新生成" : "下一步"}
+            {mod && draft ? "重新生成" : "开始生成"}
           </button>
         </div>
       </div>

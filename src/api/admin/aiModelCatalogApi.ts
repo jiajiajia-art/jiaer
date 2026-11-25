@@ -19,6 +19,16 @@ const aiModelCatalogApi = {
     api.post<ApiResponse<{ id: number; selectable: false }>>(
       `/admin/ai-model-catalog/${catalogId}/deactivate`,
     ),
+
+  /** 功能注释：自定义玩家可见线路名 / 分组名；上游 modelId 不变 */
+  updateDisplay: (catalogId: number, payload: { displayName?: string; sourceGatewayLabel?: string }) =>
+    api.post<ApiResponse<{
+      id: number;
+      displayName: string;
+      sourceGatewayLabel: string;
+      modelId: string;
+      updatedAt: string;
+    }>>(`/admin/ai-model-catalog/${catalogId}/display`, payload),
 };
 
 export default aiModelCatalogApi;

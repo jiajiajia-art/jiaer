@@ -5,10 +5,18 @@ export function resolveCreatorWithdrawAction(input: {
     profileComplete: boolean;
     activeStatus?: string | null;
     availableCents: number;
+    /** 功能注释：仅签约/特邀可人民币提现；普通未签约只能提取 KK 币 */
+    cashWithdrawEnabled?: boolean;
 }): CreatorWithdrawAction {
     if (input.activeStatus === 'pending' || input.activeStatus === 'approved') return 'status';
-    if (!input.profileComplete) return 'profile';
-    return input.availableCents >= 10_000 ? 'withdraw' : 'exchange';
+    // 未传 cashWithdrawEnabled 时保持原提现门禁；显式 false 才只能提取 KK 币
+    const cashEnabled = input.cashWithdrawEnabled !== false;
+    if (cashEnabled) {
+        if (!input.profileComplete) return 'profile';
+        return input.availableCents >= 10_000 ? 'withdraw' : 'exchange';
+    }
+    // 未签约：不走银行卡提现，直接 KK 币提取（无需收款资料）
+    return 'exchange';
 }
 
 export function formatYuan(value: string | number | null | undefined): string {

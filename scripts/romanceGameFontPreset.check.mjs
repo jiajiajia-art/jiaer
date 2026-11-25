@@ -59,15 +59,15 @@ test('GameShell_点选预设走 withFontPreset', () => {
 test('CSS_每套预设同时改 serif 与 sans_对话跟套', () => {
   const css = read('Romance/src/index.css');
   // 功能注释：毛笔/草书也曾只改 serif，界面仍走系统黑体——须两侧同套
-  for (const id of ['song', 'hei', 'round', 'elegant', 'brush', 'hand', 'cursive', 'pixel']) {
+  for (const id of ['song', 'songti', 'hei', 'elegant']) {
     const re = new RegExp(
       String.raw`html\[data-romance\]\.font-${id}\s*\{[^}]*--font-serif:[^;]+;[^}]*--font-sans:[^;]+;`,
     );
     assert.match(css, re, `font-${id} 须同时声明 --font-serif 与 --font-sans`);
   }
-  assert.match(css, /html\[data-romance\]\.font-brush[\s\S]*?--font-sans:\s*'Ma Shan Zheng'/);
-  assert.match(css, /html\[data-romance\]\.font-cursive[\s\S]*?--font-sans:\s*'Zhi Mang Xing'/);
   assert.match(css, /html\[data-romance\]\.font-song[\s\S]*?--font-sans:\s*'Source Han Serif SC'/);
+  assert.match(css, /html\[data-romance\]\.font-songti[\s\S]*?--font-sans:\s*'Songti SC'/);
+  assert.match(css, /html\[data-romance\]\.font-elegant[\s\S]*?--font-sans:\s*'ZCOOL XiaoWei'/);
   assert.match(css, /\.dlg-bubble[\s\S]*?font-family:\s*var\(--font-serif\)/);
 });
 
@@ -78,4 +78,13 @@ test('剧情字体设置只提供预设，小说正文使用剧情字体', () =>
   assert.doesNotMatch(panel, /上传字体文件/);
   assert.doesNotMatch(shell, /自定义字体文件/);
   assert.doesNotMatch(css, /\.novel-read-card \.story-prose[^{}]*\{[^{}]*font-family:\s*var\(--font-ui\)/);
+});
+
+test('剧情字体预设仅 4 款常用可商用', async () => {
+  const skins = await import(pathToFileURL(join(root, 'Romance/src/lib/skins.ts')).href);
+  assert.equal(skins.FONTS.length, 4);
+  assert.deepEqual(skins.FONTS.map((f) => f.id), ['song', 'songti', 'hei', 'elegant']);
+  const shell = read('Romance/src/components/GameShell.tsx');
+  assert.match(shell, /预设 4 款/);
+  assert.doesNotMatch(shell, /预设 8 款/);
 });

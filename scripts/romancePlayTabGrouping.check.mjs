@@ -45,7 +45,7 @@ test('玩法并入基础_删除功能开关与独立玩法页', () => {
   const create = panel.indexOf('title="建角"');
   const loc = panel.indexOf('title="地点"');
   const playList = panel.indexOf('title="已添加的玩法"');
-  // 功能注释：人物线路并入建角，基础页顺序不再单独插「人物线路」Section
+  // 功能注释：建角下不再挂人物线路；基础页也不单独插「人物线路」Section
   assert.doesNotMatch(panel, /title="人物线路"/);
   assert.ok(avatar >= 0 && avatar < create && create < loc && loc < playList, '头像→建角→地点→已添加的玩法');
   const baseBetween = panel.slice(avatar, loc);
@@ -59,9 +59,19 @@ test('玩法并入基础_删除功能开关与独立玩法页', () => {
 });
 
 test('玩法配置区块在基础页_时间推进的行动点留在基础', () => {
-  for (const title of ['出行与交通', '座驾', '通告库', '经纪合约', '影视项目', '行业生态', '舆情人设', '每周吃什么', '孕育']) {
+  for (const title of ['出行与交通', '座驾', '事业经营包', '声誉舆情包', '每周吃什么', '孕育']) {
     assert.match(sectionOpen(title), /g="base"/);
   }
+  // 功能注释：事业/舆情包内子项用 PackSub，禁止再拆成独立大 Section
+  assert.match(panel, /function PackSub/);
+  assert.match(panel, /title="事业经营包"[\s\S]*?PackSub title="通告库"/);
+  assert.match(panel, /title="事业经营包"[\s\S]*?PackSub title="经纪合约"/);
+  assert.match(panel, /title="事业经营包"[\s\S]*?PackSub title="影视项目"/);
+  assert.match(panel, /title="事业经营包"[\s\S]*?PackSub title="行业生态"/);
+  assert.match(panel, /title="声誉舆情包"[\s\S]*?PackSub title="舆情人设"/);
+  assert.doesNotMatch(panel, /<Section g="base" title="通告库"/);
+  assert.doesNotMatch(panel, /<Section g="base" title="经纪合约"/);
+  assert.doesNotMatch(panel, /<Section g="base" title="玩法数值绑定"/);
   assert.match(sectionOpen('时间与推进'), /g="base"/);
   assert.match(sectionOpen('地点'), /g="base"/);
   assert.doesNotMatch(panel, /title="开局封面"/);

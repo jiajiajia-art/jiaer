@@ -40,16 +40,13 @@ test('关系编辑器_配置表白婚礼与伴侣加成', () => {
 });
 
 test('运行时_关系玩法无需安装', () => {
-  const npc = read('Romance/src/components/NpcTab.tsx');
   const profile = read('Romance/src/components/PersonProfile.tsx');
   const registry = read('Romance/src/mods/registry.ts');
   assert.match(registry, /if \(k === "relationsPlay"\) return true;/);
-  assert.match(npc, /feature\("relationsPlay"\)/);
-  assert.match(npc, /relationsPlayOn/);
   assert.match(profile, /feature\("relationsPlay"\)/);
   assert.match(profile, /relationsPlayOn && \(/);
-  assert.match(npc, /!order\.length\) return null/);
-  assert.doesNotMatch(npc, /useState<BridgeMode>\("intro"\)/);
+  assert.match(profile, /!order\.length\) return null/);
+  assert.doesNotMatch(profile, /useState<BridgeMode>\("intro"\)/);
 });
 
 test('目录和推荐排除关系包，旧包仍可读取', async () => {

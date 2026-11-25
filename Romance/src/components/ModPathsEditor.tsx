@@ -178,7 +178,7 @@ export default function ModPathsEditor({ creation, identities, world, npcs = [],
       const forbidBlock = String(getWorld().content.prompt?.extraRules ?? "").trim();
       const raw = await complete(cfg, [
         { role: "system", content: "你是女性向模拟游戏的剧情与数值策划。只输出 JSON，不要任何解释或代码块标记。" },
-        { role: "user", content: `为下面的世界观设计「人物线路」，并一并生成相关人物完整资料。\n世界观：${world}\n${forbidBlock ? `${forbidBlock}\n以上禁止项不得出现在线路或人物资料中。\n` : ""}本世界已有的属性名（fixed / choose / fx.attr / fx.reputation 的 name 必须从这里选，禁止手填野名）：${attrOpts.map((a) => a.label).join("、") || pool.join("、") || "无"}\n${platformNpcTagsPromptLine()}\n输出格式：{"paths":[{"id":"英文id","name":"路径名","tag":"短标签","blurb":"卖点","about":"开局处境","fixed":["属性名"],"choose":["属性名"],"fx":{"attr":[{"name":"属性名","val":整数}],"favor":[{"target":"人物名","val":整数}],"reputation":[{"name":"词条","val":整数}],"note":"概括"},"hero":"人物id或空","room":"地点id或空","eventId":"事件id或空","memory":"前置记忆"}],"npcs":[{"id":"与hero或favor对应的英文id","name":"有姓有名如沈晚晴","role":"身份/称号","kind":"roam","home":"地点id","roam":[],"gender":"男|女|其他","age":整数,"bio":"约300字活人小传，贴合世界观","tags":["标签"],"relation":"与主角关系","metStart":true}]}\n要求：3~5 条路径；blurb 和 about 共用一句不超过 40 字的开局简介；自定义人设、随机角色等由玩家建角的线路，hero 必须留空；每条涉及的关键人物都必须出现在 npcs 里且 name/gender/age/bio 齐全；name 须有姓有名（禁止太皇太后/厨娘等纯身份），身份写到 role；kind 一律 "roam"；bio 约 300 字禁止空着；favor.target 用人物名；fixed/choose 只能填上方已有属性名。\n已有人物（可沿用 id）：${peopleOpts.map((n) => `${n.id}=${n.name}`).join("，") || "无"}\n地点：${rooms.map((r) => `${r.id}=${r.name}`).join("，") || "无"}\n事件：${events.map((e) => `${e.id}=${e.name}`).join("，") || "无"}` },
+        { role: "user", content: `为下面的世界观设计「人物线路」，并一并生成相关人物完整资料。\n世界观：${world}\n${forbidBlock ? `${forbidBlock}\n以上禁止项不得出现在线路或人物资料中。\n` : ""}本世界已有的属性名（fixed / choose / fx.attr / fx.reputation 的 name 必须从这里选，禁止手填野名）：${attrOpts.map((a) => a.label).join("、") || pool.join("、") || "无"}\n${platformNpcTagsPromptLine()}\n输出格式：{"paths":[{"id":"英文id","name":"路径名","tag":"短标签","blurb":"卖点","about":"开局处境","fixed":["属性名"],"choose":["属性名"],"fx":{"attr":[{"name":"属性名","val":整数}],"favor":[{"target":"人物名","val":整数}],"reputation":[{"name":"词条","val":整数}],"note":"概括"},"hero":"人物id或空","room":"地点id或空","eventId":"事件id或空","memory":"前置记忆","heroDesc":"本线路主角个人描述"}],"npcs":[{"id":"与hero或favor对应的英文id","name":"有姓有名如沈晚晴","role":"身份/称号","kind":"roam","home":"地点id","roam":[],"gender":"男|女|其他","age":整数,"bio":"约300字人物描述：合并外观+性格+特质+背景，贴合世界观","tags":["标签"],"relation":"与主角关系","metStart":true}]}\n要求：3~5 条路径；blurb 和 about 共用一句不超过 40 字的开局简介；自定义人设、随机角色等由玩家建角的线路，hero 必须留空；每条路径都必须写 heroDesc（约 80～160 字主角个人描述：外观、性格、处境与本线路开局身份，可用 {name} 占位姓名；禁止空着，禁止只抄 blurb）；若 hero 绑定已有人物，heroDesc 仍要写一份可作兜底的简述；每条涉及的关键人物都必须出现在 npcs 里且 name/gender/age/bio 齐全；name 须有姓有名（禁止太皇太后/厨娘等纯身份），身份写到 role；kind 一律 "roam"；bio 约 300 字须合并外观、性格、特质与背景，禁止空着；不要另写 appearancePrompt；favor.target 用人物名；fixed/choose 只能填上方已有属性名。\n已有人物（可沿用 id）：${peopleOpts.map((n) => `${n.id}=${n.name}`).join("，") || "无"}\n地点：${rooms.map((r) => `${r.id}=${r.name}`).join("，") || "无"}\n事件：${events.map((e) => `${e.id}=${e.name}`).join("，") || "无"}` },
       ]);
       const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as {
         paths?: (Partial<CreationPath> & { fx?: unknown })[];
@@ -233,6 +233,7 @@ export default function ModPathsEditor({ creation, identities, world, npcs = [],
         ...(p.hero && peopleForFx.some((n) => n.id === p.hero) && !list.slice(0, i).some((q) => q.hero === p.hero) ? { hero: p.hero } : {}),
         ...(p.room && rooms.some((r) => r.id === p.room) ? { room: p.room } : {}),
         ...(typeof p.memory === "string" && p.memory.trim() ? { memory: p.memory.trim() } : {}),
+        ...(typeof p.heroDesc === "string" && p.heroDesc.trim() ? { heroDesc: p.heroDesc.trim() } : {}),
         ...(p.eventId && events.some((e) => e.id === p.eventId) ? { eventId: p.eventId } : {}),
       }));
       const ni: Option[] = np.map((p) => ({ id: p.id, name: p.name, tag: p.tag, desc: p.perks })); // 数值全在线路 fx 里，身份表只留名称
@@ -321,6 +322,9 @@ export default function ModPathsEditor({ creation, identities, world, npcs = [],
               </label>
               <label className="block text-[10.5px] text-ink-soft">专属前置记忆
                 <textarea rows={2} className={`${inp} mt-0.5`} value={p.memory ?? ""} placeholder="如：三年前救过一只流浪猫" onChange={(e) => setPath(i, { memory: e.target.value || undefined })} />
+              </label>
+              <label className="block text-[10.5px] text-ink-soft">主角个人描述
+                <textarea rows={3} className={`${inp} mt-0.5`} value={p.heroDesc ?? ""} placeholder="本线路开局时写入主角档案的个人描述（外观、性格、处境）；可用 {name} 占姓名。玩家自建主角时尤其需要。" onChange={(e) => setPath(i, { heroDesc: e.target.value || undefined })} />
               </label>
               <PathRouteEditor path={p} storylines={storylines} onChange={(patch) => setPath(i, patch)} />
             </div>
@@ -556,6 +560,14 @@ function PathNpcsEditor({ value, npcs, onChange }: { value: PathNpc[]; npcs: { i
           </label>
           <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">
             <input type="checkbox" checked={!!n.met} onChange={(e) => set(i, { met: e.target.checked || undefined })} />已相识
+          </label>
+          <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">关系
+            <select className={`${inp} !w-24`} value={n.bond ?? ""}
+              onChange={(e) => set(i, { bond: (e.target.value || undefined) as PathNpc["bond"], met: e.target.value ? true : n.met })}>
+              <option value="">无绑定</option>
+              <option value="dating">开局恋人</option>
+              <option value="spouse">开局配偶</option>
+            </select>
           </label>
           <button type="button" className={`${btn} shrink-0`} onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="移除">×</button>
         </div>

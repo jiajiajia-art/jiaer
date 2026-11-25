@@ -2,22 +2,27 @@ import { useState } from "react";
 import { useGame } from "../store/gameCtx";
 import type { CgDef } from "../lib/types";
 import { Modal } from "./ui";
-import { IconSpark } from "../lib/icons";
+import { IconDiary } from "../lib/icons";
 import { useCgImageSrc } from "../game/cgImageStore";
+import { ActionTile } from "./personFields";
 
-/* TA 的日记：AI 在角色心绪起伏时以第一人称写下的日记，倒序展示，默认只露最新一篇 */
-export function NpcDiary({ pid }: { pid: string }) {
+/* TA 的日记正文：倒序，默认只露最新一篇 */
+function DiaryList({ pid }: { pid: string }) {
   const { game } = useGame();
   const [all, setAll] = useState(false);
   const list = (game?.diaries ?? []).filter((d) => d.npcId === pid).slice().reverse();
-  if (!list.length) return null;
+  if (!list.length) {
+    return <p className="py-6 text-center text-[12.5px] leading-relaxed text-ink-soft">还没有日记。心绪起伏大时，TA 偶尔会写下一篇。</p>;
+  }
   const shown = all ? list : list.slice(0, 1);
   return (
-    <section className="mb-4">
-      <p className="mb-1.5 flex items-center justify-between text-[13px] font-bold text-coral">
-        <span>TA 的日记 · {list.length}</span>
-        {list.length > 1 && <button onClick={() => setAll((v) => !v)} className="text-[11.5px] font-semibold text-ink-soft hover:text-coral">{all ? "收起" : "翻看全部"}</button>}
-      </p>
+    <div>
+      {list.length > 1 && (
+        <p className="mb-2 flex items-center justify-between text-[12px] text-ink-soft">
+          <span>共 {list.length} 篇</span>
+          <button type="button" onClick={() => setAll((v) => !v)} className="font-semibold text-coral hover:underline">{all ? "收起" : "翻看全部"}</button>
+        </p>
+      )}
       <div className="space-y-2">
         {shown.map((d) => (
           <article key={d.id} className="rounded-xl border border-coral/25 bg-[repeating-linear-gradient(transparent_0_25px,color-mix(in_srgb,var(--coral)_10%,transparent)_25px_26px)] bg-paper-2 px-3.5 py-2.5">
@@ -26,6 +31,44 @@ export function NpcDiary({ pid }: { pid: string }) {
           </article>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * 功能注释：TA 的日记不挂在资料页固定展示，改走互动按钮（与「TA 的记忆」同级）；
+ * 内容仍由回合 thoughts.diary 偶发写入，禁止每回合固定产出。
+ */
+export function NpcDiary({ pid, button }: { pid: string; button?: boolean }) {
+  const { game } = useGame();
+  const [open, setOpen] = useState(false);
+  const list = (game?.diaries ?? []).filter((d) => d.npcId === pid);
+  const name = game?.npcs.find((x) => x.id === pid)?.name ?? "TA";
+  const modal = open && (
+    <Modal panelClassName="ui-dialog-game" title={`${name} 的日记`} onClose={() => setOpen(false)}>
+      <DiaryList pid={pid} />
+    </Modal>
+  );
+  if (button) {
+    return (
+      <>
+        <ActionTile
+          icon={IconDiary}
+          tone="coral"
+          title="TA 的日记"
+          sub={list.length ? `已写 ${list.length} 篇` : "心绪起伏时才会落笔"}
+          badge={list.length || undefined}
+          onClick={() => setOpen(true)}
+        />
+        {modal}
+      </>
+    );
+  }
+  if (!list.length) return null;
+  return (
+    <section className="mb-4">
+      <p className="mb-1.5 text-[13px] font-bold text-coral">TA 的日记 · {list.length}</p>
+      <DiaryList pid={pid} />
     </section>
   );
 }

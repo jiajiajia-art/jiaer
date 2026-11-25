@@ -83,7 +83,9 @@ export default function AiRoutePicker({
     const list = (
       <div className="world-gen-route-list" role="radiogroup" aria-label={label}>
         <p className="world-gen-route-hint">
-          {capability === "image" ? "按次扣费，金额见线路右侧" : "倍率由平台设定，按实际用量 × 倍率扣积分"}
+          {capability === "image" || capability === "tts"
+            ? "按次扣费，金额见线路右侧"
+            : "倍率由平台设定，按实际用量 × 倍率扣积分"}
         </p>
         {routes.map((r) => {
           const on = current?.id === r.id;
@@ -125,7 +127,7 @@ export default function AiRoutePicker({
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <p className="text-[13px] font-bold text-ink">{label}</p>
         <p className="text-[11px] text-ink-soft">
-          {capability === "image" ? "按次扣费，见线路单价" : "倍率由平台设定，按实际用量 × 倍率扣积分"}
+          {capability === "image" || capability === "tts" ? "按次扣费，见线路单价" : "倍率由平台设定，按实际用量 × 倍率扣积分"}
         </p>
       </div>
       <div role="radiogroup" aria-label={label} className="grid gap-2 sm:grid-cols-2">

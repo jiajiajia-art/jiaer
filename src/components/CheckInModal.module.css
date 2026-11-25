@@ -1385,7 +1385,7 @@
 }
 
 .content:not(.embeddedContent) .header {
-    padding: 20px 52px 10px 20px;
+    padding: 14px 52px 10px 20px;
     border-bottom: 0;
 }
 
@@ -1415,18 +1415,18 @@
 }
 
 .content:not(.embeddedContent) .scrollArea {
-    padding: 6px 18px 8px;
+    padding: 8px 16px 2px;
 }
 
 /* —— 连续签到进度卡 —— */
 .content:not(.embeddedContent) .monthReward {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
     margin: 0;
-    padding: 16px 16px 15px;
+    padding: 10px 12px 10px;
     border: 1px solid var(--ci-border);
-    border-radius: 16px;
+    border-radius: 14px;
     background: var(--ci-card);
     box-shadow: 0 1px 0 color-mix(in srgb, var(--color-text) 4%, transparent);
 }
@@ -1457,7 +1457,7 @@
 
 .content:not(.embeddedContent) .progressTrack {
     height: 8px;
-    margin-top: 12px;
+    margin-top: 8px;
     overflow: visible;
     border-radius: 999px;
     background: color-mix(in srgb, var(--color-text) 8%, transparent);
@@ -1495,7 +1495,7 @@
 }
 
 .content:not(.embeddedContent) .monthExtraHint {
-    margin: 10px 0 0;
+    margin: 6px 0 0;
     color: var(--ci-muted);
     font-size: var(--modal-fs-caption, 12px);
     line-height: 1.35;
@@ -1507,10 +1507,10 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 4px;
     height: auto;
-    min-width: 76px;
-    padding: 12px 12px 10px;
+    min-width: 68px;
+    padding: 8px 10px 7px;
     line-height: 1;
     border: 1px solid color-mix(in srgb, var(--color-highlight) 26%, transparent);
     border-radius: 14px;
@@ -1585,8 +1585,8 @@
 
 /* —— 本周签到区 —— */
 .content:not(.embeddedContent) .weekSection {
-    margin-top: 14px;
-    padding: 16px 14px 14px;
+    margin-top: 8px;
+    padding: 10px 10px 10px;
     border: 1px solid var(--ci-border);
     border-radius: 16px;
     background: var(--ci-card);
@@ -1597,8 +1597,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 14px;
+    gap: 8px;
+    margin-bottom: 8px;
     padding: 0 2px;
 }
 
@@ -1638,15 +1638,15 @@
 }
 
 .content:not(.embeddedContent) .weekGrid {
-    gap: 8px;
+    gap: 6px;
 }
 
-/* —— 日卡：更疏朗的签到格 —— */
+/* —— 日卡 —— */
 .content:not(.embeddedContent) .weekDay {
     position: relative;
     gap: 0;
-    min-height: 96px;
-    padding: 10px 3px 12px;
+    min-height: 82px;
+    padding: 7px 2px 8px;
     overflow: visible;
     color: color-mix(in srgb, var(--color-text) 62%, transparent);
     border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
@@ -1691,7 +1691,7 @@
     display: block;
     width: 28px;
     height: 28px;
-    margin: 12px auto 0;
+    margin: 6px auto 0;
     overflow: visible;
 }
 
@@ -1806,7 +1806,7 @@
 
 /* —— 底部签到按钮 —— */
 .content:not(.embeddedContent) .footer {
-    padding: 14px 18px 20px;
+    padding: 8px 16px 14px;
     border-top: 0;
     background: transparent;
 }
@@ -2026,7 +2026,7 @@
     }
 
     .content:not(.embeddedContent) .header {
-        padding: 18px 46px 8px 16px;
+        padding: 12px 46px 10px 16px;
     }
 
     .content:not(.embeddedContent) .title {
@@ -2034,12 +2034,12 @@
     }
 
     .content:not(.embeddedContent) .scrollArea {
-        padding: 4px 14px 6px;
+        padding: 6px 12px 2px;
     }
 
     .content:not(.embeddedContent) .monthReward {
-        padding: 14px 12px;
-        gap: 10px;
+        padding: 10px 10px;
+        gap: 8px;
         border-radius: 14px;
         flex-wrap: wrap;
     }
@@ -2054,14 +2054,14 @@
     }
 
     .content:not(.embeddedContent) .weekSection {
-        margin-top: 12px;
-        padding: 14px 10px 12px;
+        margin-top: 8px;
+        padding: 8px 8px 8px;
         border-radius: 14px;
     }
 
     .content:not(.embeddedContent) .sectionHeading {
-        gap: 8px;
-        margin-bottom: 12px;
+        gap: 6px;
+        margin-bottom: 6px;
         flex-wrap: wrap;
     }
 
@@ -2077,9 +2077,9 @@
 
     .content:not(.embeddedContent) .weekDay {
         min-width: 0;
-        min-height: 92px;
-        padding: 9px 1px 11px;
-        border-radius: 14px;
+        min-height: 76px;
+        padding: 6px 1px 7px;
+        border-radius: 12px;
     }
 
     .content:not(.embeddedContent) .weekday {
@@ -2093,7 +2093,7 @@
     .content:not(.embeddedContent) .coinWrap {
         width: 22px;
         height: 22px;
-        margin-top: 8px;
+        margin-top: 4px;
     }
 
     .content:not(.embeddedContent) .coinImgClip {
@@ -2116,7 +2116,7 @@
     }
 
     .content:not(.embeddedContent) .footer {
-        padding: 12px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+        padding: 6px 12px calc(12px + env(safe-area-inset-bottom, 0px));
     }
 
     .content:not(.embeddedContent) .footer .signInButton {

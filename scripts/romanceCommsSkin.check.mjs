@@ -44,7 +44,7 @@ test('applyCommsBrandText_letter按长词优先替换_modern原样', async () =>
 
 test('worldTheme_读清单题材字段_链上后者覆盖_世界名兜底只在无显式题材时用', async () => {
   const { readWorldThemeHint, resolveWorldCommsBrand } = await load('lib/worldTheme.ts');
-  assert.deepEqual(readWorldThemeHint(null), { themeTagId: null, themeLabel: '', themeCode: '', commsSkin: '' });
+  assert.deepEqual(readWorldThemeHint(null), { themeTagIds: [], themeTagId: null, themeLabel: '', themeCode: '', commsSkin: '' });
   const h = readWorldThemeHint([
     { kind: 'world', themeTagId: 3, themeLabel: '现代都市' },
     { kind: 'addon', themeLabel: ' 古代 ', commsSkin: 'letter' },

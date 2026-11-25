@@ -82,11 +82,26 @@ export function TriggerEditor({ ev, events, onChange }: { ev: FixedEvent; events
   const peopleOpts = draftRefs ? draftRefs.people : PEOPLE.map((p) => ({ id: p.id, name: p.name }));
   const itemOpts = draftRefs ? draftRefs.items : ITEMS.map((i) => ({ id: i.id, name: i.name }));
   const withChoices = events.filter((x) => x.id !== ev.id && x.choices?.length);
+  // 功能注释：没有 MOD 导出事件接口时不展示「MOD 事件」；旧档已选中的仍保留以便改回
+  const hasModEvents = exportOptions("events").length > 0;
+  const triggerKinds = (Object.keys(TRIGGER_LABEL) as EventTrigger["kind"][]).filter(
+    (k) => k !== "modEvent" || hasModEvents || t?.kind === "modEvent",
+  );
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <select className={sel} value={t?.kind ?? "auto"} onChange={(e) => onChange(defaultTrigger(e.target.value as EventTrigger["kind"], withChoices, draftRefs))} aria-label="触发类型">
-          {(Object.keys(TRIGGER_LABEL) as EventTrigger["kind"][]).map((k) => <option key={k} value={k}>{TRIGGER_LABEL[k]}</option>)}
+        <select
+          className={sel}
+          value={t?.kind ?? "auto"}
+          onChange={(e) => {
+            const k = e.target.value as EventTrigger["kind"];
+            // 功能注释：切到 MOD 事件但当前无导出时，退回时间自动，避免空接口占位
+            if (k === "modEvent" && !hasModEvents) { onChange(undefined); return; }
+            onChange(defaultTrigger(k, withChoices, draftRefs));
+          }}
+          aria-label="触发类型"
+        >
+          {triggerKinds.map((k) => <option key={k} value={k}>{TRIGGER_LABEL[k]}</option>)}
         </select>
         {t?.kind === "enter" && (
           <select className={sel} value={t.room} onChange={(e) => onChange({ ...t, room: e.target.value })} aria-label="地点">
@@ -120,10 +135,13 @@ export function TriggerEditor({ ev, events, onChange }: { ev: FixedEvent; events
             {itemOpts.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
           </select>
         )}
-        {t?.kind === "modEvent" && (<>
+        {t?.kind === "modEvent" && hasModEvents && (<>
           <ModExportPicker kind="events" mod={t.mod} id={t.event} onChange={(mod, event) => onChange({ kind: "modEvent", mod, event })} />
           <FilterEditor params={exportOptions("events").find((o) => o.mod === t.mod && o.id === t.event)?.params ?? []} value={t.filter} onChange={(filter) => onChange({ ...t, filter })} />
         </>)}
+        {t?.kind === "modEvent" && !hasModEvents && (
+          <button type="button" className={link} onClick={() => onChange(undefined)}>改回时间自动</button>
+        )}
         {t?.kind === "audio" && (<>
           <select className={sel} value={t.on} onChange={(e) => onChange({ ...t, on: e.target.value as typeof t.on })} aria-label="音频信号">
             <option value="ended">播放结束</option><option value="fadeIn">淡入完成</option><option value="fadeOut">淡出完成</option>
@@ -140,16 +158,17 @@ export function TriggerEditor({ ev, events, onChange }: { ev: FixedEvent; events
           </span>
         )}
       </div>
-      <p className={hint}>
-        {!t || t.kind === "auto" ? "按下方「触发时间」与条件，到点即按顺序上演。"
-          : t.kind === "round" ? "按主线对话轮数计（每次 AI 回复算一轮）。"
-          : t.kind === "rel" ? "两次检查之间（通常是一回合）关系的变化量。"
-          : t.kind === "action" ? "主角在主线里的一次行动落地成功、且行动内容包含这段文字时。"
-          : t.kind === "audio" ? "播放器发出该信号时（循环播放的音频不会「播放结束」）。"
-          : t.kind === "modEvent" ? "该 MOD 广播这个导出事件（且满足过滤条件）时；MOD 关闭后不再触发。"
-          : "在那一刻判定一次。"}
-        {t && t.kind !== "auto" && " 仍需满足下方时间与条件，不满足就错过这一次。"}
-      </p>
+      {!(!t || t.kind === "auto") && (
+        <p className={hint}>
+          {t.kind === "round" ? "按主线对话轮数计（每次 AI 回复算一轮）。"
+            : t.kind === "rel" ? "两次检查之间（通常是一回合）关系的变化量。"
+            : t.kind === "action" ? "主角行动落地且内容含这段文字时。"
+            : t.kind === "audio" ? "播放器发出该信号时（循环曲无「播放结束」）。"
+            : t.kind === "modEvent" ? "该 MOD 广播此导出事件时；关闭后不再触发。"
+            : "在那一刻判定一次。"}
+          {" 仍需满足下方时间与条件。"}
+        </p>
+      )}
     </div>
   );
 }

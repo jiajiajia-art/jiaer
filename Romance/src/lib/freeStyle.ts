@@ -225,8 +225,9 @@ export function buildDialogCss(d?: DialogDiy): string {
   if (d.nameText) nm.push(`color: ${d.nameText} !important;`);
   if (d.nameShape === "pill") nm.push("border-radius: 9999px !important;");
   if (d.nameShape === "plain") nm.push("background: transparent !important; box-shadow: none !important; padding-left: 0 !important; color: " + (d.nameText ?? "var(--jade)") + " !important;");
-  if (d.nameShape === "underline") nm.push("background: transparent !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 2px 2px !important; border-bottom: 2px solid " + (d.nameBg ?? "var(--jade)") + "; color: " + (d.nameText ?? "var(--ink)") + " !important;");
-  if (nm.length) o.push(`${R} .dlg-nametag { ${nm.join(" ")} }`);
+  // 功能注释：下划线用 1px 细线，避免正文里名字看起来像粗杠
+  if (d.nameShape === "underline") nm.push("background: transparent !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 2px 1px !important; border-bottom: 1px solid " + (d.nameBg ?? "var(--jade)") + "; color: " + (d.nameText ?? "var(--ink)") + " !important;");
+  if (nm.length) o.push(`${R} .dlg-nametag, ${R} .dlg-name { ${nm.join(" ")} }`);
   if (d.nameText) o.push(`${R} .dlg-name { color: ${d.nameText} !important; }`);
   const bb: string[] = [];
   if (d.bubbleBg) bb.push(`background: ${d.bubbleBg} !important; backdrop-filter: none !important;`);

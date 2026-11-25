@@ -13,6 +13,7 @@ export const OFFICIAL_PLAY_MOD_THEME_CODES: Readonly<Record<string, readonly The
   "pack-pregnancy": ["universal"],
   "pack-transport": ["universal"],
   "pack-titles": ["universal"],
+  "pack-grow": ["universal"],
   // 功能注释：事业经营包编辑器支持改叫法/分类，可适配多题材；装上即有通用底稿，不锁死现代
   "pack-career": ["universal"],
   // 功能注释：声誉包已按题材注入现代/古代种子人设，可多题材安装

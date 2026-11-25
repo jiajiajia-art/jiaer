@@ -3,19 +3,35 @@ import { romancePortalRoot } from "../lib/romancePortalRoot";
 import { useState } from "react";
 import { useGame, type BagAction } from "../store/gameCtx";
 import { Modal } from "./ui";
-import { IconClose, IconSpark } from "../lib/icons";
+import { IconClose, IconEye } from "../lib/icons";
 import ContractDoc from "./ContractDoc";
+import ItemDocView from "./ItemDocView";
 import { worldItemById as itemById } from "../mods/registry";
 import { findCustomItem } from "../game/mapedits";
 import { wallet } from "../game/wallet";
 
 const ACTION_LABEL = { use: "使用", gift: "赠送", discard: "丢弃" };
 
+/** 功能注释：无自定义图标时用名称首字，不落默认 spark SVG */
+function ItemGlyph({ name, icon, size = "md" }: { name: string; icon?: string; size?: "sm" | "md" }) {
+  const box = size === "sm" ? "h-8 w-8 text-[18px]" : "h-12 w-12 text-[22px]";
+  if (icon) {
+    return <span className={`grid ${box} shrink-0 place-items-center rounded-xl border border-line bg-paper-2`}>{icon}</span>;
+  }
+  const ch = (name.trim()[0] || "物");
+  return (
+    <span className={`grid ${box} shrink-0 place-items-center rounded-xl border border-line bg-paper-2 font-serif font-bold text-ink-soft`} aria-hidden>
+      {ch}
+    </span>
+  );
+}
+
 /** 行囊内容可嵌入人物档案，也可独立以弹窗形式使用。 */
 export default function Backpack({ onClose, onAction, embedded = false }: { onClose?: () => void; onAction?: () => void; embedded?: boolean }) {
   const { game, busy, simActOnItem } = useGame();
   const [openContract, setOpenContract] = useState(false);
   const [openItem, setOpenItem] = useState<string | null>(null);
+  const [viewItem, setViewItem] = useState<string | null>(null);
   const [action, setAction] = useState<{ kind: BagAction; id: string } | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [feedback, setFeedback] = useState("");
@@ -32,7 +48,7 @@ export default function Backpack({ onClose, onAction, embedded = false }: { onCl
     const base = itemById(id);
     if (base) return base;
     const custom = findCustomItem(game, id);
-    if (custom) return { id: custom.id, name: custom.name, desc: custom.desc, icon: custom.icon ?? "", price: undefined };
+    if (custom) return { id: custom.id, name: custom.name, desc: custom.desc, html: custom.html, icon: custom.icon ?? "", price: undefined };
     const story = game.storyItems?.[id];
     if (story) return { id, ...story, icon: "", price: undefined };
     // 功能注释：卸包残留——定义已不在当前世界，用存档备忘显示，不再变成空格子
@@ -99,7 +115,7 @@ export default function Backpack({ onClose, onAction, embedded = false }: { onCl
             const count = counts.get(cell.id) ?? 0;
             return (
               <button key={`${cell.id}-${i}`} onClick={() => { setFeedback(""); setOpenItem(cell.id); }} title={it.name} className={`group flex aspect-square flex-col items-center justify-center gap-1 rounded-[12px] border border-line bg-paper-2 p-1 text-center transition hover:-translate-y-0.5 hover:border-gold hover:shadow-sm ${isOrphan(it) ? "opacity-55 grayscale" : ""}`}>
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/[0.05] text-[18px]">{it.icon || <IconSpark size={18} />}</span>
+                <ItemGlyph name={it.name} icon={it.icon} size="sm" />
                 <span className="line-clamp-1 w-full text-[10.5px] font-semibold text-ink">{it.name}{count > 1 && ` ×${count}`}</span>
               </button>
             );
@@ -126,7 +142,7 @@ export default function Backpack({ onClose, onAction, embedded = false }: { onCl
           <div className="ui-overlay z-[60]" onClick={() => setOpenItem(null)}>
             <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={it.name} className="ui-sheet ui-dialog ui-dialog-game animate-pop">
               <div className="flex items-start gap-3 px-4 pt-4 sm:px-5">
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-coral/20 bg-gradient-to-br from-coral/15 to-gold/10 text-[22px] text-coral">{it.icon || <IconSpark size={22} />}</span>
+                <ItemGlyph name={it.name} icon={it.icon} />
                 <div className="min-w-0 flex-1 self-center">
                   <h3 className="break-words font-serif text-[18px] font-bold leading-tight text-ink">{it.name}</h3>
                   <p className="mt-1 text-[12px] text-ink-soft">
@@ -138,14 +154,24 @@ export default function Backpack({ onClose, onAction, embedded = false }: { onCl
               <div className="ui-dialog-body px-4 pb-4 pt-3 sm:px-5">
                 {it.desc && <p className="whitespace-pre-wrap break-words rounded-xl border border-line bg-paper-2 px-3 py-2.5 text-[14px] leading-relaxed text-ink/90">{it.desc}</p>}
                 {feedback && <p role="alert" className="mt-2 text-[12px] text-coral">{feedback}</p>}
-                {!isOrphan(it) && <div className="mt-3 grid grid-cols-3 gap-2">
-                  {(["use", "gift", "discard"] as const).map((kind) => (
-                    <button key={kind} type="button" disabled={busy} onClick={() => startAction(kind, openItem)}
-                      className={`min-h-10 rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-45 ${kind === "use" ? "border-coral/30 bg-coral/10 text-coral enabled:hover:bg-coral/20" : "border-line bg-paper text-ink enabled:hover:bg-paper-2"}`}>
-                      {ACTION_LABEL[kind]}
+                {!isOrphan(it) && (
+                  <div className="mt-3 grid grid-cols-4 gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => { setViewItem(openItem); }}
+                      className="min-h-10 rounded-xl border border-jade/30 bg-jade/10 px-2 text-[13px] font-semibold text-jade transition enabled:hover:bg-jade/20 disabled:opacity-45"
+                    >
+                      <span className="inline-flex items-center justify-center gap-1"><IconEye size={14} />查看</span>
                     </button>
-                  ))}
-                </div>}
+                    {(["use", "gift", "discard"] as const).map((kind) => (
+                      <button key={kind} type="button" disabled={busy} onClick={() => startAction(kind, openItem)}
+                        className={`min-h-10 rounded-xl border px-2 text-[13px] font-semibold transition disabled:opacity-45 ${kind === "use" ? "border-coral/30 bg-coral/10 text-coral enabled:hover:bg-coral/20" : "border-line bg-paper text-ink enabled:hover:bg-paper-2"}`}>
+                        {ACTION_LABEL[kind]}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -194,6 +220,19 @@ export default function Backpack({ onClose, onAction, embedded = false }: { onCl
         );
       })()}
       {openContract && game.contract && <ContractDoc contract={game.contract} onClose={() => setOpenContract(false)} />}
+      {viewItem && (() => {
+        const it = resolve(viewItem);
+        if (!it) return null;
+        return (
+          <ItemDocView
+            itemId={viewItem}
+            name={it.name}
+            desc={it.desc}
+            html={"html" in it ? it.html : undefined}
+            onClose={() => setViewItem(null)}
+          />
+        );
+      })()}
     </>,
     romancePortalRoot()!,
   );

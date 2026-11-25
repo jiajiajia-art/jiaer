@@ -170,14 +170,16 @@ export function buildNpcAvatarPromptParts(
     age?: number | string;
     /** 人物外观描述（与小传 bio 分开） */
     appearancePrompt?: string;
+    /** 合并后的人物描述；生图外观留空时截取前段作外观 */
+    bio?: string;
     /** 身份 / 职业（如 咖啡店店长）：没写外观时用来推断衣着气质，不写关系剧情 */
     role?: string;
   },
   settings: WorkImageStyleSettings = {},
 ): EditorImagePromptParts {
-  // 没写外观时：性别年龄脚手架 + 身份职业，避免只剩「女，约22岁」导致千人一面
+  // 没写外观时：人物描述前段 → 性别年龄脚手架 + 身份职业
   const role = clip(n.role, 30);
-  const look = clip(n.appearancePrompt, 320) || joinParts([scaffoldNpcAppearance(n), role ? `身份：${role}，衣着气质贴合身份` : ""], "；");
+  const look = clip(n.appearancePrompt, 320) || clip(n.bio, 180) || joinParts([scaffoldNpcAppearance(n), role ? `身份：${role}，衣着气质贴合身份` : ""], "；");
   const subject = look ? look.replace(/[。.\s]+$/g, "") : "";
   return makeParts(settings, subject, BASE_NEGATIVE_AVATAR, subject ? FRAMING_AVATAR : "");
 }

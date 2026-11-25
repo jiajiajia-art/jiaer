@@ -150,6 +150,8 @@ export type Turn = {
   error?: { title: string; text: string; preview?: string }; // AI 请求失败的提示条（不入 prompt，可重新生成）；preview = 解析失败时已生成的正文，只供查看
   thoughts?: Thought[]; // 回合末尾：在场角色各自没说出口的心事
   newcomers?: string[]; // 本回合剧情里初遇的人物 id：正文底部出名片，由玩家决定结识或暂不结识
+  /** 功能注释：本回合场景人物（AI scene_cast 原名）；在场条 / 落座以此为准 */
+  scene_cast?: { present?: string[]; left?: string[] };
 };
 
 /* 角色心事：剧情末尾附带的内心独白（只读，偷窥感） */
@@ -262,7 +264,9 @@ export type GameState = {
   sim: SimState; // 确定性数值引擎（八维/日程/通告/攻略线）
   contract?: SignedContract; // 开局签署的经纪合约（快照，只读展示）
   phone?: PhoneState; // 手机系统：仿真通讯（微信/短信/电话）持久化
-  navSize?: 4 | 6 | 8; // 底栏格数（2 的倍数，至少 4；中央「推进」不计）
+  /** 手机邀约确认加入的赴约日程；推进到约定日由系统开一场对应剧情 */
+  storyAppts?: import("../game/storyAppts").StoryAppt[];
+  navSize?: 4 | 6 | 8; // 底栏格数（4 / 6 / 8；中央「推进」不计，展示上限受可用牌位约束）
   navTabs?: { id: string; label?: string; on?: boolean }[]; // 编辑器自定义底栏：顺序 / 改名 / 显隐
   worldRules?: WorldRules; // 世界·社会规则：玩家可在设置里下拉选择/开关，注入 AI 叙事
   worldBook?: WorldBookEntry[]; // 世界书：按关键词分组的设定片段，命中时注入 AI 提示
@@ -294,7 +298,9 @@ export type GameState = {
   addons?: string[]; // 模组：本局启用的叠加包 id（按优先级顺序）
   modStamp?: import("../mods/modStamp").ModStampEntry[]; // 本局合并链里玩法包的版本（读档时对比，提示移除 / 新增 / 更新）
   itemMemo?: import("../mods/modStamp").ItemMemo; // 背包物品备忘：卸包后定义消失仍能显示名字与来源
-  storyItems?: Record<string, { name: string; desc: string }>;
+  storyItems?: Record<string, { name: string; desc: string; html?: string }>;
+  /** 功能注释：行囊物件「查看」的 AI 生成 HTML 缓存（仅无自带 html 时使用；itemId → 完整 HTML） */
+  itemDocs?: Record<string, string>;
   entSplit?: boolean; // 娱乐圈拆包后创建 / 已迁移的存档（缺省 = 老存档，读档时补上原版玩法扩展包）
   diaries?: DiaryEntry[]; // NPC 视角日记
   cgs?: CgDef[]; // CG 定义（作者编排）
@@ -356,6 +362,8 @@ export type CustomSpotItem = {
   name: string;
   desc: string;
   icon?: string; // 展示图标，缺省 ◇
+  /** 功能注释：展开用 HTML（宣传单/信件等）；有则行囊「查看」直接渲染 */
+  html?: string;
   prompt?: string; // 拾取或使用时的 AI 剧情提示词（可选）
 };
 
@@ -879,7 +887,7 @@ export type AIStep = {
     attrs?: { key: string; label?: string; delta?: number; value?: number; max?: number; icon?: string }[];
     identity?: string;
     history_add?: { title: string; detail: string };
-    items_add?: { id?: string; name?: string; desc?: string }[];
+    items_add?: { id?: string; name?: string; desc?: string; html?: string }[];
     extra?: { label: string; value: string }[];
   };
   npc_changes?: {
@@ -914,6 +922,8 @@ export type AIStep = {
   tabs?: Record<string, unknown>; // 分发给各 Tab 的数据（仅作展示提示，事实以状态中枢为准）
   memory_updates?: { scope?: "main" | "npc"; npc?: string; text: string; imp?: number; who?: string[]; keys?: string[]; op?: "add" | "update" | "delete"; replaces?: string }[] | string[];
   scene_memory?: import("./chronicle").SceneUpdate; // 此地陈设 / 状态与在场者穿着的变化（无变化省略）
+  /** 功能注释：本回合结束时当面仍在场 / 已离开的人物全名（代码据此落座与在场条；谈到但不在场的人不要写入 present） */
+  scene_cast?: { present?: string[]; left?: string[] };
   save_summary?: string;
   need_clarification?: string[];
 };

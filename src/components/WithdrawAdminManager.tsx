@@ -25,6 +25,7 @@ const statusLabel = (status: string) => {
   if (status === 'pending') return '待审核';
   if (status === 'approved') return '已通过';
   if (status === 'paid') return '已打款';
+  if (status === 'completed') return '已到账';
   if (status === 'rejected') return '已驳回';
   return status;
 };
@@ -32,9 +33,23 @@ const statusLabel = (status: string) => {
 /** 列表/详情按审核状态着色，便于一眼区分通过/驳回/待审 */
 const statusClassName = (status: string) => {
   if (status === 'pending') return styles.statusPending;
-  if (status === 'approved' || status === 'paid') return styles.statusApproved;
+  if (status === 'approved' || status === 'paid' || status === 'completed') return styles.statusApproved;
   if (status === 'rejected') return styles.statusRejected;
   return '';
+};
+
+const creatorRecordId = (row: CreatorEarningOperatorWithdrawal) => (
+  row.recordId || (row.type === 'kk_exchange' ? `kk_exchange:${row.id}` : String(row.id))
+);
+
+const creatorTypeLabel = (row: CreatorEarningOperatorWithdrawal) => (
+  row.type === 'kk_exchange' ? 'KK币提取' : '人民币提现'
+);
+
+const formatKkAmount = (row: CreatorEarningOperatorWithdrawal) => {
+  if (row.creditedKk != null) return `${row.creditedKk}`;
+  if (row.creditedKkMinor != null) return `${(Number(row.creditedKkMinor) / 100).toFixed(2)}`;
+  return '—';
 };
 
 const WithdrawAdminManager: React.FC = () => {
@@ -66,7 +81,7 @@ const WithdrawAdminManager: React.FC = () => {
   const [verifyRejectId, setVerifyRejectId] = useState<number | null>(null);
   const [verifyRejectRemark, setVerifyRejectRemark] = useState('');
   const [verifyRejectSubmitting, setVerifyRejectSubmitting] = useState(false);
-  const [creatorEarningsActionId, setCreatorEarningsActionId] = useState<number | null>(null);
+  const [creatorEarningsActionId, setCreatorEarningsActionId] = useState<string | null>(null);
 
   const loadWithdraw = useCallback(async () => {
     setLoading(true);
@@ -112,7 +127,7 @@ const WithdrawAdminManager: React.FC = () => {
     setLoading(true);
     try {
       const resp = await operatorCreatorEarningsApi.listWithdrawals({
-        status: (status || undefined) as CreatorEarningWithdrawalStatus | undefined,
+        status: (status || undefined) as CreatorEarningWithdrawalStatus | 'kk_exchange' | undefined,
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });
@@ -132,7 +147,7 @@ const WithdrawAdminManager: React.FC = () => {
     else void loadCreatorEarnings();
   }, [tab, loadCreatorEarnings, loadVerify, loadWithdraw]);
 
-  const openCreatorEarningsDetail = async (id: number) => {
+  const openCreatorEarningsDetail = async (id: number | string) => {
     try {
       const resp = await operatorCreatorEarningsApi.getWithdrawal(id);
       if (!resp.data.success || !resp.data.data) {
@@ -148,7 +163,11 @@ const WithdrawAdminManager: React.FC = () => {
 
   const submitCreatorEarningsAction = async (kind: 'approve' | 'reject' | 'paid') => {
     if (!creatorEarningsDetail || creatorEarningsActionId !== null) return;
-    const id = creatorEarningsDetail.id;
+    if (creatorEarningsDetail.type === 'kk_exchange') {
+      toast.error('KK币提取已即时到账，无需审核');
+      return;
+    }
+    const id = creatorRecordId(creatorEarningsDetail);
     const remark = rejectRemark.trim();
     if (kind === 'reject' && !remark) {
       toast.error('驳回原因必填');
@@ -265,7 +284,7 @@ const WithdrawAdminManager: React.FC = () => {
       let offset = 0;
       while (true) {
         const response = await operatorCreatorEarningsApi.listWithdrawals({
-          status: (status || undefined) as CreatorEarningWithdrawalStatus | undefined,
+          status: (status || undefined) as CreatorEarningWithdrawalStatus | 'kk_exchange' | undefined,
           limit,
           offset,
         });
@@ -367,6 +386,7 @@ const WithdrawAdminManager: React.FC = () => {
             <option value="approved">待打款</option>
             <option value="paid">已打款</option>
             <option value="rejected">已驳回</option>
+            <option value="kk_exchange">KK币提取</option>
           </select>
           <button type="button" className={styles.primaryButton} onClick={() => { if (page === 1) void loadCreatorEarnings(); else setPage(1); }}>搜索</button>
           <button type="button" className={styles.secondaryButton} onClick={() => void handleExportCreatorEarnings()} disabled={exportingCreatorEarnings}>
@@ -458,16 +478,19 @@ const WithdrawAdminManager: React.FC = () => {
       {!loading && tab === 'creatorEarnings' ? (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
-            <thead><tr><th>申请单号</th><th>用户名（Kuran号）</th><th>税前金额</th><th>个税</th><th>实付金额</th><th>开户行 / 卡号</th><th>状态</th><th>申请时间</th><th>操作</th></tr></thead>
+            <thead><tr><th>类型</th><th>申请单号</th><th>用户名（Kuran号）</th><th>税前金额</th><th>个税</th><th>到账</th><th>开户行 / 卡号</th><th>状态</th><th>申请时间</th><th>操作</th></tr></thead>
             <tbody>
-              {creatorEarningsList.length === 0 ? <tr><td colSpan={9} className={styles.empty}>暂无数据</td></tr> : creatorEarningsList.map((row) => (
-                <tr key={row.id}>
+              {creatorEarningsList.length === 0 ? <tr><td colSpan={10} className={styles.empty}>暂无数据</td></tr> : creatorEarningsList.map((row) => (
+                <tr key={creatorRecordId(row)}>
+                  <td>{creatorTypeLabel(row)}</td>
                   <td><span className={styles.requestNo} title={row.requestNo}>{row.requestNo || '—'}</span><button type="button" className={styles.copyButton} title="复制申请单号" aria-label="复制申请单号" onClick={() => { void navigator.clipboard.writeText(row.requestNo).then(() => toast.success('申请单号已复制')).catch(() => toast.error('复制失败')); }}>复制</button></td><td>{row.creatorNickname || '未设置昵称'}（{row.creatorUserCode || '—'}）</td>
-                  <td>¥{row.grossYuan}</td><td>¥{row.incomeTaxYuan}</td><td>¥{row.payoutYuan}</td>
-                  <td>{row.bankBranch || '—'} / {row.bankCardNumber || '—'}</td>
+                  <td>¥{row.grossYuan}</td>
+                  <td>{row.type === 'kk_exchange' ? '—' : `¥${row.incomeTaxYuan}`}</td>
+                  <td>{row.type === 'kk_exchange' ? `${formatKkAmount(row)} KK币` : `¥${row.payoutYuan}`}</td>
+                  <td>{row.type === 'kk_exchange' ? '—' : `${row.bankBranch || '—'} / ${row.bankCardNumber || '—'}`}</td>
                   <td><span className={`${styles.statusText} ${statusClassName(row.status)}`}>{row.status === 'pending' ? '待审核' : row.status === 'approved' ? '待打款' : statusLabel(row.status)}</span></td>
                   <td>{row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'}</td>
-                  <td><button type="button" className={styles.linkButton} onClick={() => void openCreatorEarningsDetail(row.id)}>详情</button></td>
+                  <td><button type="button" className={styles.linkButton} onClick={() => void openCreatorEarningsDetail(creatorRecordId(row))}>详情</button></td>
                 </tr>
               ))}
             </tbody>
@@ -534,22 +557,22 @@ const WithdrawAdminManager: React.FC = () => {
           <section className={`${styles.drawer} ${styles.creatorDrawer}`} role="dialog" aria-modal="true" aria-labelledby="creator-withdrawal-title" onClick={(e) => e.stopPropagation()}>
             <header className={styles.creatorDrawerHeader}>
               <div className={styles.creatorDrawerHeading}>
-                <span className={styles.drawerEyebrow}>创作者收益 · 提现审核</span>
-                <h3 id="creator-withdrawal-title">提现申请详情</h3>
+                <span className={styles.drawerEyebrow}>{creatorEarningsDetail.type === 'kk_exchange' ? '创作者收益 · KK币提取' : '创作者收益 · 提现审核'}</span>
+                <h3 id="creator-withdrawal-title">{creatorEarningsDetail.type === 'kk_exchange' ? 'KK币提取详情' : '提现申请详情'}</h3>
                 <div className={styles.drawerRequestNo} title={creatorEarningsDetail.requestNo}>{creatorEarningsDetail.requestNo}</div>
               </div>
               <button type="button" className={styles.close} aria-label="关闭详情" onClick={() => { if (creatorEarningsActionId === null) setCreatorEarningsDetail(null); }}>×</button>
             </header>
             <div className={styles.creatorDrawerBody}>
               <div className={styles.creatorStatusLine}><span className={`${styles.statusDot} ${statusClassName(creatorEarningsDetail.status)}`} /><span className={`${styles.statusText} ${statusClassName(creatorEarningsDetail.status)}`}>{creatorEarningsDetail.status === 'approved' ? '待打款' : statusLabel(creatorEarningsDetail.status)}</span><span className={styles.creatorApplyTime}>申请于 {creatorEarningsDetail.createdAt ? new Date(creatorEarningsDetail.createdAt).toLocaleString() : '—'}</span></div>
-              <section className={styles.payoutSummary} aria-label="提现金额摘要"><div className={styles.payoutMain}><span>实付金额</span><strong>¥{creatorEarningsDetail.payoutYuan}</strong></div><div className={styles.payoutBreakdown}><div><span>税前金额</span><strong>¥{creatorEarningsDetail.grossYuan}</strong></div><div><span>代扣个税</span><strong>¥{creatorEarningsDetail.incomeTaxYuan}</strong></div></div></section>
-              <section className={styles.drawerSection}><h4 className={styles.sectionTitle}>创作者信息</h4><div className={styles.detailGrid}><div><span>用户名（Kuran号）</span><strong>{creatorEarningsDetail.creatorNickname || '未设置昵称'}（{creatorEarningsDetail.creatorUserCode || '—'}）</strong></div><div><span>手机号</span><strong>{creatorEarningsDetail.phoneNumber || '—'}</strong></div><div><span>真实姓名</span><strong>{creatorEarningsDetail.realName || '—'}</strong></div><div><span>身份证</span><strong>{creatorEarningsDetail.idCard || '—'}</strong></div></div></section>
-              <section className={styles.drawerSection}><h4 className={styles.sectionTitle}>收款账户</h4><div className={styles.detailGrid}><div><span>开户行</span><strong>{creatorEarningsDetail.bankBranch || '—'}</strong></div><div><span>银行卡号</span><strong>{creatorEarningsDetail.bankCardNumber || '—'}</strong></div></div></section>
+              <section className={styles.payoutSummary} aria-label="提现金额摘要">{creatorEarningsDetail.type === 'kk_exchange' ? (<><div className={styles.payoutMain}><span>到账 KK币</span><strong>{formatKkAmount(creatorEarningsDetail)} KK币</strong></div><div className={styles.payoutBreakdown}><div><span>对应分成</span><strong>¥{creatorEarningsDetail.grossYuan}</strong></div><div><span>结算方式</span><strong>即时到账</strong></div></div></>) : (<><div className={styles.payoutMain}><span>实付金额</span><strong>¥{creatorEarningsDetail.payoutYuan}</strong></div><div className={styles.payoutBreakdown}><div><span>税前金额</span><strong>¥{creatorEarningsDetail.grossYuan}</strong></div><div><span>代扣个税</span><strong>¥{creatorEarningsDetail.incomeTaxYuan}</strong></div></div></>)}</section>
+              <section className={styles.drawerSection}><h4 className={styles.sectionTitle}>创作者信息</h4><div className={styles.detailGrid}><div><span>用户名（Kuran号）</span><strong>{creatorEarningsDetail.creatorNickname || '未设置昵称'}（{creatorEarningsDetail.creatorUserCode || '—'}）</strong></div><div><span>手机号</span><strong>{creatorEarningsDetail.phoneNumber || '—'}</strong></div><div><span>真实姓名</span><strong>{creatorEarningsDetail.realName || '—'}</strong></div>{creatorEarningsDetail.type === 'kk_exchange' ? null : <div><span>身份证</span><strong>{creatorEarningsDetail.idCard || '—'}</strong></div>}</div></section>
+              {creatorEarningsDetail.type === 'kk_exchange' ? null : <section className={styles.drawerSection}><h4 className={styles.sectionTitle}>收款账户</h4><div className={styles.detailGrid}><div><span>开户行</span><strong>{creatorEarningsDetail.bankBranch || '—'}</strong></div><div><span>银行卡号</span><strong>{creatorEarningsDetail.bankCardNumber || '—'}</strong></div></div></section>}
               {creatorEarningsDetail.rejectionReason ? <section className={styles.rejectionNotice}><span>驳回原因</span><p>{creatorEarningsDetail.rejectionReason}</p></section> : null}
               <section className={styles.drawerSection}><div className={styles.sectionHeading}><h4 className={styles.sectionTitle}>收益来源</h4><span>{creatorEarningsDetail.items?.length || 0} 个作品</span></div><div className={styles.creatorItemsHeader}><span>类型</span><span>游戏名称</span><span>金额</span></div><div className={styles.creatorWithdrawalItems}>{creatorEarningsDetail.items?.map((item) => <div key={item.fileId} className={styles.creatorWithdrawalItem} title={`fileId: ${item.fileId}`}><span className={styles.creatorGameType}>{item.gameType || '—'}</span><span className={styles.creatorGameTitle}>{item.gameTitle || '未找到游戏'}</span><strong className={styles.creatorGameAmount}>¥{item.grossYuan}</strong></div>)}{!creatorEarningsDetail.items?.length ? <div className={styles.creatorItemsEmpty}>暂无作品明细</div> : null}</div></section>
               {creatorEarningsDetail.remark ? <section className={styles.drawerSection}><h4 className={styles.sectionTitle}>审核备注</h4><p className={styles.drawerRemark}>{creatorEarningsDetail.remark}</p></section> : null}
             </div>
-            {creatorEarningsDetail.status === 'pending' || creatorEarningsDetail.status === 'approved' ? <footer className={styles.creatorActionFooter}><textarea className={styles.textarea} placeholder={creatorEarningsDetail.status === 'pending' ? '填写审核备注（驳回时必填）' : '填写打款备注（可选）'} value={rejectRemark} onChange={(e) => setRejectRemark(e.target.value)} rows={2} disabled={creatorEarningsActionId !== null} /><div className={styles.actionRow}>{creatorEarningsDetail.status === 'pending' ? <><button type="button" className={styles.dangerButton} onClick={() => void submitCreatorEarningsAction('reject')} disabled={creatorEarningsActionId !== null}>驳回申请</button><button type="button" className={styles.primaryButton} onClick={() => void submitCreatorEarningsAction('approve')} disabled={creatorEarningsActionId !== null}>审核通过</button></> : <button type="button" className={styles.primaryButton} onClick={() => void submitCreatorEarningsAction('paid')} disabled={creatorEarningsActionId !== null}>标记已打款</button>}</div></footer> : null}
+            {creatorEarningsDetail.type !== 'kk_exchange' && (creatorEarningsDetail.status === 'pending' || creatorEarningsDetail.status === 'approved') ? <footer className={styles.creatorActionFooter}><textarea className={styles.textarea} placeholder={creatorEarningsDetail.status === 'pending' ? '填写审核备注（驳回时必填）' : '填写打款备注（可选）'} value={rejectRemark} onChange={(e) => setRejectRemark(e.target.value)} rows={2} disabled={creatorEarningsActionId !== null} /><div className={styles.actionRow}>{creatorEarningsDetail.status === 'pending' ? <><button type="button" className={styles.dangerButton} onClick={() => void submitCreatorEarningsAction('reject')} disabled={creatorEarningsActionId !== null}>驳回申请</button><button type="button" className={styles.primaryButton} onClick={() => void submitCreatorEarningsAction('approve')} disabled={creatorEarningsActionId !== null}>审核通过</button></> : <button type="button" className={styles.primaryButton} onClick={() => void submitCreatorEarningsAction('paid')} disabled={creatorEarningsActionId !== null}>标记已打款</button>}</div></footer> : null}
           </section>
         </div>
       ) : null}
