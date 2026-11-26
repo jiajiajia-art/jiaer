@@ -214,5 +214,23 @@ export default defineConfig(({ mode }) => {
       host: true,
       port: 5173,
     },
+    build: {
+      // 功能注释：首页入口只留壳；业务页与重型依赖按 chunk 拆开，控制首屏 gzip
+      chunkSizeWarningLimit: 1200,
+      // 功能注释：antd/charts 等仅被懒路由引用，交给 Rollup 自然拆异步包；
+      // 强制 manualChunks 易与入口形成静态边，反而把重包拽进首页。
+      // 仅命名「明确动态 import」的超大包，便于缓存与排查。
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined
+            const norm = id.replace(/\\/g, '/')
+            // 功能注释：opencc-js 仅 chineseScript 动态加载，单独命名避免混入其它异步包
+            if (norm.includes('/opencc')) return 'vendor-opencc'
+            return undefined
+          },
+        },
+      },
+    },
   }
 })

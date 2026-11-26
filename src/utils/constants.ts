@@ -1,6 +1,8 @@
 import { ASSET_HOST_ADDRESS, HOST_ADDRESS, resolveImageHostAddress } from "../config";
 export {
   toDisplayCoverUrl,
+  toHomeBannerDisplayUrl,
+  preferWebpImageUrl,
   resolveGameCoverUrl,
   resolveGameListCoverUrl,
   resolveOriginalCoverUrl,

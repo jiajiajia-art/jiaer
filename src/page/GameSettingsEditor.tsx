@@ -659,6 +659,7 @@ const GameSettingsEditor = () => {
                 payload.versionNotes,
                 payload.notifyFavoritedUsers,
                 payload.audienceType,
+                payload.activityIds,
             );
             setShowPublishModal(false);
         } catch (error: unknown) {
@@ -1119,6 +1120,7 @@ const GameSettingsEditor = () => {
                 />
                 <ConfirmModal
                     variant="alert"
+                    tone="dark"
                     isOpen={Boolean(noticeMessage)}
                     title={t('common.noticeTitle')}
                     message={noticeMessage || ''}

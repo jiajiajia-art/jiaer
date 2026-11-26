@@ -11,7 +11,7 @@ import type {
     BannerPayload,
 } from '../api/banner/banner.type';
 import { useImageCropper } from '../hooks/useImageCropper';
-import { getImageUrl } from '../utils/constants';
+import { getImageUrl, toDisplayCoverUrl } from '../utils/constants';
 import AdminBannerDialog from './AdminBannerDialog';
 import ActivityBannerManager from './ActivityBannerManager';
 import ImageCropModal from './CommonModal/ImageCropModal';
@@ -319,12 +319,14 @@ const AdminHomeBannerManager: React.FC = () => {
     };
 
     const handleSelectGame = (itemId: string, game: BannerGameOption) => {
+        // 功能注释：选剧本进轮播只挂 display-cover webp，禁止把 cover.png 原图写进配置
+        const displayCover = toDisplayCoverUrl(game.cover_url) || game.cover_url || '';
         updateBannerItem(itemId, (item) => ({
             ...item,
             game_file_id: game.file_id,
-            image_url: game.cover_url || '',
+            image_url: displayCover,
             // 实现选择剧本后自动带出轮播信息
-            game_image_url: game.cover_url || '',
+            game_image_url: displayCover,
             // 实现重新选剧本重置上传图片
             custom_image_url: '',
             title: game.title || '',

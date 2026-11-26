@@ -9,6 +9,12 @@ import gameTagsApi from '../../api/gameTags/gameTagsApi';
 import novelMetaApi from '../../api/novel/novelMetaApi';
 import { useAuthStore } from '../../store/useAuthStore';
 import { auth } from '../../api/account/authApi';
+import activityApi from '../../api/activity/activityApi';
+import type {
+    SelectableActivityItem,
+    SelectableJoinedActivity,
+    WorkSubmissionStatus,
+} from '../../api/activity/activity.type';
 import { flattenThemeTags, useLocalizedThemeTags, type FlatThemeTag } from '../../utils/themeTags';
 import {
     NOVEL_DESCRIPTION_MAX_LENGTH,
@@ -44,6 +50,13 @@ export type PublishSubmitPayload = {
     versionNotes?: string | null;
     notifyFavoritedUsers?: boolean;
     audienceType?: 'male' | 'female' | 'all';
+    activityIds?: string[];
+};
+
+const SUBMISSION_STATUS_I18N: Record<WorkSubmissionStatus, string> = {
+    pending: 'common.publishSettings.activityStatusPending',
+    approved: 'common.publishSettings.activityStatusApproved',
+    rejected: 'common.publishSettings.activityStatusRejected',
 };
 
 interface PublishSettingsModalProps {
@@ -127,16 +140,58 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
     const [isUpdateSubmission, setIsUpdateSubmission] = useState(false);
     const [updateLogChoice, setUpdateLogChoice] = useState<'with' | 'without' | null>(null);
     const [notifyFavoritedUsers, setNotifyFavoritedUsers] = useState<boolean>(false);
+    const [joinedActivities, setJoinedActivities] = useState<SelectableJoinedActivity[]>([]);
+    const [selectableActivities, setSelectableActivities] = useState<SelectableActivityItem[]>([]);
+    const [selectedActivityIds, setSelectedActivityIds] = useState<string[]>([]);
+    const [activitiesLoading, setActivitiesLoading] = useState(false);
+    const [activitiesError, setActivitiesError] = useState(false);
+
+    const occupyingJoined = useMemo(
+        () => joinedActivities.filter((item) => item.submissionStatus === 'pending' || item.submissionStatus === 'approved'),
+        [joinedActivities],
+    );
+    const hasOccupyingSubmission = occupyingJoined.length > 0;
 
     useEffect(() => {
         if (!isOpen) {
             setNotifyFavoritedUsers(false);
             setUpdateLogChoice(null);
+            setSelectedActivityIds([]);
+            setJoinedActivities([]);
+            setSelectableActivities([]);
+            setActivitiesError(false);
             return;
         }
         setLandscapePreview(coverUrl || null);
         setPortraitPreview(portraitCoverUrl || null);
     }, [coverUrl, portraitCoverUrl, isOpen]);
+
+    const loadSelectableActivities = useCallback(async () => {
+        if (!isOpen || isNovelEditMode) return;
+        try {
+            setActivitiesLoading(true);
+            setActivitiesError(false);
+            const response = await activityApi.getSelectable(fileId || undefined);
+            if (!response.data.success) {
+                throw new Error(response.data.message || 'load failed');
+            }
+            const data = response.data.data;
+            setJoinedActivities(Array.isArray(data?.joined) ? data.joined : []);
+            setSelectableActivities(Array.isArray(data?.selectable) ? data.selectable : []);
+            setSelectedActivityIds([]);
+        } catch (error) {
+            console.error('Failed to fetch selectable activities:', error);
+            setJoinedActivities([]);
+            setSelectableActivities([]);
+            setActivitiesError(true);
+        } finally {
+            setActivitiesLoading(false);
+        }
+    }, [fileId, isNovelEditMode, isOpen]);
+
+    useEffect(() => {
+        void loadSelectableActivities();
+    }, [loadSelectableActivities]);
 
     useEffect(() => {
         if (!isOpen || !fileId) return;
@@ -439,6 +494,39 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                 : versionNotes.trim(),
             notifyFavoritedUsers,
             audienceType: selectedAudienceType || undefined,
+            activityIds: selectedActivityIds.length > 0 ? selectedActivityIds : undefined,
+        });
+    };
+
+    const handleActivityToggle = (activity: SelectableActivityItem) => {
+        if (activity.disabled || hasOccupyingSubmission) return;
+        setSelectedActivityIds((prev) => {
+            if (prev.includes(activity.activityId)) {
+                return prev.filter((id) => id !== activity.activityId);
+            }
+
+            const next = [...prev, activity.activityId];
+            // 前端互斥：EXCLUSIVE_ALL 与其它勾选冲突；同组 EXCLUSIVE_GROUP 互斥
+            if (activity.participationMode === 'EXCLUSIVE_ALL') {
+                return [activity.activityId];
+            }
+            if (activity.participationMode === 'EXCLUSIVE_GROUP' && activity.exclusiveGroupId) {
+                const groupId = activity.exclusiveGroupId;
+                return next.filter((id) => {
+                    if (id === activity.activityId) return true;
+                    const other = selectableActivities.find((item) => item.activityId === id);
+                    if (!other) return true;
+                    if (other.participationMode === 'EXCLUSIVE_ALL') return false;
+                    if (other.participationMode === 'EXCLUSIVE_GROUP' && other.exclusiveGroupId === groupId) {
+                        return false;
+                    }
+                    return true;
+                });
+            }
+            return next.filter((id) => {
+                const other = selectableActivities.find((item) => item.activityId === id);
+                return other?.participationMode !== 'EXCLUSIVE_ALL' || id === activity.activityId;
+            });
         });
     };
 
@@ -592,6 +680,89 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                             </div>
                         </>
                     ) : null}
+
+                    {!isNovelEditMode && (
+                        <div className={styles.activitySection}>
+                            <div className={styles.activitySectionTitle}>
+                                {t('common.publishSettings.participateActivity')}
+                            </div>
+                            <div className={styles.activitySectionBody}>
+                                {activitiesLoading ? (
+                                    <p className={styles.activityHint}>
+                                        {t('common.publishSettings.activityLoading')}
+                                    </p>
+                                ) : null}
+
+                                {activitiesError ? (
+                                    <div className={styles.activityErrorRow}>
+                                        <span>{t('common.publishSettings.activityLoadFailed')}</span>
+                                        <button
+                                            type="button"
+                                            className={styles.activityRetryBtn}
+                                            onClick={() => { void loadSelectableActivities(); }}
+                                        >
+                                            {t('common.publishSettings.activityRetry')}
+                                        </button>
+                                    </div>
+                                ) : null}
+
+                                {!activitiesLoading && !activitiesError && occupyingJoined.length > 0 ? (
+                                    <div className={styles.activityBlock}>
+                                        <div className={styles.activityBlockLabel}>
+                                            {t('common.publishSettings.activityJoined')}
+                                        </div>
+                                        <div className={styles.activityJoinedList}>
+                                            {occupyingJoined.map((item) => (
+                                                <div key={item.activityId} className={styles.activityJoinedItem}>
+                                                    <span className={styles.activityJoinedName}>{item.name}</span>
+                                                    <span className={styles.activityJoinedStatus}>
+                                                        {t(SUBMISSION_STATUS_I18N[item.submissionStatus])}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <p className={styles.activityHint}>
+                                            {t('common.publishSettings.activityOccupiedHint')}
+                                        </p>
+                                    </div>
+                                ) : null}
+
+                                {!activitiesLoading && !activitiesError && !hasOccupyingSubmission ? (
+                                    <div className={styles.activityBlock}>
+                                        {selectableActivities.length === 0 ? (
+                                            <p className={styles.activityHint}>
+                                                {t('common.publishSettings.activityEmpty')}
+                                            </p>
+                                        ) : (
+                                            <div className={styles.activitySelectableList}>
+                                                {selectableActivities.map((activity) => {
+                                                    const checked = selectedActivityIds.includes(activity.activityId);
+                                                    const disabled = activity.disabled || publishing || saving;
+                                                    return (
+                                                        <button
+                                                            key={activity.activityId}
+                                                            type="button"
+                                                            className={`${styles.activitySelectableItem} ${checked ? styles.activitySelectableItemActive : ''}`}
+                                                            disabled={disabled}
+                                                            aria-pressed={checked}
+                                                            onClick={() => handleActivityToggle(activity)}
+                                                        >
+                                                            <span className={styles.activitySelectableName}>{activity.name}</span>
+                                                            {activity.disabled && activity.disableReason ? (
+                                                                <span className={styles.activityDisableReason}>
+                                                                    {activity.disableReason}
+                                                                </span>
+                                                            ) : null}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : null}
+                            </div>
+                        </div>
+                    )}
 
                     {!isNovelEditMode && (
                         <div className={styles.descriptionFormGroup}>

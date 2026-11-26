@@ -758,6 +758,7 @@ const StGameCreate: React.FC = () => {
         versionNotes: payload.versionNotes,
         notifyFavoritedUsers: payload.notifyFavoritedUsers,
         audienceType: payload.audienceType,
+        activityIds: payload.activityIds,
       });
 
       if (!response.data.success) {

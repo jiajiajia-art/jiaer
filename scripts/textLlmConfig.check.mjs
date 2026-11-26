@@ -82,7 +82,8 @@ test('ModelConfigHub_同页双轨配置且模型只能拉取导入', () => {
   // 密钥默认以密码框展示；只有管理员点「显示 API 密钥」才向后端读取明文（getApiKey）
   assert.match(hub, /type=\{apiKeyVisible\[pane\] \? 'text' : 'password'\}/);
   assert.match(hub, /autoComplete="new-password"/);
-  assert.match(hub, /apiKeyVisible, setApiKeyVisible\] = useState<Record<Pane, boolean>>\(\{ text: false, image: false \}\)/);
+  // 功能注释：三轨（生文/生图/语音）密钥可见状态各自独立，默认均隐藏
+  assert.match(hub, /apiKeyVisible, setApiKeyVisible\] = useState<Record<Pane, boolean>>\(\{ text: false, image: false, tts: false \}\)/);
   // 功能注释：禁止旧「预置模型单选」回流；多网关改为书签 Tab（见 modelConfigGatewayTabs.check）
   assert.doesNotMatch(hub, /selectPresetTextModel|role="radiogroup"/);
   assert.match(hub, /gatewayTabBar/);

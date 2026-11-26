@@ -807,6 +807,7 @@ const InteractiveVideoEdit: React.FC = () => {
                 versionNotes: payload.versionNotes,
                 notifyFavoritedUsers: payload.notifyFavoritedUsers,
                 audienceType: payload.audienceType,
+                activityIds: payload.activityIds,
             });
             if (!response.data?.success) {
                 if (response.data?.code === GAME_ADMIN_TAKEDOWN) {

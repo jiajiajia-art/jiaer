@@ -739,7 +739,7 @@ const AiUsageDashboard: React.FC = () => {
                   value={trendScene || undefined}
                   onChange={(value) => setTrendScene(value || '')}
                   labelRender={({ value }) => (value ? sceneLabel(String(value)) : '全部用途')}
-                  options={[
+                  options={([
                     { value: '', label: '全部用途' },
                     ...[...sceneRows]
                       .sort((a, b) => b.platformCostMicroYuan - a.platformCostMicroYuan)
@@ -754,14 +754,14 @@ const AiUsageDashboard: React.FC = () => {
                           desc: `¥${formatMicroYuan(row.platformCostMicroYuan)} · ${share.toFixed(1)}%`,
                         };
                       }),
-                  ]}
+                  ] as Array<{ value: string; label: string; searchLabel?: string; desc?: string }>)}
                   optionRender={(option) => (
                     <div className={styles.trendOption}>
                       <span>{option.data.label}</span>
                       {option.data.desc ? <span className={styles.trendOptionDesc}>{option.data.desc}</span> : null}
                     </div>
                   )}
-                  filterOption={(input, option) => String(option?.searchLabel ?? option?.label ?? '')
+                  filterOption={(input, option) => String((option as { searchLabel?: string; label?: React.ReactNode } | undefined)?.searchLabel ?? option?.label ?? '')
                     .toLowerCase()
                     .includes(input.trim().toLowerCase())}
                 />
@@ -882,7 +882,21 @@ const AiUsageDashboard: React.FC = () => {
                 >
                   <ResponsiveContainer width="100%" height={280}>
                     <BarChart
-                      data={effectiveRankingView === 'scene' ? sceneRanking : effectiveRankingView === 'calls' ? callRanking : costRanking}
+                      data={(
+                        effectiveRankingView === 'scene'
+                          ? sceneRanking
+                          : effectiveRankingView === 'calls'
+                            ? callRanking
+                            : costRanking
+                      ) as Array<{
+                        name: string;
+                        modelId?: string;
+                        scene?: string;
+                        callCount?: number;
+                        platformCostMicroYuan?: number;
+                        platformCostYuan?: number;
+                        share?: number;
+                      }>}
                       layout="vertical"
                       margin={{ top: 8, right: 12, left: 8, bottom: 4 }}
                     >
@@ -891,7 +905,7 @@ const AiUsageDashboard: React.FC = () => {
                       <YAxis type="category" dataKey="name" width={136} tick={{ fill: 'var(--color-text-secondary)', fontSize: 11 }} />
                       <ChartTooltip
                         labelFormatter={(_, payload) => {
-                          const row = (payload as { payload?: { modelId?: string; name?: string; scene?: string } }[] | undefined)?.[0]?.payload;
+                          const row = (payload as unknown as { payload?: { modelId?: string; name?: string; scene?: string } }[] | undefined)?.[0]?.payload;
                           if (!row) return _;
                           if (row.modelId) return row.modelId;
                           if (row.scene) return sceneLabel(row.scene);

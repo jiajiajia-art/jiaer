@@ -1,0 +1,186 @@
+.page {
+  min-height: 100vh;
+  background: #000000;
+  color: #ffffff;
+}
+
+.main {
+  width: min(720px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 20px 0 48px;
+}
+
+.header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-bottom: 8px;
+}
+
+.backButton {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  padding: 0;
+}
+
+.backButton svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.titleWrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.list {
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.thumb,
+.thumbFallback {
+  flex: 0 0 148px;
+  width: 148px;
+  height: 96px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #2c2c2e;
+}
+
+.meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subline {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #8e8e93;
+}
+
+.statusPill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.statusOngoing {
+  background: #ffffff;
+  color: #111111;
+}
+
+.statusSettling {
+  background: #2c2c2e;
+  color: #d1d1d6;
+}
+
+.statusEnded {
+  background: #2c2c2e;
+  color: #8e8e93;
+}
+
+.empty {
+  margin-top: 48px;
+  padding: 28px 12px;
+  text-align: center;
+  color: #8e8e93;
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .main {
+    width: calc(100% - 40px);
+    padding-top: 20px;
+  }
+
+  .thumb,
+  .thumbFallback {
+    flex-basis: 132px;
+    width: 132px;
+    height: 86px;
+  }
+
+  .name {
+    font-size: 13px;
+  }
+
+  .statusPill {
+    min-width: 54px;
+    padding: 6px 11px;
+    font-size: 11px;
+  }
+}

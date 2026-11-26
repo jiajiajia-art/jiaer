@@ -23,6 +23,7 @@ interface UseEditorSessionReturn {
         versionNotes?: string | null,
         notifyFavoritedUsers?: boolean,
         audienceType?: 'male' | 'female' | 'all',
+        activityIds?: string[],
     ) => Promise<void>;
 }
 
@@ -87,6 +88,7 @@ export const useEditorSession = ({ fileId, mode }: UseEditorSessionOptions): Use
         versionNotes?: string | null,
         notifyFavoritedUsers?: boolean,
         audienceType?: 'male' | 'female' | 'all',
+        activityIds?: string[],
     ): Promise<void> => {
         if (!fileId) return;
 
@@ -98,6 +100,7 @@ export const useEditorSession = ({ fileId, mode }: UseEditorSessionOptions): Use
                 versionNotes,
                 notifyFavoritedUsers,
                 audienceType,
+                activityIds,
             });
 
             if (response.data.success) {

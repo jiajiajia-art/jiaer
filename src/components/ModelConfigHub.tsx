@@ -89,7 +89,7 @@ const ModelConfigHub: React.FC = () => {
   const [confirmAction, setConfirmAction] = useState<null | { kind: 'activate' | 'deactivate'; model: AiModelCatalogCard }>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [apiKeyVisible, setApiKeyVisible] = useState<Record<Pane, boolean>>({ text: false, image: false });
+  const [apiKeyVisible, setApiKeyVisible] = useState<Record<Pane, boolean>>({ text: false, image: false, tts: false });
   const [apiKeyLoading, setApiKeyLoading] = useState<Pane | null>(null);
 
   const applyTextConfig = (data: AdminTextLlmConfigData) => {

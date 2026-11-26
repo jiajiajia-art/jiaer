@@ -28,6 +28,7 @@ import {
     resolveGameCoverUrl,
     resolveOriginalCoverUrl,
     coverUrlAfterDisplayCoverError,
+    toHomeBannerDisplayUrl,
 } from '../utils/constants';
 import { buildGameDetailNavigateState } from '../utils/gameDetailNavigation';
 import { auth } from '../api/account/authApi';
@@ -467,9 +468,9 @@ const Home: React.FC = () => {
     }, [currentSlide, getDesktopCarouselDistance, isDesktopCarousel]);
 
     const getCarouselImageStateKey = useCallback((item: CarouselItem) => {
-        // 实现图片资源稳定标识
+        // 实现图片资源稳定标识；轮播管理图也走 display-cover / webp 归一化
         const imageUrl = isBannerCarouselItem(item)
-            ? item.image_url || ''
+            ? toHomeBannerDisplayUrl(item.image_url || '') || item.image_url || ''
             : resolveGameCoverUrl(item);
         const stableItemId = isBannerCarouselItem(item)
             ? item.id || item.link_url || item.title || imageUrl
@@ -1855,7 +1856,9 @@ const Home: React.FC = () => {
     );
 
     const getCarouselItemImage = (item: CarouselItem) => (
-        isBannerCarouselItem(item) ? item.image_url : resolveGameCoverUrl(item)
+        isBannerCarouselItem(item)
+            ? (toHomeBannerDisplayUrl(item.image_url) || item.image_url || '')
+            : resolveGameCoverUrl(item)
     );
 
     const isCarouselItemClickable = (item: CarouselItem) => (

@@ -13,7 +13,8 @@ export type ScriptButtonType =
     | 'export_visual_novel_create'
     | 'export_visual_novel_overwrite'
     | 'history_back'
-    | 'play_back';
+    | 'play_back'
+    | 'play_menu';
 
 export interface ScriptButtonEventPayload {
     buttonType: ScriptButtonType;

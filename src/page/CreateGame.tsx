@@ -197,6 +197,7 @@ const CreateGame: React.FC = () => {
                 versionNotes: payload.versionNotes,
                 notifyFavoritedUsers: payload.notifyFavoritedUsers,
                 audienceType: payload.audienceType,
+                activityIds: payload.activityIds,
             });
 
             if (response.data.success) {
@@ -475,6 +476,7 @@ const CreateGame: React.FC = () => {
 
             <ConfirmModal
                 variant="alert"
+                tone="dark"
                 isOpen={Boolean(noticeMessage)}
                 title={t('common.noticeTitle')}
                 message={noticeMessage || ''}

@@ -12,17 +12,10 @@ import {
   readStoredAppLanguage,
   type AppLanguageCode,
 } from '../utils/appLanguage';
-import { convertSimplifiedToTraditional } from '../utils/chineseScript';
-
-/** 功能注释：简体 JSON 运行时转繁体，避免维护第二份巨型文案 */
-const zhTWTranslation = mapTranslationTree(zhTranslation, convertSimplifiedToTraditional) as typeof zhTranslation;
 
 const resources = {
   zh: {
     translation: zhTranslation,
-  },
-  'zh-TW': {
-    translation: zhTWTranslation,
   },
   en: {
     translation: enTranslation,
@@ -43,9 +36,37 @@ function syncDocumentLanguage(code: string) {
   document.documentElement.lang = normalized === 'zh-TW' ? 'zh-Hant' : (normalized || 'zh');
 }
 
+let zhTwReady: Promise<void> | null = null;
+
+/**
+ * 功能注释：按需加载 opencc 并注册 zh-TW 文案包，避免首屏同步打入 OpenCC。
+ */
+export function ensureTraditionalChineseResources(): Promise<void> {
+  if (i18n.hasResourceBundle('zh-TW', 'translation')) {
+    return Promise.resolve();
+  }
+  zhTwReady ??= (async () => {
+    const {
+      convertSimplifiedToTraditional,
+      ensureOpenCcConverter,
+    } = await import('../utils/chineseScript');
+    await ensureOpenCcConverter();
+    const zhTWTranslation = mapTranslationTree(
+      zhTranslation,
+      convertSimplifiedToTraditional,
+    ) as typeof zhTranslation;
+    i18n.addResourceBundle('zh-TW', 'translation', zhTWTranslation, true, true);
+  })().catch((error) => {
+    zhTwReady = null;
+    throw error;
+  });
+  return zhTwReady;
+}
+
 i18n.use(initReactI18next).init({
   resources,
-  lng: initialLanguage,
+  // 功能注释：繁体资源未就绪前先用简体，ensure 完成后再切 zh-TW
+  lng: initialLanguage === 'zh-TW' ? 'zh' : initialLanguage,
   fallbackLng: {
     'zh-TW': ['zh'],
     ja: ['en', 'zh'],
@@ -59,7 +80,19 @@ i18n.use(initReactI18next).init({
   },
 });
 
-i18n.on('languageChanged', syncDocumentLanguage);
-syncDocumentLanguage(initialLanguage);
+i18n.on('languageChanged', (code) => {
+  syncDocumentLanguage(code);
+  if (normalizeAppLanguage(code) === 'zh-TW') {
+    void ensureTraditionalChineseResources();
+  }
+});
+syncDocumentLanguage(initialLanguage === 'zh-TW' ? 'zh' : initialLanguage);
+
+/** 功能注释：启动时若用户已选繁体，先补齐文案再挂 React，避免整页简繁闪烁 */
+export async function prepareInitialLanguage(): Promise<void> {
+  if (initialLanguage !== 'zh-TW') return;
+  await ensureTraditionalChineseResources();
+  await i18n.changeLanguage('zh-TW');
+}
 
 export default i18n;

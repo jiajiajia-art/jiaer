@@ -5,6 +5,7 @@ export type MessageType =
     | 'announcement'
     | 'promotion'
     | 'promotion_submission_status'
+    | 'work_submission_status'
     | 'favorite_game_updated'
     | 'game_moderation'
     | 'game_publish_appeal'
@@ -14,6 +15,8 @@ export type MessageType =
     | 'moderation'
     | 'feedback_reply'
     | 'operator_direct';
+
+export type WorkSubmissionMessageStatus = 'pending' | 'approved' | 'rejected';
 
 export interface MessageAnnouncement extends AnnouncementRecord {
     messageType: 'announcement';
@@ -38,6 +41,23 @@ export interface MessagePromotionSubmissionNotification {
     reviewRemark: string;
     createdAt: string | null;
     messageType: 'promotion_submission_status';
+    sourceId: number;
+    isRead: boolean;
+}
+
+/** 作品活动投稿审核通知（与推广投稿分离） */
+export interface MessageWorkSubmissionNotification {
+    id: number;
+    userId: string;
+    submissionId: number | string;
+    activityId: string;
+    activityName: string;
+    fileId: string;
+    gameTitle?: string;
+    reviewStatus: WorkSubmissionMessageStatus;
+    reviewRemark: string;
+    createdAt: string | null;
+    messageType: 'work_submission_status';
     sourceId: number;
     isRead: boolean;
 }
@@ -201,6 +221,7 @@ export interface MessageCenterData {
     announcements: MessageAnnouncement[];
     promotions: MessagePromotion[];
     promotionSubmissionNotifications: MessagePromotionSubmissionNotification[];
+    workSubmissionNotifications?: MessageWorkSubmissionNotification[];
     favoriteGameUpdateNotifications: MessageFavoriteGameUpdateNotification[];
     gameModerationNotifications: MessageGameModerationNotification[];
     gamePublishAppeals: MessageGamePublishAppeal[];

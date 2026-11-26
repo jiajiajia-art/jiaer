@@ -15,6 +15,7 @@ import {
     MdOutlineCardMembership,
     MdOutlineCampaign,
     MdOutlineWarehouse,
+    MdOutlineEmojiEvents,
     MdOutlineLock,
     MdOutlineManageAccounts,
     MdOutlinePersonOff,
@@ -292,6 +293,17 @@ const ProfileFunctionPanel: React.FC = () => {
                                 <MdOutlineCampaign />
                             </span>
                             <span className={styles.functionGridLabel}>{t('profile.promotionCenter')}</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            className={styles.functionGridItem}
+                            onClick={() => navigate('/activities')}
+                        >
+                            <span className={styles.functionGridIcon} aria-hidden="true">
+                                <MdOutlineEmojiEvents />
+                            </span>
+                            <span className={styles.functionGridLabel}>{t('profile.activityCenter')}</span>
                         </button>
 
                         <button

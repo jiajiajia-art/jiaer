@@ -6,6 +6,7 @@ import AdminSectionTabs from '../../components/admin-shell/AdminSectionTabs';
 import PromotionAdminManager from '../../components/PromotionAdminManager';
 import CreatorIncentiveAdminManager from '../../components/CreatorIncentiveAdminManager';
 import CreatorBenefitsAdminManager from '../../components/CreatorBenefitsAdminManager';
+import ActivityAdminManager from '../../components/admin/activity';
 import DailyTasksAdminManager from '../../components/DailyTasksAdminManager';
 import MetricTitleTip from '../../components/stats/MetricTitleTip';
 import metricStyles from '../../components/admin/MetricSummary.module.css';
@@ -45,6 +46,7 @@ type OperatorTab =
   | 'stats'
   | 'reports'
   | 'promotions'
+  | 'activities'
   | 'recruitment'
   | 'specialAuthors'
   | 'platformWorks'
@@ -77,6 +79,7 @@ const emptyPagination: ListPaginationState = {
 const resolveOperatorTab = (pathname: string): OperatorTab => {
   if (pathname.startsWith('/operator/reports')) return 'reports';
   if (pathname.startsWith('/operator/promotion')) return 'promotions';
+  if (pathname.startsWith('/operator/activities')) return 'activities';
   if (pathname.startsWith('/operator/recruitment')) return 'recruitment';
   if (pathname.startsWith('/operator/special-authors')) return 'specialAuthors';
   if (pathname.startsWith('/operator/platform-works')) return 'platformWorks';
@@ -288,6 +291,9 @@ const OperatorPanel: React.FC = () => {
             {activeTab === 'components' ? <AdminPlayModManager /> : null}
             {!isLoading && activeTab === 'promotions' ? (
               <PromotionAdminManager onRefreshCounts={refreshPromotionPendingReviewCount} />
+            ) : null}
+            {activeTab === 'activities' ? (
+              <ActivityAdminManager basePath="/operator/activities" />
             ) : null}
             {!isLoading && activeTab === 'recruitment' ? renderRecruitment() : null}
             {activeTab === 'specialAuthors' ? <CreatorBenefitsAdminManager key="special-authors" view="benefits" /> : null}

@@ -480,14 +480,45 @@ export function defaultEditorStepsFromContent(contentIds: readonly WorldGenConte
   return WORLD_GEN_EDITOR_STEPS.filter((s) => s.contentIds.some((c) => set.has(c))).map((s) => s.id);
 }
 
+/** 功能注释：生成前本地 XSS 消毒（与主站 xssSanitize 规则对齐；后端仍会二次消毒）。不截断，长度校验仍看原文。 */
+function sanitizeWorldGenPlain(input: unknown): string {
+  return String(input ?? "")
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/on\w+\s*=/gi, "")
+    .replace(/javascript\s*:/gi, "")
+    .replace(/<\/?[a-zA-Z][^>]*>/g, "")
+    .trim();
+}
+
+function sanitizeWorldGenFree(input: unknown): string {
+  return String(input ?? "")
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/on\w+\s*=/gi, "")
+    .replace(/javascript\s*:/gi, "")
+    .trim();
+}
+
+export function sanitizeWorldGenStep1(s: WorldGenStep1): WorldGenStep1 {
+  return {
+    ...s,
+    title: sanitizeWorldGenPlain(s.title).slice(0, WORLD_TITLE_MAX),
+    setting: sanitizeWorldGenFree(s.setting).slice(0, WORLD_SETTING_MAX + 2000),
+    forbidGen: sanitizeWorldGenFree(s.forbidGen).slice(0, WORLD_FORBID_MAX),
+  };
+}
+
 export function validateWorldGenStep1(s: WorldGenStep1): string | null {
-  const title = String(s.title ?? "").trim();
+  // 功能注释：先按原文做长度门禁，再对消毒结果做「是否为空」判断，避免截断掩盖超长错误
+  const rawTitle = String(s.title ?? "").trim();
+  if (!rawTitle) return "请填写作品名称";
+  if (rawTitle.length > WORLD_TITLE_MAX) return `作品名称最多 ${WORLD_TITLE_MAX} 字`;
+  const title = sanitizeWorldGenPlain(s.title);
   if (!title) return "请填写作品名称";
-  if (title.length > WORLD_TITLE_MAX) return `作品名称最多 ${WORLD_TITLE_MAX} 字`;
-  const setting = String(s.setting ?? "").trim();
+  const rawSetting = String(s.setting ?? "");
+  const setting = sanitizeWorldGenFree(s.setting);
   if (!setting) return "请填写故事设定";
   // 功能注释：超限时未勾选 AI 不得照常提交（须先确认截断）；勾选 AI 则交由模型整理到上限内
-  if (String(s.setting ?? "").length > WORLD_SETTING_MAX && !s.aiPolish) {
+  if (rawSetting.length > WORLD_SETTING_MAX && !s.aiPolish) {
     return `故事设定最多 ${WORLD_SETTING_MAX} 字`;
   }
   if (String(s.forbidGen ?? "").length > WORLD_FORBID_MAX) {

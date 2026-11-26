@@ -23,6 +23,7 @@ import { getImageUrl } from '../../utils/constants';
 import ReportSheet from '../Report/ReportSheet';
 import { getApiErrorCode } from '../../utils/error';
 import { resolveRatingDisplay } from '../../utils/ratingDisplay';
+import { sanitizePlainText } from '../../lib/xssSanitize';
 import styles from './GameRating.module.css';
 
 interface Props {
@@ -594,7 +595,9 @@ const GameRating: React.FC<Props> = ({ fileId, mode = 'full', onRatingChange, on
       toast.error(t('gameRating.pleaseSelectRating'));
       return;
     }
-    if (!commentText.trim()) {
+    // 功能注释：提交前剥离 XSS；后端中间件仍会再消毒一次
+    const safeComment = sanitizePlainText(commentText, { maxLength: COMMENT_MAX_LEN });
+    if (!safeComment) {
       toast.error(t('gameRating.commentRequired', { defaultValue: '请输入评论内容' }));
       return;
     }
@@ -604,7 +607,7 @@ const GameRating: React.FC<Props> = ({ fileId, mode = 'full', onRatingChange, on
       const response = await gameRatingApi.submitRating({
         fileId,
         ...(isCommentsMode ? {} : { ratingValue }),
-        comment: commentText.trim().slice(0, COMMENT_MAX_LEN),
+        comment: safeComment,
       });
       if (response.data.success) {
         const ratingData = response.data.data && 'rating' in response.data.data 
