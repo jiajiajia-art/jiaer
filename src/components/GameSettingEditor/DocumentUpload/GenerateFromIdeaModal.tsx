@@ -2,6 +2,18 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
+import {
+    HiOutlineBookOpen,
+    HiOutlineClipboardList,
+    HiOutlineCollection,
+    HiOutlineDocumentText,
+    HiOutlineLocationMarker,
+    HiOutlinePencil,
+    HiOutlinePhotograph,
+    HiOutlineUser,
+    HiOutlineX,
+    HiSparkles,
+} from 'react-icons/hi';
 import styles from './CreateEmptyGameModal.module.css';
 import { TXT_IDEA_GENERATE_COST, TXT_IDEA_TEXT_COST } from '../../../utils/constants';
 import EditorApi from '../../../api/galgame/EditorData';
@@ -177,14 +189,21 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
             <div className={`${styles.modalWrapper} ${styles.ideaModalWide}`} onClick={(e) => e.stopPropagation()}>
                 <div className={styles.modal}>
                     <div className={styles.modalHeader}>
-                        <h2 className={styles.title}>{t('createGame.generateFromIdeaTitle')}</h2>
+                        {/* 功能注释：弹窗标题前导火花 icon，与入口「一键完整作品」语义一致 */}
+                        <h2 className={styles.title}>
+                            <span className={styles.titleIcon} aria-hidden="true">
+                                <HiSparkles />
+                            </span>
+                            <span>{t('createGame.generateFromIdeaTitle')}</span>
+                        </h2>
                         <button
                             className={styles.closeButton}
                             onClick={handleClose}
                             disabled={busy}
                             type="button"
+                            aria-label={t('createGame.cancel')}
                         >
-                            ×
+                            <HiOutlineX aria-hidden="true" />
                         </button>
                     </div>
 
@@ -192,7 +211,10 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                         <div className={styles.formGroup}>
                             <div className={styles.labelWithAi}>
                                 <label htmlFor="gameIdea" className={styles.label}>
-                                    {t('createGame.gameIdea')}
+                                    <span className={styles.labelIcon} aria-hidden="true">
+                                        <HiOutlinePencil />
+                                    </span>
+                                    <span>{t('createGame.gameIdea')}</span>
                                 </label>
                                 <button
                                     type="button"
@@ -200,11 +222,18 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                                     onClick={handleAiGenerateIdeaText}
                                     disabled={busy}
                                 >
-                                    {isAiBusy
-                                        ? t('createGame.generating')
-                                        : t('createGame.aiGenerateIdeaTextWithCost', {
-                                            points: TXT_IDEA_TEXT_COST,
-                                        })}
+                                    <span className={styles.btnLabel}>
+                                        <span className={styles.btnIcon} aria-hidden="true">
+                                            <HiSparkles />
+                                        </span>
+                                        <span>
+                                            {isAiBusy
+                                                ? t('createGame.generating')
+                                                : t('createGame.aiGenerateIdeaTextWithCost', {
+                                                    points: TXT_IDEA_TEXT_COST,
+                                                })}
+                                        </span>
+                                    </span>
                                 </button>
                             </div>
                             <div className={styles.textareaWrap}>
@@ -231,7 +260,12 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                         </div>
 
                         <div className={styles.formGroup}>
-                            <p className={styles.scopeLabel}>{t('createGame.generateScope')}</p>
+                            <p className={styles.scopeLabel}>
+                                <span className={styles.labelIcon} aria-hidden="true">
+                                    <HiOutlineCollection />
+                                </span>
+                                <span>{t('createGame.generateScope')}</span>
+                            </p>
 
                             <button
                                 type="button"
@@ -241,7 +275,12 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                             >
                                 <span className={styles.scopeRadio} aria-hidden />
                                 <span className={styles.scopeBody}>
-                                    <span className={styles.scopeTitle}>{t('createGame.scopeTextOnlyTitle')}</span>
+                                    <span className={styles.scopeTitle}>
+                                        <span className={styles.labelIcon} aria-hidden="true">
+                                            <HiOutlineDocumentText />
+                                        </span>
+                                        <span>{t('createGame.scopeTextOnlyTitle')}</span>
+                                    </span>
                                     <span className={styles.scopeDesc}>{t('createGame.scopeTextOnlyDesc')}</span>
                                 </span>
                                 <span className={styles.scopeBadge}>
@@ -257,7 +296,12 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                             >
                                 <span className={styles.scopeRadio} aria-hidden />
                                 <span className={styles.scopeBody}>
-                                    <span className={styles.scopeTitle}>{t('createGame.scopeFullWorkTitle')}</span>
+                                    <span className={styles.scopeTitle}>
+                                        <span className={styles.labelIcon} aria-hidden="true">
+                                            <HiOutlinePhotograph />
+                                        </span>
+                                        <span>{t('createGame.scopeFullWorkTitle')}</span>
+                                    </span>
                                     <span className={styles.scopeDesc}>{t('createGame.scopeFullWorkDesc')}</span>
                                 </span>
                                 <span className={styles.scopeBadge}>
@@ -267,7 +311,12 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
 
                             {mode === 'full' && (
                                 <div className={styles.assetPickPanel}>
-                                    <p className={styles.assetPickLabel}>{t('createGame.estimatedGenerate')}</p>
+                                    <p className={styles.assetPickLabel}>
+                                        <span className={styles.labelIcon} aria-hidden="true">
+                                            <HiOutlineClipboardList />
+                                        </span>
+                                        <span>{t('createGame.estimatedGenerate')}</span>
+                                    </p>
                                     <div className={styles.assetPickRow}>
                                         <label className={`${styles.assetChip} ${assets.portraits ? styles.assetChipOn : ''}`}>
                                             <input
@@ -276,7 +325,12 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                                                 onChange={() => toggleAsset('portraits')}
                                                 disabled={busy}
                                             />
-                                            <span>{t('createGame.assetPortraits')}</span>
+                                            <span className={styles.chipLabel}>
+                                                <span className={styles.chipIcon} aria-hidden="true">
+                                                    <HiOutlineUser />
+                                                </span>
+                                                <span>{t('createGame.assetPortraits')}</span>
+                                            </span>
                                             <span className={styles.assetCount}>
                                                 {t('createGame.assetCountSheets', { count: assetCounts.portraitCount })}
                                             </span>
@@ -288,7 +342,12 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                                                 onChange={() => toggleAsset('scenes')}
                                                 disabled={busy}
                                             />
-                                            <span>{t('createGame.assetScenes')}</span>
+                                            <span className={styles.chipLabel}>
+                                                <span className={styles.chipIcon} aria-hidden="true">
+                                                    <HiOutlineLocationMarker />
+                                                </span>
+                                                <span>{t('createGame.assetScenes')}</span>
+                                            </span>
                                             <span className={styles.assetCount}>
                                                 {t('createGame.assetCountSheets', { count: assetCounts.sceneCount })}
                                             </span>
@@ -300,7 +359,12 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                                                 onChange={() => toggleAsset('cover')}
                                                 disabled={busy}
                                             />
-                                            <span>{t('createGame.assetCover')}</span>
+                                            <span className={styles.chipLabel}>
+                                                <span className={styles.chipIcon} aria-hidden="true">
+                                                    <HiOutlineBookOpen />
+                                                </span>
+                                                <span>{t('createGame.assetCover')}</span>
+                                            </span>
                                             <span className={styles.assetCount}>
                                                 {t('createGame.assetCountSheets', { count: EST_COVER_COUNT })}
                                             </span>
@@ -319,14 +383,24 @@ const GenerateFromIdeaModal: React.FC<GenerateFromIdeaModalProps> = ({
                                 onClick={handleClose}
                                 disabled={busy}
                             >
-                                {t('createGame.cancel')}
+                                <span className={styles.btnLabel}>
+                                    <span className={styles.btnIcon} aria-hidden="true">
+                                        <HiOutlineX />
+                                    </span>
+                                    <span>{t('createGame.cancel')}</span>
+                                </span>
                             </button>
                             <button
                                 type="submit"
                                 className={styles.submitButton}
                                 disabled={busy || !idea.trim() || idea.trim().length < 10}
                             >
-                                {isSubmitting ? t('createGame.generating') : submitLabel}
+                                <span className={styles.btnLabel}>
+                                    <span className={styles.btnIcon} aria-hidden="true">
+                                        <HiSparkles />
+                                    </span>
+                                    <span>{isSubmitting ? t('createGame.generating') : submitLabel}</span>
+                                </span>
                             </button>
                         </div>
                     </form>

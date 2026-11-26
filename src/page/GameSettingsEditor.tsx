@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { HiOutlineFlag, HiOutlinePlay } from 'react-icons/hi';
 import styles from './GameSettingsEditor.module.css';
 import DocumentsPanel from '../components/GameSettingEditor/DocumentUpload/DocumentsPanel';
 import CharactersPanel, { type CharactersPanelRef } from '../components/GameSettingEditor/CharactersPanel/CharactersPanel';
@@ -37,6 +38,7 @@ import {
     peekIdeaAssetGenStatus,
     setIdeaAssetGenStatus,
     markAssetGapBannerPending,
+    clearAssetGapBannerKind,
     clearIdeaFullWorkAssets,
     clearAssetGapBannerDismissed,
     ASSET_GAP_BANNER_EVENT,
@@ -302,6 +304,20 @@ const GameSettingsEditor = () => {
         && (assetBannerKind === 'generating' || assetCompleteness?.hasGaps),
     );
 
+    // 功能注释：生成成功已清 session 但横幅仍卡「生成中」时，自动收起或改成待补齐
+    useEffect(() => {
+        if (!fileId || mode === 'worldInteraction' || !isParsed) return;
+        if (assetBannerKind !== 'generating') return;
+        if (isIdeaFullWorkAssetsInflight(fileId)) return;
+        if (peekIdeaFullWorkAssets(fileId) || peekIdeaAssetProgress(fileId)) return;
+        if (assetCompleteness?.hasGaps) {
+            markAssetGapBannerPending(fileId, 'full');
+        } else {
+            clearAssetGapBannerKind(fileId);
+        }
+        setAssetBannerEpoch((n) => n + 1);
+    }, [fileId, mode, isParsed, assetBannerKind, assetCompleteness?.hasGaps]);
+
     // 功能注释：生成中定时刷新编辑器数据，让顶栏进度与侧栏真实场景图同步
     useEffect(() => {
         if (!fileId || mode === 'worldInteraction' || !isParsed) return;
@@ -315,9 +331,10 @@ const GameSettingsEditor = () => {
             }
         };
         void tick();
+        // 功能注释：生成中 3s 拉一次 complete，进度分子与侧栏立绘/场景同步更快
         const timer = window.setInterval(() => {
             if (!cancelled) void tick();
-        }, 8000);
+        }, 3000);
         return () => {
             cancelled = true;
             window.clearInterval(timer);
@@ -385,6 +402,8 @@ const GameSettingsEditor = () => {
                     );
                 } else {
                     setIdeaAssetGenStatus(fileId, 'done');
+                    // 功能注释：先摘掉「生成中」横幅再清进度，避免 session 已空仍显示 0%
+                    clearAssetGapBannerKind(fileId);
                     clearIdeaFullWorkAssets(fileId);
                     toast.success(t('createGame.fullWorkAssetsDone'));
                 }
@@ -846,7 +865,13 @@ const GameSettingsEditor = () => {
                             }}
                             disabled={!fileId || !gameData || isSubmitting || isLoadingData}
                         >
-                            {t('createGame.testExperience')}
+                            {/* 功能注释：文案前导播放图标，和「直接发布」形成可扫读的主次区分 */}
+                            <span className={styles.btnLabel}>
+                                <span className={styles.btnIcon} aria-hidden="true">
+                                    <HiOutlinePlay />
+                                </span>
+                                <span>{t('createGame.testExperience')}</span>
+                            </span>
                         </button>
                         <button
                             className={styles.primary}
@@ -864,7 +889,13 @@ const GameSettingsEditor = () => {
                             }}
                             disabled={!fileId || !gameData || isSubmitting || isLoadingData}
                         >
-                            {t('createGame.publishDirectly')}
+                            {/* 功能注释：发布旗帜图标与 CustomIF 上架 CTA 语义对齐 */}
+                            <span className={styles.btnLabel}>
+                                <span className={styles.btnIcon} aria-hidden="true">
+                                    <HiOutlineFlag />
+                                </span>
+                                <span>{t('createGame.publishDirectly')}</span>
+                            </span>
                         </button>
                     </div>
                     <div className={styles.topBarRail}>

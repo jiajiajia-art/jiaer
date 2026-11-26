@@ -18,6 +18,7 @@ import {
   patchIdeaAssetPhase,
   publishIdeaAssetProgress,
   peekIdeaAssetProgress,
+  resolveActiveBatchItemLabels,
   type IdeaAssetPhaseRow,
   type IdeaAssetPhaseState,
   type IdeaFullWorkAssetPhase,
@@ -122,9 +123,24 @@ export interface PollBatchImageJobResult {
 /**
  * 功能注释：轮询 visual 批量生图 job；进度只回写成功落盘张数，失败另计。
  */
+type BatchImageJobStatusPayload = {
+  status?: string;
+  completedCount?: number;
+  totalCount?: number;
+  failedCount?: number;
+  savedResults?: unknown;
+  items?: Array<{ stage?: string; name?: string; id?: string }>;
+  result?: {
+    results?: { effectiveSuccessful?: number };
+    scenes?: { effective?: number };
+    npcs?: { effective?: number };
+    player?: { effective?: number };
+  };
+};
+
 async function pollBatchImageJob(
   jobId: string,
-  onTick?: (counts: BatchImageJobProgressCounts) => void,
+  onTick?: (counts: BatchImageJobProgressCounts, raw: BatchImageJobStatusPayload) => void,
 ): Promise<PollBatchImageJobResult> {
   let lastCounts: BatchImageJobProgressCounts = {
     successCount: 0,
@@ -135,22 +151,9 @@ async function pollBatchImageJob(
 
   for (let attempt = 0; attempt < BATCH_IMAGE_JOB_MAX_POLL_ATTEMPTS; attempt += 1) {
     const res = await EditorApi.getGenerateAllImagesJobStatus(jobId);
-    const data = res.data as {
-      status?: string;
-      completedCount?: number;
-      totalCount?: number;
-      failedCount?: number;
-      savedResults?: unknown;
-      items?: Array<{ stage?: string }>;
-      result?: {
-        results?: { effectiveSuccessful?: number };
-        scenes?: { effective?: number };
-        npcs?: { effective?: number };
-        player?: { effective?: number };
-      };
-    };
+    const data = res.data as BatchImageJobStatusPayload;
     lastCounts = resolveBatchImageJobProgressCounts(data);
-    onTick?.(lastCounts);
+    onTick?.(lastCounts, data);
 
     // 功能注释：一句话完整作品路径禁止 board_settled 提前停轮询——
     // 否则最后一张刚落盘、job 仍 running 时前端退出，后端来不及 finalize，背景已出却不扣积分。
@@ -220,8 +223,20 @@ async function runBatchImagePhase(options: {
 
   onProgress?.({ phase, state: 'starting' });
   const keepCompleted = Number(row?.completed) || 0;
-  const keepTotal = Number(row?.total) || 0;
+  let keepTotal = Number(row?.total) || 0;
   const keepFailed = Number(row?.failed) || 0;
+  // 功能注释：job 尚未回 total 时先用编辑器应有张数占位，横幅立刻能显示 0/N 而非长期 0%
+  if (keepTotal <= 0) {
+    try {
+      const editorRes = await EditorApi.getEditorData(fileId);
+      const counts = editorAssetImageCountsFromEditorData(
+        editorRes.data as Parameters<typeof editorAssetImageCountsFromEditorData>[0],
+      );
+      keepTotal = phase === 'scenes' ? counts.scenesTotal : counts.portraitsTotal;
+    } catch {
+      /* ignore：启动后仍可由 job total 回填 */
+    }
+  }
   patchIdeaAssetPhase(fileId, phase, {
     state: 'active',
     completed: keepCompleted,
@@ -260,13 +275,15 @@ async function runBatchImagePhase(options: {
       }, assets);
     }
 
-    const poll = await pollBatchImageJob(jobId, (counts) => {
+    const poll = await pollBatchImageJob(jobId, (counts, raw) => {
+      const currentLabels = resolveActiveBatchItemLabels(raw?.items);
       patchIdeaAssetPhase(fileId, phase, {
         state: 'active',
         jobId,
         completed: counts.successCount,
         failed: counts.failedCount,
         total: counts.totalCount || bootstrapTotal,
+        currentLabel: currentLabels.join('、'),
       }, assets);
       onProgress?.({
         phase,
@@ -274,6 +291,7 @@ async function runBatchImagePhase(options: {
         completed: counts.successCount,
         failed: counts.failedCount,
         total: counts.totalCount || bootstrapTotal,
+        detail: currentLabels.join('、') || undefined,
       });
     });
     const reconciled = await reconcilePhaseWithEditorData(fileId, phase, {
@@ -365,43 +383,45 @@ async function runIdeaFullWorkAssetsInner(
   const base = peekIdeaAssetProgress(fileId) || createInitialIdeaAssetProgress(fileId, assets);
   publishIdeaAssetProgress({ ...base, flags: { ...assets }, phase: base.phase === 'idle' ? 'idle' : base.phase });
 
-  await runBatchImagePhase({
-    fileId,
-    assets,
-    phase: 'portraits',
-    enabled: assets.portraits,
-    startBody: {
-      generateNPCs: true,
-      generatePlayer: true,
-      generateScenes: false,
-      generateVariants: false,
-      removeBg: true,
-      pluginType: 'visual',
-    },
-    failLabel: '角色立绘',
-    onProgress,
-    result,
-    resultKey: 'portraitsOk',
-  });
-
-  await runBatchImagePhase({
-    fileId,
-    assets,
-    phase: 'scenes',
-    enabled: assets.scenes,
-    startBody: {
-      generateNPCs: false,
-      generatePlayer: false,
-      generateScenes: true,
-      generateVariants: false,
-      removeBg: false,
-      pluginType: 'visual',
-    },
-    failLabel: '场景背景',
-    onProgress,
-    result,
-    resultKey: 'scenesOk',
-  });
+  // 功能注释：立绘/场景分开两个批任务并行跑，缩短一键全量墙钟时间（封面仍依赖横版→竖版参考，保持串行）。
+  await Promise.all([
+    runBatchImagePhase({
+      fileId,
+      assets,
+      phase: 'portraits',
+      enabled: assets.portraits,
+      startBody: {
+        generateNPCs: true,
+        generatePlayer: true,
+        generateScenes: false,
+        generateVariants: false,
+        removeBg: true,
+        pluginType: 'visual',
+      },
+      failLabel: '角色立绘',
+      onProgress,
+      result,
+      resultKey: 'portraitsOk',
+    }),
+    runBatchImagePhase({
+      fileId,
+      assets,
+      phase: 'scenes',
+      enabled: assets.scenes,
+      startBody: {
+        generateNPCs: false,
+        generatePlayer: false,
+        generateScenes: true,
+        generateVariants: false,
+        removeBg: false,
+        pluginType: 'visual',
+      },
+      failLabel: '场景背景',
+      onProgress,
+      result,
+      resultKey: 'scenesOk',
+    }),
+  ]);
 
   if (assets.cover) {
     const coverRow = peekIdeaAssetProgress(fileId)?.cover;

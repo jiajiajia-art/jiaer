@@ -4,7 +4,14 @@ import { createPortal } from 'react-dom';
 import { IoChevronDown } from 'react-icons/io5';
 import styles from './DocumentsPanel.module.css';
 import { BsUpload, BsCheckCircle } from 'react-icons/bs';
-import { HiOutlineGlobeAlt, HiOutlineUserGroup, HiOutlineMap, HiOutlineCheckCircle } from 'react-icons/hi';
+import {
+    HiOutlineDocumentText,
+    HiOutlineGlobeAlt,
+    HiOutlineUserGroup,
+    HiOutlineMap,
+    HiOutlineCheckCircle,
+    HiSparkles,
+} from 'react-icons/hi';
 import toast from 'react-hot-toast';
 import { useUploadStore, type UploadJob } from '../../../store/uploadStore';
 import CreateEmptyGameModal from './CreateEmptyGameModal';
@@ -592,7 +599,13 @@ const DocumentsPanel: React.FC<DocumentsPanelProps> = ({
                                 onClick={() => openIdeaModal('text')}
                                 disabled={isParsing}
                             >
-                                {t('createGame.generateTextOnlyWithCost', { points: TXT_IDEA_GENERATE_COST })}
+                                {/* 功能注释：文档图标强调「只出文本」路径，与完整作品 CTA 区分 */}
+                                <span className={styles.btnLabel}>
+                                    <span className={styles.btnIcon} aria-hidden="true">
+                                        <HiOutlineDocumentText />
+                                    </span>
+                                    <span>{t('createGame.generateTextOnlyWithCost', { points: TXT_IDEA_GENERATE_COST })}</span>
+                                </span>
                             </button>
                             <button
                                 type="button"
@@ -600,7 +613,13 @@ const DocumentsPanel: React.FC<DocumentsPanelProps> = ({
                                 onClick={() => openIdeaModal('full')}
                                 disabled={isParsing}
                             >
-                                {t('createGame.generateFullWorkCta')}
+                                {/* 功能注释：火花图标对应一键完整作品的主 CTA */}
+                                <span className={styles.btnLabel}>
+                                    <span className={styles.btnIcon} aria-hidden="true">
+                                        <HiSparkles />
+                                    </span>
+                                    <span>{t('createGame.generateFullWorkCta')}</span>
+                                </span>
                             </button>
                         </div>
                     </div>

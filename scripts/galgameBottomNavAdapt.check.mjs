@@ -37,3 +37,21 @@ test('NormalModeDisplay_正文与下一页按钮须给底栏加安全区留位',
   assert.match(css, /\.nextButtonContainer\s*\{[\s\S]*?bottom:\s*calc\(var\(--play-nav-clearance/);
   assert.match(read('src/page/Galgame.module.css'), /--play-nav-clearance:\s*calc\([^;]*safe-area-inset-bottom/);
 });
+
+test('NormalModeDisplay_侧栏图标须上下排列并右移5px', () => {
+  const css = read('src/components/Galgame/NormalModeDisplay.module.css');
+  const message = css.match(/\.messageContainer\s*\{[^}]+\}/s)?.[0] || '';
+  const btns = css.match(/\.nextButtonContainer\s*\{[^}]+\}/s)?.[0] || '';
+  // 上下排列；图标右移 5px；右侧留空收窄，避免正文与图标间距过大
+  assert.match(message, /padding-right:\s*2\.15rem/);
+  assert.match(btns, /flex-direction:\s*column/);
+  assert.match(btns, /right:\s*calc\(\s*1\.125rem\s*-\s*5px\s*\)/);
+  assert.doesNotMatch(btns, /flex-direction:\s*row/);
+});
+
+test('Galgame_顶栏导出须右移10px', () => {
+  const css = read('src/page/Galgame.module.css');
+  const exportBtn = css.match(/\.topExportButton\s*\{[^}]+\}/s)?.[0] || '';
+  assert.match(exportBtn, /left:\s*10px/);
+  assert.match(exportBtn, /position:\s*relative/);
+});

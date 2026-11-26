@@ -2,9 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './AssetGapBanner.module.css';
 import {
+  createInitialIdeaAssetProgress,
   IDEA_ASSET_PROGRESS_EVENT,
-  mergeAssetProgressRowWithLiveCounts,
   peekIdeaAssetProgress,
+  promoteFirstPendingPhaseAsActive,
+  resolveBannerPhaseRow,
+  resolveDisplayIdeaAssetPercent,
+  synthesizeIdeaAssetProgressFromLive,
   type IdeaAssetPhaseState,
   type IdeaAssetProgressSnapshot,
 } from '../../lib/galgame/ideaFullWorkProgress';
@@ -33,10 +37,11 @@ type RailStep = {
   label: string;
   state: IdeaAssetPhaseState | 'done';
   meta?: string;
+  currentLabel?: string;
 };
 
 /**
- * 功能注释：创作流程页顶部素材提醒；生成中展示分阶段进度轨与百分比。
+ * 功能注释：创作流程页顶部素材提醒；生成中展示分阶段进度轨、进度条与当前生成项。
  */
 const AssetGapBanner: React.FC<AssetGapBannerProps> = ({
   kind,
@@ -76,6 +81,17 @@ const AssetGapBanner: React.FC<AssetGapBannerProps> = ({
   }, [fileId, kind]);
 
   const flags = progress?.flags || (fileId ? peekIdeaFullWorkAssets(fileId) : null);
+  // 功能注释：session 进度丢失时用勾选 / live 张数合成快照，禁止成功清快照后长期 0%
+  const progressForPercent = useMemo(() => {
+    if (progress) return progress;
+    if (!fileId) return null;
+    const fallbackFlags = peekIdeaFullWorkAssets(fileId);
+    if (fallbackFlags) return createInitialIdeaAssetProgress(fileId, fallbackFlags);
+    if (liveAssetCounts) {
+      return synthesizeIdeaAssetProgressFromLive(fileId, liveAssetCounts, fallbackFlags);
+    }
+    return null;
+  }, [progress, fileId, liveAssetCounts]);
 
   // 功能注释：缺口张数以编辑器真实列表为准（liveAssetCounts），避免父级 props 滞后显示旧预计值
   const resolvedMissingPortraits = liveAssetCounts
@@ -111,9 +127,25 @@ const AssetGapBanner: React.FC<AssetGapBannerProps> = ({
       return undefined;
     };
 
-    const portraitsRow = mergeAssetProgressRowWithLiveCounts('portraits', progress?.portraits, liveAssetCounts);
-    const scenesRow = mergeAssetProgressRowWithLiveCounts('scenes', progress?.scenes, liveAssetCounts);
-    const coverRow = mergeAssetProgressRowWithLiveCounts('cover', progress?.cover, liveAssetCounts);
+    // 功能注释：即使用户刷新丢了 session 进度，也用 flags + live 张数合成 0/N，避免空白轨
+    const portraitsRow = resolveBannerPhaseRow(
+      'portraits',
+      progress?.portraits,
+      liveAssetCounts,
+      !flags || Boolean(flags.portraits),
+    );
+    const scenesRow = resolveBannerPhaseRow(
+      'scenes',
+      progress?.scenes,
+      liveAssetCounts,
+      !flags || Boolean(flags.scenes),
+    );
+    const coverRow = resolveBannerPhaseRow(
+      'cover',
+      progress?.cover,
+      liveAssetCounts,
+      Boolean(flags?.cover),
+    );
 
     const list: RailStep[] = [
       {
@@ -126,28 +158,31 @@ const AssetGapBanner: React.FC<AssetGapBannerProps> = ({
       list.push({
         id: 'portraits',
         label: t('createGame.assetProgressStepPortraits'),
-        state: portraitsRow?.state || 'pending',
+        state: portraitsRow.state,
         meta: phaseMeta(portraitsRow),
+        currentLabel: portraitsRow.currentLabel,
       });
     }
     if (!flags || flags.scenes) {
       list.push({
         id: 'scenes',
         label: t('createGame.assetProgressStepScenes'),
-        state: scenesRow?.state || 'pending',
+        state: scenesRow.state,
         meta: phaseMeta(scenesRow),
+        currentLabel: scenesRow.currentLabel,
       });
     }
     if (flags?.cover) {
       list.push({
         id: 'cover',
         label: t('createGame.assetProgressStepCover'),
-        state: coverRow?.state || 'pending',
+        state: coverRow.state,
         meta: phaseMeta(coverRow),
+        currentLabel: coverRow.currentLabel,
       });
     }
-    return list;
-  }, [flags, progress, liveAssetCounts, t]);
+    return kind === 'generating' ? promoteFirstPendingPhaseAsActive(list) : list;
+  }, [flags, progress, liveAssetCounts, kind, t]);
 
   const message = kind === 'generating'
     ? t('createGame.assetGapBannerGenerating')
@@ -158,8 +193,21 @@ const AssetGapBanner: React.FC<AssetGapBannerProps> = ({
     ? t('createGame.assetGapBannerGeneratingTitle')
     : t('createGame.assetGapBannerTitle');
 
-  const percent = kind === 'generating' ? (progress?.percent ?? 0) : 0;
+  // 功能注释：百分比必须跟 live 张数走，禁止只读 session 里可能长期为 0 的 percent
+  const percent = kind === 'generating'
+    ? resolveDisplayIdeaAssetPercent(progressForPercent, liveAssetCounts)
+    : 0;
   const activeStep = steps.find((s) => s.state === 'active');
+  const nowDetail = activeStep?.currentLabel
+    ? t('createGame.assetProgressNowItems', {
+      step: activeStep.label,
+      items: activeStep.currentLabel,
+    })
+    : activeStep
+      ? `${t('createGame.assetProgressNow', { step: activeStep.label })}${
+        activeStep.meta ? ` · ${activeStep.meta}` : ''
+      }`
+      : '';
   // 功能注释：当前页已是立绘/场景/封面所在面板时，不渲染「去那里」按钮
   const gapActions = visibleAssetGapActions({
     activePanel,
@@ -188,8 +236,14 @@ const AssetGapBanner: React.FC<AssetGapBannerProps> = ({
 
         {kind === 'generating' && (
           <div className={styles.pipeline}>
-            <div className={styles.track}>
-              <div className={styles.trackFill} style={{ width: `${percent}%` }} />
+            <div
+              className={`${styles.track} ${percent <= 0 ? styles.trackIndeterminate : ''}`}
+              aria-hidden={false}
+            >
+              <div
+                className={styles.trackFill}
+                style={percent > 0 ? { width: `${percent}%` } : undefined}
+              />
             </div>
             <ol className={styles.steps}>
               {steps.map((step, index) => {
@@ -217,10 +271,9 @@ const AssetGapBanner: React.FC<AssetGapBannerProps> = ({
                 );
               })}
             </ol>
-            {activeStep && (
+            {nowDetail && (
               <p className={styles.nowLine}>
-                {t('createGame.assetProgressNow', { step: activeStep.label })}
-                {activeStep.meta ? ` · ${activeStep.meta}` : ''}
+                {nowDetail}
               </p>
             )}
           </div>

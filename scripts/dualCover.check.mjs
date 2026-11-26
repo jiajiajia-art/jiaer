@@ -37,6 +37,13 @@ test('CoverUpload_横竖同高配对64fr27fr', () => {
   assert.match(css, /\.coverUploadAreaLandscape\s*\{[\s\S]*?aspect-ratio:\s*16\s*\/\s*9/);
   assert.match(css, /\.coverUploadAreaPortrait\s*\{[\s\S]*?aspect-ratio:\s*3\s*\/\s*4/);
   assert.match(css, /\.coverUploadAreaPreview\s*\{[\s\S]*?padding:\s*0/);
+  // 功能注释：桌面封面槽等比例半宽，避免预览撑满主栏
+  assert.match(css, /\.coverSlots\s*\{[\s\S]*?width:\s*50%/);
+  assert.match(css, /\.coverSlots\s*\{[\s\S]*?max-width:\s*50%/);
+  assert.match(
+    css,
+    /@media \(max-width:\s*720px\)[\s\S]*?\.coverSlots\s*\{[\s\S]*?width:\s*100%/,
+  );
   assert.doesNotMatch(css, /\.coverUploadArea\s*\{[\s\S]*?min-height:\s*200px/);
   assert.doesNotMatch(css, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+136px/);
   assert.match(tsx, /coverUploadAreaLandscape/);
@@ -62,13 +69,19 @@ test('CoverUpload_手机企划笺按钮横排不竖叠', () => {
   assert.match(css, /\.coverBriefActions\s*\{[\s\S]*?border-top:/);
 });
 
-test('CoverUpload_AI生成按钮红底白字对齐更换按钮', () => {
+test('CoverUpload_AI生成按钮缩小半且左到右渐变动画', () => {
   const css = read('src/components/GameSettingEditor/WorldPanel/WorldPanel.module.css');
   // 功能注释：行首 .coverAiBtn，避开 .uploadCoverCompact .coverAiBtn
-  const ai = css.match(/(?:^|\n)\.coverAiBtn\s*\{[^}]*\}/)?.[0] || '';
-  // 颜色改走主题变量：主色底 + 主色上文字
-  assert.match(ai, /background:\s*var\(--color-primary\)/);
+  const ai = css.match(/(?:^|\n)\.coverAiBtn\s*\{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(ai, /color:\s*var\(--color-on-primary\)/);
+  assert.match(ai, /padding:\s*4px\s+7px/);
+  assert.match(ai, /font-size:\s*0\.7rem/);
+  assert.match(ai, /background-image:\s*linear-gradient\(\s*90deg/);
+  assert.match(ai, /var\(--color-primary-bold\)/);
+  assert.match(ai, /animation:\s*coverAiBtnGradientShift/);
+  assert.match(css, /@keyframes\s+coverAiBtnGradientShift\s*\{[\s\S]*?background-position:\s*0%[\s\S]*?background-position:\s*100%/);
+  // 功能注释：扫光禁止混白，否则会出现刺眼白条
+  assert.doesNotMatch(ai, /white|#fff|#ffffff/i);
   assert.doesNotMatch(ai, /rgba\(142,\s*33,\s*53,\s*0\.12\)/);
 });
 

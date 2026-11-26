@@ -76,3 +76,22 @@ test('AssetGapBanner_应按activePanel隐藏当前页跳转', () => {
   assert.match(tsx, /gapActions\.includes\('portraits'\)/);
   assert.match(editor, /activePanel=\{activePanel\}/);
 });
+
+test('AssetGapBanner_生成中百分比应走live张数而非session零值', () => {
+  const tsx = readFileSync(
+    join(root, 'src/components/GameSettingEditor/AssetGapBanner.tsx'),
+    'utf8',
+  );
+  const zh = readFileSync(join(root, 'src/i18n/locales/zh.json'), 'utf8');
+  assert.match(tsx, /resolveDisplayIdeaAssetPercent/);
+  assert.match(tsx, /progressForPercent/);
+  assert.match(tsx, /synthesizeIdeaAssetProgressFromLive/);
+  assert.match(tsx, /resolveBannerPhaseRow/);
+  assert.match(tsx, /promoteFirstPendingPhaseAsActive/);
+  assert.match(tsx, /trackIndeterminate/);
+  assert.match(tsx, /assetProgressNowItems/);
+  assert.doesNotMatch(tsx, /progress\?\.percent\s*\?\?\s*0/);
+  assert.match(zh, /可关闭页面，稍后再回来查看进度/);
+  assert.match(zh, /assetProgressNowItems/);
+  assert.doesNotMatch(zh, /请勿关闭页面/);
+});

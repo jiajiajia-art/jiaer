@@ -772,6 +772,55 @@ const Galgame = () => {
         return applyDisplayNameRewrites(String(text), displayNameMap, displayNameCollapseList);
     }, [controller.finalDisplayText, displayNameMap, displayNameCollapseList]);
 
+    // 功能注释：无对白/选项/加载时收起固定高度底栏，避免点下一步后大块断档空白
+    const collapsePlayPanel = useMemo(() => {
+        if (controller.isTextMode || controller.showGalgameHistory) return false;
+        const msg = normalModeMessage;
+        const waiting = controller.stepHandlers.isWaitingForData
+            || controller.stepHandlers.isCompressingContext;
+        const hasChoiceUi = Boolean(
+            msg
+            && msg.type === 'choice'
+            && !waiting
+            && !controller.stepHandlers.loading,
+        );
+        const hasDialogueUi = Boolean(
+            msg
+            && msg.type !== 'choice'
+            && (String(msg.message || '').trim() || waiting),
+        );
+        return !hasChoiceUi && !hasDialogueUi;
+    }, [
+        controller.isTextMode,
+        controller.showGalgameHistory,
+        controller.stepHandlers.isWaitingForData,
+        controller.stepHandlers.isCompressingContext,
+        controller.stepHandlers.loading,
+        normalModeMessage,
+    ]);
+
+    // 功能注释：选项步使用更高底栏，避免多行选项被固定矮高度裁切后看起来被「自定义输入」挡住
+    const expandChoicePlayPanel = useMemo(() => {
+        if (controller.isTextMode || controller.showGalgameHistory || collapsePlayPanel) return false;
+        const msg = normalModeMessage;
+        const waiting = controller.stepHandlers.isWaitingForData
+            || controller.stepHandlers.isCompressingContext;
+        return Boolean(
+            msg
+            && msg.type === 'choice'
+            && !waiting
+            && !controller.stepHandlers.loading,
+        );
+    }, [
+        collapsePlayPanel,
+        controller.isTextMode,
+        controller.showGalgameHistory,
+        controller.stepHandlers.isWaitingForData,
+        controller.stepHandlers.isCompressingContext,
+        controller.stepHandlers.loading,
+        normalModeMessage,
+    ]);
+
     const handleSessionPlayerProfileChange = useCallback((next: SessionPlayerProfile | null) => {
         setSessionPlayerProfile((prev) => {
             const merged = mergeIncomingSessionPlayerProfile(next, prev);
@@ -1879,7 +1928,7 @@ const Galgame = () => {
                             animation={characterAnimation}
                         />
                     )}
-                    <div className={`${styles.gameContentWrapper} ${controller.isTextMode ? styles.gameContentWrapperTextMode : ''}`}>
+                    <div className={`${styles.gameContentWrapper} ${controller.isTextMode ? styles.gameContentWrapperTextMode : ''} ${collapsePlayPanel ? styles.gameContentWrapperCollapsed : ''} ${expandChoicePlayPanel ? styles.gameContentWrapperChoice : ''}`}>
                         {!controller.showGalgameHistory && !controller.isTextMode && (
                             <>
                                 <NormalModeDisplay

@@ -270,11 +270,8 @@ export const useGalgameMessage = (
             return initialMessages[0];
         }
 
-        return {
-            id: 0,
-            type: 'narration' as const,
-            message: '',
-        };
+        // 功能注释：无步骤时不要回落空旁白占位，否则固定高度底栏会出现断档空白
+        return null;
     }, [gameStarted, currentStep, convertStepToMessage, initialMessages]);
 
     const plainTextForTyping = useMemo(() => {

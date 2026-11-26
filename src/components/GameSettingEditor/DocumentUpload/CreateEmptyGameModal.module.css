@@ -45,12 +45,54 @@
     font-size: 1.2rem;
     font-weight: 700;
     color: var(--color-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* 功能注释：标题/分区标签前导 icon，与创作页 CTA 的 btnIcon 尺寸约定一致 */
+.titleIcon,
+.labelIcon,
+.btnIcon,
+.chipIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 1em;
+    height: 1em;
+    font-size: 1.05em;
+    line-height: 1;
+    color: inherit;
+}
+
+.titleIcon {
+    font-size: 1.15em;
+    color: var(--color-primary-fg, var(--color-primary));
+}
+
+.titleIcon svg,
+.labelIcon svg,
+.btnIcon svg,
+.chipIcon svg {
+    width: 1em;
+    height: 1em;
+}
+
+.btnLabel,
+.chipLabel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
 }
 
 .closeButton {
     background: transparent;
     border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
-    font-size: 22px;
+    font-size: 18px;
     line-height: 1;
     color: var(--color-text-secondary);
     cursor: pointer;
@@ -62,6 +104,11 @@
     justify-content: center;
     border-radius: 999px;
     transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.closeButton svg {
+    width: 1em;
+    height: 1em;
 }
 
 .closeButton:hover:not(:disabled) {
@@ -84,7 +131,9 @@
 }
 
 .label {
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     margin-bottom: 8px;
     font-size: 0.875rem;
     font-weight: 600;
@@ -116,6 +165,9 @@
     font-weight: 600;
     cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .fieldAiBtn:hover:not(:disabled) {
@@ -214,6 +266,9 @@
     font-weight: 600;
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s, opacity 0.2s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .cancelButton {
@@ -261,6 +316,9 @@
     font-size: 0.875rem;
     font-weight: 600;
     color: color-mix(in srgb, var(--color-text) 75%, transparent);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .scopeOption {
@@ -328,6 +386,9 @@
     font-size: 0.95rem;
     font-weight: 600;
     color: var(--color-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .scopeDesc {
@@ -360,6 +421,9 @@
     font-size: 0.8rem;
     font-weight: 600;
     color: var(--color-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .assetPickRow {

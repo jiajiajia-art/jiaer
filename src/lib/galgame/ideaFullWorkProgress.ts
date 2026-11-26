@@ -19,6 +19,8 @@ export type IdeaAssetPhaseRow = {
   failed?: number;
   /** 已启动的 visual 批量 job，续跑只轮询此 id，禁止再 start */
   jobId?: string;
+  /** 当前正在生成的角色/场景名（可多张并行，逗号拼接） */
+  currentLabel?: string;
 };
 
 export interface IdeaAssetProgressSnapshot {
@@ -48,34 +50,41 @@ export function mergeAssetProgressRowWithLiveCounts(
   const inFlight = row.state === 'pending' || row.state === 'skipped' || row.state === 'active';
 
   if (phase === 'portraits' && live.portraitsTotal > 0) {
-    const completed = live.portraitsPresent;
+    // 功能注释：取 session 与编辑器较大值，避免 job 已成功但 complete 刷新滞后时分子回退
+    const completed = Math.max(Number(row.completed) || 0, live.portraitsPresent);
     const total = Math.max(row.total, live.portraitsTotal);
-    const failed = inFlight
+    const filled = total > 0 && completed >= total;
+    const failed = inFlight && !filled
       ? Math.max(0, Number(row.failed) || 0)
       : Math.max(0, total - completed);
-    const state: IdeaAssetPhaseState = inFlight
+    const state: IdeaAssetPhaseState = inFlight && !filled
       ? row.state
       : (failed > 0 ? 'failed' : 'done');
     return { ...row, completed, total, failed, state };
   }
 
   if (phase === 'scenes' && live.scenesTotal > 0) {
-    const completed = live.scenesPresent;
+    const completed = Math.max(Number(row.completed) || 0, live.scenesPresent);
     const total = Math.max(row.total, live.scenesTotal);
-    const failed = inFlight
+    const filled = total > 0 && completed >= total;
+    const failed = inFlight && !filled
       ? Math.max(0, Number(row.failed) || 0)
       : Math.max(0, total - completed);
-    const state: IdeaAssetPhaseState = inFlight
+    const state: IdeaAssetPhaseState = inFlight && !filled
       ? row.state
       : (failed > 0 ? 'failed' : 'done');
     return { ...row, completed, total, failed, state };
   }
 
   if (phase === 'cover') {
-    const completed = live.coverPresent ? 1 : 0;
+    const completed = Math.max(
+      Number(row.completed) || 0,
+      live.coverPresent ? 1 : 0,
+    );
     const total = Math.max(row.total, 1);
-    const failed = inFlight ? 0 : Math.max(0, total - completed);
-    const state: IdeaAssetPhaseState = inFlight
+    const filled = completed >= total;
+    const failed = inFlight && !filled ? 0 : Math.max(0, total - completed);
+    const state: IdeaAssetPhaseState = inFlight && !filled
       ? row.state
       : (failed > 0 ? 'failed' : 'done');
     return { ...row, completed, total, failed, state };
@@ -114,6 +123,7 @@ function safeRemove(key: string): void {
 
 /**
  * 功能注释：按勾选计算整体百分比（文本已完成后立绘/场景/封面均分权重）。
+ * pending 也按 completed/total 计入——横幅会用编辑器真实张数 merge，否则封面已出仍长期 0%。
  */
 export function computeIdeaAssetPercent(snapshot: Pick<
   IdeaAssetSnapshotLike,
@@ -137,12 +147,81 @@ export function computeIdeaAssetPercent(snapshot: Pick<
       sum += unit * w;
       continue;
     }
-    if (row.state === 'active' && row.total > 0) {
-      sum += unit * w * Math.min(1, row.completed / row.total);
+    if (row.total > 0) {
+      // pending / active：按已落盘张数推进（含 live merge 回填）
+      sum += unit * w * Math.min(1, Math.max(0, row.completed) / row.total);
+      continue;
+    }
+    // 功能注释：已启动但 job 尚未回 total 时给一点启动进度，避免横幅一直 0%
+    if (row.state === 'active') {
+      sum += unit * w * 0.05;
     }
   }
   if (snapshot.phase === 'done') return 100;
   return Math.max(0, Math.min(99, Math.round(sum)));
+}
+
+/**
+ * 功能注释：横幅展示用——先用编辑器真实张数校准各阶段，再算百分比，避免 session 快照滞后。
+ */
+/**
+ * 功能注释：进度 session 被清但仍卡在「生成中」时，用编辑器张数合成可算百分比的快照。
+ */
+export function synthesizeIdeaAssetProgressFromLive(
+  fileId: string,
+  live: EditorAssetImageCounts,
+  flags?: IdeaAssetFlags | null,
+): IdeaAssetProgressSnapshot {
+  const resolvedFlags: IdeaAssetFlags = flags || {
+    portraits: live.portraitsTotal > 0,
+    scenes: live.scenesTotal > 0,
+    cover: true,
+  };
+  const base = createInitialIdeaAssetProgress(fileId, resolvedFlags);
+  const portraits = mergeAssetProgressRowWithLiveCounts('portraits', base.portraits, live)
+    || base.portraits;
+  const scenes = mergeAssetProgressRowWithLiveCounts('scenes', base.scenes, live)
+    || base.scenes;
+  const cover = mergeAssetProgressRowWithLiveCounts('cover', base.cover, live)
+    || base.cover;
+  const allDone = (!resolvedFlags.portraits || portraits.state === 'done' || portraits.state === 'failed' || portraits.state === 'skipped')
+    && (!resolvedFlags.scenes || scenes.state === 'done' || scenes.state === 'failed' || scenes.state === 'skipped')
+    && (!resolvedFlags.cover || cover.state === 'done' || cover.state === 'failed' || cover.state === 'skipped');
+  const snap: IdeaAssetProgressSnapshot = {
+    ...base,
+    phase: allDone ? 'done' : base.phase,
+    portraits,
+    scenes,
+    cover,
+    percent: 0,
+    updatedAt: Date.now(),
+  };
+  snap.percent = computeIdeaAssetPercent(snap);
+  return snap;
+}
+
+export function resolveDisplayIdeaAssetPercent(
+  snapshot: IdeaAssetProgressSnapshot | null | undefined,
+  live: EditorAssetImageCounts | null | undefined,
+): number {
+  if (!snapshot) {
+    // 功能注释：无 session 时仍可用 live 算出进度，避免成功清快照后横幅卡 0%
+    if (!live) return 0;
+    return synthesizeIdeaAssetProgressFromLive('_live', live).percent;
+  }
+  const portraits = mergeAssetProgressRowWithLiveCounts('portraits', snapshot.portraits, live)
+    || snapshot.portraits;
+  const scenes = mergeAssetProgressRowWithLiveCounts('scenes', snapshot.scenes, live)
+    || snapshot.scenes;
+  const cover = mergeAssetProgressRowWithLiveCounts('cover', snapshot.cover, live)
+    || snapshot.cover;
+  return computeIdeaAssetPercent({
+    phase: snapshot.phase,
+    flags: snapshot.flags,
+    portraits,
+    scenes,
+    cover,
+  });
 }
 
 type IdeaAssetSnapshotLike = IdeaAssetProgressSnapshot;
@@ -198,10 +277,62 @@ export function clearIdeaAssetProgress(fileId: string): void {
 /**
  * 功能注释：把当前阶段推进为 active，并写入可选 total。
  */
+/**
+ * 功能注释：从批量 job items 抽出进行中的名字，供横幅展示「正在生成谁」。
+ */
+export function resolveActiveBatchItemLabels(
+  items: Array<{ stage?: string; name?: string; id?: string } | null | undefined> | null | undefined,
+): string[] {
+  const IN_FLIGHT = new Set(['generate_start', 'generate_done', 'rembg_start', 'rembg_done']);
+  const labels: string[] = [];
+  for (const row of Array.isArray(items) ? items : []) {
+    const stage = String(row?.stage || '');
+    if (!IN_FLIGHT.has(stage)) continue;
+    const label = String(row?.name || row?.id || '').trim();
+    if (label && !labels.includes(label)) labels.push(label);
+  }
+  return labels;
+}
+
+/**
+ * 功能注释：生成中若进度快照丢失，用勾选 + 编辑器张数合成可展示行，避免一直空白 0%。
+ */
+export function resolveBannerPhaseRow(
+  phase: IdeaFullWorkAssetPhase,
+  row: IdeaAssetPhaseRow | undefined,
+  live: EditorAssetImageCounts | null | undefined,
+  enabled: boolean,
+): IdeaAssetPhaseRow {
+  if (!enabled) {
+    return row ? { ...row, state: 'skipped' } : { state: 'skipped', completed: 0, total: 0 };
+  }
+  const base: IdeaAssetPhaseRow = row || { state: 'pending', completed: 0, total: 0 };
+  return mergeAssetProgressRowWithLiveCounts(phase, base, live) || base;
+}
+
+/**
+ * 功能注释：生成中若没有任何 active 步，把第一个 pending 提成 active，进度轨立刻可读。
+ */
+export function promoteFirstPendingPhaseAsActive<T extends { state: string }>(
+  steps: T[],
+): T[] {
+  if (steps.some((s) => s.state === 'active')) return steps;
+  const idx = steps.findIndex((s) => s.state === 'pending');
+  if (idx < 0) return steps;
+  return steps.map((s, i) => (i === idx ? { ...s, state: 'active' } : s));
+}
+
 export function patchIdeaAssetPhase(
   fileId: string,
   phase: IdeaFullWorkAssetPhase,
-  patch: Partial<{ state: IdeaAssetPhaseState; completed: number; total: number; failed: number; jobId: string }>,
+  patch: Partial<{
+    state: IdeaAssetPhaseState;
+    completed: number;
+    total: number;
+    failed: number;
+    jobId: string;
+    currentLabel: string;
+  }>,
   flags?: IdeaAssetFlags,
 ): IdeaAssetProgressSnapshot | null {
   const prev = peekIdeaAssetProgress(fileId)

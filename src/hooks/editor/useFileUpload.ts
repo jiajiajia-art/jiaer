@@ -17,6 +17,7 @@ import {
 } from '../../lib/galgame/ideaFullWorkEstimate';
 import {
     clearAssetGapBannerDismissed,
+    clearAssetGapBannerKind,
     markAssetGapBannerPending,
     rememberIdeaFullWorkAssets,
     peekIdeaFullWorkAssets,
@@ -339,6 +340,8 @@ export const useFileUpload = ({ mode, onUploadComplete }: UseFileUploadOptions):
                                     );
                                 } else {
                                     setIdeaAssetGenStatus(completedData.fileId, 'done');
+                                    // 功能注释：先摘掉「生成中」横幅再清进度，避免 session 已空仍显示 0%
+                                    clearAssetGapBannerKind(completedData.fileId);
                                     clearIdeaFullWorkAssets(jobId);
                                     clearIdeaFullWorkAssets(completedData.fileId);
                                     toast.success(t('createGame.fullWorkAssetsDone'));

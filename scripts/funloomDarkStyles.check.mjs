@@ -571,8 +571,12 @@ test('AssetGapBanner_生成进度应走墨黑竖脊而非糖纸色块', () => {
   assert.doesNotMatch(css, /\.banner\s*\{[\s\S]*?margin:\s*0 0 16px/);
   assert.match(css, /\.steps\s*\{[\s\S]*?flex-direction:\s*column/);
   assert.match(css, /\.stepActive\s*\{[\s\S]*?inset 3px 0 0 var\(--gap-accent\)/);
+  assert.match(css, /\.track\s*\{[\s\S]*?height:\s*8px/);
+  assert.match(css, /\.trackIndeterminate/);
   assert.doesNotMatch(css, /#2ea05a|#1a1a1a|rgba\(255,\s*247,\s*248/);
   assert.doesNotMatch(css, /grid-template-columns:\s*1fr 1fr/);
   assert.match(tsx, /styles\.stepCopy/);
   assert.match(tsx, /createGame\.assetProgressStepPortraits/);
+  assert.match(tsx, /promoteFirstPendingPhaseAsActive/);
+  assert.match(tsx, /assetProgressNowItems/);
 });

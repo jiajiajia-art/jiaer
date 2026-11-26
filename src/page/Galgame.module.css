@@ -370,9 +370,11 @@
     white-space: nowrap;
 }
 
-/* 右上角导出：与左侧 BGM 菱形对仗，朱印色便于一眼找到 */
+/* 右上角导出：与左侧 BGM 菱形对仗，朱印色便于一眼找到；整体右移 10px 靠近菜单 */
 .topExportButton {
     flex-shrink: 0;
+    position: relative;
+    left: 10px;
     width: 2.625rem;
     height: 2.625rem;
     margin-left: 0;
@@ -1259,6 +1261,24 @@
     flex-direction: column;
     justify-content: flex-end;
     overflow: hidden;
+}
+
+/* 功能注释：无对白/选项时收起底栏渐变，避免点下一步出现大块断档空白 */
+.gameContentWrapperCollapsed {
+    height: 0;
+    min-height: 0;
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    background: transparent;
+    overflow: hidden;
+}
+
+/* 功能注释：选项步抬高底栏，让 3～4 条多行选项 + 自定义输入尽量完整露出，避免末条被裁成「展示不全」 */
+.gameContentWrapperChoice {
+    height: auto;
+    min-height: calc(min(42dvh, 18.5rem) + var(--play-nav-clearance));
+    max-height: calc(min(62dvh, 30rem) + var(--play-nav-clearance));
 }
 
 .pageRoot[data-play-skin='paper'] .gameContentWrapper {

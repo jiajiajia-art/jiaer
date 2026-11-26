@@ -154,3 +154,62 @@ test('Galgame_底栏取消设置右侧空挡', () => {
     /\.buttonContainer\s*\{[^}]*padding-right:\s*6\.25rem/s,
   );
 });
+
+test('NormalModeDisplay_自定义输入须玻璃胶囊加圆形发送钮', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const css = readFileSync(join(dir, '../src/components/Galgame/NormalModeDisplay.module.css'), 'utf8');
+  const src = readFileSync(join(dir, '../src/components/Galgame/NormalModeDisplay.tsx'), 'utf8');
+  const bar = css.match(/\.customInput\s*\{[^}]+\}/s)?.[0] || '';
+  const input = css.match(/\.customInput input\s*\{[^}]+\}/s)?.[0] || '';
+  const btn = css.match(/\.customInputButton\s*\{[^}]+\}/s)?.[0] || '';
+  assert.match(bar, /border-radius:\s*999px/);
+  assert.match(bar, /backdrop-filter:\s*blur/);
+  assert.match(bar, /color-scheme:\s*dark/);
+  assert.match(bar, /--color-shadow/);
+  // 输入框须暗底，禁止依赖 transparent 被 UA 刷成白底
+  assert.match(input, /appearance:\s*none/);
+  assert.match(input, /background-color:\s*color-mix\(in srgb,\s*var\(--color-shadow\)/);
+  assert.match(input, /color-scheme:\s*dark/);
+  assert.doesNotMatch(input, /background(?:-color)?:\s*#fff\b|background(?:-color)?:\s*white\b/i);
+  assert.match(btn, /border-radius:\s*999px/);
+  assert.match(btn, /width:\s*2\.35rem/);
+  assert.match(btn, /height:\s*2\.35rem/);
+  // 禁止回退成直角灰块「发送」文字钮
+  assert.doesNotMatch(css, /\.customInput\s+button\s*\{[^}]*border-radius:\s*0\.25rem/s);
+  assert.match(src, /IoSend/);
+  assert.match(src, /aria-label=\{t\('createGame\.send'\)\}/);
+  assert.doesNotMatch(src, /customInputButton[\s\S]{0,120}<span>\{t\('createGame\.send'\)\}<\/span>/);
+});
+
+test('NormalModeDisplay_自定义输入不得sticky盖住选项文案', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const css = readFileSync(join(dir, '../src/components/Galgame/NormalModeDisplay.module.css'), 'utf8');
+  const src = readFileSync(join(dir, '../src/components/Galgame/NormalModeDisplay.tsx'), 'utf8');
+  const trigger = css.match(/\.customInputText\s*\{[^}]+\}/s)?.[0] || '';
+  const bar = css.match(/\.customInput\s*\{[^}]+\}/s)?.[0] || '';
+  const scroll = css.match(/\.choiceOptionsScroll\s*\{[^}]+\}/s)?.[0] || '';
+  const container = css.match(/\.choiceContainer\s*\{[^}]+\}/s)?.[0] || '';
+  const option = css.match(/\.choiceOption\s*\{[^}]+\}/s)?.[0] || '';
+  // 选项列表内滚；入口/输入条固定在列表外，禁止 sticky 叠层
+  assert.match(src, /choiceOptionsScroll/);
+  assert.match(scroll, /overflow-y:\s*auto/);
+  assert.match(container, /overflow:\s*hidden/);
+  assert.doesNotMatch(trigger, /position:\s*sticky/);
+  assert.doesNotMatch(bar, /position:\s*sticky/);
+  // 多行选项须完整换行展示，禁止 overflow:hidden 裁成半截
+  assert.match(option, /overflow:\s*visible/);
+  assert.match(option, /white-space:\s*normal/);
+  assert.doesNotMatch(option, /overflow:\s*hidden/);
+  assert.doesNotMatch(option, /-webkit-line-clamp/);
+});
+
+test('Galgame_选项步须抬高底栏完整展示选项', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const pageCss = readFileSync(join(dir, '../src/page/Galgame.module.css'), 'utf8');
+  const pageSrc = readFileSync(join(dir, '../src/page/Galgame.tsx'), 'utf8');
+  const choiceWrap = pageCss.match(/\.gameContentWrapperChoice\s*\{[^}]+\}/s)?.[0] || '';
+  assert.match(pageSrc, /expandChoicePlayPanel/);
+  assert.match(pageSrc, /gameContentWrapperChoice/);
+  assert.match(choiceWrap, /height:\s*auto/);
+  assert.match(choiceWrap, /max-height:\s*calc\(\s*min\(\s*62dvh/);
+});
