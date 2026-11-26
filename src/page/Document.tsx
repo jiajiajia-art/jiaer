@@ -7,6 +7,7 @@ import { MdCheck, MdContentCopy } from 'react-icons/md';
 import { LuClock3 } from 'react-icons/lu';
 import documentApi from '../api/document/documentApi';
 import type { DocumentItem, DocumentScene, GuideGroup } from '../api/document/document.type';
+import { isExternalDocumentLink, resolveDocumentLink } from '../utils/documentLink';
 import styles from './Document.module.css';
 import PDFTemplateModal from '../components/GameSettingEditor/PDFTemplateModal';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -168,7 +169,7 @@ const buildDocumentHtml = (markdownText: string): { html: string; headings: Head
 
     doc.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((anchorElement) => {
         const hrefValue = anchorElement.getAttribute('href') || '';
-        if (hrefValue.startsWith('#')) return;
+        if (hrefValue.startsWith('#') || isExternalDocumentLink(hrefValue)) return;
 
         anchorElement.dataset.href = hrefValue;
         anchorElement.removeAttribute('href');
@@ -555,13 +556,12 @@ const Document: React.FC = () => {
 
             event.preventDefault();
 
-            // 提取 slug：支持 "/document?slug=xxx" 或纯 "xxx" 两种格式
-            let slug = href;
-            if (href.includes('/document?slug=')) {
-                slug = href.split('/document?slug=')[1] || href;
-            }
+            const resolved = resolveDocumentLink(href, docState.list, scene);
+            if (resolved.type !== 'document') return;
 
-            navigate(`/document?slug=${encodeURIComponent(slug)}`);
+            const nextScene = encodeURIComponent(resolved.scene);
+            const nextSlug = encodeURIComponent(resolved.slug);
+            navigate(`/document?scene=${nextScene}&slug=${nextSlug}${resolved.hash}`);
         };
 
         document.addEventListener('click', handleImageClick);
@@ -570,7 +570,24 @@ const Document: React.FC = () => {
             document.removeEventListener('click', handleImageClick);
             document.removeEventListener('click', handleInternalLinkClick);
         };
-    }, [openImagePreview, navigate]);
+    }, [docState.list, navigate, openImagePreview, scene]);
+
+    useEffect(() => {
+        const hash = window.location.hash.slice(1);
+        if (!hash || !docState.markdown) return;
+
+        const timer = window.setTimeout(() => {
+            let headingId = hash;
+            try {
+                headingId = decodeURIComponent(hash);
+            } catch {
+                // Keep the raw hash when a malformed escape is supplied.
+            }
+            document.getElementById(headingId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 0);
+
+        return () => window.clearTimeout(timer);
+    }, [docState.markdown, urlSlug]);
 
     useEffect(() => {
         const buttons = document.querySelectorAll<HTMLButtonElement>('.copy-code-button');
