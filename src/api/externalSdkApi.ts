@@ -79,6 +79,7 @@ export interface ExternalDeveloperItemDefinition {
   itemId: string;
   name: string;
   exchangePrice: number;
+  quantity: number;
   enabled: boolean;
 }
 

@@ -58,7 +58,7 @@ export default function ExternalAppConfigEditor({
 }: ExternalAppConfigEditorProps) {
   const initialCapabilities = defaultCapabilities(app);
   const initialAiScenes = app.aiScenes ?? [];
-  const initialItems = app.items ?? [];
+  const initialItems = (app.items ?? []).map((item) => ({ ...item, quantity: item.quantity ?? 1 }));
   const [capabilities, setCapabilities] = useState<string[]>(initialCapabilities);
   const [aiScenes, setAiScenes] = useState<EditableAiScene[]>(() => initialAiScenes.map((scene) => ({
     ...scene,
@@ -118,6 +118,7 @@ export default function ExternalAppConfigEditor({
       itemId: `item_${index}`,
       name: `游戏道具 ${index}`,
       exchangePrice: 0,
+      quantity: 1,
       enabled: true,
     }]);
   };
@@ -253,7 +254,7 @@ export default function ExternalAppConfigEditor({
         <div className={styles.configHeader}>
           <div>
             <strong>游戏道具规则</strong>
-            <p>平台只保存当前游戏的兑换规则；道具数量、发放和消耗仍由外部游戏自己的后端负责。</p>
+            <p>平台保存道具的价格和每次兑换数量；游戏通过 itemId 请求，平台按当前配置扣费并返回实际发放数量。</p>
           </div>
           <button type="button" className={styles.miniButton} onClick={addItem}>添加道具</button>
         </div>
@@ -261,6 +262,10 @@ export default function ExternalAppConfigEditor({
           <div key={index} className={styles.configRow}>
             <div className={styles.configRowHeader}>
               <strong>道具 {index + 1}</strong>
+              <label className={styles.capabilityOption}>
+                <input type="checkbox" checked={item.enabled} onChange={(event) => setItems((prev) => prev.map((entry, itemIndex) => itemIndex === index ? { ...entry, enabled: event.target.checked } : entry))} />
+                <span>启用</span>
+              </label>
               <button type="button" className={styles.removeButton} onClick={() => setItems((prev) => prev.filter((_, itemIndex) => itemIndex !== index))}>移除</button>
             </div>
             <div className={styles.configFieldGrid}>
@@ -275,6 +280,10 @@ export default function ExternalAppConfigEditor({
               <label className={styles.field}>
                 <span>兑换价 KK币</span>
                 <input type="number" min="0" value={item.exchangePrice} onChange={(event) => setItems((prev) => prev.map((entry, itemIndex) => itemIndex === index ? { ...entry, exchangePrice: Math.max(0, Number(event.target.value) || 0) } : entry))} />
+              </label>
+              <label className={styles.field}>
+                <span>每次兑换数量</span>
+                <input type="number" min="1" value={item.quantity} onChange={(event) => setItems((prev) => prev.map((entry, itemIndex) => itemIndex === index ? { ...entry, quantity: Math.max(1, Number(event.target.value) || 1) } : entry))} />
               </label>
             </div>
           </div>
