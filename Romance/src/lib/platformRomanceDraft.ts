@@ -334,16 +334,34 @@ export async function fetchRomancePlatformDraftContent(
 }
 
 /**
- * 功能注释：把 mod+draft 写入平台存档；书架才能按同一 fileId 接着编辑。
+ * 功能注释：PATCH 只接受可入库的封面路径；data: 大图由 PUT /content 落 OSS，禁止塞进标题接口拖垮保存。
  */
-export async function putRomancePlatformDraftContent(
+export function platformCoverUrlForMetaPatch(coverUrl: string | null | undefined): string | null | undefined {
+  if (coverUrl === undefined) return undefined;
+  if (coverUrl == null) return null;
+  const raw = String(coverUrl).trim();
+  if (!raw) return null;
+  if (/^data:/i.test(raw)) return undefined;
+  return raw;
+}
+
+export type RomanceDraftPutResult = { ok: true } | { ok: false; message: string };
+
+/**
+ * 功能注释：把 mod+draft 写入平台存档；书架才能按同一 fileId 接着编辑。
+ * 返回结构化结果，方便发布弹窗展示真实失败原因（不再一律「检查网络」）。
+ */
+export async function putRomancePlatformDraftContentDetailed(
   fileId: string,
   content: RomancePlatformDraftContent,
-): Promise<boolean> {
+): Promise<RomanceDraftPutResult> {
   const id = String(fileId || "").trim();
-  if (!id || !isUsableRomancePlatformDraftContent(content)) return false;
+  if (!id) return { ok: false, message: "缺少平台草稿 ID" };
+  if (!isUsableRomancePlatformDraftContent(content)) {
+    return { ok: false, message: "作品正文不完整（缺少模组或世界设定草稿），请返回生成页或刷新后重试" };
+  }
   const token = readFunloomAuthToken();
-  if (!token) return false;
+  if (!token) return { ok: false, message: "登录已失效，请重新登录后再发布" };
   try {
     const res = await fetch(romanceDraftContentUrl(id), {
       method: "PUT",
@@ -354,12 +372,33 @@ export async function putRomancePlatformDraftContent(
       },
       body: JSON.stringify(content),
     });
-    if (!res.ok) return false;
-    const json = await res.json().catch(() => null) as { success?: boolean } | null;
-    return json?.success === true;
+    const json = await res.json().catch(() => null) as { success?: boolean; message?: string; code?: string } | null;
+    if (!res.ok || json?.success !== true) {
+      const msg = String(json?.message || "").trim();
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, message: msg || "没有权限保存这份草稿，请重新登录" };
+      }
+      if (res.status === 413) {
+        return { ok: false, message: "作品内容过大，无法保存到平台；请去掉过大的本地封面图后重试" };
+      }
+      if (res.status === 503 || json?.code === "draft_content_unavailable") {
+        return { ok: false, message: msg || "存档服务暂不可用，请稍后重试" };
+      }
+      return { ok: false, message: msg || `保存正文失败（${res.status}）` };
+    }
+    return { ok: true };
   } catch {
-    return false;
+    return { ok: false, message: "保存到平台失败，请检查网络后重试" };
   }
+}
+
+/** 功能注释：兼容旧调用；详细原因见 putRomancePlatformDraftContentDetailed */
+export async function putRomancePlatformDraftContent(
+  fileId: string,
+  content: RomancePlatformDraftContent,
+): Promise<boolean> {
+  const r = await putRomancePlatformDraftContentDetailed(fileId, content);
+  return r.ok;
 }
 
 type SyncDeps = {
@@ -453,31 +492,68 @@ export async function commitRomancePlatformDraft(
 }
 
 /**
- * 功能注释：点保存 / 生成完成时同步标题 + 正文；正文失败仍尽量更新标题/封面。
+ * 功能注释：点保存 / 生成完成时同步标题 + 正文。
+ * - draft 缺失时用 s1 兜底，避免发布被「缺草稿」静默拦下
+ * - data: 封面不走标题 PATCH（避免数 MB base64 拖垮请求）；由 PUT /content 落 OSS
+ * - 正文成功即可视为已落平台（服务端 PUT 也会刷标题/封面）
  */
 export async function commitRomancePlatformDraftWithContent(
   fileId: string,
   input: {
     title: string;
     mod: Mod;
-    draft: WorldGenDraft;
-    s1?: WorldGenStep1 | WorldGenDraft;
+    draft: WorldGenDraft | null | undefined;
+    s1?: WorldGenStep1 | WorldGenDraft | null;
   },
   deps: SyncDeps = defaultDeps,
 ): Promise<boolean> {
+  const r = await commitRomancePlatformDraftWithContentResult(fileId, input, deps);
+  return r.ok;
+}
+
+/** 功能注释：同上，带失败文案供发布弹窗展示 */
+export async function commitRomancePlatformDraftWithContentResult(
+  fileId: string,
+  input: {
+    title: string;
+    mod: Mod;
+    draft: WorldGenDraft | null | undefined;
+    s1?: WorldGenStep1 | WorldGenDraft | null;
+  },
+  deps: SyncDeps = defaultDeps,
+): Promise<RomanceDraftPutResult> {
   const id = String(fileId || "").trim();
-  if (!id) return false;
+  if (!id) return { ok: false, message: "缺少平台草稿 ID" };
+  const draft =
+    input.draft && typeof input.draft === "object"
+      ? input.draft
+      : input.s1 && typeof input.s1 === "object"
+        ? (input.s1 as WorldGenDraft)
+        : null;
+  if (!draft) {
+    return { ok: false, message: "缺少世界设定草稿，请返回生成页或刷新后重试" };
+  }
   const content = buildRomancePlatformDraftContent({
     mod: input.mod,
-    draft: input.draft,
-    s1: input.s1,
+    draft,
+    s1: input.s1 ?? draft,
   });
   const coverUrl = resolveRomanceDraftCoverUrl(input.mod);
-  const [titleOk, contentOk] = await Promise.all([
-    commitRomancePlatformDraft(id, { title: input.title, coverUrl: coverUrl || null }, deps),
-    putRomancePlatformDraftContent(id, content),
+  const coverForPatch = platformCoverUrlForMetaPatch(coverUrl);
+  const [titleOk, contentResult] = await Promise.all([
+    commitRomancePlatformDraft(
+      id,
+      coverForPatch === undefined
+        ? { title: input.title }
+        : { title: input.title, coverUrl: coverForPatch },
+      deps,
+    ),
+    putRomancePlatformDraftContentDetailed(id, content),
   ]);
-  return titleOk && contentOk;
+  if (contentResult.ok) return { ok: true };
+  // 功能注释：正文失败时，若仅标题同步成功也不算发布就绪
+  if (titleOk && !contentResult.ok) return contentResult;
+  return contentResult;
 }
 
 /** 功能注释：单测 / 卸载时清掉定时器与队列，避免泄漏。 */

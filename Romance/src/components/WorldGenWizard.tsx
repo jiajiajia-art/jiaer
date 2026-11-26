@@ -70,6 +70,7 @@ import toast from "react-hot-toast";
 import {
   buildRomancePlatformDraftContent,
   commitRomancePlatformDraftWithContent,
+  commitRomancePlatformDraftWithContentResult,
   ensureRomancePlatformDraftId,
   publishRomancePlatformDraft,
   loadRomancePlatformDraftContent,
@@ -1134,8 +1135,14 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
                 if (!fileId) return { ok: false, message: "无法关联平台草稿，请先登录或从创作者中心重新进入" };
                 const current = modRef.current ?? mod;
                 // 功能注释：先确认最新正文已落平台，审核才看得到这一版；再同步双封面/题材后提审
-                const synced = await commitRomancePlatformDraftWithContent(fileId, { title: current.name, mod: current, draft: draftRef.current ?? draft, s1 });
-                if (!synced) return { ok: false, message: "保存到平台失败，请检查网络后重试" };
+                // 功能注释：用带原因的同步结果，避免 data: 封面 / 缺 draft 时只报「检查网络」
+                const synced = await commitRomancePlatformDraftWithContentResult(fileId, {
+                  title: current.name,
+                  mod: current,
+                  draft: draftRef.current ?? draft,
+                  s1,
+                });
+                if (!synced.ok) return { ok: false, message: synced.message };
                 // 功能注释：带上本地 mod，发布前再校验封面/题材并同步到平台
                 return publishRomancePlatformDraft(fileId, input, { mod: current, title: current.name });
               }}

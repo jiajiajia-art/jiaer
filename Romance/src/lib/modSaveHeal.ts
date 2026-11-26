@@ -8,7 +8,10 @@ import { ensureWorldGenStartMoney, healCustomAttrsUnnamed } from "./worldGenCrea
 import { normalizeRuleBranches } from "./gameRuleShape.ts";
 import { asTrimmedString } from "./asTrimmedString.ts";
 import { ENGINE_STAT_KEYS, isDirtyAttrRef, resolveAttrRef } from "../game/attrRef.ts";
-import { ensureRoomSceneDescs, unwrapRoomRow } from "./sanitizeModStrings.ts";
+import { ensureRoomSceneDescs, healRoomExits, unwrapRoomRow } from "./sanitizeModStrings.ts";
+
+/** @deprecated 使用 sanitizeModStrings.healRoomExits；保留别名以免旧单测/调用方断裂 */
+export const healRoomExitsBeforeSave = healRoomExits;
 
 /** 与 validateMod 对齐：这些数组条目必须有非空 id */
 const NEED_ID_KEYS = [
@@ -296,6 +299,7 @@ export function healRoomsBeforeSave(content: ModContent): string[] {
   ensureRoomSceneDescs(rooms);
   if (unwrapped) notes.push(`已校正 ${unwrapped} 处地点结构`);
   if (filled) notes.push(`已为 ${filled} 处地点补全场景描述`);
+  notes.push(...healRoomExits(content));
   return notes;
 }
 

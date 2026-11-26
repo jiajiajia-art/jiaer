@@ -115,6 +115,71 @@ test("platformRomanceDraft_正文可用性与组装", () => {
   assert.ok(mod.isUsableRomancePlatformDraftContent(built));
 });
 
+test("platformCoverUrlForMetaPatch_data封面不进标题PATCH", () => {
+  assert.equal(mod.platformCoverUrlForMetaPatch(undefined), undefined);
+  assert.equal(mod.platformCoverUrlForMetaPatch(null), null);
+  assert.equal(mod.platformCoverUrlForMetaPatch(""), null);
+  assert.equal(mod.platformCoverUrlForMetaPatch("data:image/png;base64,AAAA"), undefined);
+  assert.equal(mod.platformCoverUrlForMetaPatch("/public/romance/x/cover.webp"), "/public/romance/x/cover.webp");
+});
+
+test("commitRomancePlatformDraftWithContent_正文成功即可且跳过data封面PATCH", async () => {
+  mod.resetRomancePlatformDraftSyncForTests();
+  const calls = [];
+  const deps = {
+    update: async (fileId, title, coverUrl) => {
+      calls.push({ fileId, title, coverUrl });
+      return true;
+    },
+  };
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ success: true, data: { fileId: "d1" } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  try {
+    // 功能注释：无 token 时 put 会失败；这里临时塞 auth-storage
+    globalThis.localStorage = {
+      getItem: (k) => (k === "auth-storage" ? JSON.stringify({ state: { user: { token: "t" } } }) : null),
+      setItem() {},
+      removeItem() {},
+    };
+    const ok = await mod.commitRomancePlatformDraftWithContent(
+      "d1",
+      {
+        title: "合雅居",
+        mod: {
+          id: "w1",
+          name: "合雅居",
+          version: "0.1.0",
+          kind: "world",
+          cover: "data:image/png;base64,iVBOR",
+          content: {},
+        },
+        draft: null,
+        s1: {
+          title: "合雅居",
+          setting: "雨夜",
+          forbidGen: "",
+          aiPolish: true,
+          engineId: "balanced",
+          contentIds: ["world"],
+          editorStepIds: ["world"],
+        },
+      },
+      deps,
+    );
+    assert.equal(ok, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].title, "合雅居");
+    assert.equal(calls[0].coverUrl, undefined);
+  } finally {
+    globalThis.fetch = origFetch;
+    mod.resetRomancePlatformDraftSyncForTests();
+  }
+});
+
 test("platformRomanceDraft_防抖只更新不create", async () => {
   mod.resetRomancePlatformDraftSyncForTests();
   const calls = [];
@@ -149,6 +214,7 @@ test("WorldGenWizard_保存走平台正文且空壳续写_已删才打不开", (
   // 功能注释：顶栏发布始终挂 onPublish；缺 draftId 时用 ensure 兜底，禁止向导里直接写 createRomance
   assert.match(wiz, /onPublish=\{async/);
   assert.match(wiz, /ensureRomancePlatformDraftId/);
+  assert.match(wiz, /commitRomancePlatformDraftWithContentResult/);
   assert.doesNotMatch(wiz, /createRomance/);
   assert.doesNotMatch(wiz, /wantResume \|\| !localOk/);
 });

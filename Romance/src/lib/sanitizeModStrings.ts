@@ -317,6 +317,54 @@ function healNpcFactionRefs(content: ModContent, fixes: string[]): void {
 }
 
 /**
+ * 功能注释：AI 常把 exits 写成「目标房间 id → 中文说明」或「方向 → 地点名」。
+ * validateMod 要求 value 必须是已有房间 id；加载/保存前就地纠偏。
+ */
+export function healRoomExits(content: ModContent): string[] {
+  const notes: string[] = [];
+  const rooms = content.rooms;
+  if (!rooms || typeof rooms !== "object") return notes;
+  const ids = new Set(Object.keys(rooms));
+  const nameToId = new Map<string, string>();
+  for (const [id, room] of Object.entries(rooms)) {
+    if (!room || typeof room !== "object" || Array.isArray(room)) continue;
+    const name = String((room as { name?: unknown }).name ?? "").trim();
+    if (name && !nameToId.has(name)) nameToId.set(name, id);
+  }
+  let fixed = 0;
+  let dropped = 0;
+  for (const [rid, room] of Object.entries(rooms)) {
+    if (!room || typeof room !== "object" || Array.isArray(room)) continue;
+    const raw = (room as { exits?: unknown }).exits;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const next: Record<string, string> = {};
+    for (const [dir, toRaw] of Object.entries(raw as Record<string, unknown>)) {
+      const key = String(dir ?? "").trim();
+      const to = typeof toRaw === "string" ? toRaw.trim() : toRaw == null ? "" : String(toRaw).trim();
+      if (!key || !to) continue;
+      let dest = "";
+      if (ids.has(to)) dest = to;
+      else if (ids.has(key)) dest = key;
+      else if (nameToId.has(to)) dest = nameToId.get(to)!;
+      else if (nameToId.has(key)) dest = nameToId.get(key)!;
+      if (!dest || dest === rid) {
+        dropped += 1;
+        continue;
+      }
+      const exitKey = key || dest;
+      if (next[exitKey] !== dest) {
+        if (!ids.has(to) || to !== dest) fixed += 1;
+        next[exitKey] = dest;
+      }
+    }
+    (room as { exits?: Record<string, string> }).exits = next;
+  }
+  if (fixed) notes.push(`已校正 ${fixed} 处地点出口目标`);
+  if (dropped) notes.push(`已清除 ${dropped} 处无效地点出口`);
+  return notes;
+}
+
+/**
  * 功能注释：AI 常写 startRoom / NPC.home 指向不存在的房间 id（如 kid_bedroom）。
  * 就地纠偏到有效地点，返回人类可读修复说明；无 rooms 时清除无效 startRoom。
  * 同时清除失效势力绑定（与地点表无关）。
@@ -357,6 +405,7 @@ export function healModRoomRefs(content: ModContent): string[] {
       }
     }
   }
+  fixes.push(...healRoomExits(content));
   healNpcFactionRefs(content, fixes);
   return fixes;
 }

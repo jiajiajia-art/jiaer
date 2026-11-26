@@ -234,3 +234,33 @@ test('healModRoomRefs_悬空引用须清除且不得猜测开局地点', async (
   const gen = readFileSync(join(romance, 'lib/worldGenGenerate.ts'), 'utf8');
   assert.match(gen, /healModRoomRefs/);
 });
+
+test('sanitizeModStrings_出口说明文案_进编辑器应纠偏为房间id', async () => {
+  const { sanitizeModStrings } = await import(
+    pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href
+  );
+  const clean = sanitizeModStrings({
+    id: 'jinguyuan',
+    name: '金谷园',
+    version: '1.0.0',
+    kind: 'world',
+    content: {
+      rooms: {
+        'rainy-street': {
+          name: '雨中街口',
+          desc: '雨',
+          exits: { 'jinguyuan-hall': '往亮着灯箱的门廊走几步就是' },
+        },
+        'jinguyuan-hall': {
+          name: '金谷园大厅',
+          desc: '厅',
+          exits: { 'window-seat': '靠窗那张空桌' },
+        },
+        'window-seat': { name: '靠窗那张空桌', desc: '桌', exits: {} },
+      },
+      startRoom: 'rainy-street',
+    },
+  });
+  assert.equal(clean.content.rooms['rainy-street'].exits['jinguyuan-hall'], 'jinguyuan-hall');
+  assert.equal(clean.content.rooms['jinguyuan-hall'].exits['window-seat'], 'window-seat');
+});

@@ -231,6 +231,78 @@ test('prepareModForSave_脏gameRules缺branches与脏opening_自愈后通过vali
   assert.deepEqual(gameRulesOpeningShapeErrs(mod.content), []);
 });
 
+/** 与 validateMod 同款：exits value 必须是已有房间 id */
+function roomExitErrs(ct) {
+  const errs = [];
+  const rooms = ct?.rooms;
+  if (!rooms || typeof rooms !== 'object') return errs;
+  const ids = new Set(Object.keys(rooms));
+  for (const [rid, r] of Object.entries(rooms)) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+    for (const [d, to] of Object.entries(r.exits ?? {})) {
+      if (to && !ids.has(to)) errs.push(`rooms.${rid}.exits.${d} 指向不存在的房间「${to}」`);
+    }
+  }
+  return errs;
+}
+
+test('prepareModForSave_出口写成说明文案_应纠偏为房间id', () => {
+  // 功能注释：复现线上「还差 4 处」——AI 把 exits 写成 目标id→中文说明 / 方向→地名
+  const dirty = {
+    id: 'jinguyuan',
+    name: '金谷园',
+    version: '0.1.0',
+    kind: 'world',
+    content: {
+      rooms: {
+        'rainy-street': {
+          name: '雨中街口',
+          desc: '雨夜街口',
+          exits: { 'jinguyuan-hall': '往亮着灯箱的门廊走几步就是' },
+        },
+        'jinguyuan-hall': {
+          name: '金谷园大厅',
+          desc: '大厅',
+          exits: {
+            'rainy-street': '推门回到街口雨中',
+            'window-seat': '靠窗那张空桌',
+          },
+        },
+        'window-seat': { name: '靠窗那张空桌', desc: '靠窗空桌', exits: {} },
+        'bus-stop': {
+          name: '金谷园门口的公交站',
+          desc: '公交站',
+          exits: { 'jinguyuan-hall': '穿过马路就是金谷园的玻璃门' },
+        },
+      },
+      startRoom: 'rainy-street',
+    },
+  };
+  assert.equal(roomExitErrs(dirty.content).length, 4);
+  const { mod, notes } = heal.prepareModForSave(dirty);
+  assert.deepEqual(roomExitErrs(mod.content), []);
+  assert.equal(mod.content.rooms['rainy-street'].exits['jinguyuan-hall'], 'jinguyuan-hall');
+  assert.equal(mod.content.rooms['jinguyuan-hall'].exits['rainy-street'], 'rainy-street');
+  assert.equal(mod.content.rooms['jinguyuan-hall'].exits['window-seat'], 'window-seat');
+  assert.equal(mod.content.rooms['bus-stop'].exits['jinguyuan-hall'], 'jinguyuan-hall');
+  assert.ok(notes.some((n) => /出口/.test(n)));
+});
+
+test('healRoomExits_方向指向地点名_应对回房间id', () => {
+  const content = {
+    rooms: {
+      hall: { name: '大厅', desc: 'x', exits: { e: '靠窗那张空桌' } },
+      seat: { name: '靠窗那张空桌', desc: 'y', exits: { w: '不存在的地方' } },
+    },
+  };
+  assert.ok(roomExitErrs(content).length >= 2);
+  const notes = heal.healRoomExitsBeforeSave(content);
+  assert.equal(content.rooms.hall.exits.e, 'seat');
+  assert.equal(Object.keys(content.rooms.seat.exits).length, 0);
+  assert.deepEqual(roomExitErrs(content), []);
+  assert.ok(notes.some((n) => /出口/.test(n)));
+});
+
 test('prepareModForSave_数组型shop房间_自愈后有desc且为人话可跳地点', () => {
   const dirty = {
     id: 'shop-world',

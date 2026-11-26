@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import styles from './Sidebar.module.css';
 import { isWorldBookActive } from '../../utils/worldBookPanel';
 import { isGameDatabaseActive } from '../../utils/dataPromptPanel';
@@ -47,6 +48,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     mode = 'visual',
 }) => {
     const { t } = useTranslation();
+    const navigate = useNavigate();
     const navItems = modeConfigs[mode] || modeConfigs.visual;
     const navRef = useRef<HTMLElement | null>(null);
     const navButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -117,7 +119,13 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     return (
         <aside className={styles.sidebar}>
-            <div className={styles.brand}>
+            {/* 功能注释：点击品牌区回首页，与顶栏 Logo 行为一致 */}
+            <button
+                type="button"
+                className={styles.brand}
+                onClick={() => navigate('/home')}
+                aria-label={t('nav.logoHome')}
+            >
                 <div className={styles.brandAvatarWrap}>
                     <img
                         className={styles.brandAvatar}
@@ -129,7 +137,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     <p className={styles.brandLabel}>{t('createGame.kuranStudio')}</p>
                     <p className={styles.brandDesc}>{t('createGame.aiVisualNovelWorkshop')}</p>
                 </div>
-            </div>
+            </button>
 
             <div className={styles.mobileProgressCard}>
                 <p className={styles.mobileProgressTitle}>{mobileSummaryText}</p>
