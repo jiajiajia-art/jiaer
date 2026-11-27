@@ -110,11 +110,11 @@ test('Galgame_主角缩放须用文档portraitScale禁止msg残留', () => {
     '禁止把 Message 已解析的 scale 当文档缩放，否则重生成仍 0.8',
   );
   assert.match(src, /sessionPlayerAvatarUrl:\s*sessionPlayerProfile\?\.avatarUrl/);
-  // 现为旁路（raw bridge）立绘优先、局内消息立绘兜底，避免两路抢源连环换图闪屏；
-  // 风险：局内改了立绘而 bridge 未刷新时会显示旧图，需人工回归
+  // 旁路立绘优先、消息层兜底；说话人冲突时跟消息立绘，避免名牌/立绘错位
+  assert.match(src, /bridgeMismatch/);
   assert.match(
     src,
-    /controller\.rawBridgePortrait\?\.characterImage\s*\|\|\s*normalModeMessage\?\.characterImage/,
+    /bridge\?\.characterImage\s*\|\|\s*msg\?\.characterImage/,
     '立绘层须同时接入旁路立绘与局内覆盖后的 normalModeMessage',
   );
   assert.doesNotMatch(

@@ -1950,33 +1950,53 @@ const Galgame = () => {
                             )}
                         </div>
                     )} */}
-                    {/* 功能注释：旁路立绘优先，避免消息层与 bridge 抢源导致连环换图闪屏 */}
-                    {(controller.rawBridgePortrait?.characterImage || normalModeMessage?.characterImage)
-                        && !controller.isTextMode && (
+                    {/* 功能注释：旁路立绘优先；若消息层已是另一说话人则改用消息立绘，禁止名牌与立绘各跟一人 */}
+                    {(() => {
+                        if (controller.isTextMode) return null;
+                        const bridge = controller.rawBridgePortrait;
+                        const msg = normalModeMessage;
+                        const msgSpeakerKey = msg?.npcId
+                            ? `npc:${msg.npcId}`
+                            : (msg?.characterPosition === 'right'
+                                ? 'player'
+                                : (msg?.characterName ? `name:${msg.characterName}` : ''));
+                        const bridgeMismatch = Boolean(
+                            bridge?.speakerKey
+                            && msgSpeakerKey
+                            && bridge.speakerKey !== msgSpeakerKey
+                            && msg?.characterImage,
+                        );
+                        const characterImage = bridgeMismatch
+                            ? msg?.characterImage
+                            : (bridge?.characterImage || msg?.characterImage);
+                        if (!characterImage) return null;
+                        return (
                         <CharacterLayer
-                            characterImage={
-                                controller.rawBridgePortrait?.characterImage
-                                || normalModeMessage?.characterImage
-                            }
+                            characterImage={characterImage}
                             characterPosition={
-                                controller.rawBridgePortrait?.characterPosition
-                                || normalModeMessage?.characterPosition
+                                bridgeMismatch
+                                    ? msg?.characterPosition
+                                    : (bridge?.characterPosition || msg?.characterPosition)
                             }
                             portraitScale={
-                                controller.rawBridgePortrait?.portraitScale
-                                ?? normalModeMessage?.portraitScale
+                                bridgeMismatch
+                                    ? msg?.portraitScale
+                                    : (bridge?.portraitScale ?? msg?.portraitScale)
                             }
                             portraitOffsetX={
-                                controller.rawBridgePortrait?.portraitOffsetX
-                                ?? normalModeMessage?.portraitOffsetX
+                                bridgeMismatch
+                                    ? msg?.portraitOffsetX
+                                    : (bridge?.portraitOffsetX ?? msg?.portraitOffsetX)
                             }
                             portraitOffsetY={
-                                controller.rawBridgePortrait?.portraitOffsetY
-                                ?? normalModeMessage?.portraitOffsetY
+                                bridgeMismatch
+                                    ? msg?.portraitOffsetY
+                                    : (bridge?.portraitOffsetY ?? msg?.portraitOffsetY)
                             }
                             animation={characterAnimation}
                         />
-                    )}
+                        );
+                    })()}
                     <div className={`${styles.gameContentWrapper} ${controller.isTextMode ? styles.gameContentWrapperTextMode : ''} ${collapsePlayPanel ? styles.gameContentWrapperCollapsed : ''} ${expandChoicePlayPanel ? styles.gameContentWrapperChoice : ''}`}>
                         {!controller.showGalgameHistory && !controller.isTextMode && (
                             <>

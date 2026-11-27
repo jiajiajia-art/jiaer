@@ -59,6 +59,19 @@ test('resolvePlayNpcDoc_id姓名一致时不误改', () => {
   assert.equal(resolved.speakerId, 'miu');
 });
 
+test('resolvePlayNpcDoc_错id配名单外姓名不得沿用错立绘', () => {
+  const resolved = resolvePlayNpcDoc(
+    [
+      { id: 'xu_linchuan', name: '许临川', images: { base: '/xu.png' } },
+      { id: 'he_xizhou', name: '贺西洲', images: { base: '/he.png' } },
+    ],
+    { npcId: 'xu_linchuan', speakerName: '日向美羽' },
+  );
+  assert.equal(resolved.conflictResolved, true);
+  assert.equal(resolved.npc, null, '禁止把许临川立绘挂到日向美羽名牌上');
+  assert.equal(resolved.speakerId, 'xu_linchuan');
+});
+
 test('isForeignNpcImagePath_其它npc目录判定', () => {
   assert.equal(
     isForeignNpcImagePath('/api/visual/images/f1/npcs/shen_jiashu/base.png', 'gu_wenjing'),
@@ -191,6 +204,27 @@ test('stepToDisplayMessage_错id配正确姓名须显示姓名角色立绘', () 
   assert.equal(msg?.characterName, '日向美羽');
 });
 
+test('stepToDisplayMessage_错id配名单外姓名不得显示错立绘', () => {
+  const msg = stepToDisplayMessage(
+    {
+      type: 'dialogue',
+      content: '仪容规范要记住。',
+      speakerName: '日向美羽',
+      speakerId: 'xu_linchuan',
+      npcId: 'xu_linchuan',
+      activeImage: '/api/visual/images/f1/npcs/xu_linchuan/base.png',
+    },
+    {
+      npcs: [
+        { id: 'xu_linchuan', name: '许临川', images: { base: '/api/visual/images/f1/npcs/xu_linchuan/base.png' } },
+      ],
+    },
+    { messageId: 12, resolveImageUrl: (p) => (p ? `url:${p}` : undefined) },
+  );
+  assert.equal(msg?.characterName, '日向美羽');
+  assert.equal(msg?.characterImage, undefined, '禁止名牌日向美羽却挂许临川立绘');
+});
+
 test('resolveNpcPlayImagePath_拒绝其它npc目录的activeImage兜底', () => {
   assert.equal(
     resolveNpcPlayImagePath({
@@ -237,6 +271,14 @@ test('Galgame与消息层须接入局内NPC立绘', () => {
   assert.match(controller, /resolvePlayNpcDoc/);
   assert.match(controller, /resolveRawBridgeDialogueImagePath/);
   assert.match(controller, /buildPortraitSpeakerKey\(dialogueStep,\s*resolvedNpcId\)/);
+  assert.match(controller, /return null/, '换说话人无立绘时须清空旁路层');
+  assert.match(controller, /prev\.speakerKey === nextSpeakerKey/);
+});
+
+test('Galgame_旁路与消息说话人冲突时须跟消息立绘', () => {
+  const galgame = readFileSync(join(root, 'src/page/Galgame.tsx'), 'utf8');
+  assert.match(galgame, /bridgeMismatch/);
+  assert.match(galgame, /msgSpeakerKey/);
 });
 
 test('resolveRawBridgeDialogueImagePath_主角须吃activeImage兜底', () => {

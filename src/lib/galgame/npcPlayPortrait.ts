@@ -167,11 +167,15 @@ export function resolvePlayNpcDoc(
     };
   }
 
+  const byIdOwnsName = Boolean(
+    byId && rawName && collectPlayNpcKnownNames(byId, edits).includes(normalizeNpcName(rawName)),
+  );
+
   // id 命中但姓名不属于该角色，且姓名能唯一解析到另一人
   if (
     byId
     && rawName
-    && !collectPlayNpcKnownNames(byId, edits).includes(normalizeNpcName(rawName))
+    && !byIdOwnsName
     && byName
     && trimStr(byName.id) !== trimStr(byId.id)
   ) {
@@ -180,6 +184,19 @@ export function resolvePlayNpcDoc(
       speakerId: trimStr(byName.id),
       conflictResolved: true,
     };
+  }
+
+  // 功能注释：错借 id + 名单外姓名（如「日向美羽」）时禁止沿用错 id 立绘；
+  // 若该 id 档案本身无任何姓名（旧数据），仍按 id 出图，避免误清空。
+  if (byId && rawName && !byIdOwnsName && !byName) {
+    const knownNames = collectPlayNpcKnownNames(byId, edits);
+    if (knownNames.length > 0) {
+      return {
+        npc: null,
+        speakerId: rawId,
+        conflictResolved: true,
+      };
+    }
   }
 
   if (byId) {

@@ -75,6 +75,13 @@ export const useGalgameMessage = (
             speakerName,
             sessionEdits: sessionNpcEdits,
         });
+        // 功能注释：名单外姓名（如「日向美羽」）撞上错 id 时，只允许局内按姓名命中的头像，禁用错 id 的 activeImage
+        if (resolved.conflictResolved && !resolved.npc) {
+            return pickSessionNpcAvatarUrl(sessionNpcEdits, {
+                npcId: '',
+                speakerName,
+            }) || undefined;
+        }
         const npcId = resolved.speakerId || rawNpcId;
         const latestNpc = resolved.npc
             || (npcId ? latestNpcById.get(String(npcId)) : null);

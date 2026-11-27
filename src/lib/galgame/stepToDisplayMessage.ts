@@ -134,26 +134,39 @@ export function stepToDisplayMessage(
         speakerName,
         sessionEdits: options.sessionNpcEdits,
       });
-      const npcId = resolved.speakerId || (rawNpcId == null ? '' : String(rawNpcId));
-      const npcData = resolved.npc || (npcId ? npcsById.get(npcId) : null);
-      const sessionAvatarUrl = pickSessionNpcAvatarUrl(options.sessionNpcEdits, {
-        npcId,
-        speakerName,
-      });
-      const npcImagePath = resolveNpcPlayImagePath({
-        npcId,
-        speakerName,
-        activeImage: typeof record.activeImage === 'string' ? record.activeImage : undefined,
-        documentImages: npcData?.images,
-        sessionAvatarUrl,
-      });
-      if (npcImagePath) characterImage = toDisplayImageUrl(npcImagePath);
-      portraitScale = resolveNpcPlayPortraitScale({
-        sessionAvatarUrl,
-        documentPortraitScale: npcData?.portraitScale,
-      });
-      portraitOffsetX = npcData?.portraitOffsetX ?? undefined;
-      portraitOffsetY = npcData?.portraitOffsetY ?? undefined;
+      // 功能注释：名单外姓名撞错 id 时禁用该 id 的文档图/activeImage
+      if (resolved.conflictResolved && !resolved.npc) {
+        const sessionOnly = pickSessionNpcAvatarUrl(options.sessionNpcEdits, {
+          npcId: '',
+          speakerName,
+        });
+        if (sessionOnly) characterImage = toDisplayImageUrl(sessionOnly);
+        portraitScale = resolveNpcPlayPortraitScale({
+          sessionAvatarUrl: sessionOnly,
+          documentPortraitScale: undefined,
+        });
+      } else {
+        const npcId = resolved.speakerId || (rawNpcId == null ? '' : String(rawNpcId));
+        const npcData = resolved.npc || (npcId ? npcsById.get(npcId) : null);
+        const sessionAvatarUrl = pickSessionNpcAvatarUrl(options.sessionNpcEdits, {
+          npcId,
+          speakerName,
+        });
+        const npcImagePath = resolveNpcPlayImagePath({
+          npcId,
+          speakerName,
+          activeImage: typeof record.activeImage === 'string' ? record.activeImage : undefined,
+          documentImages: npcData?.images,
+          sessionAvatarUrl,
+        });
+        if (npcImagePath) characterImage = toDisplayImageUrl(npcImagePath);
+        portraitScale = resolveNpcPlayPortraitScale({
+          sessionAvatarUrl,
+          documentPortraitScale: npcData?.portraitScale,
+        });
+        portraitOffsetX = npcData?.portraitOffsetX ?? undefined;
+        portraitOffsetY = npcData?.portraitOffsetY ?? undefined;
+      }
     }
 
     if (!characterImage && typeof record.activeImage === 'string') {
@@ -164,14 +177,16 @@ export function stepToDisplayMessage(
         speakerName,
         sessionEdits: options.sessionNpcEdits,
       });
-      const ownedFallback = resolveNpcPlayImagePath({
-        npcId: resolved.speakerId || (rawNpcId == null ? '' : String(rawNpcId)),
-        speakerName,
-        activeImage: record.activeImage,
-        documentImages: null,
-        sessionAvatarUrl: '',
-      });
-      if (ownedFallback) characterImage = toDisplayImageUrl(ownedFallback);
+      if (!(resolved.conflictResolved && !resolved.npc)) {
+        const ownedFallback = resolveNpcPlayImagePath({
+          npcId: resolved.speakerId || (rawNpcId == null ? '' : String(rawNpcId)),
+          speakerName,
+          activeImage: record.activeImage,
+          documentImages: null,
+          sessionAvatarUrl: '',
+        });
+        if (ownedFallback) characterImage = toDisplayImageUrl(ownedFallback);
+      }
     }
 
     return {

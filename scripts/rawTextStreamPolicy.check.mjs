@@ -168,12 +168,11 @@ test('useStepStreamResponse_Aliyun过滤dialogue前须挂立绘', () => {
   assert.match(controller, /ensureRawBridgePlayerPortraitFallback/);
   assert.match(controller, /resolveRawBridgeDialogueImagePath/);
   const galgamePage = readFileSync(join(root, 'src/page/Galgame.tsx'), 'utf8');
-  assert.match(galgamePage, /rawBridgePortrait\?\.characterImage/);
-  // 功能注释：旁路立绘优先于消息层，避免双源抢图连环闪
-  assert.match(
-    galgamePage,
-    /controller\.rawBridgePortrait\?\.characterImage\s*\|\|\s*normalModeMessage\?\.characterImage/,
-  );
+  assert.match(galgamePage, /controller\.rawBridgePortrait/);
+  // 功能注释：旁路优先；说话人冲突时改跟消息立绘，禁止名牌与立绘各跟一人
+  assert.match(galgamePage, /bridgeMismatch/);
+  assert.match(galgamePage, /bridge\?\.characterImage/);
+  assert.match(galgamePage, /msg\?\.characterImage/);
   assert.match(controller, /buildPortraitSpeakerKey/);
   assert.match(controller, /speakerKey/);
 });

@@ -625,32 +625,56 @@ export const useGalgameController = (options?: {
             : { npc: null, speakerId: 'player', conflictResolved: false };
         const npcDoc = resolved.npc;
         const resolvedNpcId = resolved.speakerId || dialogueStep.speakerId || dialogueStep.npcId;
+        // 功能注释：名单外姓名撞错 id 时，禁止再吃该 id 的文档图/activeImage
+        const orphanSpeaker = Boolean(resolved.conflictResolved && !resolved.npc);
         const sessionAvatarUrl = !isPlayer
             ? pickSessionNpcAvatarUrl(sessionNpcEdits, {
-                npcId: resolvedNpcId,
+                npcId: orphanSpeaker ? '' : resolvedNpcId,
                 speakerName: dialogueStep.speakerName,
             })
             : '';
         const imagePath = resolveRawBridgeDialogueImagePath({
             isPlayer,
-            activeImage: dialogueStep.activeImage,
+            activeImage: orphanSpeaker ? null : dialogueStep.activeImage,
             sessionPlayerAvatarUrl,
             playerDocumentImagePath: getPlayerImageUrl(worldSetting?.player) || null,
-            npcId: resolvedNpcId,
+            npcId: orphanSpeaker ? '' : resolvedNpcId,
             speakerName: dialogueStep.speakerName,
-            documentImages: (npcDoc?.images as Record<string, string | undefined> | string | null | undefined) ?? null,
+            documentImages: orphanSpeaker
+                ? null
+                : ((npcDoc?.images as Record<string, string | undefined> | string | null | undefined) ?? null),
             sessionNpcAvatarUrl: sessionAvatarUrl,
         }) || null;
+        // 功能注释：speakerKey 必须用纠偏后的真实 id/姓名，避免错借同一 id 粘住立绘
+        const nextSpeakerKey = buildPortraitSpeakerKey(dialogueStep, resolvedNpcId)
+            || (String(dialogueStep.speakerName || '').trim()
+                ? `name:${String(dialogueStep.speakerName).trim()}`
+                : '');
         if (!imagePath) {
-            // preset 可能尚未就绪；保留 pending，等 document 到达后再挂
+            // preset 未就绪：保留 pending 等 document；已就绪却无图 → 清空，禁止名牌已换人仍挂上一张立绘
+            if (!presetData && !sessionPlayerAvatarUrl) return;
+            setRawBridgePortrait((prev) => {
+                if (!prev) return prev;
+                if (prev.speakerKey && nextSpeakerKey && prev.speakerKey === nextSpeakerKey) {
+                    return prev;
+                }
+                return null;
+            });
             return;
         }
         const imageUrl = getImageUrl(imagePath);
-        if (!imageUrl) return;
+        if (!imageUrl) {
+            setRawBridgePortrait((prev) => {
+                if (!prev) return prev;
+                if (prev.speakerKey && nextSpeakerKey && prev.speakerKey === nextSpeakerKey) {
+                    return prev;
+                }
+                return null;
+            });
+            return;
+        }
         const nextPathKey = stripImageCacheBust(imageUrl);
         const nextPosition = isPlayer ? 'right' : 'left';
-        // 功能注释：speakerKey 必须用纠偏后的真实 id，否则错借同一 id 的多人对话不会换立绘
-        const nextSpeakerKey = buildPortraitSpeakerKey(dialogueStep, resolvedNpcId) || nextPathKey;
         // 功能注释：同说话人/同路径不换图，避免流式多句对白连环进场像「多个立绘在闪」
         setRawBridgePortrait((prev) => {
             if (
@@ -886,7 +910,8 @@ export const useGalgameController = (options?: {
                     speakerName: step.speakerName,
                     sessionEdits: sessionNpcEdits,
                 });
-                const npcId = resolved.speakerId || step.speakerId || step.npcId;
+                const orphanSpeaker = Boolean(resolved.conflictResolved && !resolved.npc);
+                const npcId = orphanSpeaker ? '' : (resolved.speakerId || step.speakerId || step.npcId);
                 const npc = resolved.npc;
                 const sessionAvatarUrl = pickSessionNpcAvatarUrl(sessionNpcEdits, {
                     npcId,
@@ -895,8 +920,10 @@ export const useGalgameController = (options?: {
                 const npcImagePath = resolveNpcPlayImagePath({
                     npcId,
                     speakerName: step.speakerName,
-                    activeImage: step.activeImage,
-                    documentImages: npc?.images as Record<string, string | undefined> | string | null | undefined,
+                    activeImage: orphanSpeaker ? null : step.activeImage,
+                    documentImages: orphanSpeaker
+                        ? null
+                        : (npc?.images as Record<string, string | undefined> | string | null | undefined),
                     sessionAvatarUrl,
                 });
                 if (npcImagePath) {
