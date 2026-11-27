@@ -12,6 +12,7 @@ import PublishSettingsModal, { type PublishSubmitPayload } from '../../component
 import HostedMetadataFields from './HostedMetadataFields';
 import HostedCapabilitiesForm from './HostedCapabilitiesForm';
 import HostedCopyButton from './HostedCopyButton';
+import { buildHostedCopyText } from '../../utils/copyConfigPayload';
 import HostedGameActions from './HostedGameActions';
 import CustomUiUploadPanel from '../../components/CustomUiUploadPanel';
 import uploadStyles from '../CustomIFCreate.module.css';
@@ -390,7 +391,7 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
     {contextHolder}
     <Navbar beforeLeaveAction={beforeLeave} />
     <main className={`${styles.main} ${workspace.main}`}>
-      <DeveloperPageHeader title={settings?.title || '游戏功能设置'} description="配置游戏信息与接入能力。保存草稿后，可上传游戏包并测试；正式上线需完成发布审核。" onBack={() => beforeLeave(() => navigate('/developer/hosted-games/manage'))} actions={<><HostedCopyButton text={appId} /><Button disabled={operationInProgress || loading} onClick={reload}>重新加载</Button></>} />
+      <DeveloperPageHeader title={settings?.title || '游戏功能设置'} description="配置游戏信息与接入能力。保存草稿后，可上传游戏包并测试；正式上线需完成发布审核。" onBack={() => beforeLeave(() => navigate('/developer/hosted-games/manage'))} actions={<><HostedCopyButton text={settings ? buildHostedCopyText(settings) : appId} label="复制完整配置" /><Button disabled={operationInProgress || loading} onClick={reload}>重新加载</Button></>} />
       {loading ? <div className={styles.loading}><Spin /></div> : loadError ? <Alert type="error" showIcon title="功能设置加载失败" description={loadError} action={<Button onClick={reload}>重试</Button>} /> : settings && draft && <div className={styles.sections}>
         {uploadRefreshError && <Alert type="warning" showIcon title="游戏包已上传，草稿状态刷新失败" description={uploadRefreshError} action={<Button onClick={reload}>重新加载</Button>} />}
         {packageStateUncertain && !uploadBusy && !uploadRefreshError && <Alert type="warning" showIcon title="请确认云端游戏包状态" description="上传已取消或未完成，云端版本可能已变化。请重新加载后再测试或发布，也可以重试上传。" action={<Button onClick={reload}>重新加载</Button>} />}
