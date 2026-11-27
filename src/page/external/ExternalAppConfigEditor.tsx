@@ -7,6 +7,7 @@ import type {
   ExternalDeveloperApp,
   ExternalDeveloperItemDefinition,
 } from '../../api/externalSdkApi';
+import { externalSdkApi } from '../../api/externalSdkApi';
 import { getApiErrorMessage } from '../../utils/error';
 import styles from './DeveloperExternalGames.module.css';
 import { CAPABILITY_OPTIONS, defaultCapabilities } from './externalAppConfigUtils';
@@ -29,6 +30,7 @@ interface ExternalAppConfigEditorProps {
     aiScenes: ExternalDeveloperAiScene[];
     items: ExternalDeveloperItemDefinition[];
   }) => Promise<void>;
+  onSecretAvailable: () => void;
   onCancel: () => void;
 }
 
@@ -54,6 +56,7 @@ export default function ExternalAppConfigEditor({
   imageModels,
   modelsLoading,
   onSave,
+  onSecretAvailable,
   onCancel,
 }: ExternalAppConfigEditorProps) {
   const initialCapabilities = defaultCapabilities(app);
@@ -75,6 +78,9 @@ export default function ExternalAppConfigEditor({
       })
   ));
   const [saving, setSaving] = useState(false);
+  const [secretAvailable, setSecretAvailable] = useState(!!app.secretAvailable);
+  const [legacySecret, setLegacySecret] = useState('');
+  const [bindingSecret, setBindingSecret] = useState(false);
   const currentConfig = { capabilities, aiScenes, items };
   const isDirty = savedConfig === null || serializeConfig(currentConfig) !== savedConfig;
   const persistedConfig = {
@@ -132,6 +138,21 @@ export default function ExternalAppConfigEditor({
       toast.error(getApiErrorMessage(error, '平台能力保存失败，请稍后重试。'));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleBindSecret = async () => {
+    setBindingSecret(true);
+    try {
+      await externalSdkApi.bindDeveloperAppSecret(app.appId, legacySecret.trim());
+      setSecretAvailable(true);
+      onSecretAvailable();
+      setLegacySecret('');
+      toast.success('原密钥已验证并安全保存，可重复复制');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, '密钥验证失败，请检查原密钥。'));
+    } finally {
+      setBindingSecret(false);
     }
   };
 
@@ -288,6 +309,15 @@ export default function ExternalAppConfigEditor({
             </div>
           </div>
         ))}
+      </div>
+
+      <div className={styles.configBlock}>
+        <div className={styles.configHeader}><div><strong>接入信息</strong><p>可在页面上方复制 AppID、密钥、当前已保存的平台能力、AI 场景和道具信息。</p></div></div>
+        {!secretAvailable ? <div className={styles.configFieldGrid}>
+          <label className={styles.field}><span>绑定当前 App Secret</span><input type="password" autoComplete="off" value={legacySecret} onChange={(event) => setLegacySecret(event.target.value)} placeholder="输入创建时保存的原密钥" /></label>
+          <div className={styles.field}><span>&nbsp;</span><button type="button" className={styles.copyButton} onClick={() => void handleBindSecret()} disabled={bindingSecret || !legacySecret.trim()}>{bindingSecret ? '验证并保存中...' : '验证并绑定原密钥'}</button></div>
+        </div> : null}
+        <p className={styles.notice}>密钥不会因复制而轮换；平台在服务端加密保存，复制响应不会缓存。</p>
       </div>
 
       <div className={styles.configEditorActions}>

@@ -6,6 +6,8 @@ import MobileBottomNav from '../../components/Layout/MobileBottomNav';
 import DeveloperPageHeader from '../../components/Layout/DeveloperPageHeader';
 import DeveloperThemeProvider from '../../components/Layout/DeveloperThemeProvider';
 import { getApiErrorMessage } from '../../utils/error';
+import { HOST_ADDRESS } from '../../config';
+import { getAppBasePath } from '../../lib/appBasePath';
 import {
   externalSdkApi,
   type ExternalDeveloperAiModel,
@@ -14,6 +16,8 @@ import {
 import styles from './DeveloperExternalGames.module.css';
 import workspace from '../DeveloperWorkspace.module.css';
 import ExternalAppConfigEditor from './ExternalAppConfigEditor';
+import HostedCopyButton from '../hosted/HostedCopyButton';
+import { buildExternalCopyText, resolveIntegrationEnvironment } from '../../utils/copyConfigPayload';
 
 export default function ExternalAppConfigPage() {
   const navigate = useNavigate();
@@ -88,6 +92,19 @@ export default function ExternalAppConfigPage() {
             title={app ? `功能配置：${app.name}` : '外部游戏功能配置'}
             description="配置当前外部游戏的平台能力、AI 场景和道具规则。"
             onBack={() => navigate('/developer/external-games')}
+            actions={app ? <HostedCopyButton
+              label="复制完整配置"
+              onError={(copyError) => toast.error(getApiErrorMessage(copyError, '复制接入信息失败，请先绑定原 App Secret。'))}
+              text={async () => {
+                const response = await externalSdkApi.getDeveloperAppSecret(app.appId);
+                const environment = resolveIntegrationEnvironment(HOST_ADDRESS, getAppBasePath());
+                return buildExternalCopyText({
+                  appId: app.appId, name: app.name, appSecret: response.data.data.appSecret,
+                  apiBaseUrl: environment.apiBaseUrl, frontendBaseUrl: environment.frontendBaseUrl,
+                  webhookUrl: app.webhookUrl, capabilities: app.capabilities, aiScenes: app.aiScenes, items: app.items,
+                });
+              }}
+            /> : undefined}
           />
 
           {loading ? <div className={`${styles.panel} ${styles.pageState}`}><p className={styles.notice}>正在加载外部游戏...</p></div> : null}
@@ -111,6 +128,7 @@ export default function ExternalAppConfigPage() {
                 imageModels={imageModels}
                 modelsLoading={modelsLoading}
                 onSave={handleSave}
+                onSecretAvailable={() => setApp((current) => current ? { ...current, secretAvailable: true } : current)}
                 onCancel={() => navigate('/developer/external-games')}
               />
             </section>
