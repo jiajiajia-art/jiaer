@@ -43,7 +43,12 @@ export const isCreatorRoutePath = (pathname: string): boolean => {
     return (
         pathname.startsWith('/create') ||
         pathname.startsWith('/createGame') ||
-        pathname.startsWith('/gameSettingsEditor')
+        pathname.startsWith('/gameSettingsEditor') ||
+        pathname === '/customif/create' ||
+        pathname === '/developer/hosted-games' ||
+        pathname.startsWith('/developer/hosted-games/') ||
+        pathname === '/developer/external-games' ||
+        pathname.startsWith('/developer/external-games/')
     );
 };
 

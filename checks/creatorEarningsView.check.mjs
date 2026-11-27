@@ -18,9 +18,57 @@ test('withdraw action routes by profile active request and available gross', () 
 test('creator work accounts merge with existing work titles by file id', () => {
   assert.equal(typeof viewModule.mergeCreatorWorkEarnings, 'function');
   const accounts = [{ fileId: 'work-1', workType: 'TXT', cumulativeYuan: '12.34' }];
-  const works = [{ file_id: 'work-1', title: '再见白月光' }];
+  const works = [{ file_id: 'work-1', title: '再见白月光', is_public: 0 }];
   assert.equal(viewModule.mergeCreatorWorkEarnings(accounts, works)[0].title, '再见白月光');
+  assert.equal(viewModule.mergeCreatorWorkEarnings(accounts, works)[0].isPublished, false);
   assert.equal(viewModule.mergeCreatorWorkEarnings(accounts, [])[0].title, '未命名作品');
+  assert.equal(viewModule.mergeCreatorWorkEarnings(accounts, [])[0].isPublished, true);
+  assert.equal(
+    viewModule.mergeCreatorWorkEarnings(
+      [{ fileId: 'app-1', workType: 'SDK' }],
+      [],
+      [{ appId: 'app-1', name: 'Avalon' }],
+    )[0].title,
+    'Avalon',
+  );
+});
+
+test('creator work earnings paginate five items and clamp out-of-range pages', () => {
+  assert.equal(viewModule.CREATOR_WORK_PAGE_SIZE, 5);
+  assert.equal(typeof viewModule.getCreatorWorkPage, 'function');
+  const works = Array.from({ length: 11 }, (_, index) => ({ fileId: `work-${index + 1}` }));
+  assert.deepEqual(viewModule.getCreatorWorkPage(works, 1), {
+    page: 1,
+    totalPages: 3,
+    items: works.slice(0, 5),
+  });
+  assert.deepEqual(viewModule.getCreatorWorkPage(works, 2), {
+    page: 2,
+    totalPages: 3,
+    items: works.slice(5, 10),
+  });
+  assert.deepEqual(viewModule.getCreatorWorkPage(works, 99), {
+    page: 3,
+    totalPages: 3,
+    items: works.slice(10),
+  });
+  assert.deepEqual(viewModule.getCreatorWorkPage([], 2), {
+    page: 1,
+    totalPages: 1,
+    items: [],
+  });
+});
+
+test('delisted work available earnings are not shown as currently withdrawable', () => {
+  assert.equal(typeof viewModule.getCreatorWorkAvailableYuan, 'function');
+  assert.equal(
+    viewModule.getCreatorWorkAvailableYuan({ availableYuan: '0.01', isPublished: false }),
+    '0.00',
+  );
+  assert.equal(
+    viewModule.getCreatorWorkAvailableYuan({ availableYuan: '0.01', isPublished: true }),
+    '0.01',
+  );
 });
 
 test('money bank and chart helpers keep display rules stable', () => {

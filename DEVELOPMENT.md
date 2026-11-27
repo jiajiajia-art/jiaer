@@ -11,7 +11,7 @@
 ## 必守清单
 
 1. **路由 basename**：尊重 `VITE_BASE` / `getAppBasePath()`（`/funloom` vs `/funloom-test` vs CF 配置），不要写死 `/funloom/`。
-2. **API Base**：走 `config` / 环境变量；阿里云可能是同源 `/api` 或 `/cn-test-api`，CF 为独立 API 域名。
+2. **API Base**：走 `config` / 环境变量；业务 API 使用 `/api`，外部游戏 OpenAPI 使用同级 `/openapi`。阿里云测试两者都带 `/cn-test-api` 前缀，CF 使用独立 API 域名。
 3. **静态资源 URL**：封面等多在 `/public/...`；头像可能是 `/interactive-fiction-game-avatar/...`（无 `public/`）。不要假设所有资源都在 `/public` 下，也不要写死 Cloudflare CDN 域名（除非有明确多端配置）。
 4. **语言 / Geo**：启动走 `/api/geo/region`；大陆简体依赖服务端国家码。前端失败兜底勿改成「永远英文」而破坏国内站体验；也不要删掉对服务端强制语言的遵循。
 5. **构建产物**：`dist`（CF）、`dist-cn-prod` / `dist-cn-test`（阿里云）按部署文档分别产出；改构建配置时两边都要能编过。

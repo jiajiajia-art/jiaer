@@ -13,7 +13,7 @@ import {
 import { getApiErrorMessage } from '../utils/error';
 import AdminManualAdjustmentHistory from './AdminManualAdjustmentHistory';
 import styles from './DiamondAdminManager.module.css';
-import OverseasPricingAdminManager from './admin/OverseasPricingAdminManager';
+import OverseasPricingAdminManager from './Admin/OverseasPricingAdminManager';
 
 type ApiErrorData = {
   code?: string;

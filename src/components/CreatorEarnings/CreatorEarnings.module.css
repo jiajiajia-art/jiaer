@@ -380,14 +380,34 @@
     gap: 7px;
 }
 
+.workTitleHeading {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
 .workTitle strong {
+    min-width: 0;
     overflow: hidden;
     font-size: 15px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.workTitle span {
+.workStatusBadge {
+    flex: 0 0 auto;
+    padding: 3px 7px;
+    border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+    color: var(--color-warning);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.workMeta span {
     color: var(--color-text-muted);
     font-size: 12px;
 }
@@ -1222,6 +1242,10 @@
 
     .workTitle strong {
         font-size: 14px;
+    }
+
+    .workStatusBadge {
+        font-size: 10px;
     }
 
     .workRevenueMetrics {

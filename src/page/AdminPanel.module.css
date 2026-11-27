@@ -1021,6 +1021,30 @@
 }
 
 /* === 文档管理树形结构样式 === */
+.documentSceneSwitcher {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.documentSceneButton {
+    padding: 9px 16px;
+    border: 1px solid var(--admin-border);
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--admin-muted);
+    cursor: pointer;
+    font: inherit;
+    transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.documentSceneButton:hover,
+.documentSceneButtonActive {
+    border-color: var(--admin-accent-strong);
+    background: var(--admin-accent-soft);
+    color: var(--admin-accent-strong);
+}
+
 .documentManager {
     display: grid;
     grid-template-columns: 320px minmax(0, 1fr);

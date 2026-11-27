@@ -119,18 +119,24 @@ export const DEV_ASSET_PROXY_PATHS = [
   '/interactive-fiction-game-avatar',
 ] as const
 
-/** 功能注释：生成 Vite server.proxy（/api + 静态资源路径） */
+/** 功能注释：生成 Vite server.proxy（/api、/openapi + 静态资源路径） */
 export function buildViteDevProxy(
   preset: DevApiPreset,
 ): Record<string, ViteProxyRule> {
   const prefix = String(preset.apiPathPrefix || '')
+  const apiProxyPaths = ['/api', '/openapi'] as const
   const proxy: Record<string, ViteProxyRule> = {
-    '/api': {
-      target: preset.apiOrigin,
-      changeOrigin: true,
-      secure: preset.secure,
-      ws: true,
-    },
+    ...Object.fromEntries(
+      apiProxyPaths.map((path) => [
+        path,
+        {
+          target: preset.apiOrigin,
+          changeOrigin: true,
+          secure: preset.secure,
+          ws: true,
+        },
+      ]),
+    ),
   }
   for (const path of DEV_ASSET_PROXY_PATHS) {
     proxy[path] = {
@@ -140,7 +146,9 @@ export function buildViteDevProxy(
     }
   }
   if (prefix) {
-    proxy['/api'].rewrite = (path) => `${prefix}${path}`
+    for (const path of apiProxyPaths) {
+      proxy[path].rewrite = (requestPath) => `${prefix}${requestPath}`
+    }
   }
   return proxy
 }

@@ -6,7 +6,8 @@ import { IoChevronBack, IoChevronDown, IoChevronForward, IoChevronUp, IoClose, I
 import { MdCheck, MdContentCopy } from 'react-icons/md';
 import { LuClock3 } from 'react-icons/lu';
 import documentApi from '../api/document/documentApi';
-import type { DocumentItem, GuideGroup } from '../api/document/document.type';
+import type { DocumentItem, DocumentScene, GuideGroup } from '../api/document/document.type';
+import { isExternalDocumentLink, resolveDocumentLink } from '../utils/documentLink';
 import styles from './Document.module.css';
 import PDFTemplateModal from '../components/GameSettingEditor/PDFTemplateModal';
 import { copyTextToClipboard } from '../utils/clipboard';
@@ -168,7 +169,7 @@ const buildDocumentHtml = (markdownText: string): { html: string; headings: Head
 
     doc.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((anchorElement) => {
         const hrefValue = anchorElement.getAttribute('href') || '';
-        if (hrefValue.startsWith('#')) return;
+        if (hrefValue.startsWith('#') || isExternalDocumentLink(hrefValue)) return;
 
         anchorElement.dataset.href = hrefValue;
         anchorElement.removeAttribute('href');
@@ -228,6 +229,7 @@ const Document: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const urlSlug = searchParams.get('slug');
+    const scene: DocumentScene = searchParams.get('scene') === 'hosted-games' ? 'hosted-games' : 'create';
     const [isLoading, setIsLoading] = useState(true);
     const [copied, setCopied] = useState(false);
     const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
@@ -248,17 +250,13 @@ const Document: React.FC = () => {
     const mobileGuideSelectRef = useRef<HTMLDivElement | null>(null);
 
     const navigateToSlug = useCallback((slug: string) => {
-        navigate(`/document?slug=${encodeURIComponent(slug)}`);
+        navigate(`/document?scene=${scene}&slug=${encodeURIComponent(slug)}`);
         setMobileSidebarOpen(false);
-    }, [navigate]);
+    }, [navigate, scene]);
 
     const handleBack = useCallback(() => {
-        if (window.history.length > 1) {
-            navigate(-1);
-            return;
-        }
-        navigate('/home');
-    }, [navigate]);
+        navigate(scene === 'hosted-games' ? '/developer/hosted-games' : '/create/new');
+    }, [navigate, scene]);
 
     useEffect(() => {
         if (!activeGuide || docState.guides.length === 0) return;
@@ -285,16 +283,14 @@ const Document: React.FC = () => {
 
         const loadDocumentList = async () => {
             try {
-                const response = await documentApi.getDocumentList();
+                const response = await documentApi.getDocumentList(scene);
                 if (isCancelled) return;
 
                 const data = response.data?.data;
                 const documents = data?.documents || [];
                 const guides = data?.guides || [];
                 setDocState((prev) => ({ ...prev, list: documents, guides }));
-                if (guides.length > 0 && !activeGuide) {
-                    setActiveGuide(guides[0].guide);
-                }
+                setActiveGuide(guides[0]?.guide || '');
             } catch (error) {
                 console.warn('Failed to load document list:', error);
             }
@@ -305,7 +301,7 @@ const Document: React.FC = () => {
         return () => {
             isCancelled = true;
         };
-    }, []);
+    }, [scene]);
 
     useEffect(() => {
         let isCancelled = false;
@@ -315,7 +311,7 @@ const Document: React.FC = () => {
             const slug = urlSlug || 'intro';
 
             try {
-                const response = await documentApi.getDocument(slug);
+                const response = await documentApi.getDocument(slug, scene);
                 if (isCancelled) return;
 
                 const data = response.data?.data;
@@ -358,7 +354,7 @@ const Document: React.FC = () => {
         return () => {
             isCancelled = true;
         };
-    }, [urlSlug]);
+    }, [scene, urlSlug]);
 
     useEffect(() => {
         if (!docState.guide || !docState.guides.length) return;
@@ -560,13 +556,12 @@ const Document: React.FC = () => {
 
             event.preventDefault();
 
-            // 提取 slug：支持 "/document?slug=xxx" 或纯 "xxx" 两种格式
-            let slug = href;
-            if (href.includes('/document?slug=')) {
-                slug = href.split('/document?slug=')[1] || href;
-            }
+            const resolved = resolveDocumentLink(href, docState.list, scene);
+            if (resolved.type !== 'document') return;
 
-            navigate(`/document?slug=${encodeURIComponent(slug)}`);
+            const nextScene = encodeURIComponent(resolved.scene);
+            const nextSlug = encodeURIComponent(resolved.slug);
+            navigate(`/document?scene=${nextScene}&slug=${nextSlug}${resolved.hash}`);
         };
 
         document.addEventListener('click', handleImageClick);
@@ -575,7 +570,24 @@ const Document: React.FC = () => {
             document.removeEventListener('click', handleImageClick);
             document.removeEventListener('click', handleInternalLinkClick);
         };
-    }, [openImagePreview, navigate]);
+    }, [docState.list, navigate, openImagePreview, scene]);
+
+    useEffect(() => {
+        const hash = window.location.hash.slice(1);
+        if (!hash || !docState.markdown) return;
+
+        const timer = window.setTimeout(() => {
+            let headingId = hash;
+            try {
+                headingId = decodeURIComponent(hash);
+            } catch {
+                // Keep the raw hash when a malformed escape is supplied.
+            }
+            document.getElementById(headingId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 0);
+
+        return () => window.clearTimeout(timer);
+    }, [docState.markdown, urlSlug]);
 
     useEffect(() => {
         const buttons = document.querySelectorAll<HTMLButtonElement>('.copy-code-button');

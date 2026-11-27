@@ -1,7 +1,15 @@
+export type DocumentScene = 'create' | 'hosted-games';
+
+export const DOCUMENT_SCENE_OPTIONS: Array<{ value: DocumentScene; label: string }> = [
+    { value: 'create', label: '普通创建' },
+    { value: 'hosted-games', label: '高级自定义游戏' },
+];
+
 // 文档项（扁平结构）
 export interface DocumentItem {
     slug: string;
     title: string;
+    scene: DocumentScene;
     guide: string;
     category: string;
     order: number;
@@ -30,19 +38,22 @@ export interface DocumentListResponse {
     success: boolean;
     data: {
         documents: DocumentItem[];
-        guideOrder: { guide: string; order: number }[];
-        categoryOrder: { guide: string; category: string; order: number }[];
+        scene?: DocumentScene;
+        guideOrder: { scene?: DocumentScene; guide: string; order: number }[];
+        categoryOrder: { scene?: DocumentScene; guide: string; category: string; order: number }[];
         guides: GuideGroup[];
     };
 }
 
 // 排序更新请求/响应
 export interface GuideOrderItem {
+    scene: DocumentScene;
     guide: string;
     order: number;
 }
 
 export interface CategoryOrderItem {
+    scene: DocumentScene;
     guide: string;
     category: string;
     order: number;
@@ -56,6 +67,7 @@ export interface UpdateOrderResponse {
 export interface DocumentDetail {
     slug: string;
     title: string;
+    scene: DocumentScene;
     guide: string;
     category: string;
     order: number;
@@ -79,6 +91,7 @@ export interface DocumentDetailResponse {
 export interface CreateDocumentRequest {
     title: string;
     markdown: string;
+    scene?: DocumentScene;
     guide?: string;
     category?: string;
     order?: number;
@@ -90,6 +103,7 @@ export interface CreateDocumentResponse {
     data: {
         slug: string;
         title: string;
+        scene: DocumentScene;
         guide: string;
         category: string;
         order: number;
@@ -103,6 +117,7 @@ export interface UploadDocumentResponse {
     data: {
         slug: string;
         title: string;
+        scene: DocumentScene;
         guide: string;
         category: string;
         order: number;
@@ -114,6 +129,7 @@ export interface UploadDocumentResponse {
 // 更新文档请求类型（部分更新）
 export interface UpdateDocumentRequest {
     title?: string;
+    scene?: DocumentScene;
     guide?: string;
     category?: string;
     order?: number;
@@ -125,6 +141,7 @@ export interface UpdateDocumentResponse {
     data: {
         slug: string;
         title: string;
+        scene: DocumentScene;
         guide: string;
         category: string;
         order: number;
@@ -151,6 +168,7 @@ export interface DocumentPayload {
     updatedAt?: string;
     updateTime?: string;
     slug?: string;
+    scene?: DocumentScene;
     guide?: string;
     category?: string;
     order?: number;

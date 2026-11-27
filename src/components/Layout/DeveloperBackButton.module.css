@@ -1,0 +1,13 @@
+.backButton {
+  display: inline-grid;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  place-items: center;
+  color: inherit;
+}
+
+.backButton:hover {
+  color: #fb4655 !important;
+  background: rgba(251, 70, 85, .1) !important;
+}

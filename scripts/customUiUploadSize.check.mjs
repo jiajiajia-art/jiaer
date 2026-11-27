@@ -25,7 +25,7 @@ test('checkCustomUiUploadSize_超过总上限应拒绝', () => {
   if (!r.ok) assert.equal(r.code, 'TOTAL_TOO_LARGE');
 });
 
-test('CustomIFCreate_应调用体积预检', () => {
-  const src = readFileSync(join(root, 'src/page/CustomIFCreate.tsx'), 'utf8');
+test('CustomUiUploadPanel_应调用体积预检', () => {
+  const src = readFileSync(join(root, 'src/components/CustomUiUploadPanel.tsx'), 'utf8');
   assert.match(src, /checkCustomUiUploadSize/);
 });

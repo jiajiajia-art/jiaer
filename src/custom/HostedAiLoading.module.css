@@ -1,0 +1,110 @@
+.loadingLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: rgba(7, 12, 20, 0.24);
+  animation: fadeIn 180ms ease-out both;
+}
+
+.loadingCard {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: 156px;
+  padding: 22px 26px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 18px;
+  color: #f8fafc;
+  background: rgba(16, 24, 39, 0.84);
+  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(12px);
+}
+
+.loadingOrb {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 4px;
+  border: 1px solid rgba(123, 220, 193, 0.38);
+  border-radius: 50%;
+  animation: orbit 1.5s linear infinite;
+}
+
+.loadingOrb::before,
+.loadingOrb::after,
+.loadingOrb span {
+  position: absolute;
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7bdcc1;
+  box-shadow: 0 0 14px rgba(123, 220, 193, 0.8);
+  content: '';
+}
+
+.loadingOrb::before {
+  top: -4px;
+  left: 17px;
+}
+
+.loadingOrb::after {
+  right: -4px;
+  bottom: 7px;
+  background: #9cc7ff;
+  box-shadow: 0 0 14px rgba(156, 199, 255, 0.8);
+}
+
+.loadingOrb span:nth-child(1) {
+  bottom: -4px;
+  left: 9px;
+  background: #f0c878;
+  box-shadow: 0 0 14px rgba(240, 200, 120, 0.8);
+}
+
+.loadingOrb span:nth-child(2) {
+  top: 13px;
+  left: -4px;
+  width: 5px;
+  height: 5px;
+  opacity: 0.72;
+}
+
+.loadingOrb span:nth-child(3) {
+  top: 11px;
+  right: 8px;
+  width: 4px;
+  height: 4px;
+  opacity: 0.54;
+}
+
+.loadingText {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.loadingHint {
+  color: rgba(226, 232, 240, 0.68);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes orbit {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingLayer,
+  .loadingOrb {
+    animation: none;
+  }
+}

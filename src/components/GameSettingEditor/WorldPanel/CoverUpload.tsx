@@ -32,6 +32,8 @@ interface CoverUploadProps {
     /** 作品标题：海报主标题；提示词为空时也用它 */
     workTitle?: string;
     onCoverUploaded?: (info?: CoverUploadedInfo) => void;
+    onBusyChange?: (busy: boolean) => void;
+    disabled?: boolean;
     compact?: boolean;
 }
 
@@ -43,6 +45,8 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
     portraitCoverUrl,
     workTitle = '',
     onCoverUploaded,
+    onBusyChange,
+    disabled = false,
     compact = false,
 }) => {
     const { t } = useTranslation();
@@ -64,7 +68,15 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
     const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
     const resolvedWorkTitle = String(workTitle || '').trim();
-    const busy = Boolean(busyOrientation) || coverGenerating;
+    const busy = disabled || Boolean(busyOrientation) || coverGenerating;
+    const busyChangeRef = useRef(onBusyChange);
+    busyChangeRef.current = onBusyChange;
+
+    useEffect(() => {
+        busyChangeRef.current?.(Boolean(busyOrientation) || coverGenerating);
+    }, [busyOrientation, coverGenerating]);
+
+    useEffect(() => () => { busyChangeRef.current?.(false); }, []);
 
     const displaySrc = (preview: string | null) => {
         if (!preview) return '';
@@ -224,7 +236,7 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
     };
 
     const runAiGenerate = async () => {
-        if (!fileId || coverGenerating) return;
+        if (!fileId || busy) return;
         if (!resolvedWorkTitle) {
             toast.error(t('common.coverUpload.titleRequired'));
             return;
@@ -335,6 +347,9 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
                     onClick={(e) => void openPromptModal(orientation, e)}
                     disabled={!fileId || busy}
                 >
+                    {slotBusy && coverGenerating ? (
+                        <span className={styles.coverGeneratingSpinner} aria-hidden="true" />
+                    ) : null}
                     {slotBusy && coverGenerating
                         ? t('common.coverUpload.aiGenerating')
                         : t('common.coverUpload.aiGenerate', { cost: priceFor(orientation) ?? '—' })}
@@ -414,8 +429,8 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
                             </button>
                         </div>
                         {slotBusy && coverGenerating ? (
-                            <div className={styles.coverGeneratingOverlay} aria-live="polite">
-                                <div className={styles.coverGeneratingSpinner} />
+                            <div className={styles.coverGeneratingOverlay} role="status" aria-live="polite">
+                                <div className={styles.coverGeneratingSpinner} aria-hidden="true" />
                                 <span>{t('common.coverUpload.aiGenerating')}</span>
                             </div>
                         ) : null}
@@ -444,10 +459,13 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
                     <BsUpload className={styles.coverUploadIcon} size={32} />
                     <p className={styles.coverUploadText}>{t('common.coverUpload.clickToUpload')}</p>
                     <p className={styles.coverUploadHint}>{t('common.coverUpload.supportFormats')}</p>
-                    {slotBusy && coverGenerating ? (
-                        <p className={styles.coverUploadHint}>{t('common.coverUpload.aiGenerating')}</p>
-                    ) : null}
                 </div>
+                {slotBusy && coverGenerating ? (
+                    <div className={styles.coverGeneratingOverlay} role="status" aria-live="polite">
+                        <div className={styles.coverGeneratingSpinner} aria-hidden="true" />
+                        <span>{t('common.coverUpload.aiGenerating')}</span>
+                    </div>
+                ) : null}
             </div>
         );
     };

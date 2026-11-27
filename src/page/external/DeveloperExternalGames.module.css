@@ -166,6 +166,112 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent);
 }
 
+.field select {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-info);
+  font-size: 14px;
+  padding: 0 12px;
+  outline: none;
+}
+
+.field select:focus {
+  border-color: var(--color-primary-light);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+.configBlock {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+}
+
+.configHeader,
+.configRowHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.configHeader strong,
+.configRowHeader strong {
+  color: var(--color-info);
+  font-size: 13px;
+}
+
+.configHeader p {
+  margin: 5px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.capabilityGrid {
+  display: grid;
+  gap: 8px;
+}
+
+.capabilityOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.capabilityOption input {
+  margin-top: 3px;
+}
+
+.capabilityOption span {
+  display: grid;
+  gap: 3px;
+}
+
+.capabilityOption strong {
+  color: var(--color-info);
+  font-size: 13px;
+}
+
+.capabilityOption small {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.configRow {
+  display: grid;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.configFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.removeButton {
+  border: 0;
+  background: transparent;
+  color: var(--color-primary-bold);
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .createdSecret {
   display: grid;
   gap: 10px;
@@ -246,11 +352,60 @@
   gap: 14px;
 }
 
+.appCardTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.appCardActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .appName {
   margin: 0;
   color: var(--color-info);
   font-size: 17px;
   line-height: 1.35;
+}
+
+.configEditor {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 14px;
+}
+
+.configEditorHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.configEditorHeader strong {
+  color: var(--color-info);
+  font-size: 14px;
+}
+
+.configEditorHeader p {
+  margin: 5px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.configEditorActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .statusPill {
@@ -702,6 +857,10 @@
     grid-template-columns: 1fr;
   }
 
+  .configFieldGrid {
+    grid-template-columns: 1fr;
+  }
+
   .metaGrid {
     grid-template-columns: 1fr;
   }
@@ -736,4 +895,818 @@
   .dataPagination {
     align-items: flex-start;
   }
+}
+
+/* 开发者模式统一为平台黑底红色强调视觉。 */
+.pageRoot {
+  background: #101317;
+  color: #e9edf2;
+}
+
+.hero h1,
+.panelHeader h2,
+.appName,
+.metaItem strong,
+.linksPanelHeader strong,
+.metricItem strong,
+.accountCell strong,
+.emptyState strong {
+  color: #f4f6f8;
+}
+
+.hero p,
+.panelHeader p,
+.notice,
+.metaItem span,
+.sectionTitleBlock span,
+.chartEmpty,
+.amountCell span,
+.monoCell,
+.previewCell,
+.dataPagination,
+.accountCell span,
+.emptyState span {
+  color: #9ba5af;
+}
+
+.refreshButton,
+.copyButton,
+.miniButton,
+.transferCancelButton,
+.paginationControl button {
+  border-color: #3b4652;
+  background: #20262e;
+  color: #dce3eb;
+}
+
+.refreshButton:hover,
+.copyButton:hover,
+.miniButton:hover,
+.paginationControl button:hover {
+  border-color: #d94b5b;
+  background: #2a2025;
+  color: #fff;
+}
+
+.panel,
+.appCard,
+.linksPanel,
+.metricItem,
+.chartPanel,
+.linkTable,
+.dataTable,
+.emptyState {
+  border-color: #303944;
+  background: #161b22;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .18);
+}
+
+.panelHeader,
+.linkRow,
+.dataRow {
+  border-color: #2b333d;
+}
+
+.field span {
+  color: #c5ced8;
+}
+
+.field input {
+  border-color: #3c4753;
+  background: #20262e;
+  color: #f0f3f6;
+}
+
+.field input:focus {
+  border-color: #e74758;
+  box-shadow: 0 0 0 3px rgba(231, 71, 88, .16);
+}
+
+.createdSecret {
+  border-color: #6e3942;
+  background: #25191d;
+}
+
+.createdSecret p,
+.secretLine span {
+  color: #ff9aa4;
+}
+
+.secretLine code {
+  background: rgba(231, 71, 88, .12);
+  color: #ffd4d8;
+}
+
+.notice {
+  border-color: #394652;
+  background: #1a2129;
+}
+
+.error {
+  border-color: #703b45;
+  background: #2b1b20;
+  color: #ff9aa4;
+}
+
+.statusPill[data-status='active'] {
+  background: #1d3a2d;
+  color: #9fe3b6;
+}
+
+.statusPill[data-status='inactive'] {
+  background: #30252a;
+  color: #c7aeb4;
+}
+
+.dataChip,
+.dataChipButton,
+.transferChipButton {
+  border-color: #3b4652;
+  background: #20262e;
+  color: #dce3eb;
+}
+
+.dataChipButton:hover,
+.transferChipButton:hover {
+  border-color: #d94b5b;
+  background: #2a2025;
+  color: #fff;
+}
+
+.linksPanelHeader,
+.dataTableHead,
+.linkTableHead {
+  background: #1d242c;
+  color: #aeb8c3;
+}
+
+.linkRow,
+.dataRow {
+  color: #c9d1da;
+}
+
+.transferPanel {
+  border-color: #765143;
+  background: #2b211b;
+}
+
+.transferField input,
+.transferField select,
+.transferCancelButton {
+  border-color: #554945;
+  background: #241f1e;
+  color: #f0e5e2;
+}
+
+.transferConfirmButton,
+.primaryButton {
+  background: #c93749;
+}
+
+.transferConfirmButton:hover,
+.primaryButton:hover {
+  background: #e24758;
+}
+
+.paginationControl button[aria-current='page'] {
+  border-color: #e74758;
+  background: #e74758;
+}
+
+/* 删除旧的固定深色覆盖对主题令牌的遮挡。 */
+.pageRoot {
+  color: var(--color-text);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-surface) 96%, transparent), color-mix(in srgb, var(--color-surface) 98%, transparent)),
+    var(--color-bg);
+}
+
+.pageRoot .panel,
+.pageRoot .appCard,
+.pageRoot .linksPanel,
+.pageRoot .metricItem,
+.pageRoot .chartPanel,
+.pageRoot .linkTable,
+.pageRoot .dataTable,
+.pageRoot .emptyState {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  box-shadow: 0 18px 42px color-mix(in srgb, var(--color-shadow) 18%, transparent);
+}
+
+.pageRoot .panelHeader,
+.pageRoot .linkRow,
+.pageRoot .dataRow {
+  border-color: var(--color-border);
+}
+
+.pageRoot .hero h1,
+.pageRoot .panelHeader h2,
+.pageRoot .appName,
+.pageRoot .metaItem strong,
+.pageRoot .linksPanelHeader strong,
+.pageRoot .metricItem strong,
+.pageRoot .accountCell strong,
+.pageRoot .emptyState strong {
+  color: var(--color-text);
+}
+
+.pageRoot .panelHeader h2,
+.pageRoot .appName,
+.pageRoot .linksPanelHeader strong,
+.pageRoot .metricItem strong,
+.pageRoot .accountCell strong,
+.pageRoot .emptyState strong {
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .hero p,
+.pageRoot .panelHeader p,
+.pageRoot .notice,
+.pageRoot .metaItem span,
+.pageRoot .sectionTitleBlock span,
+.pageRoot .chartEmpty,
+.pageRoot .amountCell span,
+.pageRoot .monoCell,
+.pageRoot .previewCell,
+.pageRoot .dataPagination,
+.pageRoot .accountCell span,
+.pageRoot .emptyState span {
+  color: var(--color-text-secondary);
+}
+
+.pageRoot .refreshButton,
+.pageRoot .copyButton,
+.pageRoot .miniButton,
+.pageRoot .transferCancelButton,
+.pageRoot .paginationControl button,
+.pageRoot .dataChip,
+.pageRoot .dataChipButton,
+.pageRoot .transferChipButton {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.pageRoot .refreshButton:hover,
+.pageRoot .copyButton:hover,
+.pageRoot .miniButton:hover,
+.pageRoot .paginationControl button:hover,
+.pageRoot .dataChipButton:hover,
+.pageRoot .transferChipButton:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-2));
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .primaryButton,
+.pageRoot .transferConfirmButton,
+.pageRoot .primaryButton:hover,
+.pageRoot .transferConfirmButton:hover,
+.pageRoot .paginationControl button[aria-current='page'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.pageRoot .primaryButton:hover,
+.pageRoot .transferConfirmButton:hover {
+  background: var(--color-primary-light);
+}
+
+.pageRoot .field span,
+.pageRoot .secretLine span {
+  color: var(--color-text-secondary);
+}
+
+.pageRoot .field input,
+.pageRoot .transferField input,
+.pageRoot .transferField select,
+.pageRoot .transferCancelButton {
+  border-color: var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.pageRoot .field input:focus,
+.pageRoot .transferField input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.pageRoot .createdSecret {
+  border-color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 8%, var(--color-surface));
+}
+
+.pageRoot .createdSecret p {
+  color: var(--color-success);
+}
+
+.pageRoot .secretLine code {
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .notice {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+}
+
+.pageRoot .error {
+  border-color: var(--color-primary-light);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .statusPill[data-status='active'] {
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
+  color: var(--color-success);
+}
+
+.pageRoot .statusPill[data-status='inactive'] {
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+}
+
+.pageRoot .dataTableHead,
+.pageRoot .linkTableHead,
+.pageRoot .linksPanelHeader {
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+}
+
+.pageRoot .linkRow,
+.pageRoot .dataRow {
+  color: var(--color-text-secondary);
+}
+
+.pageRoot .transferPanel {
+  border-color: var(--color-highlight);
+  background: color-mix(in srgb, var(--color-highlight) 10%, var(--color-surface));
+}
+
+.pageRoot .negativeAmount {
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .statusText {
+  color: var(--color-info);
+}
+
+.listPanel {
+  overflow: hidden;
+}
+
+.listPanelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.listPanelHeader > div {
+  min-width: 0;
+}
+
+.listMessage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px 22px;
+}
+
+.gameTable {
+  overflow-x: auto;
+}
+
+.gameTableHeader,
+.gameRow {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.35fr) minmax(84px, .55fr) minmax(180px, 1.2fr) minmax(110px, .7fr) minmax(360px, 2.1fr);
+  gap: 14px;
+  align-items: center;
+  min-width: 920px;
+  padding: 14px 22px;
+}
+
+.gameTableHeader {
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.gameTableHeader > :nth-child(2) {
+  justify-self: center;
+  text-align: center;
+}
+
+.gameRow {
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.gameRow > :nth-child(2) {
+  justify-self: center;
+  text-align: center;
+}
+
+.gameRow .statusPill {
+  min-width: 76px;
+  justify-content: center;
+}
+
+.gameCell {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gameCell strong {
+  overflow-wrap: anywhere;
+  color: var(--color-primary-fg);
+  font-size: 15px;
+}
+
+.gameCell span {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.actionButton {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  padding: 0 10px;
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.actionButton:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-2));
+  color: var(--color-primary-fg);
+}
+
+.actionButton:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.dangerButton {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+  color: var(--color-primary-fg);
+}
+
+.transferInline {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.transferInline input {
+  min-height: 34px;
+  flex: 1 1 220px;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  padding: 0 10px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.transferInline input:focus {
+  border-color: var(--color-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.pageState,
+.detailPanel {
+  display: grid;
+  gap: 16px;
+}
+
+.pageState {
+  padding: 22px;
+}
+
+.detailPanel {
+  overflow: hidden;
+}
+
+.detailPanel > .configEditor {
+  padding: 0 22px 22px;
+  border-top: 0;
+}
+
+.dataWorkspace {
+  display: grid;
+  gap: 0;
+}
+
+.dataWorkspace > .panelHeader {
+  padding: 0 0 20px;
+  border-bottom: 0;
+}
+
+.dataWorkspace > .panelHeader h2 {
+  font-size: 24px;
+}
+
+.dataTabs {
+  margin-top: 2px;
+  padding: 14px 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.dataTabs .dataChipButton {
+  min-height: 38px;
+  border-radius: 10px;
+  padding: 0 14px;
+  transition: transform 160ms ease, border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.dataTabs .dataChipButton:hover {
+  transform: translateY(-1px);
+}
+
+.dataTabs .dataChipButton:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
+  outline-offset: 2px;
+}
+
+.dataWorkspace > [role='tabpanel'] {
+  padding-top: 24px;
+}
+
+.dataWorkspace .linksPanel {
+  gap: 18px;
+  border-top: 0;
+  padding-top: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dataWorkspace .linksPanelHeader {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+}
+
+.dataWorkspace .linksPanelHeader strong {
+  font-size: 17px;
+}
+
+.dataWorkspace .dataOverview {
+  gap: 16px;
+}
+
+.dataWorkspace .metricStrip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dataWorkspace .metricItem,
+.dataWorkspace .chartPanel,
+.dataWorkspace .linkTable,
+.dataWorkspace .dataTable {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dataWorkspace .metricItem {
+  min-height: 84px;
+  border: 0;
+  border-right: 1px solid var(--color-border);
+  padding: 8px 18px 8px 0;
+}
+
+.dataWorkspace .metricItem + .metricItem {
+  padding-left: 18px;
+}
+
+.dataWorkspace .metricItem:last-child {
+  border-right: 0;
+}
+
+.dataWorkspace .chartPanel {
+  min-height: 180px;
+  border: 0;
+  padding: 0 0 0 18px;
+}
+
+.dataWorkspace .linkTable,
+.dataWorkspace .dataTable {
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  border-left: 0;
+  border-right: 0;
+}
+
+.dataWorkspace .linkTableHead,
+.dataWorkspace .dataTableHead {
+  background: transparent;
+}
+
+.dataWorkspace .linkTableHead,
+.dataWorkspace .linkRow,
+.dataWorkspace .dataTableHead,
+.dataWorkspace .dataRow {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.dataWorkspace .notice {
+  border: 0;
+  background: transparent;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.dataChipButton[data-active='true'] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface-2));
+  color: var(--color-primary-fg);
+}
+
+.modalBackdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--color-shadow) 62%, transparent);
+}
+
+.modal {
+  width: min(560px, 100%);
+  max-height: min(760px, calc(100vh - 48px));
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--color-shadow) 36%, transparent);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.modalHeader h2 {
+  margin: 0;
+  color: var(--color-primary-fg);
+  font-size: 20px;
+}
+
+.modalHeader p {
+  margin: 8px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.modal .createForm {
+  padding: 22px;
+}
+
+.modalActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .gameTableHeader {
+    display: none;
+  }
+
+  .gameRow {
+    min-width: 0;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .rowActions {
+    justify-content: flex-start;
+  }
+
+  .listPanelHeader {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .listPanelHeader .refreshButton {
+    align-self: flex-end;
+  }
+
+  .listPagination {
+    justify-content: center;
+  }
+
+  .transferInline {
+    grid-column: auto;
+  }
+
+  .modalBackdrop {
+    padding: 12px;
+  }
+
+  .modal {
+    max-height: calc(100vh - 24px);
+  }
+
+  .dataWorkspace > .panelHeader h2 {
+    font-size: 21px;
+  }
+
+  .dataTabs {
+    gap: 8px;
+  }
+
+  .dataTabs .dataChipButton {
+    flex: 1 1 calc(50% - 8px);
+    justify-content: center;
+  }
+
+  .dataWorkspace .metricItem {
+    min-height: 72px;
+    padding-right: 12px;
+  }
+
+  .dataWorkspace .metricItem + .metricItem {
+    padding-left: 12px;
+  }
+
+  .dataWorkspace .chartPanel {
+    padding: 18px 0 0;
+  }
+}
+
+.listPagination {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 22px 18px;
+  border-top: 1px solid var(--color-border);
+}
+
+.listPagination :global(.ant-pagination) {
+  margin: 0;
+}
+
+.pageRoot .listPagination :global(.ant-pagination-item),
+.pageRoot .listPagination :global(.ant-pagination-prev .ant-pagination-item-link),
+.pageRoot .listPagination :global(.ant-pagination-next .ant-pagination-item-link) {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.pageRoot .listPagination :global(.ant-pagination-item a) {
+  color: var(--color-text);
+}
+
+.pageRoot .listPagination :global(.ant-pagination-item-active) {
+  border-color: var(--color-primary);
+  background: var(--color-surface);
+}
+
+.pageRoot .listPagination :global(.ant-pagination-item-active a) {
+  color: var(--color-primary-fg);
+}
+
+.pageRoot .listPagination :global(.ant-pagination-item:hover),
+.pageRoot .listPagination :global(.ant-pagination-prev:hover .ant-pagination-item-link),
+.pageRoot .listPagination :global(.ant-pagination-next:hover .ant-pagination-item-link) {
+  border-color: var(--color-primary);
 }

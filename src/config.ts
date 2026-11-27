@@ -3,14 +3,15 @@ export const ON_SERVER: boolean = import.meta.env.PROD;
 /**
  * 功能注释：API 根地址。
  * - 优先 VITE_API_BASE_URL（一键部署 / CI 注入）
- * - 开发未设置时留空 → Vite 同源代理 /api
+ * - 开发未设置时留空 → Vite 同源代理 /api、/openapi
  * - 兼容旧本地注释预设时可临时硬编码覆盖
  */
 function resolveHostAddress(): string {
   const fromEnv = String(import.meta.env.VITE_API_BASE_URL || '').trim();
   if (fromEnv) return fromEnv.replace(/\/$/, '');
   if (!import.meta.env.PROD) return '';
-  // 功能注释：Aliyun 同源 Nginx 反代（含 gogo/neo/qqq 子域）用空基址 → 请求当前域名 /api
+  // 功能注释：Aliyun 同源 Nginx 反代（含 gogo/neo/qqq 子域）用空基址
+  // → 请求当前域名 /api、/openapi
   if (String(import.meta.env.VITE_RUNTIME || '').trim().toLowerCase() === 'aliyun') {
     return '';
   }

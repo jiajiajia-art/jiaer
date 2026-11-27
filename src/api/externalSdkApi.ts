@@ -58,8 +58,35 @@ export interface ExternalDeveloperApp {
   redirectUris?: string[];
   webhookUrl?: string | null;
   aiAllowedModels?: string[];
+  capabilities?: string[] | null;
+  aiScenes?: ExternalDeveloperAiScene[] | null;
+  items?: ExternalDeveloperItemDefinition[] | null;
+  secretAvailable?: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface ExternalDeveloperAiScene {
+  sceneCode: string;
+  name: string;
+  modality: 'chat' | 'image';
+  modelCatalogId: number;
+  displayName: string;
+  enabled: boolean;
+}
+
+export interface ExternalDeveloperItemDefinition {
+  itemId: string;
+  name: string;
+  exchangePrice: number;
+  quantity: number;
+  enabled: boolean;
+}
+
+export interface ExternalDeveloperAiModel {
+  catalogId: number;
+  capability: 'text' | 'image';
+  displayName: string;
 }
 
 export interface CreateDeveloperAppRequest {
@@ -68,12 +95,31 @@ export interface CreateDeveloperAppRequest {
   redirectUris?: string[];
   webhookUrl?: string;
   aiAllowedModels?: string[];
+  capabilities?: string[];
+  aiScenes?: ExternalDeveloperAiScene[];
+  items?: ExternalDeveloperItemDefinition[];
 }
 
 export interface CreateDeveloperAppResponse {
   app: ExternalDeveloperApp;
   appSecret: string;
   webhookSecret?: string;
+}
+
+export interface UpdateDeveloperAppRequest {
+  capabilities: string[];
+  aiScenes: ExternalDeveloperAiScene[];
+  items: ExternalDeveloperItemDefinition[];
+}
+
+export interface UpdateDeveloperAppResponse {
+  app: ExternalDeveloperApp;
+  webhookSecret?: string;
+}
+
+export interface DeleteDeveloperAppResponse {
+  appId: string;
+  status: 'deleted';
 }
 
 export interface ExternalDeveloperAppUserLink {
@@ -276,8 +322,37 @@ export const externalSdkApi = {
   createDeveloperApp: (data: CreateDeveloperAppRequest) =>
     openapiApi.post<OpenApiResponse<CreateDeveloperAppResponse>>('/developer/apps', data),
 
-  listDeveloperAppUserLinks: (appId: string) =>
-    openapiApi.get<OpenApiResponse<DeveloperAppUserLinksResponse>>(`/developer/apps/${encodeURIComponent(appId)}/user-links`),
+  deleteDeveloperApp: (appId: string) =>
+    openapiApi.delete<OpenApiResponse<DeleteDeveloperAppResponse>>(
+      `/developer/apps/${encodeURIComponent(appId)}`,
+    ),
+
+  bindDeveloperAppSecret: (appId: string, appSecret: string) =>
+    openapiApi.put<OpenApiResponse<{ appId: string; secretAvailable: boolean }>>(
+      `/developer/apps/${encodeURIComponent(appId)}/secret`, { appSecret },
+    ),
+
+  getDeveloperAppSecret: (appId: string) =>
+    openapiApi.get<OpenApiResponse<{ appId: string; appSecret: string }>>(
+      `/developer/apps/${encodeURIComponent(appId)}/secret`,
+    ),
+
+  updateDeveloperApp: (appId: string, data: UpdateDeveloperAppRequest) =>
+    openapiApi.patch<OpenApiResponse<UpdateDeveloperAppResponse>>(
+      `/developer/apps/${encodeURIComponent(appId)}`,
+      data,
+    ),
+
+  listDeveloperAiModels: (capability: 'text' | 'image') =>
+    openapiApi.get<OpenApiResponse<{ models: ExternalDeveloperAiModel[] }>>('/developer/ai-models', {
+      params: { capability },
+    }),
+
+  listDeveloperAppUserLinks: (appId: string, params?: DeveloperAppListParams) =>
+    openapiApi.get<OpenApiResponse<DeveloperAppUserLinksResponse>>(
+      `/developer/apps/${encodeURIComponent(appId)}/user-links`,
+      { params },
+    ),
 
   listDeveloperAppRechargeOrders: (appId: string, params?: DeveloperAppListParams) =>
     openapiApi.get<OpenApiResponse<DeveloperAppRechargeOrdersResponse>>(
@@ -291,8 +366,11 @@ export const externalSdkApi = {
       { params },
     ),
 
-  listDeveloperAppAiTraces: (appId: string) =>
-    openapiApi.get<OpenApiResponse<DeveloperAppAiTracesResponse>>(`/developer/apps/${encodeURIComponent(appId)}/ai-traces`),
+  listDeveloperAppAiTraces: (appId: string, params?: DeveloperAppListParams) =>
+    openapiApi.get<OpenApiResponse<DeveloperAppAiTracesResponse>>(
+      `/developer/apps/${encodeURIComponent(appId)}/ai-traces`,
+      { params },
+    ),
 
   transferDeveloperAppOwner: (appId: string, data: { targetUserCode: string }) =>
     openapiApi.post<OpenApiResponse<TransferDeveloperAppOwnerResponse>>(

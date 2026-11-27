@@ -11,12 +11,14 @@ import type {
     GuideOrderItem,
     CategoryOrderItem,
     UpdateOrderResponse,
+    DocumentScene,
 } from './document.type';
 
 // 文档详情返回类型
 interface DocumentDetailData {
     slug: string;
     title: string;
+    scene: DocumentScene;
     guide: string;
     category: string;
     order: number;
@@ -28,10 +30,12 @@ interface DocumentDetailData {
 
 const documentApi = {
     // 获取文档列表（用于右侧导航）
-    getDocumentList: () => api.get<ApiResponse<DocumentListResponse['data']>>('/documents'),
+    getDocumentList: (scene: DocumentScene = 'create') =>
+        api.get<ApiResponse<DocumentListResponse['data']>>('/documents', { params: { scene } }),
 
     // 获取单篇文档内容
-    getDocument: (slug: string) => api.get<ApiResponse<DocumentDetailData>>(`/documents/${encodeURIComponent(slug)}`),
+    getDocument: (slug: string, scene: DocumentScene = 'create') =>
+        api.get<ApiResponse<DocumentDetailData>>(`/documents/${encodeURIComponent(slug)}`, { params: { scene } }),
 
     // 新增文档（管理员）
     createDocument: (payload: CreateDocumentRequest) =>
