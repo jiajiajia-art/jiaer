@@ -188,6 +188,13 @@ const operatorGroups = (isAdmin: boolean, badges: Record<string, number>, t: TFu
       },
       { key: 'appeals', label: t('adminUi.nav.items.appeals'), path: '/operator/appeals', icon: <FileSearchOutlined /> },
       { key: 'publishQueue', label: t('adminUi.nav.items.publishQueue'), path: '/operator/publish-queue', icon: <SettingOutlined /> },
+      {
+        key: 'comments',
+        label: t('adminUi.nav.items.comments'),
+        path: '/operator/comments',
+        icon: <CommentOutlined />,
+        badge: badges.comments,
+      },
     ],
   },
   {

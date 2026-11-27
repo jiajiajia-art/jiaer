@@ -6,7 +6,7 @@ import { useGameStore } from "../store/gameStore";
 import { RiLogoutCircleRLine } from "react-icons/ri";
 import { MdSettings, MdTimeline, MdPerson, MdOutlineAssessment, MdFlag, MdDns, MdContentCopy, MdAutoStories, MdArrowBack, MdMenu } from "react-icons/md";
 import {
-  buildOpeningRoutesFromWorldKeyEvents,
+  buildPlayOpeningRoutes,
   buildSilentDefaultGameStartConfig,
   clampMaxResponseChars,
   GAME_START_LIMITS,
@@ -21,11 +21,13 @@ import {
   type GameStartWorldBookEntry,
   type GameStartWritingStyle,
 } from "../lib/galgame/gameStartConfig";
+import { shouldShowOpeningSchemePicker } from "../lib/galgame/openingSchemes";
+import GameStartWizard from "../components/Galgame/GameStartWizard";
 import { isPlaceholderPlayerName, resolvePlayerDisplayName } from "../lib/galgame/playerDisplayName";
 import { sessionPlayerProfileApi } from "../api/galgame/playerCharacterCards";
 import type { SessionPlayerProfile } from "../lib/galgame/playerCharacterCard";
 import { resolveSessionPlayerPortraitPath, resolvePlayPortraitScale, isImportedCardPortraitUrl } from "../lib/galgame/playerCharacterCard";
-import { pickSessionNpcAvatarUrl } from "../lib/galgame/npcPlayPortrait";
+import { pickSessionNpcAvatarUrl, resolvePlayNpcDoc } from "../lib/galgame/npcPlayPortrait";
 import {
   mergePlayerAvatarIntoProfile,
   subscribePlayerAvatarGenComplete,
@@ -224,12 +226,13 @@ const Galgame = () => {
     });
 
     const openingRoutes = useMemo(
-        () =>
-            buildOpeningRoutesFromWorldKeyEvents(controller.presetData?.world?.keyEvents, {
-                initialPlot: controller.presetData?.world?.initialPlot,
-            }),
-        [controller.presetData?.world?.keyEvents, controller.presetData?.world?.initialPlot],
+        () => buildPlayOpeningRoutes(controller.presetData?.world || null),
+        [controller.presetData?.world],
     );
+    const needsOpeningSchemePick = shouldShowOpeningSchemePicker(
+        controller.presetData?.world?.openingSchemes as Parameters<typeof shouldShowOpeningSchemePicker>[0],
+    );
+    const [showOpeningSchemeWizard, setShowOpeningSchemeWizard] = useState(false);
 
     const persistGameStartConfig = useCallback(
         async (config: GameStartConfig) => {
@@ -239,12 +242,88 @@ const Galgame = () => {
         [sessionId, user?.token],
     );
 
+    /**
+     * 功能注释：把开局包写入 session 并种子档案，再真正开始游戏。
+     * 多开场方案选择页与静默开局共用。
+     * 定位 personaBlocks 与人设独立，禁止把身份/立场/秘密拼进人设。
+     */
+    const commitGameStartAndBegin = useCallback(async (config: GameStartConfig) => {
+        const presetPlayer = controller.presetData?.world?.player as
+            | {
+                name?: string;
+                gender?: string;
+                persona?: string;
+                background?: string;
+                description?: string;
+              }
+            | undefined;
+        const docPersona = String(
+            presetPlayer?.persona
+            || presetPlayer?.background
+            || presetPlayer?.description
+            || '',
+        ).trim();
+        setOpeningRouteId(config.openingRouteId);
+        const routePersona = resolveRoutePersona(
+            openingRoutes.find((r) => r.id === config.openingRouteId),
+        );
+        const personaSeed =
+            routePersona
+            || (!isMultiChoicePersonaText(docPersona) ? docPersona : '');
+        setSessionPlayerProfile((prev) => {
+            if (prev?.name && !isPlaceholderPlayerName(prev.name)) {
+                return {
+                    ...prev,
+                    persona: prev.persona || personaSeed || prev.persona,
+                    gender: prev.gender || config.player.gender,
+                };
+            }
+            const seededName = resolvePlayerDisplayName([
+                config.player.name,
+                presetPlayer?.name,
+            ]);
+            if (!seededName) return prev;
+            return {
+                name: seededName,
+                gender: config.player.gender,
+                persona: prev?.persona || personaSeed || '',
+                customAttributes: prev?.customAttributes || {},
+                importedCardId: prev?.importedCardId ?? null,
+            };
+        });
+        if (presetPlayer?.name) {
+            setPlayerNameAliases((prev) => {
+                const n = String(presetPlayer.name || '').trim();
+                return n && !prev.includes(n) ? [...prev, n] : prev;
+            });
+        }
+        try {
+            await persistGameStartConfig(config);
+        } catch (err) {
+            console.warn('[Galgame] putGameStartConfig failed', err);
+        }
+        setShowOpeningSchemeWizard(false);
+        await controller.handleStartGame();
+    }, [
+        controller.presetData?.world?.player,
+        controller.handleStartGame,
+        openingRoutes,
+        persistGameStartConfig,
+    ]);
+
     /** 新开局：会话级 inflight，挡住 StrictMode 双发 game-start-config + stream */
     useEffect(() => {
         if (controller.isReplay) return;
         if (!controller.shouldAutoStartGame) return;
         if (!sessionId || !controller.presetData) return;
         if (autoStartInFlightRef.current) return;
+
+        // 功能注释：多开场方案时先出选择页，选完再开局；单套仍静默进入
+        if (needsOpeningSchemePick && bootNewStart && !openingRouteId) {
+            controller.acknowledgeAutoStartGame();
+            setShowOpeningSchemeWizard(true);
+            return;
+        }
 
         autoStartInFlightRef.current = true;
         controller.acknowledgeAutoStartGame();
@@ -278,49 +357,10 @@ const Galgame = () => {
                         : null),
             });
             if (built.ok && built.data) {
-                setOpeningRouteId(built.data.openingRouteId);
-                const routePersona = resolveRoutePersona(
-                    openingRoutes.find((r) => r.id === built.data!.openingRouteId),
-                );
-                const personaSeed =
-                    routePersona
-                    || (!isMultiChoicePersonaText(docPersona) ? docPersona : '');
-                // 开局即种子本局档案姓名（文档主角），避免编辑表单落到占位名
-                // 定位 personaBlocks 与人设独立，禁止把身份/立场/秘密拼进人设
-                setSessionPlayerProfile((prev) => {
-                    if (prev?.name && !isPlaceholderPlayerName(prev.name)) {
-                        return {
-                            ...prev,
-                            persona: prev.persona || personaSeed || prev.persona,
-                            gender: prev.gender || built.data!.player.gender,
-                        };
-                    }
-                    const seededName = resolvePlayerDisplayName([
-                        built.data!.player.name,
-                        presetPlayer?.name,
-                    ]);
-                    if (!seededName) return prev;
-                    return {
-                        name: seededName,
-                        gender: built.data!.player.gender,
-                        persona: prev?.persona || personaSeed || '',
-                        customAttributes: prev?.customAttributes || {},
-                        importedCardId: prev?.importedCardId ?? null,
-                    };
-                });
-                if (presetPlayer?.name) {
-                    setPlayerNameAliases((prev) => {
-                        const n = String(presetPlayer.name || '').trim();
-                        return n && !prev.includes(n) ? [...prev, n] : prev;
-                    });
-                }
-                try {
-                    await persistGameStartConfig(built.data);
-                } catch (err) {
-                    console.warn('[Galgame] silent putGameStartConfig failed', err);
-                }
+                await commitGameStartAndBegin(built.data);
+            } else {
+                await controller.handleStartGame();
             }
-            await controller.handleStartGame();
         }).finally(() => {
             autoStartInFlightRef.current = false;
         });
@@ -333,6 +373,10 @@ const Galgame = () => {
         sessionId,
         openingRoutes,
         persistGameStartConfig,
+        needsOpeningSchemePick,
+        bootNewStart,
+        openingRouteId,
+        commitGameStartAndBegin,
     ]);
 
     const handlePersistSystemConfig = useCallback(
@@ -367,6 +411,7 @@ const Galgame = () => {
                 maxResponseChars,
                 openingRouteId: resolved.openingRouteId,
                 openingMonologue: patch.openingMonologue ?? resolved.openingMonologue,
+                openingPlot: patch.openingPlot ?? resolved.openingPlot,
                 retainedStorylineIds: patch.retainedStorylineIds ?? resolved.retainedStorylineIds,
             });
             if (!checked.ok) {
@@ -443,6 +488,7 @@ const Galgame = () => {
             maxResponseChars: clamped,
             openingRouteId: resolved.openingRouteId,
             openingMonologue: resolved.openingMonologue,
+            openingPlot: resolved.openingPlot,
             retainedStorylineIds: resolved.retainedStorylineIds,
         });
         if (!checked.ok) return;
@@ -708,22 +754,25 @@ const Galgame = () => {
             : undefined;
         const importedCardPortrait = isPlayerBubble
             && isImportedCardPortraitUrl(sessionPlayerProfile?.avatarUrl);
+        const dialogueSpeakerName = rewrittenCharName || msg.characterName;
+        // 功能注释：缩放/局内立绘覆盖也走 id+姓名纠偏，禁止 .find 先命中错 id 就停
+        const resolvedNpcDoc = !isPlayerBubble
+            ? resolvePlayNpcDoc(controller.presetData?.npcs?.npcs || [], {
+                npcId: msg.npcId,
+                speakerName: dialogueSpeakerName,
+                sessionEdits: sessionNpcEdits,
+            })
+            : null;
         const npcSessionAvatarPath = !isPlayerBubble
             ? pickSessionNpcAvatarUrl(sessionNpcEdits, {
-                npcId: msg.npcId,
-                speakerName: rewrittenCharName || msg.characterName,
+                npcId: resolvedNpcDoc?.speakerId || msg.npcId,
+                speakerName: dialogueSpeakerName,
             })
             : '';
         const sessionNpcPortraitUrl = npcSessionAvatarPath
             ? (withCacheBust(getImageUrl(npcSessionAvatarPath)) || undefined)
             : undefined;
-        const npcDoc = !isPlayerBubble
-            ? (controller.presetData?.npcs?.npcs || []).find((n) => {
-                if (msg.npcId && String(n?.id || '') === String(msg.npcId)) return true;
-                const name = String(n?.name || '').trim();
-                return Boolean(name && (name === rewrittenCharName || name === msg.characterName));
-            })
-            : undefined;
+        const npcDoc = resolvedNpcDoc?.npc || undefined;
         // 功能注释：必须用创作台文档缩放，禁止用 msg.portraitScale（可能已是导入 0.8 的解析结果）
         const portraitScale = isPlayerBubble
             ? resolvePlayPortraitScale({
@@ -2334,6 +2383,22 @@ const Galgame = () => {
                             />
                         </>
                     ) : null}
+
+                    <GameStartWizard
+                        isOpen={showOpeningSchemeWizard}
+                        title={controller.presetData?.world?.title || '选择开场'}
+                        routes={openingRoutes}
+                        defaultPlayerName={
+                            resolvePlayerDisplayName([
+                                sessionPlayerProfile?.name,
+                                (controller.presetData?.world?.player as { name?: string } | undefined)?.name,
+                            ]) || GAME_START_UE_COPY.fallbackPlayerName
+                        }
+                        isLoading={controller.isStartingGame}
+                        onConfirm={(config) => {
+                            void commitGameStartAndBegin(config);
+                        }}
+                    />
 
                     {/* 存档弹窗 */}
                     <SaveModal

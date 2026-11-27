@@ -1,17 +1,24 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { Modal } from "./ui";
+import { legalDocumentHref } from "../lib/legalDocumentHref";
 import type { RomancePublishInput } from "../lib/platformRomanceDraft";
 
 /**
  * 功能注释：Romance 编辑器「提交发布审核」弹窗。
  * 简介已在作品信息填写，此处不再重复；首次上架也不要更新说明。
  * 保存说明 · 面向人群 · 协议勾选合并为一块；默认不勾协议。
+ * 协议链接触 target=_blank，阅读后弹窗与面向人群选择仍保留。
  */
 const AUDIENCE: { k: RomancePublishInput["audienceType"]; label: string }[] = [
   { k: "all", label: "全部" },
   { k: "female", label: "女性向" },
   { k: "male", label: "男性向" },
 ];
+
+/** 功能注释：链接触 label 内时阻止勾选联动，未勾选也可直接打开协议全文 */
+function openLegalWithoutToggle(event: MouseEvent<HTMLAnchorElement>) {
+  event.stopPropagation();
+}
 
 export default function PublishReviewModal({
   workName,
@@ -31,6 +38,8 @@ export default function PublishReviewModal({
   const [agree, setAgree] = useState(false);
 
   const canSubmit = agree && !busy;
+  const creatorAgreementHref = legalDocumentHref("creator-agreement");
+  const workReviewStandardsHref = legalDocumentHref("work-review-standards");
 
   return (
     <Modal
@@ -88,9 +97,27 @@ export default function PublishReviewModal({
           <input type="checkbox" className="mt-0.5 h-[17px] w-[17px] shrink-0 accent-jade" checked={agree} disabled={busy} onChange={(e) => setAgree(e.target.checked)} />
           <span>
             我已阅读并同意{" "}
-            <a href="/legal/creator-agreement" target="_blank" rel="noreferrer" className="font-semibold text-jade underline-offset-2 hover:underline">《创作者协议》</a>
+            <a
+              href={creatorAgreementHref}
+              target="_blank"
+              rel="noreferrer"
+              onClick={openLegalWithoutToggle}
+              onMouseDown={(e) => e.preventDefault()}
+              className="font-semibold text-jade underline-offset-2 hover:underline"
+            >
+              《创作者协议》
+            </a>
             {" "}与{" "}
-            <a href="/legal/work-review-standards" target="_blank" rel="noreferrer" className="font-semibold text-jade underline-offset-2 hover:underline">《作品审核标准》</a>
+            <a
+              href={workReviewStandardsHref}
+              target="_blank"
+              rel="noreferrer"
+              onClick={openLegalWithoutToggle}
+              onMouseDown={(e) => e.preventDefault()}
+              className="font-semibold text-jade underline-offset-2 hover:underline"
+            >
+              《作品审核标准》
+            </a>
           </span>
         </label>
       </div>

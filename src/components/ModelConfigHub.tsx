@@ -18,7 +18,11 @@ import {
   normalizeTextLlmOpenAiBaseUrl,
   type TextLlmGatewayPreset,
 } from '../lib/textLlmConfig';
-import { DEFAULT_TTS_GATEWAY_PRESETS } from '../lib/ttsConfig';
+import {
+  DEFAULT_TTS_GATEWAY_PRESETS,
+  normalizeTtsOpenAiBaseUrl,
+  type TtsGatewayPreset,
+} from '../lib/ttsConfig';
 import {
   buildGatewayTabs,
   draftFromKeyState,
@@ -75,11 +79,14 @@ const ModelConfigHub: React.FC = () => {
   const [imageGateway, setImageGateway] = useState(emptyGateway);
   const [ttsGateway, setTtsGateway] = useState(emptyGateway);
   const [textPresets, setTextPresets] = useState<readonly TextLlmGatewayPreset[]>(DEFAULT_TEXT_LLM_GATEWAY_PRESETS);
+  const [ttsPresets, setTtsPresets] = useState<readonly TtsGatewayPreset[]>(DEFAULT_TTS_GATEWAY_PRESETS);
   const [textKeyStates, setTextKeyStates] = useState<Record<string, { keySet: boolean; keyHint: string }>>({});
   const [textExtraCustoms, setTextExtraCustoms] = useState<GatewayTabItem[]>([]);
   const [textEditingTabId, setTextEditingTabId] = useState('');
   const [textSavedBaseUrl, setTextSavedBaseUrl] = useState('');
   const [textDrafts, setTextDrafts] = useState<Record<string, GatewayDraft>>({});
+  const [ttsEditingTabId, setTtsEditingTabId] = useState('');
+  const [ttsSavedBaseUrl, setTtsSavedBaseUrl] = useState('');
   const [models, setModels] = useState<AiBillingModelCatalogRow[]>([]);
   const [fetched, setFetched] = useState<Record<Pane, string[]>>({ text: [], image: [], tts: [] });
   const [importCapability, setImportCapability] = useState<AiModelCapability | null>(null);
@@ -146,14 +153,27 @@ const ModelConfigHub: React.FC = () => {
     clearApiKey: false,
   });
 
-  const applyTtsConfig = (data: AdminTtsConfigData) => setTtsGateway({
-    baseUrl: String(data.openaiBaseUrl || ''),
-    fallback: String(data.openaiBaseUrlFallback || DEFAULT_TTS_GATEWAY_PRESETS[0]?.baseUrl || ''),
-    apiKey: '',
-    apiKeySet: Boolean(data.apiKeySet),
-    apiKeyHint: String(data.apiKeyHint || ''),
-    clearApiKey: false,
-  });
+  const applyTtsConfig = (data: AdminTtsConfigData) => {
+    const baseUrl = String(data.openaiBaseUrl || '');
+    const presets = data.gatewayPresets?.length ? data.gatewayPresets : DEFAULT_TTS_GATEWAY_PRESETS;
+    setTtsPresets(presets);
+    setTtsSavedBaseUrl(baseUrl);
+    const tabs = buildGatewayTabs({
+      presets,
+      activeBaseUrl: baseUrl,
+      normalizeBaseUrl: normalizeTtsOpenAiBaseUrl,
+      customFallbackLabel: t('aiModelCenter.configHub.customGatewayLabel'),
+    });
+    setTtsEditingTabId(resolveGatewayTabId(baseUrl, tabs, normalizeTtsOpenAiBaseUrl));
+    setTtsGateway({
+      baseUrl,
+      fallback: String(data.openaiBaseUrlFallback || DEFAULT_TTS_GATEWAY_PRESETS[0]?.baseUrl || ''),
+      apiKey: '',
+      apiKeySet: Boolean(data.apiKeySet),
+      apiKeyHint: String(data.apiKeyHint || ''),
+      clearApiKey: false,
+    });
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -195,14 +215,31 @@ const ModelConfigHub: React.FC = () => {
     customFallbackLabel: t('aiModelCenter.configHub.customGatewayLabel'),
   }), [textPresets, textSavedBaseUrl, textExtraCustoms, t]);
 
+  const ttsTabs = useMemo(() => buildGatewayTabs({
+    presets: ttsPresets,
+    activeBaseUrl: ttsSavedBaseUrl || ttsGateway.baseUrl,
+    normalizeBaseUrl: normalizeTtsOpenAiBaseUrl,
+    customFallbackLabel: t('aiModelCenter.configHub.customGatewayLabel'),
+  }), [ttsPresets, ttsSavedBaseUrl, ttsGateway.baseUrl, t]);
+
   const textSavedTabId = useMemo(
     () => resolveGatewayTabId(textSavedBaseUrl, textTabs, normalizeTextLlmOpenAiBaseUrl),
     [textSavedBaseUrl, textTabs],
   );
 
+  const ttsSavedTabId = useMemo(
+    () => resolveGatewayTabId(ttsSavedBaseUrl, ttsTabs, normalizeTtsOpenAiBaseUrl),
+    [ttsSavedBaseUrl, ttsTabs],
+  );
+
   const activeTextModel = useMemo(
     () => grouped.text.find((item) => item.active) || null,
     [grouped.text],
+  );
+
+  const activeTtsModel = useMemo(
+    () => grouped.tts.find((item) => item.active) || null,
+    [grouped.tts],
   );
 
   const activeUsageHint = useMemo(() => {
@@ -217,6 +254,19 @@ const ModelConfigHub: React.FC = () => {
       modelName: activeTextModel?.displayName || '',
     });
   }, [textSavedBaseUrl, textTabs, activeTextModel, t]);
+
+  const activeTtsUsageHint = useMemo(() => {
+    const gatewayLabel = resolveGatewayLabelForBaseUrl(
+      ttsSavedBaseUrl,
+      ttsTabs,
+      normalizeTtsOpenAiBaseUrl,
+      t('aiModelCenter.configHub.notConfigured'),
+    );
+    return formatActiveGatewayUsageHint({
+      gatewayLabel,
+      modelName: activeTtsModel?.displayName || '',
+    });
+  }, [ttsSavedBaseUrl, ttsTabs, activeTtsModel, t]);
 
   const handlePaneChange = (nextPane: Pane) => {
     setApiKeyVisible({ text: false, image: false, tts: false });
@@ -263,6 +313,22 @@ const ModelConfigHub: React.FC = () => {
       fallback: textGateway.fallback,
     });
     setApiKeyVisible((current) => ({ ...current, text: false }));
+  };
+
+  /** 功能注释：语音书签只切 baseUrl；密钥仍是单槽，切到 TokenHub 后粘贴腾讯云 Bearer Key 即可。 */
+  const switchTtsTab = (nextTabId: string) => {
+    if (!nextTabId || nextTabId === ttsEditingTabId) return;
+    const nextTab = ttsTabs.find((tab) => tab.id === nextTabId);
+    if (!nextTab) return;
+    setTtsEditingTabId(nextTabId);
+    setTtsGateway((current) => ({
+      ...current,
+      baseUrl: nextTab.baseUrl,
+      // 切换网关时清空未保存明文，避免把 A 网关密钥误存到 B
+      apiKey: '',
+      clearApiKey: false,
+    }));
+    setApiKeyVisible((current) => ({ ...current, tts: false }));
   };
 
   const handleAddTextGatewayTab = () => {
@@ -482,6 +548,38 @@ const ModelConfigHub: React.FC = () => {
                   </p>
                 </div>
               ) : null}
+              {pane === 'tts' ? (
+                <div className={styles.gatewayTabBar} role="tablist" aria-label={t('aiModelCenter.configHub.gatewayTabsAria')}>
+                  {ttsTabs.map((tab) => {
+                    const selected = tab.id === ttsEditingTabId;
+                    const inUse = tab.id === ttsSavedTabId;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        className={selected ? styles.gatewayTabActive : styles.gatewayTab}
+                        onClick={() => switchTtsTab(tab.id)}
+                        disabled={saving}
+                      >
+                        <span>{tab.label}</span>
+                        {inUse ? <span className={styles.gatewayTabBadge}>{t('aiModelCenter.configHub.inUseBadge')}</span> : null}
+                      </button>
+                    );
+                  })}
+                  <p className={styles.gatewayActiveHint}>
+                    {activeTtsUsageHint.modelName
+                      ? t('aiModelCenter.configHub.activeUsageWithModel', {
+                        gateway: activeTtsUsageHint.gatewayLabel,
+                        model: activeTtsUsageHint.modelName,
+                      })
+                      : t('aiModelCenter.configHub.activeUsage', {
+                        gateway: activeTtsUsageHint.gatewayLabel,
+                      })}
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             <label className={styles.fieldLabel}>
@@ -496,6 +594,11 @@ const ModelConfigHub: React.FC = () => {
                   setCurrentGateway(next);
                   if (pane === 'text' && isCustomGatewayTabId(textEditingTabId)) {
                     commitTextDraft(textEditingTabId, next);
+                  }
+                  if (pane === 'tts') {
+                    setTtsEditingTabId(
+                      resolveGatewayTabId(e.target.value, ttsTabs, normalizeTtsOpenAiBaseUrl),
+                    );
                   }
                 }}
                 autoComplete="off"

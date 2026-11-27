@@ -1,9 +1,14 @@
 /**
  * 开局配置包：与创作台 storylines 解耦；openingRoute 必选 gate。
  * §3.1 默认方案 C：选中项=开场；其余=后续阶段约束（由 openingRouteId + retainedStorylineIds 表达）。
+ * 开场路线优先取自世界 openingSchemes；无方案时回退 keyEvents / 单条默认。
  */
 
 import { resolvePlayerDisplayName } from './playerDisplayName.ts';
+import {
+  normalizeOpeningSchemes,
+  type OpeningScheme,
+} from './openingSchemes.ts';
 
 export type WritingPace = 'slow' | 'medium' | 'fast';
 
@@ -47,7 +52,10 @@ export type GameStartConfig = {
   maxResponseChars?: number;
   /** 玩法侧开局路线 id（必填） */
   openingRouteId: string;
+  /** 选中方案的开场白（玩家可见） */
   openingMonologue?: string;
+  /** 选中方案的开场剧情（写入局内 world.initialPlot） */
+  openingPlot?: string;
   /**
    * 方案 C：除开场路线外，后续阶段仍注入的创作台 storyline id 列表。
    * 无多阶段结构时为空数组（退化为方案 A）。
@@ -60,6 +68,10 @@ export type OpeningRouteOption = {
   title: string;
   summary?: string;
   openingMonologue?: string;
+  /** 开场剧情骨架 */
+  openingPlot?: string;
+  /** 身份 / 路线标签 */
+  tags?: string[];
   /** 该路线对应的确定性人设（供档案写入） */
   persona?: string;
 };
@@ -137,22 +149,52 @@ export function normalizeGameStartGender(
 type WorldKeyEventLike = { title?: string; description?: string };
 
 /**
+ * 功能注释：把开场方案转成游玩侧路线选项（名称 / 开场白 / 开场剧情 / 标签）。
+ */
+export function buildOpeningRoutesFromSchemes(
+  schemes: OpeningScheme[] | null | undefined,
+): OpeningRouteOption[] {
+  const list = normalizeOpeningSchemes(schemes);
+  // 功能注释：默认方案排第一，静默开局 / 选择页预览优先落到创作者指定默认
+  const ordered = [...list].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)));
+  return ordered.map((scheme) => {
+    const tags = Array.isArray(scheme.tags) ? scheme.tags.filter(Boolean) : [];
+    const tagSummary = tags.length > 0 ? tags.join(' · ') : '';
+    const personaSource = tagSummary || scheme.initialPlot;
+    return {
+      id: scheme.id,
+      title: scheme.name,
+      summary: tagSummary || scheme.initialPlot.slice(0, 120) || undefined,
+      openingMonologue: scheme.preamble || undefined,
+      openingPlot: scheme.initialPlot || undefined,
+      tags,
+      persona: personaSource && !isMultiChoicePersonaText(personaSource)
+        ? personaSource
+        : undefined,
+    };
+  });
+}
+
+/**
  * 功能注释：从世界 keyEvents 生成开场路线列表；空列表时给一条「开场路线」兜底。
  * 路线 description 同时作为确定性人设候选（选择性身份应体现在多条路线上）。
+ * 兼容旧作品：无 openingSchemes 时仍可用故事线作路线。
  */
 export function buildOpeningRoutesFromWorldKeyEvents(
   keyEvents: WorldKeyEventLike[] | null | undefined,
-  options?: { initialPlot?: string },
+  options?: { initialPlot?: string; preamble?: string },
 ): OpeningRouteOption[] {
   const list = Array.isArray(keyEvents) ? keyEvents : [];
   const initialPlot = trimStr(options?.initialPlot);
+  const preamble = trimStr(options?.preamble);
   if (list.length === 0) {
     return [
       {
         id: 'opening-default',
         title: GAME_START_UE_COPY.fallbackRouteTitle,
         summary: '',
-        openingMonologue: initialPlot || undefined,
+        openingMonologue: preamble || initialPlot || undefined,
+        openingPlot: initialPlot || undefined,
         persona: initialPlot && !isMultiChoicePersonaText(initialPlot) ? initialPlot : undefined,
       },
     ];
@@ -165,9 +207,34 @@ export function buildOpeningRoutesFromWorldKeyEvents(
       id: `route-${idx}-${title.slice(0, 12)}`,
       title,
       summary: description.slice(0, 120) || undefined,
-      openingMonologue: description || initialPlot || undefined,
+      openingMonologue: preamble || description || initialPlot || undefined,
+      openingPlot: description || initialPlot || undefined,
       persona: persona || undefined,
     };
+  });
+}
+
+/**
+ * 功能注释：游玩开场路线——优先 openingSchemes；否则回退 keyEvents / 单条默认。
+ */
+export function buildPlayOpeningRoutes(world: {
+  openingSchemes?: OpeningScheme[] | null;
+  keyEvents?: WorldKeyEventLike[] | null;
+  preamble?: string | null;
+  initialPlot?: string | null;
+} | null | undefined): OpeningRouteOption[] {
+  const schemes = Array.isArray(world?.openingSchemes) ? world.openingSchemes : [];
+  if (schemes.length > 0) {
+    return buildOpeningRoutesFromSchemes(
+      normalizeOpeningSchemes(schemes, {
+        preamble: world?.preamble,
+        initialPlot: world?.initialPlot,
+      }),
+    );
+  }
+  return buildOpeningRoutesFromWorldKeyEvents(world?.keyEvents, {
+    preamble: trimStr(world?.preamble) || undefined,
+    initialPlot: trimStr(world?.initialPlot) || undefined,
   });
 }
 
@@ -241,6 +308,7 @@ export function buildSilentDefaultGameStartConfig(input: {
     maxResponseChars: GAME_START_LIMITS.maxResponseChars.default,
     openingRouteId: resolved.openingRouteId,
     openingMonologue: resolved.openingMonologue,
+    openingPlot: resolved.openingPlot,
     retainedStorylineIds: resolved.retainedStorylineIds,
   });
   if (!validated.ok) {
@@ -264,6 +332,7 @@ export function validateGameStartConfig(input: Partial<GameStartConfig> | null |
   const gender = String(input?.player?.gender || '').trim() as GameStartConfig['player']['gender'];
   const openingRouteId = trimStr(input?.openingRouteId);
   const openingMonologue = trimStr(input?.openingMonologue);
+  const openingPlot = trimStr(input?.openingPlot);
 
   if (!name) return { ok: false, message: '请填写角色姓名' };
   if (name.length > GAME_START_LIMITS.playerName.max) {
@@ -332,6 +401,7 @@ export function validateGameStartConfig(input: Partial<GameStartConfig> | null |
       ...(maxResponseChars != null ? { maxResponseChars } : {}),
       openingRouteId,
       openingMonologue: openingMonologue || undefined,
+      openingPlot: openingPlot || undefined,
       retainedStorylineIds: Array.isArray(input?.retainedStorylineIds)
         ? input!.retainedStorylineIds!.map((id) => trimStr(id)).filter(Boolean)
         : [],
@@ -351,6 +421,7 @@ export function resolveOpeningRouteSelection(
   message?: string;
   openingRouteId?: string;
   openingMonologue?: string;
+  openingPlot?: string;
   retainedStorylineIds?: string[];
   selected?: OpeningRouteOption;
 } {
@@ -366,6 +437,7 @@ export function resolveOpeningRouteSelection(
     ok: true,
     openingRouteId: id,
     openingMonologue: trimStr(selected.openingMonologue) || undefined,
+    openingPlot: trimStr(selected.openingPlot) || undefined,
     retainedStorylineIds,
     selected,
   };

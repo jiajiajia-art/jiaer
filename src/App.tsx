@@ -84,6 +84,7 @@ import { useAuthStore } from './store/useAuthStore';
 import { useGeoRegionStore } from './store/useGeoRegionStore';
 import { getAppBasePath } from './lib/appBasePath';
 
+const Activities = lazy(() => import('./page/Activities'));
 const FunloomLotteryPage = lazy(() => import('./activities/funloom-lottery-20260731'));
 const RomanceRoute = lazy(() => import('./page/RomanceRoute'));
 
@@ -227,6 +228,7 @@ function App() {
           <Route path="/operator/reports" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/promotion" element={<Navigate to="/operator/promotion/list" replace />} />
           <Route path="/operator/promotion/:promotionView" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/activities" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/recruitment" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/special-authors" element={<AdminRoute><OperatorRoute><OperatorPanel /></OperatorRoute></AdminRoute>} />
           <Route path="/operator/platform-works" element={<Navigate to="/operator/platform-works/works" replace />} />
@@ -242,8 +244,10 @@ function App() {
           <Route path="/operator/locations" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/location-assets" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/audio-library" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/writing-style-presets" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/art-styles" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/components" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/components/app" element={<OperatorRoute><CreatePlatformApp operator /></OperatorRoute>} />
           <Route path="/operator/play-mods" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/ai-model-center" element={<Navigate to="/operator/ai-model-center/usage" replace />} />
           <Route path="/operator/ai-model-center/models" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
@@ -254,7 +258,12 @@ function App() {
           <Route path="/operator/content-reports/penalties" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/appeals" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/publish-queue" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
-          <Route path="/operator/feedback" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/comments" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/feedback" element={<Navigate to="/operator/messages/feedback" replace />} />
+          <Route path="/operator/messages" element={<Navigate to="/operator/messages/feedback" replace />} />
+          <Route path="/operator/messages/announcements" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/messages/feedback" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
+          <Route path="/operator/messages/direct" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/business-coop" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/game-issues" element={<OperatorRoute><OperatorPanel /></OperatorRoute>} />
           <Route path="/operator/works/:fileId/stats" element={<OperatorRoute><OperatorWorkStats /></OperatorRoute>} />
@@ -279,6 +288,14 @@ function App() {
           <Route path="/gameSettingsEditor" element={<GameSettingsEditor />} />
           <Route path="/profile" element={<Create />} />
           <Route path="/promotions" element={<PromotionCenter />} />
+          <Route
+            path="/activities"
+            element={(
+              <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text)' }}>加载中…</div>}>
+                <Activities />
+              </Suspense>
+            )}
+          />
           <Route path="/messages" element={<Messages />} />
           <Route path="/appeals" element={<Appeals />} />
           {/* 功能注释：发起申诉勿挂在 /appeals/:id 下，否则 submit 会被当成 appealId */}

@@ -66,6 +66,7 @@ const GameStartWizard: React.FC<GameStartWizardProps> = ({
       player: { name: playerName, gender },
       openingRouteId: resolved.openingRouteId,
       openingMonologue: resolved.openingMonologue,
+      openingPlot: resolved.openingPlot,
       retainedStorylineIds: resolved.retainedStorylineIds,
     });
     if (!checked.ok) {
@@ -79,7 +80,7 @@ const GameStartWizard: React.FC<GameStartWizardProps> = ({
     <div className={styles.overlay}>
       <div className={styles.panel}>
         <h1 className={styles.title}>{title}</h1>
-        <p className={styles.hint}>创建角色并选择故事线后开始冒险</p>
+        <p className={styles.hint}>选择开场方案后开始冒险；不同方案对应不同开场白与剧情起点</p>
 
         <label className={styles.field}>
           <span>姓名 *</span>
@@ -99,7 +100,7 @@ const GameStartWizard: React.FC<GameStartWizardProps> = ({
           />
         </label>
 
-        <div className={styles.section}>故事线 *（必选）</div>
+        <div className={styles.section}>开场方案 *（必选）</div>
         <div className={styles.routeList}>
           {routeOptions.map((r) => (
             <button
@@ -109,7 +110,11 @@ const GameStartWizard: React.FC<GameStartWizardProps> = ({
               onClick={() => setRouteId(r.id)}
             >
               <div className={styles.routeTitle}>{r.title}</div>
-              {r.summary ? <div className={styles.routeSummary}>{r.summary}</div> : null}
+              {Array.isArray(r.tags) && r.tags.length > 0 ? (
+                <div className={styles.routeSummary}>{r.tags.join(' · ')}</div>
+              ) : r.summary ? (
+                <div className={styles.routeSummary}>{r.summary}</div>
+              ) : null}
             </button>
           ))}
         </div>

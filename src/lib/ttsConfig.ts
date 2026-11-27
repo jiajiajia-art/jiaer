@@ -16,6 +16,7 @@ export interface TtsGatewayPreset {
 
 export const DEFAULT_TTS_GATEWAY_PRESETS: readonly TtsGatewayPreset[] = [
   { id: 'epone', label: 'epone / ggb', baseUrl: 'https://epone.ggb.today' },
+  { id: 'tokenhub', label: 'TokenHub', baseUrl: 'https://tokenhub.tencentmaas.com' },
   { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com' },
   { id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api' },
 ];

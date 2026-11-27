@@ -10,10 +10,17 @@ import { toast } from 'react-hot-toast';
 import { useUnsavedChanges } from '../../../hooks/editor/useUnsavedChanges';
 import CoverUpload from './CoverUpload';
 import WorldSettingForm from './WorldSettingForm';
+import OpeningSchemesSection from './OpeningSchemesSection';
 import StorylinesSection, { type StoryLine } from './StorylinesSection';
 import StorylineModal from './StorylineModal';
 import ToneSection from './ToneSection';
 import { getPlayerImageUrl } from '../../../utils/constants';
+import {
+    normalizeOpeningSchemes,
+    syncWorldOpeningFromSchemes,
+    validateOpeningSchemes,
+    type OpeningScheme,
+} from '../../../lib/galgame/openingSchemes';
 import getGameDataApi from '../../../api/home/getGameData';
 import gameTagsApi from '../../../api/gameTags/gameTagsApi';
 import { flattenThemeTags, type FlatThemeTag } from '../../../utils/themeTags';
@@ -116,6 +123,7 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
     const [premise, setPremise] = useState<string>('');
     const [opening, setOpening] = useState<string>('');
     const [openingPlot, setOpeningPlot] = useState<string>('');
+    const [openingSchemes, setOpeningSchemes] = useState<OpeningScheme[]>([]);
     const [playerRole, setPlayerRole] = useState<string>('');
     const [targetOutputLength, setTargetOutputLength] = useState<number | undefined>(undefined);
     const [minOutputLength, setMinOutputLength] = useState<number | undefined>(undefined);
@@ -312,6 +320,13 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
         setPlayerRole(playerRoleText);
         setOpening(ws.preamble || '');
         setOpeningPlot(ws.initialPlot || '');
+        // 功能注释：旧档无 openingSchemes 时用 preamble/initialPlot 生成默认方案
+        setOpeningSchemes(
+            normalizeOpeningSchemes(
+                (ws as { openingSchemes?: OpeningScheme[] }).openingSchemes,
+                { preamble: ws.preamble, initialPlot: ws.initialPlot },
+            ),
+        );
         setToneValue(ws.literary || '');
 
         const llmConfig = (ws as { llmConfig?: VisualWorldSetting['llmConfig'] }).llmConfig;
@@ -519,14 +534,16 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
                 }
                 : undefined;
 
+            const syncedOpening = syncWorldOpeningFromSchemes(openingSchemes);
             return {
                 ...gameData.worldSetting,
                 title,
                 summary: tagline,
                 background: era,
                 premise,
-                preamble: opening,
-                initialPlot: openingPlot,
+                preamble: syncedOpening.preamble || opening,
+                initialPlot: syncedOpening.initialPlot || openingPlot,
+                openingSchemes: syncedOpening.openingSchemes,
                 literary: toneValue ?? '',
                 Theme: themeNames,
                 keyEvents,
@@ -553,14 +570,16 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
             imagePath: '',
         };
 
+        const syncedOpening = syncWorldOpeningFromSchemes(openingSchemes);
         return {
             ...gameData.worldSetting,
             title,
             summary: tagline,
             background: era,
             premise,
-            preamble: opening,
-            initialPlot: openingPlot,
+            preamble: syncedOpening.preamble || opening,
+            initialPlot: syncedOpening.initialPlot || openingPlot,
+            openingSchemes: syncedOpening.openingSchemes,
             literary: toneValue ?? '',
             Theme: themeNames,
             keyEvents,
@@ -575,6 +594,7 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
         mode,
         opening,
         openingPlot,
+        openingSchemes,
         storylines,
         tagline,
         targetOutputLength,
@@ -608,6 +628,12 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
             if (isStrDiff(full.preamble, orig.preamble)) diff.preamble = full.preamble;
             if (isStrDiff(full.initialPlot, orig.initialPlot)) diff.initialPlot = full.initialPlot;
             if (isStrDiff(full.literary, orig.literary)) diff.literary = full.literary;
+            if (JSON.stringify(full.openingSchemes || []) !== JSON.stringify(orig.openingSchemes || [])) {
+                diff.openingSchemes = full.openingSchemes;
+                // 功能注释：方案变更时同步镜像字段，避免只落 schemes 而 preamble 仍旧
+                diff.preamble = full.preamble;
+                diff.initialPlot = full.initialPlot;
+            }
 
             const fullKeyEvents = full.keyEvents || [];
             if (hasLen(fullKeyEvents) && JSON.stringify(fullKeyEvents) !== JSON.stringify(orig.keyEvents || [])) {
@@ -638,6 +664,14 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
         if (isStrDiff(full.preamble, orig.preamble)) diff.preamble = full.preamble;
         if (isStrDiff(full.initialPlot, orig.initialPlot)) diff.initialPlot = full.initialPlot;
         if (isStrDiff(full.literary, orig.literary)) diff.literary = full.literary;
+        if (
+            JSON.stringify((full as { openingSchemes?: unknown }).openingSchemes || [])
+            !== JSON.stringify((orig as { openingSchemes?: unknown }).openingSchemes || [])
+        ) {
+            (diff as { openingSchemes?: unknown }).openingSchemes = (full as { openingSchemes?: unknown }).openingSchemes;
+            diff.preamble = full.preamble;
+            diff.initialPlot = full.initialPlot;
+        }
 
         const fullKeyEvents = full.keyEvents || [];
         if (hasLen(fullKeyEvents) && JSON.stringify(fullKeyEvents) !== JSON.stringify(orig.keyEvents || [])) {
@@ -707,16 +741,21 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
     }, [setHasUnsavedChanges]);
 
     const validateWorldSettingBeforeSave = useCallback(() => {
-        const openingTrimmed = opening.trim();
-        if (!openingTrimmed) {
+        const schemesCheck = validateOpeningSchemes(openingSchemes);
+        if (!schemesCheck.ok) {
+            setOpeningError(schemesCheck.message);
+            setOpeningPlotError(schemesCheck.message);
+            showWorldPanelErrorToast(schemesCheck.message);
+            return false;
+        }
+        const synced = syncWorldOpeningFromSchemes(openingSchemes);
+        if (!synced.preamble.trim()) {
             setOpeningError(t('createGame.openingRequired'));
             showWorldPanelErrorToast(t('createGame.openingRequired'));
             return false;
         }
         setOpeningError('');
-
-        const openingPlotTrimmed = openingPlot.trim();
-        if (!openingPlotTrimmed) {
+        if (!synced.initialPlot.trim()) {
             setOpeningPlotError(t('createGame.openingPlotRequired'));
             showWorldPanelErrorToast(t('createGame.openingPlotRequired'));
             return false;
@@ -752,7 +791,7 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
         }
         setStorylineError('');
         return true;
-    }, [enabledThemeTagIdSet, isWorldInteractionMode, opening, openingPlot, selectedAudienceType, selectedThemeTagIds, showWorldPanelErrorToast, storylines.length, t]);
+    }, [enabledThemeTagIdSet, isWorldInteractionMode, openingSchemes, selectedAudienceType, selectedThemeTagIds, showWorldPanelErrorToast, storylines.length, t]);
 
     const saveWorldSettingChanges = useCallback(async () => {
         if (!handleSubmit) {
@@ -954,6 +993,22 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
                         openingPlotError={openingPlotError}
                         themeTagError={themeTagError}
                         audienceError={audienceError}
+                        hideOpeningContent
+                    />
+
+                    <OpeningSchemesSection
+                        schemes={openingSchemes}
+                        disabled={!gameData || isSubmitting}
+                        openingError={openingError}
+                        openingPlotError={openingPlotError}
+                        onChange={(next) => {
+                            const synced = syncWorldOpeningFromSchemes(next);
+                            setOpeningSchemes(synced.openingSchemes);
+                            setOpening(synced.preamble);
+                            setOpeningPlot(synced.initialPlot);
+                            if (openingError && synced.preamble.trim()) setOpeningError('');
+                            if (openingPlotError && synced.initialPlot.trim()) setOpeningPlotError('');
+                        }}
                     />
 
                     <StorylinesSection

@@ -69,6 +69,7 @@ import {
   type WorkImageGenBinding,
 } from "../lib/editorImagePrompts";
 import { blankWorldBookEntry, foldLoreFestivalsIntoWorldBook, worldBookMissingDepsErrors } from "../lib/worldBookDeps";
+import { foldPlayerAffToIntoInit, PLAYER_AFF_TARGET_IDS, resolveNpcTowardPlayer } from "../lib/npcTowardPlayer";
 import { DraftRefsContext } from "./draftRefsContext";
 import { buildDraftRefs } from "../lib/draftRefs";
 import { valueSources } from "../game/valueSources";
@@ -781,8 +782,9 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
   };
 
   // —— 人物 ——
-  // 功能注释：人物头像生图弹窗（按外观描述三层提示词，可选画风）
-  const setNpc = (i: number, p: Partial<PersonContent>) => setC({ npcs: npcs.map((n, j) => (j === i ? { ...n, ...p } : n)) });
+  // 功能注释：人物头像生图弹窗（按外观描述三层提示词，可选画风）；合并后折叠 affTo→player 进 init
+  const setNpc = (i: number, p: Partial<PersonContent>) =>
+    setC({ npcs: npcs.map((n, j) => (j === i ? foldPlayerAffToIntoInit({ ...n, ...p }) : n)) });
   const onMergeNpcs = (incoming: Parameters<typeof mergeGeneratedNpcRows>[1]) => {
     setC({ npcs: mergeGeneratedNpcRows(npcs, incoming, { startRoom: c.startRoom, roomIds, factionIds: startFactionIds }) });
   };
@@ -1890,15 +1892,70 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                   );
                 })}
               </div>
-              {/* 功能注释：affTo = 此人对其他人的友好 + 爱慕（有方向）；与对主角的 init 好感分开 */}
+              {/* 功能注释：对主角的初始友好/爱慕 → init / initRomantic；正式开局写入 sim.rel / relations.romantic */}
+              {(() => {
+                const toward = resolveNpcTowardPlayer(n);
+                return (
+                  <div className="space-y-1.5 rounded-[var(--radius-ui)] border border-line bg-paper px-2.5 py-2 shadow-[var(--shadow-ui)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[12px] font-bold text-ink">对主角的初始情感</p>
+                      <span className="text-[10.5px] text-ink-soft">友好 -100~100 · 爱慕 0~100 · 正式开局生效</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="min-w-0 flex-1 basis-[8rem] truncate text-[12px] font-semibold text-ink">玩家主角</span>
+                      <label className="flex items-center gap-1 text-[10.5px] text-ink-soft">
+                        友好
+                        <input
+                          type="number"
+                          min={-100}
+                          max={100}
+                          className="w-[4.25rem] rounded-lg border border-line bg-paper-2 px-1.5 py-1 text-center text-[12px] tabular-nums text-ink outline-none focus:border-jade"
+                          aria-label="对主角初始友好"
+                          value={toward.friendship}
+                          onChange={(e) => {
+                            const v = Math.max(-100, Math.min(100, Math.round(Number(e.target.value) || 0)));
+                            setNpc(i, { init: v });
+                          }}
+                        />
+                      </label>
+                      <label className="flex items-center gap-1 text-[10.5px] text-ink-soft">
+                        爱慕
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          className="w-[4.25rem] rounded-lg border border-line bg-paper-2 px-1.5 py-1 text-center text-[12px] tabular-nums text-ink outline-none focus:border-jade"
+                          aria-label="对主角初始爱慕"
+                          value={toward.romantic}
+                          onChange={(e) => {
+                            const v = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0)));
+                            setNpc(i, { initRomantic: v || undefined });
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })()}
+              {/* 功能注释：affTo = 此人对其他 NPC 的友好 + 爱慕；对玩家行已折进上方 init，列表里剔除 */}
               <div className="space-y-1.5 rounded-[var(--radius-ui)] border border-line bg-paper px-2.5 py-2 shadow-[var(--shadow-ui)]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[12px] font-bold text-ink">对其他人物的情感</p>
                   <span className="text-[10.5px] text-ink-soft">友好 -100~100 · 爱慕 0~100 · 有方向</span>
                 </div>
-                {(n.affTo ?? []).map((row, ri) => {
+                {(n.affTo ?? [])
+                  .map((row, ri) => ({ row, ri }))
+                  .filter(({ row }) => {
+                    const id = typeof row.id === "string" ? row.id.trim() : "";
+                    return !id || !PLAYER_AFF_TARGET_IDS.has(id);
+                  })
+                  .map(({ row, ri }) => {
                   const others = npcs.filter((person) => person.id && person.id !== n.id);
-                  const taken = new Set((n.affTo ?? []).map((x) => x.id).filter((id) => id !== row.id));
+                  const taken = new Set(
+                    (n.affTo ?? [])
+                      .map((x) => x.id)
+                      .filter((id) => id !== row.id && !PLAYER_AFF_TARGET_IDS.has(id)),
+                  );
                   const love = typeof row.romantic === "number" && Number.isFinite(row.romantic) ? Math.max(0, Math.min(100, Math.round(row.romantic))) : 0;
                   return (
                     <div key={`${row.id}-${ri}`} className="flex flex-wrap items-center gap-1.5">

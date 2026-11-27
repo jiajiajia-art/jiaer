@@ -54,6 +54,8 @@ interface WorldSettingFormProps {
     openingPlotError?: string;
     themeTagError?: string;
     audienceError?: string;
+    /** 多开场方案改由 OpeningSchemesSection 编辑时隐藏单套开场区 */
+    hideOpeningContent?: boolean;
 }
 
 const WORD_LIMITS = {
@@ -136,6 +138,7 @@ const WorldSettingForm: React.FC<WorldSettingFormProps> = ({
     openingPlotError,
     themeTagError,
     audienceError,
+    hideOpeningContent = false,
 }) => {
     const { t } = useTranslation();
     const displayThemeTags = useLocalizedThemeTags(themeTags);
@@ -308,6 +311,7 @@ const WorldSettingForm: React.FC<WorldSettingFormProps> = ({
                 </div>
             </section>
 
+            {!hideOpeningContent ? (
             <section className={styles.detailBlock}>
                 <div className={styles.sectionTitleRow}>
                     <div>
@@ -374,6 +378,7 @@ const WorldSettingForm: React.FC<WorldSettingFormProps> = ({
                     </label>
                 </div>
             </section>
+            ) : null}
 
             {mode === 'visual' && (
                 <section className={styles.detailBlock}>

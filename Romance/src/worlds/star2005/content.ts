@@ -54,7 +54,9 @@ export type PersonContent = {
   home: string;
   roam: string[];
   bio: string;
-  init?: number; // 初始好感（模组世界用）
+  init?: number; // 功能注释：对玩家主角的初始友好（-100~100）；正式开局写入 sim.rel
+  /** 功能注释：对玩家主角的初始爱慕（0~100）；正式开局写入 sim.relations.romantic；缺省 0 */
+  initRomantic?: number;
   catchphrase?: string; // 常用语：一句口头禅，人物档案名字下方展示，可点小喇叭朗读
   ttsVoice?: string; // 专属音色（语音模型的 voice 名）；留空按性别用设置里的默认音色
   metStart?: boolean; // 通用开关：开局已认识，但不一定在联系人里
@@ -63,6 +65,7 @@ export type PersonContent = {
   /**
    * 功能注释：此人对其他人物的情感，有方向。id=对方人物 id。
    * value=友好（-100~100）；romantic=爱慕（0~100，可省略）。不是对主角的好感。
+   * 旧稿若把对玩家写在 id=player / __player__，开局由 resolveNpcTowardPlayer 回落读取。
    */
   affTo?: { id: string; value: number; romantic?: number }[];
   gender?: string; // 性别（档案确定性数据，非推断）

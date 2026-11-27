@@ -9,7 +9,7 @@ import { wallet } from "../game/wallet";
 import { getWorldSlot } from "../mods/registry";
 import type { OpeningCopy } from "../mods/types";
 import { worldCoverImageUrl } from "./Cover";
-import { openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
+import { isUsableOpeningPage, openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
 import { asModArray } from "../lib/asModArray";
 import { isAuthorPreview } from "../lib/authorPreview";
 
@@ -53,7 +53,9 @@ export default function Opening() {
         .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     : "";
 
-  const empty = !paragraphs.length && !html && !copy.page && !copy.video && !copy.image;
+  // 功能注释：残缺 page 当没有自定义开场，走段落/html 或直接入局
+  const usablePage = isUsableOpeningPage(copy.page) ? copy.page.trim() : "";
+  const empty = !paragraphs.length && !html && !usablePage && !copy.video && !copy.image;
   useEffect(() => {
     if (empty) go("game");
   }, [empty, go]);
@@ -65,7 +67,7 @@ export default function Opening() {
   }, [shown, paragraphs.length]);
 
   const pageRef = useRef<HTMLIFrameElement>(null);
-  const pageData: OpeningPageData | null = copy.page
+  const pageData: OpeningPageData | null = usablePage
     ? {
         kicker: copy.kicker ?? "Prologue · 开幕",
         title: openingTitle,
@@ -90,17 +92,17 @@ export default function Opening() {
     if (pageData) postOpening(pageRef.current?.contentWindow, pageData);
   }, [pageKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!copy.page) return;
+    if (!usablePage) return;
     const h = (e: MessageEvent) => {
       if (e.source !== pageRef.current?.contentWindow) return;
       if (e.data === "start") go("game");
     };
     window.addEventListener("message", h);
     return () => window.removeEventListener("message", h);
-  }, [copy.page, go]);
+  }, [usablePage, go]);
 
   const [film, setFilm] = useState(copy.videoMode === "full" && !!copy.video);
-  const endFilm = () => (paragraphs.length || html || copy.page ? setFilm(false) : go("game"));
+  const endFilm = () => (paragraphs.length || html || usablePage ? setFilm(false) : go("game"));
   if (film) {
     return (
       <main className="relative flex h-dvh items-center justify-center bg-black" aria-label="开场视频">
@@ -125,7 +127,7 @@ export default function Opening() {
 
   if (empty) return null;
 
-  if (pageData && copy.page) {
+  if (pageData && usablePage) {
     const previewing = isAuthorPreview();
     return (
       <main className={`relative bg-black ${previewing ? "h-full" : "h-dvh"}`} aria-label="开场剧情">
@@ -133,7 +135,7 @@ export default function Opening() {
           ref={pageRef}
           title="开场页"
           sandbox="allow-scripts allow-popups"
-          srcDoc={openingSrcDoc(copy.page)}
+          srcDoc={openingSrcDoc(usablePage)}
           onLoad={() => postOpening(pageRef.current?.contentWindow, pageData)}
           className="absolute inset-0 h-full w-full border-0"
         />

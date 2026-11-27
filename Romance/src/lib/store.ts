@@ -458,8 +458,8 @@ export function syncSimToPlayer(g: GameState): GameState {
 
 /* 开局人物档案：唯一真相取自内容池 world.yaml（PEOPLE），引擎不再重复维护中文名册。
  * 这里只挂载「可变的关系存档」——维度/互动从 0 起步，靠玩法一步步经营出来。
- * 好感（affinity）与引擎 s.rel 同源：开局镜像内容池初值 p.init，之后一律由引擎回灌，
- * 不再另立一套 AI 好感轴。名字/身份/关系/简介/标签全部随内容池走，永不再对不上。 */
+ * 好感（affinity）与引擎 s.rel 同源：开局由 createGame 经 resolveNpcTowardPlayer 写入
+ * （init / initRomantic，或旧稿 affTo→player），此处先置 0 再由 syncSimToPlayer 回灌。 */
 export function seedNpcs(reservedAvatar?: string): Npc[] {
   const taken = takenAvatarKeys(reservedAvatar ? [{ avatar: reservedAvatar }] : []);
   return PEOPLE.map((p) => {

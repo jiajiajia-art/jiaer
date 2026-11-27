@@ -64,6 +64,7 @@ export type SystemsConfigPatch = {
   personaBlocks: GameStartPersonaBlocks;
   openingRouteId?: string;
   openingMonologue?: string;
+  openingPlot?: string;
   retainedStorylineIds?: string[];
 };
 
@@ -232,6 +233,7 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
         personaBlocks: patch.personaBlocks ?? personaBlocks,
         openingRouteId: patch.openingRouteId,
         openingMonologue: patch.openingMonologue,
+        openingPlot: patch.openingPlot,
         retainedStorylineIds: patch.retainedStorylineIds,
       });
       return true;
@@ -504,6 +506,8 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
     const ok = await persist({
       openingRouteId: pendingRouteId,
       openingMonologue: selected.openingMonologue || routeMemo.trim() || undefined,
+      // 功能注释：系统面板换路线时同步开场剧情，局内 AI 骨架与选择一致
+      openingPlot: selected.openingPlot || undefined,
       retainedStorylineIds: retained,
     });
     if (ok) {

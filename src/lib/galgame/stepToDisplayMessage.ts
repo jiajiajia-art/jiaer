@@ -7,6 +7,7 @@ import { sanitizeVisualStepText } from '../../utils/textUtils.ts';
 import { ensureMinPlayChoiceOptions } from './playChoiceOptions.ts';
 import {
   pickSessionNpcAvatarUrl,
+  resolvePlayNpcDoc,
   resolveNpcPlayImagePath,
   resolveNpcPlayPortraitScale,
   type SessionNpcPortraitLike,
@@ -125,15 +126,22 @@ export function stepToDisplayMessage(
       portraitOffsetX = player?.portraitOffsetX;
       portraitOffsetY = player?.portraitOffsetY;
     } else {
-      const npcId = record.speakerId || record.npcId;
+      const rawNpcId = record.speakerId || record.npcId;
       const speakerName = typeof record.speakerName === 'string' ? record.speakerName : '';
-      const npcData = npcId ? npcsById.get(String(npcId)) : null;
+      // 功能注释：id/姓名冲突时跟姓名，避免回放/小说层多人共用错立绘
+      const resolved = resolvePlayNpcDoc(preset?.npcs || [], {
+        npcId: rawNpcId == null ? '' : String(rawNpcId),
+        speakerName,
+        sessionEdits: options.sessionNpcEdits,
+      });
+      const npcId = resolved.speakerId || (rawNpcId == null ? '' : String(rawNpcId));
+      const npcData = resolved.npc || (npcId ? npcsById.get(npcId) : null);
       const sessionAvatarUrl = pickSessionNpcAvatarUrl(options.sessionNpcEdits, {
-        npcId: npcId == null ? '' : String(npcId),
+        npcId,
         speakerName,
       });
       const npcImagePath = resolveNpcPlayImagePath({
-        npcId: npcId == null ? '' : String(npcId),
+        npcId,
         speakerName,
         activeImage: typeof record.activeImage === 'string' ? record.activeImage : undefined,
         documentImages: npcData?.images,
@@ -144,12 +152,26 @@ export function stepToDisplayMessage(
         sessionAvatarUrl,
         documentPortraitScale: npcData?.portraitScale,
       });
-      portraitOffsetX = npcData?.portraitOffsetX;
-      portraitOffsetY = npcData?.portraitOffsetY;
+      portraitOffsetX = npcData?.portraitOffsetX ?? undefined;
+      portraitOffsetY = npcData?.portraitOffsetY ?? undefined;
     }
 
     if (!characterImage && typeof record.activeImage === 'string') {
-      characterImage = toDisplayImageUrl(record.activeImage);
+      const rawNpcId = record.speakerId || record.npcId;
+      const speakerName = typeof record.speakerName === 'string' ? record.speakerName : '';
+      const resolved = resolvePlayNpcDoc(preset?.npcs || [], {
+        npcId: rawNpcId == null ? '' : String(rawNpcId),
+        speakerName,
+        sessionEdits: options.sessionNpcEdits,
+      });
+      const ownedFallback = resolveNpcPlayImagePath({
+        npcId: resolved.speakerId || (rawNpcId == null ? '' : String(rawNpcId)),
+        speakerName,
+        activeImage: record.activeImage,
+        documentImages: null,
+        sessionAvatarUrl: '',
+      });
+      if (ownedFallback) characterImage = toDisplayImageUrl(ownedFallback);
     }
 
     return {

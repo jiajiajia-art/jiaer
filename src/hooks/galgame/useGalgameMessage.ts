@@ -8,6 +8,7 @@ import { resolveChoiceStepPromptMessage } from "../../lib/galgame/choiceStepProm
 import { resolvePlayPortraitScale, isImportedCardPortraitUrl } from "../../lib/galgame/playerCharacterCard";
 import {
     pickSessionNpcAvatarUrl,
+    resolvePlayNpcDoc,
     resolveNpcPlayImagePath,
     resolveNpcPlayPortraitScale,
     type SessionNpcPortraitLike,
@@ -66,9 +67,17 @@ export const useGalgameMessage = (
     }, []);
 
     const resolveNpcImagePath = useCallback((step: any): string | undefined => {
-        const npcId = step?.speakerId || step?.npcId;
+        const rawNpcId = step?.speakerId || step?.npcId;
         const speakerName = step?.speakerName;
-        const latestNpc = npcId ? latestNpcById.get(String(npcId)) : null;
+        // 功能注释：id/姓名冲突时跟姓名纠偏，禁止错 id 取到别人的文档立绘
+        const resolved = resolvePlayNpcDoc(npcSetting?.npcs || [], {
+            npcId: rawNpcId,
+            speakerName,
+            sessionEdits: sessionNpcEdits,
+        });
+        const npcId = resolved.speakerId || rawNpcId;
+        const latestNpc = resolved.npc
+            || (npcId ? latestNpcById.get(String(npcId)) : null);
         const sessionAvatarUrl = pickSessionNpcAvatarUrl(sessionNpcEdits, { npcId, speakerName });
         return resolveNpcPlayImagePath({
             npcId,
@@ -77,7 +86,7 @@ export const useGalgameMessage = (
             documentImages: latestNpc?.images,
             sessionAvatarUrl,
         });
-    }, [latestNpcById, sessionNpcEdits]);
+    }, [latestNpcById, sessionNpcEdits, npcSetting]);
 
     // 转换步骤为消息
     const convertStepToMessage = useCallback((step: any): Message | null => {
@@ -109,6 +118,17 @@ export const useGalgameMessage = (
             let portraitScale: number | undefined;
             let portraitOffsetX: number | undefined;
             let portraitOffsetY: number | undefined;
+            // 功能注释：非玩家对白先纠偏真实 NPC id，名牌/立绘/消息 npcId 共用同一结果
+            const dialogueResolved = step.isPlayer
+                ? null
+                : resolvePlayNpcDoc(npcSetting?.npcs || [], {
+                    npcId: step.speakerId || step.npcId,
+                    speakerName: step.speakerName,
+                    sessionEdits: sessionNpcEdits,
+                });
+            const dialogueNpcId = step.isPlayer
+                ? undefined
+                : String(dialogueResolved?.speakerId || step.speakerId || step.npcId || '').trim() || undefined;
 
             if (step.isPlayer) {
                 const playerImagePath = String(sessionPlayerAvatarUrl || '').trim()
@@ -125,14 +145,15 @@ export const useGalgameMessage = (
                     portraitOffsetY = worldSetting?.player?.portraitOffsetY;
                 }
             } else {
-                const npcId = step.speakerId || step.npcId;
                 const speakerName = step.speakerName;
+                const npcId = dialogueNpcId;
                 const sessionAvatarUrl = pickSessionNpcAvatarUrl(sessionNpcEdits, { npcId, speakerName });
                 const npcImagePath = resolveNpcImagePath(step);
                 if (npcImagePath) {
                     characterImage = toDisplayImageUrl(npcImagePath);
                 }
-                const npcData = npcId ? latestNpcById.get(String(npcId)) : null;
+                const npcData = dialogueResolved?.npc
+                    || (npcId ? latestNpcById.get(String(npcId)) : null);
                 portraitScale = resolveNpcPlayPortraitScale({
                     sessionAvatarUrl,
                     documentPortraitScale: npcData?.portraitScale,
@@ -144,13 +165,19 @@ export const useGalgameMessage = (
             }
 
             if (!characterImage && step.activeImage) {
-                // 使用统一的 getImageUrl 处理 URL
-                characterImage = toDisplayImageUrl(step.activeImage);
+                // 功能注释：无文档图时才用 activeImage；跨角色 /npcs/{other}/ 路径直接丢弃
+                const ownedFallback = resolveNpcPlayImagePath({
+                    npcId: dialogueNpcId,
+                    speakerName: step.speakerName,
+                    activeImage: step.activeImage,
+                    documentImages: null,
+                    sessionAvatarUrl: '',
+                });
+                if (ownedFallback) {
+                    characterImage = toDisplayImageUrl(ownedFallback);
+                }
             }
 
-            const dialogueNpcId = step.isPlayer
-                ? undefined
-                : String(step.speakerId || step.npcId || '').trim() || undefined;
             return {
                 id: Date.now(),
                 type: 'dialogue',

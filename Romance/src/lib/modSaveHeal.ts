@@ -8,6 +8,7 @@ import { ensureWorldGenStartMoney, healCustomAttrsUnnamed } from "./worldGenCrea
 import { normalizeRuleBranches } from "./gameRuleShape.ts";
 import { asTrimmedString } from "./asTrimmedString.ts";
 import { ENGINE_STAT_KEYS, isDirtyAttrRef, resolveAttrRef } from "../game/attrRef.ts";
+import { foldPlayerAffToIntoInit } from "./npcTowardPlayer.ts";
 import { ensureRoomSceneDescs, healRoomExits, unwrapRoomRow } from "./sanitizeModStrings.ts";
 
 /** @deprecated 使用 sanitizeModStrings.healRoomExits；保留别名以免旧单测/调用方断裂 */
@@ -303,6 +304,26 @@ export function healRoomsBeforeSave(content: ModContent): string[] {
   return notes;
 }
 
+/**
+ * 功能注释：把人物 affTo 里对 player / __player__ 的行折进 init / initRomantic，
+ * 正式开局与人物档案都读这两项，避免「对 player」只在编辑器可见、游玩仍为 0。
+ */
+export function healNpcTowardPlayer(content: ModContent): string[] {
+  if (!Array.isArray(content.npcs) || !content.npcs.length) return [];
+  let folded = 0;
+  content.npcs = content.npcs.map((raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const before = Array.isArray(raw.affTo) ? raw.affTo.length : 0;
+    const next = foldPlayerAffToIntoInit(raw);
+    const after = Array.isArray(next.affTo) ? next.affTo.length : 0;
+    if (after < before || (raw.init !== next.init && next.init !== undefined) || (raw.initRomantic !== next.initRomantic && next.initRomantic !== undefined)) {
+      folded += 1;
+    }
+    return next;
+  });
+  return folded ? [`已将 ${folded} 名人物对玩家的情感写入初始友好/爱慕`] : [];
+}
+
 /** 功能注释：保存前一次自愈；返回说明文案供顶栏轻提示（世界书未挂依赖不再自愈停用） */
 export function healModBeforeSave(content: ModContent): string[] {
   const bills = content.bills as unknown;
@@ -319,6 +340,7 @@ export function healModBeforeSave(content: ModContent): string[] {
     // 功能注释：旧 AI 稿里的「未命名」空壳保存时清掉，编辑器不再显示占位行
     ...healCustomAttrsUnnamed(content),
     ...healAttrRefs(content),
+    ...healNpcTowardPlayer(content),
     ...healRoomsBeforeSave(content),
   ];
 }

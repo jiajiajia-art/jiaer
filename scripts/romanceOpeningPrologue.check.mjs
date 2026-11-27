@@ -22,8 +22,9 @@ test('Opening_只渲染编辑器开场白_禁止手记时间地点与AI正文', 
   assert.doesNotMatch(opening, /firstAi/);
   assert.doesNotMatch(opening, /opening-note/);
   assert.match(opening, /copy\.paragraphs/);
-  // 功能注释：无自定义页时仍走内置排版字段
-  assert.match(opening, /copy\.page/);
+  // 功能注释：无自定义页 / 残缺 page 时仍走内置排版字段
+  assert.match(opening, /isUsableOpeningPage/);
+  assert.match(opening, /usablePage/);
   assert.match(opening, /旧模组字段仍由此处读取/);
 });
 

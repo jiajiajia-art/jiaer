@@ -21,6 +21,7 @@ import { fetchGalgameDocument, peekGalgameDocument } from "../../lib/galgame/gal
 import {
     buildPortraitSpeakerKey,
     pickSessionNpcAvatarUrl,
+    resolvePlayNpcDoc,
     resolveNpcPlayImagePath,
     resolveRawBridgeDialogueImagePath,
 } from "../../lib/galgame/npcPlayPortrait";
@@ -613,19 +614,20 @@ export const useGalgameController = (options?: {
         pendingBridgeDialogueRef.current = dialogueStep;
         const isPlayer = Boolean(dialogueStep.isPlayer)
             || String(dialogueStep.speakerId || '') === 'player';
-        const npcId = dialogueStep.speakerId || dialogueStep.npcId;
         const npcList = presetData?.npcs?.npcs || [];
-        const npc = !isPlayer && npcId
-            ? npcList.find((n: any) => String(n.id) === String(npcId))
-            : null;
-        const speakerName = String(dialogueStep.speakerName || '').trim();
-        const byName = !isPlayer && !npc && speakerName
-            ? npcList.find((n: any) => String(n?.name || '').trim() === speakerName)
-            : null;
-        const npcDoc = npc || byName;
+        // 功能注释：id 命中另一人时仍按姓名纠偏，禁止旁路立绘粘在错角色上
+        const resolved = !isPlayer
+            ? resolvePlayNpcDoc(npcList, {
+                npcId: dialogueStep.speakerId || dialogueStep.npcId,
+                speakerName: dialogueStep.speakerName,
+                sessionEdits: sessionNpcEdits,
+            })
+            : { npc: null, speakerId: 'player', conflictResolved: false };
+        const npcDoc = resolved.npc;
+        const resolvedNpcId = resolved.speakerId || dialogueStep.speakerId || dialogueStep.npcId;
         const sessionAvatarUrl = !isPlayer
             ? pickSessionNpcAvatarUrl(sessionNpcEdits, {
-                npcId: npcDoc?.id || npcId,
+                npcId: resolvedNpcId,
                 speakerName: dialogueStep.speakerName,
             })
             : '';
@@ -634,9 +636,9 @@ export const useGalgameController = (options?: {
             activeImage: dialogueStep.activeImage,
             sessionPlayerAvatarUrl,
             playerDocumentImagePath: getPlayerImageUrl(worldSetting?.player) || null,
-            npcId: npcDoc?.id || npcId,
+            npcId: resolvedNpcId,
             speakerName: dialogueStep.speakerName,
-            documentImages: npcDoc?.images,
+            documentImages: (npcDoc?.images as Record<string, string | undefined> | string | null | undefined) ?? null,
             sessionNpcAvatarUrl: sessionAvatarUrl,
         }) || null;
         if (!imagePath) {
@@ -647,7 +649,8 @@ export const useGalgameController = (options?: {
         if (!imageUrl) return;
         const nextPathKey = stripImageCacheBust(imageUrl);
         const nextPosition = isPlayer ? 'right' : 'left';
-        const nextSpeakerKey = buildPortraitSpeakerKey(dialogueStep) || nextPathKey;
+        // 功能注释：speakerKey 必须用纠偏后的真实 id，否则错借同一 id 的多人对话不会换立绘
+        const nextSpeakerKey = buildPortraitSpeakerKey(dialogueStep, resolvedNpcId) || nextPathKey;
         // 功能注释：同说话人/同路径不换图，避免流式多句对白连环进场像「多个立绘在闪」
         setRawBridgePortrait((prev) => {
             if (
@@ -877,11 +880,14 @@ export const useGalgameController = (options?: {
                     return imageUrl ? withCacheBust(imageUrl) : null;
                 }
             } else {
-                // NPC 图片逻辑（与 useGalgameMessage 一致：局内 avatarUrl 优先于文档图）
-                const npcId = step.speakerId || step.npcId;
-                const npc = npcId && presetData?.npcs?.npcs
-                    ? presetData.npcs.npcs.find((n: any) => String(n.id) === String(npcId))
-                    : null;
+                // NPC 图片逻辑（与 useGalgameMessage 一致：局内 avatarUrl 优先；id/姓名冲突跟姓名）
+                const resolved = resolvePlayNpcDoc(presetData?.npcs?.npcs || [], {
+                    npcId: step.speakerId || step.npcId,
+                    speakerName: step.speakerName,
+                    sessionEdits: sessionNpcEdits,
+                });
+                const npcId = resolved.speakerId || step.speakerId || step.npcId;
+                const npc = resolved.npc;
                 const sessionAvatarUrl = pickSessionNpcAvatarUrl(sessionNpcEdits, {
                     npcId,
                     speakerName: step.speakerName,
@@ -890,7 +896,7 @@ export const useGalgameController = (options?: {
                     npcId,
                     speakerName: step.speakerName,
                     activeImage: step.activeImage,
-                    documentImages: npc?.images,
+                    documentImages: npc?.images as Record<string, string | undefined> | string | null | undefined,
                     sessionAvatarUrl,
                 });
                 if (npcImagePath) {

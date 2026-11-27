@@ -27,8 +27,18 @@ const truncate = (value: string | null | undefined, max = 56): string => {
 const machineHint = (raw: string | null | undefined): string => {
     if (!raw) return '这是以前留下的，当时只要打分也会进来';
     try {
-        const data = JSON.parse(raw) as { isFallback?: boolean; suggest?: string; reason?: string };
-        if (data.isFallback || data.reason === 'machine_unavailable') return '机器暂时没检成，请你看一眼';
+        const data = JSON.parse(raw) as {
+            isFallback?: boolean;
+            suggest?: string;
+            reason?: string;
+            fallbackReason?: string;
+        };
+        // 功能注释：缺 WECHAT_MINI_* / 微信接口失败会走 machine_unavailable；文案保持运营可读。
+        if (data.isFallback || data.reason === 'machine_unavailable') {
+            const detail = typeof data.fallbackReason === 'string' ? data.fallbackReason.trim() : '';
+            if (/WECHAT_MINI_/i.test(detail)) return '机器暂时没检成（环境未配微信机审密钥），请你看一眼';
+            return '机器暂时没检成，请你看一眼';
+        }
         if (data.suggest === 'review' || data.reason === 'machine_uncertain') return '机器没把握，请你看一眼';
     } catch {
         /* 旧数据格式对不上时，仍留给人工看 */

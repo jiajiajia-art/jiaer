@@ -151,6 +151,19 @@ export interface WorldSetting {
   Theme?: string[];
   preamble: string;
   initialPlot: string;
+  /**
+   * 多开场方案；默认方案镜像 preamble/initialPlot。
+   * 旧档无此字段时游玩侧按单套开场兼容。
+   */
+  openingSchemes?: Array<{
+    id: string;
+    name: string;
+    preamble: string;
+    initialPlot: string;
+    tags?: string[];
+    isDefault?: boolean;
+    order?: number;
+  }>;
   literary: string;
   keyEvents?: KeyEvent[];
   WorldRules?: {

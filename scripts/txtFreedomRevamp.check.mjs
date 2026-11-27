@@ -21,6 +21,7 @@ import {
 } from '../src/lib/galgame/playerCharacterCard.ts';
 import {
   buildOpeningRoutesFromWorldKeyEvents,
+  buildPlayOpeningRoutes,
   buildSilentDefaultGameStartConfig,
   canSubmitGameStart,
   GAME_START_UE_COPY,
@@ -326,10 +327,23 @@ test('canSubmitGameStart_未选故事线不可提交', () => {
 });
 
 test('buildOpeningRoutes_空列表应给开场路线兜底', () => {
-  const routes = buildOpeningRoutesFromWorldKeyEvents([], { initialPlot: '序章' });
+  const routes = buildOpeningRoutesFromWorldKeyEvents([], { initialPlot: '序章', preamble: '旁白' });
   assert.equal(routes.length, 1);
   assert.equal(routes[0].title, GAME_START_UE_COPY.fallbackRouteTitle);
-  assert.equal(routes[0].openingMonologue, '序章');
+  assert.equal(routes[0].openingMonologue, '旁白');
+  assert.equal(routes[0].openingPlot, '序章');
+});
+
+test('buildPlayOpeningRoutes_有schemes时不走keyEvents', () => {
+  const routes = buildPlayOpeningRoutes({
+    openingSchemes: [
+      { id: 's1', name: '方案一', preamble: '白1', initialPlot: '剧1', isDefault: true },
+    ],
+    keyEvents: [{ title: '故事线', description: '描述' }],
+  });
+  assert.equal(routes.length, 1);
+  assert.equal(routes[0].id, 's1');
+  assert.equal(routes[0].openingPlot, '剧1');
 });
 
 test('buildSilentDefaultGameStartConfig_应用创作台玩家与首条线', () => {

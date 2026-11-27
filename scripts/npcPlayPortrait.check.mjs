@@ -8,7 +8,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildPortraitSpeakerKey,
+  isForeignNpcImagePath,
   pickSessionNpcAvatarUrl,
+  resolvePlayNpcDoc,
   resolveNpcPlayImagePath,
   resolveRawBridgeDialogueImagePath,
 } from '../src/lib/galgame/npcPlayPortrait.ts';
@@ -24,6 +26,49 @@ test('buildPortraitSpeakerKey_玩家与npc稳定键', () => {
   assert.equal(buildPortraitSpeakerKey({ speakerId: 'npc_a', speakerName: '甲' }), 'npc:npc_a');
   assert.equal(buildPortraitSpeakerKey({ speakerName: '甲' }), 'name:甲');
   assert.equal(buildPortraitSpeakerKey(null), '');
+});
+
+test('buildPortraitSpeakerKey_纠偏后id优先于step错id', () => {
+  assert.equal(
+    buildPortraitSpeakerKey({ speakerId: 'shen_jiashu', speakerName: '顾闻璟' }, 'gu_wenjing'),
+    'npc:gu_wenjing',
+    '旁路立绘粘住键必须用真实角色 id',
+  );
+});
+
+test('resolvePlayNpcDoc_id与姓名冲突时以姓名为准', () => {
+  const npcs = [
+    { id: 'shen_jiashu', name: '沈嘉树', images: { base: '/shen.png' } },
+    { id: 'gu_wenjing', name: '顾闻璟', images: { base: '/gu.png' } },
+  ];
+  const resolved = resolvePlayNpcDoc(npcs, {
+    npcId: 'shen_jiashu',
+    speakerName: '顾闻璟',
+  });
+  assert.equal(resolved.conflictResolved, true);
+  assert.equal(resolved.speakerId, 'gu_wenjing');
+  assert.equal(resolved.npc?.images?.base, '/gu.png');
+});
+
+test('resolvePlayNpcDoc_id姓名一致时不误改', () => {
+  const resolved = resolvePlayNpcDoc(
+    [{ id: 'miu', name: '日向美羽', images: { base: '/miu.png' } }],
+    { npcId: 'miu', speakerName: '日向美羽' },
+  );
+  assert.equal(resolved.conflictResolved, false);
+  assert.equal(resolved.speakerId, 'miu');
+});
+
+test('isForeignNpcImagePath_其它npc目录判定', () => {
+  assert.equal(
+    isForeignNpcImagePath('/api/visual/images/f1/npcs/shen_jiashu/base.png', 'gu_wenjing'),
+    true,
+  );
+  assert.equal(
+    isForeignNpcImagePath('/api/visual/images/f1/npcs/gu_wenjing/base.png', 'gu_wenjing'),
+    false,
+  );
+  assert.equal(isForeignNpcImagePath('base', 'gu_wenjing'), false);
 });
 
 test('pickSessionNpcAvatarUrl_按id优先于同名', () => {
@@ -124,6 +169,40 @@ test('stepToDisplayMessage_对白须用局内avatarUrl而不是文档旧立绘',
   assert.equal(msg?.portraitScale, 1, '局内重新生成立绘缩放须为 1');
 });
 
+test('stepToDisplayMessage_错id配正确姓名须显示姓名角色立绘', () => {
+  const msg = stepToDisplayMessage(
+    {
+      type: 'dialogue',
+      content: '礼仪周要认真对待。',
+      speakerName: '日向美羽',
+      speakerId: 'npc_other',
+      npcId: 'npc_other',
+      activeImage: '/api/visual/images/f1/npcs/npc_other/base.png',
+    },
+    {
+      npcs: [
+        { id: 'npc_other', name: '别人', images: { base: '/api/visual/images/f1/npcs/npc_other/base.png' } },
+        { id: 'hinata_miu', name: '日向美羽', images: { base: '/api/visual/images/f1/npcs/hinata_miu/base.png' } },
+      ],
+    },
+    { messageId: 11, resolveImageUrl: (p) => (p ? `url:${p}` : undefined) },
+  );
+  assert.equal(msg?.characterImage, 'url:/api/visual/images/f1/npcs/hinata_miu/base.png');
+  assert.equal(msg?.characterName, '日向美羽');
+});
+
+test('resolveNpcPlayImagePath_拒绝其它npc目录的activeImage兜底', () => {
+  assert.equal(
+    resolveNpcPlayImagePath({
+      npcId: 'hinata_miu',
+      activeImage: '/api/visual/images/f1/npcs/npc_other/base.png',
+      documentImages: null,
+      sessionAvatarUrl: '',
+    }),
+    undefined,
+  );
+});
+
 test('stepToDisplayMessage_无局内头像仍回落文档', () => {
   const msg = stepToDisplayMessage(
     { type: 'dialogue', content: '你好', speakerName: '赵墨', npcId: 'n1' },
@@ -138,6 +217,7 @@ test('Galgame与消息层须接入局内NPC立绘', () => {
   const galgame = readFileSync(join(root, 'src/page/Galgame.tsx'), 'utf8');
   assert.match(galgame, /sessionNpcEdits,/);
   assert.match(galgame, /pickSessionNpcAvatarUrl/);
+  assert.match(galgame, /resolvePlayNpcDoc/);
   assert.match(galgame, /sessionNpcPortraitUrl \|\| msg\.characterImage/);
   assert.doesNotMatch(
     galgame,
@@ -148,12 +228,15 @@ test('Galgame与消息层须接入局内NPC立绘', () => {
   const messageHook = readFileSync(join(root, 'src/hooks/galgame/useGalgameMessage.ts'), 'utf8');
   assert.match(messageHook, /pickSessionNpcAvatarUrl/);
   assert.match(messageHook, /resolveNpcPlayImagePath/);
+  assert.match(messageHook, /resolvePlayNpcDoc/);
   assert.match(messageHook, /sessionNpcEdits/);
 
   const controller = readFileSync(join(root, 'src/hooks/galgame/useGalgameController.ts'), 'utf8');
   assert.match(controller, /sessionNpcEdits,/);
   assert.match(controller, /resolveNpcPlayImagePath/);
+  assert.match(controller, /resolvePlayNpcDoc/);
   assert.match(controller, /resolveRawBridgeDialogueImagePath/);
+  assert.match(controller, /buildPortraitSpeakerKey\(dialogueStep,\s*resolvedNpcId\)/);
 });
 
 test('resolveRawBridgeDialogueImagePath_主角须吃activeImage兜底', () => {

@@ -19,11 +19,30 @@ export function openingSrcDoc(page: string): string {
 }
 export const postOpening = (w: Window | null | undefined, data: OpeningPageData) => w?.postMessage({ type: "opening", data }, "*");
 
+/** 与 extractHtml 一致：过短 / 仅残缺头标签的 page 不能当自定义开场页 */
+const OPENING_PAGE_MIN_CHARS = 120;
+
+/**
+ * 功能注释：发布包里偶发截断的 opening.page（如只剩 `<html…><head>`）。
+ * 判为不可用后开幕应回退内置段落，避免黑屏只剩「开始 ›」。
+ */
+export function isUsableOpeningPage(page: unknown): page is string {
+  if (typeof page !== "string") return false;
+  const doc = page.trim();
+  if (doc.length <= OPENING_PAGE_MIN_CHARS) return false;
+  if (!/<(html|body|div|style|!doctype)/i.test(doc)) return false;
+  // 功能注释：有文档外壳却几乎无正文时视为截断稿（大正华族事故样例）
+  if (/^<!doctype\s+html|^<html[\s>]/i.test(doc) && !/<\/(?:body|html)>/i.test(doc) && !/<body[\s>]/i.test(doc)) {
+    return false;
+  }
+  return true;
+}
+
 /** 从 AI 回复里取出 HTML（```html 代码块，或整段就是文档；被截断时取到结尾） */
 export function extractHtml(raw: string): string | null {
   const fenced = /```(?:html)?\s*\n([\s\S]*?)(?:```|$)/i.exec(raw)?.[1]?.trim();
   const doc = fenced && /<(html|body|div|style|!doctype)/i.test(fenced) ? fenced : /<!doctype html|<html[\s>]/i.test(raw) ? raw.slice(raw.search(/<!doctype html|<html[\s>]/i)).replace(/```[\s\S]*$/, "").trim() : null;
-  return doc && doc.length > 120 ? doc : null;
+  return doc && isUsableOpeningPage(doc) ? doc : null;
 }
 
 export const SAMPLE_OPENING: OpeningPageData = {

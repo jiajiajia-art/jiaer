@@ -13,6 +13,16 @@ export interface WorldSetting {
   Theme: string[];
   preamble: string;
   initialPlot: string;
+  /** 多开场方案；有多条时玩家开局需选择 */
+  openingSchemes?: Array<{
+    id: string;
+    name: string;
+    preamble: string;
+    initialPlot: string;
+    tags?: string[];
+    isDefault?: boolean;
+    order?: number;
+  }>;
   literary: string;
   keyEvents: KeyEvent[];
   WorldRules?: WorldRules;
