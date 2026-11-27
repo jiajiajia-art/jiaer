@@ -44,6 +44,7 @@ export type PublishSubmitPayload = {
     versionNotes?: string | null;
     notifyFavoritedUsers?: boolean;
     audienceType?: 'male' | 'female' | 'all';
+    activityIds?: string[];
 };
 
 interface PublishSettingsModalProps {

@@ -85,7 +85,7 @@ import { useGeoRegionStore } from './store/useGeoRegionStore';
 import { getAppBasePath } from './lib/appBasePath';
 
 const FunloomLotteryPage = lazy(() => import('./activities/funloom-lottery-20260731'));
-const RomanceHost = lazy(() => import('./page/RomanceHost'));
+const RomanceRoute = lazy(() => import('./page/RomanceRoute'));
 
 const LegacyPromotionRedirect = () => {
   const { promotionView } = useParams<{ promotionView?: string }>();
@@ -191,7 +191,7 @@ function App() {
           path="/romance/*"
           element={(
             <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text)' }}>加载中…</div>}>
-              <RomanceHost />
+              <RomanceRoute />
             </Suspense>
           )}
         />

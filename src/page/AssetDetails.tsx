@@ -164,7 +164,7 @@ function normalizeHostedExchangeSubtitle(item: PointsActivityItem): string {
         .trim();
 }
 
-const AssetDetails: React.FC = () => {
+const AssetDetails: React.FC<{ embedded?: boolean; onClose?: () => void }> = ({ embedded = false, onClose }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const now = useMemo(() => new Date(), []);
@@ -394,14 +394,14 @@ const AssetDetails: React.FC = () => {
     const formatExpiry = (value: string) => formatActivityTime(value);
 
     return (
-        <div className={styles.pageRoot}>
+        <div className={`${styles.pageRoot} ${embedded ? 'embedded' : ''}`}>
             <main className={styles.main}>
                 <section className={styles.shell}>
                     <div className={styles.headerDock}>
                         <CenteredPageHeader
                             title={t('assetDetails.title')}
                             backLabel={t('common.back')}
-                            onBack={() => navigate(-1)}
+                            onBack={() => (onClose ? onClose() : navigate(-1))}
                         />
                     </div>
 
