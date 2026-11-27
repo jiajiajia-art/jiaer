@@ -1,9 +1,11 @@
 /**
  * 功能注释：玩家 play=1 / 审核 reviewPreview=1 进局引导。
- * 拉取发布镜像或待审快照后，走作者预览同款运行时；存档键与作者预览隔离（F1）。
+ * play=1：正式局（requestPlatformPlay，无 STUDIO 壳，用 fileId 正式存档）。
+ * reviewPreview=1：仍走作者预览隔离运行时（不写公开档）。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { requestAuthorPreview, reportAuthorPreviewFatal } from "../lib/authorPreview";
+import { requestPlatformPlay } from "../lib/platformPlay";
 import type { Mod } from "../mods/types";
 import {
   fetchRomancePendingReviewContent,
@@ -24,12 +26,19 @@ function asMod(content: unknown): Mod | null {
   return mod;
 }
 
+function returnToPublishQueue() {
+  const base = window.location.pathname.replace(/\/romance(?:\/.*)?$/, "");
+  window.location.replace(`${base}/operator/publish-queue`);
+}
+
 export default function PlayerPlayBootstrap({
   mode,
   fileId,
+  children,
 }: {
   mode: Exclude<RomancePlayMode, null>;
   fileId: string;
+  children: ReactNode;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,13 +72,25 @@ export default function PlayerPlayBootstrap({
       // 功能注释：清单没写题材时，用平台作品题材补上（通讯换皮 / 玩法适用题材）；只补缺，失败不阻断进局
       let playMod = mod;
       const hint = readWorldThemeHint(mod);
-      if (hint.themeTagId == null || !hint.themeLabel) {
+      if (!hint.themeTagIds.length || !hint.themeLabel) {
         const theme = await fetchPlatformGameTheme(fileId);
         if (cancelled) return;
         playMod = applyPlatformThemeToMod(mod, theme);
       }
-      // 功能注释：审核预览与玩家进局复用预览运行时；session 带 fileId 前缀防串档
-      requestAuthorPreview(playMod, mode === "reviewPreview" ? ["审核预览 · 不写公开存档"] : [], 0);
+      if (mode === "reviewPreview") {
+        // 功能注释：审核预览继续隔离测试存档，不写玩家公开进度
+        requestAuthorPreview(playMod, [], 0, returnToPublishQueue);
+      } else {
+        // 功能注释：过审正式游玩禁止挂 STUDIO PREVIEW；存档走 setStorageGameFileId(fileId)
+        const boot = requestPlatformPlay(playMod);
+        if (!boot.ok) {
+          const msg = boot.errors.join("；") || "无法启动正式游玩";
+          setError(msg);
+          setLoading(false);
+          reportAuthorPreviewFatal([msg]);
+          return;
+        }
+      }
       setLoading(false);
     })();
     return () => {
@@ -82,6 +103,9 @@ export default function PlayerPlayBootstrap({
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 px-6 text-center" role="alert">
         <h2 className="text-lg font-bold text-ink">{mode === "reviewPreview" ? "无法打开审核预览" : "无法开始体验"}</h2>
         <p className="max-w-md text-sm text-ink-soft">{error}</p>
+        {mode === "reviewPreview" && (
+          <button type="button" className="ui-btn" onClick={returnToPublishQueue}>返回审核列表</button>
+        )}
       </div>
     );
   }
@@ -92,7 +116,7 @@ export default function PlayerPlayBootstrap({
       </div>
     );
   }
-  return null;
+  return mode === "play" ? <>{children}</> : null;
 }
 
 /** 功能注释：供 App 判断是否挂载进局引导 */

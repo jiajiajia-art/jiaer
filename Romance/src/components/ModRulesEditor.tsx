@@ -76,21 +76,26 @@ export default function ModRulesEditor({ value, stats, attrs, onChange, showTitl
 
       {showBills && <div className="space-y-1.5">
         {/* 功能注释：账单从空白自填，禁止一键灌入娱乐圈默认房租/形象宣传等；没有的项就不要加 */}
-        <p className={head}>固定账单 <span className="font-normal text-ink-soft">· 每周 / 每 4 周自动扣款 · 只写本作品有的项</span></p>
+        <p className="text-[12px] leading-relaxed text-ink-soft">设置房租等固定开销，账单到期时自动扣款。</p>
         {!bills && <button className={btn} onClick={() => onChange({ bills: { weekly: [{ label: "", amount: 0 }], monthly: [] } })}>＋ 添加固定账单</button>}
         {bills && (["weekly", "monthly"] as const).map((k) => {
           const lines = bills[k] ?? [];
           return (
             <div key={k} className="space-y-1">
-              <p className="text-[11px] text-ink-soft">{k === "weekly" ? "每周" : "每 4 周"}</p>
+              <p className={head}>{k === "weekly" ? "每周扣款" : "每隔几周扣款"}</p>
+              {k === "monthly" && <label className="block text-[11px] text-ink-soft">扣款间隔（周）<input type="number" min={1} className={`${inp} mt-0.5 block !w-28`} step={1} value={bills.cycleWeeks ?? ""} placeholder={lines.length ? "沿用旧账单的 4 周" : "如 2 周"} onChange={(e) => onChange({ bills: { ...bills, cycleWeeks: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : undefined } })} /></label>}
               {lines.map((b, i) => (
-                <div key={i} className="flex items-center gap-1.5">
-                  <input className={inp} value={b.label} placeholder="项目（如房租、伙食）" onChange={(e) => setBills(k, lines.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-                  <input type="number" className={`${inp} w-24 shrink-0`} value={b.amount} onChange={(e) => setBills(k, lines.map((x, j) => (j === i ? { ...x, amount: num(e.target.value) } : x)))} />
+                <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,30%)_auto] items-end gap-1.5">
+                  <label className="min-w-0 text-[11px] text-ink-soft">账单名称
+                    <input className={inp} value={b.label} placeholder="如：房租" onChange={(e) => setBills(k, lines.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                  </label>
+                  <label className="min-w-0 text-[11px] text-ink-soft">每次金额
+                    <input type="number" className={inp} value={b.amount} onChange={(e) => setBills(k, lines.map((x, j) => (j === i ? { ...x, amount: num(e.target.value) } : x)))} />
+                  </label>
                   {del(() => setBills(k, lines.filter((_, j) => j !== i)))}
                 </div>
               ))}
-              <button className={btn} onClick={() => setBills(k, [...lines, { label: "", amount: 0 }])}>＋ 添加</button>
+              <button className={btn} disabled={k === "monthly" && !bills.cycleWeeks && !lines.length} onClick={() => setBills(k, [...lines, { label: "", amount: 0 }])}>{k === "weekly" ? "＋ 添加每周账单" : "＋ 添加周期账单"}</button>
             </div>
           );
         })}

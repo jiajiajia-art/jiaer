@@ -56,6 +56,17 @@ type BilledToUserFilter = '' | NonNullable<AiBillingUsageFilters['billedToUser']
 type CurrencyTypeFilter = '' | NonNullable<AiBillingUsageFilters['currencyType']>;
 type AggregateSortBy = 'calls' | 'charge' | 'cost';
 type AggregateSortOrder = 'ascend' | 'descend';
+type TrendChartType = 'line' | 'bar';
+type RankingView = 'scene' | 'calls' | 'cost';
+/** 功能注释：聚合与明细共用一张表，仅切换视图 */
+type TableView = 'aggregate' | 'detail';
+
+/** 功能注释：排行 Y 轴太窄时保留模型名末尾差异，避免 deepseek-v4.1-flash-* 全看起来一样 */
+function shortenModelLabel(modelId: string, max = 18) {
+  const text = String(modelId || '').trim();
+  if (text.length <= max) return text;
+  return `…${text.slice(-(max - 1))}`;
+}
 
 const PAGE_SIZE_OPTIONS: PageSize[] = [10, 20, 50, 100];
 const DEFAULT_FILTERS = resolveUsagePresetRange('7d');
@@ -98,10 +109,15 @@ const statusColors: Record<string, string> = {
 const SCENE_LABEL: Record<string, string> = {
   create_text: '创作 · 生文',
   create_image: '创作 · 生图',
+  create_tts: '创作 · 语音',
   play_text: '游玩 · 生文',
   play_image: '游玩 · 生图',
+  play_tts: '游玩 · 语音',
   review_text: '审核预览 · 生文',
   review_image: '审核预览 · 生图',
+  review_tts: '审核预览 · 语音',
+  romance_admin_preview: '管理员使用 · 预览',
+  romance_admin_play: '管理员使用 · 正式游玩',
   txt_doc_parse: 'TXT 文档解析',
   unknown: '未记录用途',
 };
@@ -167,6 +183,8 @@ const AttemptPageSizeSelect: React.FC<{
 
 const AiUsageDashboard: React.FC = () => {
   const adminTheme = useAdminTheme();
+  // 功能注释：进页默认近 7 天 + 全站作品；聚合 / 明细共用同一套时间与作品筛选
+  const [tableView, setTableView] = useState<TableView>('aggregate');
   const [period, setPeriod] = useState<PeriodPreset>('7d');
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [userKeyword, setUserKeyword] = useState('');
@@ -175,15 +193,21 @@ const AiUsageDashboard: React.FC = () => {
   const [status, setStatus] = useState('');
   const [billedToUser, setBilledToUser] = useState<BilledToUserFilter>('');
   const [currencyType, setCurrencyType] = useState<CurrencyTypeFilter>('');
-  const [aggregatePeriod, setAggregatePeriod] = useState<PeriodPreset>('7d');
-  const [aggregateCustomRange, setAggregateCustomRange] = useState<{ from: string; to: string } | null>(null);
-  const [aggregateGameKeyword, setAggregateGameKeyword] = useState('');
   const [aggregatePage, setAggregatePage] = useState(1);
   const [aggregatePageSize, setAggregatePageSize] = useState<10>(10);
   const [aggregateSortBy, setAggregateSortBy] = useState<AggregateSortBy>('calls');
   const [aggregateSortOrder, setAggregateSortOrder] = useState<AggregateSortOrder>('descend');
   const [appliedFilters, setAppliedFilters] = useState<AiBillingUsageFilters>(DEFAULT_FILTERS);
   const [summary, setSummary] = useState<AiBillingUsageSummary>(EMPTY_SUMMARY);
+  const [trendScene, setTrendScene] = useState('');
+  const [trendModel, setTrendModel] = useState('');
+  const [trendChartType, setTrendChartType] = useState<TrendChartType>('line');
+  const [rankingView, setRankingView] = useState<RankingView>('scene');
+  const [filteredTrend, setFilteredTrend] = useState<AiBillingUsageSummary['trend']>([]);
+  const [filteredModelRanking, setFilteredModelRanking] = useState<AiBillingUsageSummary['modelRanking']>([]);
+  const [trendLoading, setTrendLoading] = useState(false);
+  const [trendError, setTrendError] = useState('');
+  const [trendRetry, setTrendRetry] = useState(0);
   const [attempts, setAttempts] = useState<AiBillingUsageAttempt[]>([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 10 as PageSize, total: 0 });
   const [summaryLoading, setSummaryLoading] = useState(false);
@@ -244,6 +268,36 @@ const AiUsageDashboard: React.FC = () => {
     void loadAttempts(DEFAULT_FILTERS, 1, 10);
   }, [loadAttempts, loadSummary]);
 
+  React.useEffect(() => {
+    setTrendError('');
+    if (!trendScene && !trendModel) {
+      setFilteredTrend([]);
+      setFilteredModelRanking([]);
+      setTrendLoading(false);
+      return;
+    }
+    let active = true;
+    setFilteredTrend([]);
+    setFilteredModelRanking([]);
+    setTrendLoading(true);
+    void aiModelCenterApi.listUsage({
+      ...DEFAULT_FILTERS,
+      scene: trendScene || undefined,
+      modelId: trendModel || undefined,
+      aggregateFrom: DEFAULT_FILTERS.from,
+      aggregateTo: DEFAULT_FILTERS.to,
+    }).then((response) => {
+      if (!active) return;
+      setFilteredTrend(response.data.data?.trend ?? []);
+      setFilteredModelRanking(response.data.data?.modelRanking ?? []);
+    }).catch((error) => {
+      if (active) setTrendError(getApiErrorMessage(error, '图表筛选加载失败'));
+    }).finally(() => {
+      if (active) setTrendLoading(false);
+    });
+    return () => { active = false; };
+  }, [trendScene, trendModel, trendRetry]);
+
   const resolveDraftFilters = useCallback((): AiBillingUsageFilters | null => {
     const timeRange = period === 'custom' ? customRange : resolveUsagePresetRange(period);
     if (!timeRange) return null;
@@ -261,21 +315,20 @@ const AiUsageDashboard: React.FC = () => {
   }, [billedToUser, currencyType, customRange, gameKeyword, modelId, period, scene, status, traceKeyword, userKeyword]);
 
   const resolveAggregateFilters = useCallback((page = aggregatePage, pageSize = aggregatePageSize, sortBy = aggregateSortBy, sortOrder = aggregateSortOrder): AiBillingUsageFilters | null => {
-    const timeRange = aggregatePeriod === 'custom'
-      ? aggregateCustomRange
-      : resolveUsagePresetRange(aggregatePeriod);
+    // 功能注释：与明细共用 period / gameKeyword；留空作品 = 全站
+    const timeRange = period === 'custom' ? customRange : resolveUsagePresetRange(period);
     if (!timeRange) return null;
     return {
       ...DEFAULT_FILTERS,
       aggregateFrom: timeRange.from,
       aggregateTo: timeRange.to,
-      aggregateGameKeyword: aggregateGameKeyword.trim() || undefined,
+      aggregateGameKeyword: gameKeyword.trim() || undefined,
       aggregatePage: page,
       aggregatePageSize: pageSize,
       aggregateSortBy: sortBy,
       aggregateSortOrder: sortOrder,
     };
-  }, [aggregateCustomRange, aggregateGameKeyword, aggregatePage, aggregatePageSize, aggregatePeriod, aggregateSortBy, aggregateSortOrder]);
+  }, [aggregatePage, aggregatePageSize, aggregateSortBy, aggregateSortOrder, customRange, gameKeyword, period]);
 
   const queryAggregate = useCallback((page = 1, pageSize = aggregatePageSize, sortBy = aggregateSortBy, sortOrder = aggregateSortOrder) => {
     const filters = resolveAggregateFilters(page, pageSize, sortBy, sortOrder);
@@ -319,9 +372,10 @@ const AiUsageDashboard: React.FC = () => {
     void loadAttempts(appliedFilters, nextPage, pageSize);
   }, [appliedFilters, loadAttempts, pagination.pageSize]);
 
-  /** 功能注释：下钻——用给定条件查明细，并滚到明细区；不改动运营手填的筛选框 */
+  /** 功能注释：下钻——切到明细视图，用给定条件查表，并滚到用量表 */
   const drillDown = useCallback((label: string, patch: AiBillingUsageFilters) => {
     const filters: AiBillingUsageFilters = { ...DEFAULT_FILTERS, ...patch };
+    setTableView('detail');
     setDrill({ label, filters });
     setAppliedFilters(filters);
     setPagination((current) => ({ ...current, page: 1 }));
@@ -336,9 +390,31 @@ const AiUsageDashboard: React.FC = () => {
     void loadAttempts(filters, 1, pagination.pageSize);
   }, [loadAttempts, pagination.pageSize, resolveDraftFilters]);
 
-  const aggregateRange = useMemo(() => (aggregatePeriod === 'custom'
-    ? aggregateCustomRange
-    : resolveUsagePresetRange(aggregatePeriod)), [aggregateCustomRange, aggregatePeriod]);
+  const aggregateRange = useMemo(() => (period === 'custom'
+    ? customRange
+    : resolveUsagePresetRange(period)), [customRange, period]);
+
+  const runTableQuery = useCallback(() => {
+    if (tableView === 'aggregate') {
+      queryAggregate(1);
+      return;
+    }
+    query();
+  }, [query, queryAggregate, tableView]);
+
+  const switchTableView = useCallback((next: TableView) => {
+    setTableView(next);
+    setDrill(null);
+    if (next === 'aggregate') {
+      queryAggregate(1);
+      return;
+    }
+    const filters = resolveDraftFilters();
+    if (!filters) return;
+    setAppliedFilters(filters);
+    setPagination((current) => ({ ...current, page: 1 }));
+    void loadAttempts(filters, 1, pagination.pageSize);
+  }, [loadAttempts, pagination.pageSize, queryAggregate, resolveDraftFilters]);
 
   const overview = summary.overview;
   const unsuccessfulCalls = overview.failedCalls + overview.incompleteCalls + overview.cancelledCalls;
@@ -346,32 +422,76 @@ const AiUsageDashboard: React.FC = () => {
     ? (overview.succeededCalls / overview.totalCalls) * 100
     : 0;
   const avgCostMicro = overview.totalCalls > 0 ? Math.round(overview.platformCostMicroYuan / overview.totalCalls) : 0;
-  const hasUserCharge = summary.trend.some((row) => typeof row.userChargeMicroYuan === 'number');
-  const trendData = useMemo(() => summary.trend.map((row) => ({
+  const trendRows = trendScene || trendModel ? filteredTrend : summary.trend;
+  const hasUserCharge = trendRows.some((row) => typeof row.userChargeMicroYuan === 'number');
+  const trendData = useMemo(() => trendRows.map((row) => ({
     ...row,
     platformCostYuan: Number(formatMicroYuan(row.platformCostMicroYuan)),
     ...(typeof row.userChargeMicroYuan === 'number' ? {
       userChargeYuan: Number(formatMicroYuan(row.userChargeMicroYuan)),
       marginYuan: Number(formatMicroYuan(row.userChargeMicroYuan - row.platformCostMicroYuan)),
     } : {}),
-  })), [summary.trend]);
+  })), [trendRows]);
   const sceneRows = summary.sceneBreakdown ?? [];
+  const selectedSceneSummary = trendScene ? sceneRows.find((row) => row.scene === trendScene) : undefined;
+  const selectedSceneShare = selectedSceneSummary && overview.platformCostMicroYuan > 0
+    ? (selectedSceneSummary.platformCostMicroYuan / overview.platformCostMicroYuan) * 100
+    : 0;
   const unbilledRows = summary.unbilledByReason ?? [];
   const userRows = summary.userRanking ?? [];
   // 功能注释：后端开始返回溯源字段后，才显示「用途」列与用途 / 请求编号筛选，避免出现点了没用的控件
-  const hasTraceData = sceneRows.length > 0 || attempts.some((a) => a.scene || a.clientRequestId || a.traceGroupId);
-  const callRanking = useMemo(() => [...summary.modelRanking]
+  const hasTraceData = sceneRows.length > 0 || attempts.some((a) => (a.scene && a.scene !== 'unknown') || a.clientRequestId || a.traceGroupId);
+  const modelRankingRows = trendScene || trendModel ? filteredModelRanking : summary.modelRanking;
+  // 功能注释：后端按来源+路由+模型拆行；排行图按 modelId 合并，避免同模型多根柱子标签看起来一样
+  const modelRankingById = useMemo(() => {
+    const merged = new Map<string, { modelId: string; callCount: number; platformCostMicroYuan: number }>();
+    for (const row of modelRankingRows) {
+      const current = merged.get(row.modelId);
+      if (current) {
+        current.callCount += row.callCount;
+        current.platformCostMicroYuan += row.platformCostMicroYuan;
+      } else {
+        merged.set(row.modelId, {
+          modelId: row.modelId,
+          callCount: row.callCount,
+          platformCostMicroYuan: row.platformCostMicroYuan,
+        });
+      }
+    }
+    return [...merged.values()];
+  }, [modelRankingRows]);
+  const callRanking = useMemo(() => [...modelRankingById]
     .sort((a, b) => b.callCount - a.callCount)
     .slice(0, 8)
-    .map((row) => ({ ...row, name: row.modelId })), [summary.modelRanking]);
-  const costRanking = useMemo(() => [...summary.modelRanking]
+    .map((row) => ({ ...row, name: shortenModelLabel(row.modelId) })), [modelRankingById]);
+  const costRanking = useMemo(() => [...modelRankingById]
     .sort((a, b) => b.platformCostMicroYuan - a.platformCostMicroYuan)
     .slice(0, 8)
     .map((row) => ({
       ...row,
-      name: row.modelId,
+      name: shortenModelLabel(row.modelId),
       platformCostYuan: Number(formatMicroYuan(row.platformCostMicroYuan)),
-    })), [summary.modelRanking]);
+    })), [modelRankingById]);
+  const sceneRanking = useMemo(() => [...sceneRows]
+    .sort((a, b) => b.platformCostMicroYuan - a.platformCostMicroYuan)
+    .slice(0, 8)
+    .map((row) => {
+      const share = overview.platformCostMicroYuan > 0
+        ? (row.platformCostMicroYuan / overview.platformCostMicroYuan) * 100
+        : 0;
+      return {
+        ...row,
+        name: sceneLabel(row.scene),
+        platformCostYuan: Number(formatMicroYuan(row.platformCostMicroYuan)),
+        share,
+      };
+    }), [overview.platformCostMicroYuan, sceneRows]);
+  const effectiveRankingView: RankingView = rankingView === 'scene' && !sceneRows.length ? 'calls' : rankingView;
+  const rankingEmpty = effectiveRankingView === 'scene'
+    ? !sceneRanking.length
+    : effectiveRankingView === 'calls'
+      ? !callRanking.length
+      : !costRanking.length;
   const displayAttempts = useMemo(() => groupTxtDocParseAttempts(attempts), [attempts]);
   const modelOptions = useMemo(() => Array.from(new Set([
     ...summary.modelRanking.map((row) => row.modelId),
@@ -573,7 +693,7 @@ const AiUsageDashboard: React.FC = () => {
       <Spin spinning={summaryLoading}>
         <section aria-label="用量总览" className={styles.section}>
           <div className={styles.sectionTitle}><h3>总览</h3><span>默认近 7 天的所有上游调用尝试</span></div>
-          <Row gutter={[16, 16]}>
+          <Row gutter={[10, 10]}>
             <Col xs={24} sm={12} xl={6}><Card className={styles.metric}><Statistic title="总调用次数" value={overview.totalCalls} /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card className={styles.metric}><Statistic title="成功率" value={successRate} precision={1} suffix="%" /></Card></Col>
             <Col xs={24} sm={12} xl={6}><Card className={styles.metric}><Statistic title="失败 / 未完整交付 / 取消" value={unsuccessfulCalls} /></Card></Col>
@@ -601,74 +721,246 @@ const AiUsageDashboard: React.FC = () => {
           </Row>
         </section>
 
-        {sceneRows.length ? <section aria-label="按用途拆分" className={styles.section}>
-          <div className={styles.sectionTitle}><h3>按用途</h3><span>点卡片查看该用途的调用明细</span></div>
-          <div className={styles.sceneGrid}>
-            {[...sceneRows].sort((a, b) => b.platformCostMicroYuan - a.platformCostMicroYuan).map((r) => {
-              const share = overview.platformCostMicroYuan > 0 ? (r.platformCostMicroYuan / overview.platformCostMicroYuan) * 100 : 0;
-              return <button key={r.scene} type="button" className={styles.sceneCard} onClick={() => drillDown(`用途「${sceneLabel(r.scene)}」`, { scene: r.scene })}>
-                <span className={styles.sceneName}>{sceneLabel(r.scene)}</span>
-                <span className={styles.sceneCost}>¥ {formatMicroYuan(r.platformCostMicroYuan)}</span>
-                <span className={styles.sceneBar}><span style={{ width: `${Math.min(100, share).toFixed(1)}%` }} /></span>
-                <span className={styles.sceneMeta}>{formatPoints(r.callCount)} 次 · 扣 {formatPoints(r.billedPoints)} 织梦豆 / {formatKkMinor(r.billedKkMinor)} KK币 · 占成本 {share.toFixed(1)}%</span>
-              </button>;
-            })}
+        <section aria-label="用量图表" className={styles.chartSection}>
+          <div className={styles.chartToolbar}>
+            <div className={styles.chartToolbarTitle}>
+              <h3>图表</h3>
+              <p>筛选作用于趋势与排行；点柱或日期可下钻</p>
+            </div>
+            <div className={styles.trendFilters}>
+              <label className={styles.trendFilter}>
+                <span>用途</span>
+                <Select
+                  aria-label="图表用途"
+                  showSearch
+                  optionFilterProp="label"
+                  allowClear
+                  placeholder="全部用途"
+                  value={trendScene || undefined}
+                  onChange={(value) => setTrendScene(value || '')}
+                  labelRender={({ value }) => (value ? sceneLabel(String(value)) : '全部用途')}
+                  options={([
+                    { value: '', label: '全部用途' },
+                    ...[...sceneRows]
+                      .sort((a, b) => b.platformCostMicroYuan - a.platformCostMicroYuan)
+                      .map((row) => {
+                        const share = overview.platformCostMicroYuan > 0
+                          ? (row.platformCostMicroYuan / overview.platformCostMicroYuan) * 100
+                          : 0;
+                        return {
+                          value: row.scene,
+                          label: sceneLabel(row.scene),
+                          searchLabel: `${sceneLabel(row.scene)} ${formatMicroYuan(row.platformCostMicroYuan)} ${share.toFixed(1)}%`,
+                          desc: `¥${formatMicroYuan(row.platformCostMicroYuan)} · ${share.toFixed(1)}%`,
+                        };
+                      }),
+                  ] as Array<{ value: string; label: string; searchLabel?: string; desc?: string }>)}
+                  optionRender={(option) => (
+                    <div className={styles.trendOption}>
+                      <span>{option.data.label}</span>
+                      {option.data.desc ? <span className={styles.trendOptionDesc}>{option.data.desc}</span> : null}
+                    </div>
+                  )}
+                  filterOption={(input, option) => String((option as { searchLabel?: string; label?: React.ReactNode } | undefined)?.searchLabel ?? option?.label ?? '')
+                    .toLowerCase()
+                    .includes(input.trim().toLowerCase())}
+                />
+              </label>
+              <label className={styles.trendFilter}>
+                <span>模型</span>
+                <Select
+                  aria-label="图表模型"
+                  showSearch
+                  optionFilterProp="label"
+                  allowClear
+                  placeholder="全部模型"
+                  value={trendModel || undefined}
+                  onChange={(value) => setTrendModel(value || '')}
+                  options={[{ value: '', label: '全部模型' }, ...summary.modelRanking.map((row) => ({ value: row.modelId, label: row.modelId }))]}
+                />
+              </label>
+            </div>
           </div>
-        </section> : null}
-        <section className={styles.chartGrid}>
-          <Card title={hasUserCharge ? '调用量、成本与毛利趋势' : '调用量与平台成本趋势'} className={styles.chartCard} extra={<span className={styles.tableHint}>点某一天查看当天明细</span>}>
-            {trendData.length ? <div role="img" aria-label="按日期展示调用次数和平台成本趋势" className={styles.chart}>
-              <ResponsiveContainer width="100%" height={280}>
-                <LineChart
-                  data={trendData}
-                  margin={{ top: 12, right: 8, left: 0, bottom: 4 }}
-                  style={{ cursor: 'pointer' }}
-                  onClick={(state) => {
-                    const label = (state as { activeLabel?: string | number } | null)?.activeLabel;
-                    const range = typeof label === 'string' ? dayRange(label) : null;
-                    if (range) drillDown(`日期 ${label}`, range);
-                  }}
+          {selectedSceneSummary ? <p className={styles.trendSceneHint} aria-live="polite">
+            {sceneLabel(selectedSceneSummary.scene)}
+            <span>¥ {formatMicroYuan(selectedSceneSummary.platformCostMicroYuan)}</span>
+            <span>{formatPoints(selectedSceneSummary.callCount)} 次</span>
+            <span>扣 {formatPoints(selectedSceneSummary.billedPoints)} 织梦豆 / {formatKkMinor(selectedSceneSummary.billedKkMinor)} KK币</span>
+            <span>占成本 {selectedSceneShare.toFixed(1)}%</span>
+          </p> : null}
+          <div className={styles.chartGrid}>
+            <Card
+              title={hasUserCharge ? '调用量、成本与毛利趋势' : '调用量与平台成本趋势'}
+              className={styles.chartCard}
+              extra={<Segmented<TrendChartType>
+                size="small"
+                value={trendChartType}
+                onChange={setTrendChartType}
+                options={[
+                  { label: '折线', value: 'line' },
+                  { label: '柱状', value: 'bar' },
+                ]}
+              />}
+            >
+              <Spin spinning={trendLoading}>
+                {trendError ? <Alert type="error" showIcon message={trendError} action={<Button onClick={() => setTrendRetry((count) => count + 1)}>重试</Button>} /> : trendData.length ? <div role="img" aria-label="按日期展示调用次数和平台成本趋势" className={styles.chart}>
+                  <ResponsiveContainer width="100%" height={280}>
+                    {trendChartType === 'line' ? (
+                      <LineChart
+                        data={trendData}
+                        margin={{ top: 12, right: 8, left: 0, bottom: 4 }}
+                        style={{ cursor: 'pointer' }}
+                        onClick={(state) => {
+                          const label = (state as { activeLabel?: string | number } | null)?.activeLabel;
+                          const range = typeof label === 'string' ? dayRange(label) : null;
+                          if (range) drillDown(
+                            [`日期 ${label}`, trendScene && sceneLabel(trendScene), trendModel].filter(Boolean).join(' · '),
+                            { ...range, scene: trendScene || undefined, modelId: trendModel || undefined },
+                          );
+                        }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-text)" />
+                        <XAxis dataKey="date" tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
+                        <YAxis yAxisId="calls" allowDecimals={false} tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
+                        <YAxis yAxisId="cost" orientation="right" tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
+                        <ChartTooltip />
+                        <Legend />
+                        <Line isAnimationActive={false} yAxisId="calls" type="monotone" dataKey="callCount" name="调用次数" stroke="var(--color-accent)" strokeWidth={2.5} dot={{ r: 3 }} />
+                        <Line isAnimationActive={false} yAxisId="cost" type="monotone" dataKey="platformCostYuan" name="平台成本（元）" stroke="var(--color-highlight)" strokeWidth={2.5} dot={{ r: 3 }} />
+                        {hasUserCharge ? <Line isAnimationActive={false} yAxisId="cost" type="monotone" dataKey="userChargeYuan" name="用户扣费折算（元）" stroke="var(--color-success, #3fb37f)" strokeWidth={2} dot={{ r: 2 }} /> : null}
+                        {hasUserCharge ? <Line isAnimationActive={false} yAxisId="cost" type="monotone" dataKey="marginYuan" name="毛利（元）" stroke="var(--color-primary)" strokeDasharray="5 4" strokeWidth={2} dot={false} /> : null}
+                      </LineChart>
+                    ) : (
+                      <BarChart
+                        data={trendData}
+                        margin={{ top: 12, right: 8, left: 0, bottom: 4 }}
+                        style={{ cursor: 'pointer' }}
+                        onClick={(state) => {
+                          const label = (state as { activeLabel?: string | number } | null)?.activeLabel;
+                          const range = typeof label === 'string' ? dayRange(label) : null;
+                          if (range) drillDown(
+                            [`日期 ${label}`, trendScene && sceneLabel(trendScene), trendModel].filter(Boolean).join(' · '),
+                            { ...range, scene: trendScene || undefined, modelId: trendModel || undefined },
+                          );
+                        }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-text)" />
+                        <XAxis dataKey="date" tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
+                        <YAxis yAxisId="calls" allowDecimals={false} tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
+                        <YAxis yAxisId="cost" orientation="right" tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
+                        <ChartTooltip />
+                        <Legend />
+                        <Bar isAnimationActive={false} yAxisId="calls" dataKey="callCount" name="调用次数" fill="var(--color-accent)" radius={[4, 4, 0, 0]} />
+                        <Bar isAnimationActive={false} yAxisId="cost" dataKey="platformCostYuan" name="平台成本（元）" fill="var(--color-highlight)" radius={[4, 4, 0, 0]} />
+                        {hasUserCharge ? <Bar isAnimationActive={false} yAxisId="cost" dataKey="userChargeYuan" name="用户扣费折算（元）" fill="var(--color-success, #3fb37f)" radius={[4, 4, 0, 0]} /> : null}
+                        {hasUserCharge ? <Bar isAnimationActive={false} yAxisId="cost" dataKey="marginYuan" name="毛利（元）" fill="var(--color-primary)" radius={[4, 4, 0, 0]} /> : null}
+                      </BarChart>
+                    )}
+                  </ResponsiveContainer>
+                </div> : <Empty description="暂无趋势数据" />}
+              </Spin>
+            </Card>
+            <Card
+              title="排行"
+              className={styles.chartCard}
+              extra={<Segmented<RankingView>
+                size="small"
+                value={effectiveRankingView}
+                onChange={setRankingView}
+                options={[
+                  ...(sceneRows.length ? [{ label: '用途', value: 'scene' as const }] : []),
+                  { label: '调用', value: 'calls' },
+                  { label: '成本', value: 'cost' },
+                ]}
+              />}
+            >
+              <Spin spinning={trendLoading && effectiveRankingView !== 'scene'}>
+                {rankingEmpty ? <Empty description="暂无排行数据" /> : <div
+                  role="img"
+                  aria-label={effectiveRankingView === 'scene' ? '按用途展示平台成本排行' : effectiveRankingView === 'calls' ? '按模型展示调用次数排行' : '按模型展示平台成本排行'}
+                  className={styles.chart}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-text)" />
-                  <XAxis dataKey="date" tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
-                  <YAxis yAxisId="calls" allowDecimals={false} tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
-                  <YAxis yAxisId="cost" orientation="right" tick={{ fill: 'var(--color-text-muted)', fontSize: 12 }} />
-                  <ChartTooltip />
-                  <Legend />
-                  <Line isAnimationActive={false} yAxisId="calls" type="monotone" dataKey="callCount" name="调用次数" stroke="var(--color-accent)" strokeWidth={2.5} dot={{ r: 3 }} />
-                  <Line isAnimationActive={false} yAxisId="cost" type="monotone" dataKey="platformCostYuan" name="平台成本（元）" stroke="var(--color-highlight)" strokeWidth={2.5} dot={{ r: 3 }} />
-                  {hasUserCharge ? <Line isAnimationActive={false} yAxisId="cost" type="monotone" dataKey="userChargeYuan" name="用户扣费折算（元）" stroke="var(--color-success, #3fb37f)" strokeWidth={2} dot={{ r: 2 }} /> : null}
-                  {hasUserCharge ? <Line isAnimationActive={false} yAxisId="cost" type="monotone" dataKey="marginYuan" name="毛利（元）" stroke="var(--color-primary)" strokeDasharray="5 4" strokeWidth={2} dot={false} /> : null}
-                </LineChart>
-              </ResponsiveContainer>
-            </div> : <Empty description="暂无趋势数据" />}
-          </Card>
-          <Card title="模型调用排行" className={styles.chartCard} extra={<span className={styles.tableHint}>点柱子查看明细</span>}>
-            {callRanking.length ? <div role="img" aria-label="按模型展示调用次数排行" className={styles.chart}>
-              <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={callRanking} layout="vertical" margin={{ top: 8, right: 12, left: 28, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-text)" />
-                  <XAxis type="number" allowDecimals={false} />
-                  <YAxis type="category" dataKey="name" width={108} tick={{ fill: 'var(--color-text-secondary)', fontSize: 12 }} />
-                  <ChartTooltip />
-                  <Bar isAnimationActive={false} dataKey="callCount" name="调用次数" fill="var(--color-accent)" radius={[0, 6, 6, 0]} cursor="pointer" onClick={(d) => { const id = (d as { payload?: { modelId?: string } })?.payload?.modelId; if (id) drillDown(`模型 ${id}`, { modelId: id }); }} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div> : <Empty description="暂无排行数据" />}
-          </Card>
-          <Card title="模型成本排行" className={styles.chartCard} extra={<span className={styles.tableHint}>点柱子查看明细</span>}>
-            {costRanking.length ? <div role="img" aria-label="按模型展示平台成本排行" className={styles.chart}>
-              <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={costRanking} layout="vertical" margin={{ top: 8, right: 12, left: 28, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-text)" />
-                  <XAxis type="number" />
-                  <YAxis type="category" dataKey="name" width={108} tick={{ fill: 'var(--color-text-secondary)', fontSize: 12 }} />
-                  <ChartTooltip />
-                  <Bar isAnimationActive={false} dataKey="platformCostYuan" name="平台成本（元）" fill="var(--color-highlight)" radius={[0, 6, 6, 0]} cursor="pointer" onClick={(d) => { const id = (d as { payload?: { modelId?: string } })?.payload?.modelId; if (id) drillDown(`模型 ${id}`, { modelId: id }); }} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div> : <Empty description="暂无排行数据" />}
-          </Card>
+                  <ResponsiveContainer width="100%" height={280}>
+                    <BarChart
+                      data={(
+                        effectiveRankingView === 'scene'
+                          ? sceneRanking
+                          : effectiveRankingView === 'calls'
+                            ? callRanking
+                            : costRanking
+                      ) as Array<{
+                        name: string;
+                        modelId?: string;
+                        scene?: string;
+                        callCount?: number;
+                        platformCostMicroYuan?: number;
+                        platformCostYuan?: number;
+                        share?: number;
+                      }>}
+                      layout="vertical"
+                      margin={{ top: 8, right: 12, left: 8, bottom: 4 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-text)" />
+                      <XAxis type="number" allowDecimals={effectiveRankingView !== 'calls'} />
+                      <YAxis type="category" dataKey="name" width={136} tick={{ fill: 'var(--color-text-secondary)', fontSize: 11 }} />
+                      <ChartTooltip
+                        labelFormatter={(_, payload) => {
+                          const row = (payload as unknown as { payload?: { modelId?: string; name?: string; scene?: string } }[] | undefined)?.[0]?.payload;
+                          if (!row) return _;
+                          if (row.modelId) return row.modelId;
+                          if (row.scene) return sceneLabel(row.scene);
+                          return row.name || _;
+                        }}
+                      />
+                      {effectiveRankingView === 'scene' ? (
+                        <Bar
+                          isAnimationActive={false}
+                          dataKey="platformCostYuan"
+                          name="平台成本（元）"
+                          fill="var(--color-highlight)"
+                          radius={[0, 6, 6, 0]}
+                          cursor="pointer"
+                          onClick={(d) => {
+                            const sceneKey = (d as { payload?: { scene?: string } })?.payload?.scene;
+                            if (sceneKey) setTrendScene((current) => current === sceneKey ? '' : sceneKey);
+                          }}
+                        />
+                      ) : effectiveRankingView === 'calls' ? (
+                        <Bar
+                          isAnimationActive={false}
+                          dataKey="callCount"
+                          name="调用次数"
+                          fill="var(--color-accent)"
+                          radius={[0, 6, 6, 0]}
+                          cursor="pointer"
+                          onClick={(d) => {
+                            const id = (d as { payload?: { modelId?: string } })?.payload?.modelId;
+                            if (id) setTrendModel((current) => current === id ? '' : id);
+                          }}
+                        />
+                      ) : (
+                        <Bar
+                          isAnimationActive={false}
+                          dataKey="platformCostYuan"
+                          name="平台成本（元）"
+                          fill="var(--color-highlight)"
+                          radius={[0, 6, 6, 0]}
+                          cursor="pointer"
+                          onClick={(d) => {
+                            const id = (d as { payload?: { modelId?: string } })?.payload?.modelId;
+                            if (id) drillDown(`模型 ${id}`, { modelId: id, scene: trendScene || undefined });
+                          }}
+                        />
+                      )}
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>}
+              </Spin>
+              <p className={styles.rankingHint}>
+                {effectiveRankingView === 'scene' ? '点柱子筛选用途，再点一次取消' : effectiveRankingView === 'cost' ? '点柱子查看该模型明细' : '点柱子筛选模型趋势'}
+              </p>
+            </Card>
+          </div>
         </section>
 
         {userRows.length ? <Card title="用户排行" className={styles.tableCard} extra={<span className={styles.tableHint}>按平台成本排序 · 点「明细」查看该用户的调用</span>}>
@@ -682,13 +974,40 @@ const AiUsageDashboard: React.FC = () => {
           />
         </Card> : null}
 
-        <Card title="聚合筛选" className={`${styles.filterCard} ${styles.aggregateFilterCard}`}>
-          <div className={`${styles.filters} ${styles.aggregateFilters}`}>
-            <label className={`${styles.field} ${styles.timeField}`}><span>聚合时间</span><Segmented<PeriodPreset>
-              block
+      </Spin>
+
+      <div ref={detailRef} className={styles.detailAnchor}>
+        <Card
+          className={`${styles.tableCard} ${styles.detailCard}`}
+          title={(
+            <div className={styles.detailCardTitle}>
+              <h3>用量明细</h3>
+              <p>按日期或作品筛选均可 · 默认全站作品；总览 / 趋势 / 排行仍为近 7 天。</p>
+            </div>
+          )}
+          extra={(
+            <div className={styles.detailCardExtra}>
+              <Segmented<TableView>
+                size="middle"
+                value={tableView}
+                onChange={switchTableView}
+                options={[
+                  { label: '按作品聚合', value: 'aggregate' },
+                  { label: '调用明细', value: 'detail' },
+                ]}
+              />
+              <Button
+                onClick={() => (tableView === 'aggregate' ? queryAggregate(aggregatePage) : refresh())}
+                loading={tableView === 'aggregate' ? aggregateLoading : attemptLoading}
+              >刷新</Button>
+            </div>
+          )}
+        >
+          <div className={styles.detailFilters}>
+            <label className={`${styles.field} ${styles.timeField}`}><span>时间</span><Segmented<PeriodPreset>
               size="middle"
-              value={aggregatePeriod}
-              onChange={(value) => setAggregatePeriod(value)}
+              value={period}
+              onChange={setPeriod}
               options={[
                 { label: '今日', value: 'today' },
                 { label: '近 7 天', value: '7d' },
@@ -696,11 +1015,11 @@ const AiUsageDashboard: React.FC = () => {
                 { label: '自定义', value: 'custom' },
               ]}
             /></label>
-            {aggregatePeriod === 'custom' ? <label className={`${styles.field} ${styles.timeField}`}><span>自定义范围</span><DatePicker.RangePicker
+            {period === 'custom' ? <label className={`${styles.field} ${styles.timeField}`}><span>自定义范围</span><DatePicker.RangePicker
               size="middle"
               showTime
               allowClear
-              onChange={(dates) => setAggregateCustomRange(dates?.[0] && dates?.[1] ? {
+              onChange={(dates) => setCustomRange(dates?.[0] && dates?.[1] ? {
                 from: dates[0].toISOString(),
                 to: dates[1].toISOString(),
               } : null)}
@@ -708,156 +1027,128 @@ const AiUsageDashboard: React.FC = () => {
             <label className={styles.field}><span>作品</span><Input
               size="middle"
               allowClear
-              value={aggregateGameKeyword}
-              onChange={(event) => setAggregateGameKeyword(event.target.value)}
-              onPressEnter={() => queryAggregate(1)}
-              placeholder="输入作品名"
+              value={gameKeyword}
+              onChange={(event) => setGameKeyword(event.target.value)}
+              onPressEnter={runTableQuery}
+              placeholder="全站作品"
+              aria-label="作品，留空为全站作品"
             /></label>
+            {tableView === 'detail' ? (
+              <>
+                <label className={styles.field}><span>用户</span><Input size="middle" allowClear value={userKeyword} onChange={(event) => setUserKeyword(event.target.value)} placeholder="昵称 / userCode / userId" /></label>
+                <label className={styles.field}><span>模型</span><Select
+                  size="middle"
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  value={modelId || undefined}
+                  onChange={(value) => setModelId(value || '')}
+                  options={modelOptions}
+                  placeholder="全部模型"
+                /></label>
+                <label className={styles.field}><span>状态</span><Select size="middle" value={status} onChange={setStatus} options={[
+                  { label: '全部状态', value: '' },
+                  { label: '进行中', value: 'started' },
+                  { label: '成功', value: 'succeeded' },
+                  { label: '失败', value: 'failed' },
+                  { label: '未完整交付', value: 'incomplete' },
+                  { label: '已取消', value: 'cancelled' },
+                ]} /></label>
+                <label className={styles.field}><span>是否实际扣费</span><Select<BilledToUserFilter> size="middle" value={billedToUser} onChange={setBilledToUser} options={[
+                  { label: '全部', value: '' },
+                  { label: '已实际扣费', value: 'true' },
+                  { label: '未实际扣费', value: 'false' },
+                ]} /></label>
+                <label className={styles.field}><span>币种</span><Select<CurrencyTypeFilter> size="middle" value={currencyType} onChange={setCurrencyType} options={[
+                  { label: '全部币种', value: '' },
+                  { label: 'KK币', value: 'kk' },
+                  { label: '织梦豆', value: 'points' },
+                ]} /></label>
+                <label className={styles.field}><span>用途</span><Select size="middle" value={scene} onChange={setScene} options={[
+                  { label: '全部用途', value: '' },
+                  ...Object.entries(SCENE_LABEL).filter(([value]) => value.startsWith('romance_admin_') || value === 'txt_doc_parse' || value === 'unknown').map(([value, label]) => ({ label, value })),
+                ]} /></label>
+                {hasTraceData ? <label className={styles.field}><span>请求编号 / 任务分组</span><Input size="middle" allowClear value={traceKeyword} onChange={(event) => setTraceKeyword(event.target.value)} placeholder="clientRequestId / traceGroupId" /></label> : null}
+              </>
+            ) : null}
             <Button
               type="primary"
-              size="middle"
               className={styles.queryButton}
-              onClick={() => queryAggregate(1)}
-              loading={aggregateLoading}
-              disabled={aggregatePeriod === 'custom' && !aggregateCustomRange}
-            >查询聚合</Button>
+              onClick={runTableQuery}
+              loading={tableView === 'aggregate' ? aggregateLoading : attemptLoading}
+              disabled={period === 'custom' && !customRange}
+            >查询</Button>
           </div>
+          {drill && tableView === 'detail' ? <div className={styles.drillBar} role="status">
+            <span className={styles.drillLabel}>正在查看</span>
+            <Tag closable onClose={(e) => { e.preventDefault(); clearDrill(); }} className={styles.drillTag}>{drill.label}</Tag>
+            <span className={styles.tableHint}>来自图表或聚合行下钻</span>
+          </div> : null}
+          {tableView === 'aggregate' ? (
+            <>
+              {aggregateError ? <Alert type="error" showIcon message={aggregateError} action={<Button onClick={() => queryAggregate(aggregatePage)}>重试</Button>} /> : null}
+              <Table<AiBillingUsageRow>
+                rowKey={(row) => `${row.fileId || 'none'}-${row.platformSource}-${row.gatewayRoute}-${row.modelId}-${row.currencyType}`}
+                columns={aggregateColumns}
+                dataSource={summary.items}
+                loading={aggregateLoading}
+                pagination={{
+                  current: summary.aggregatePagination.page,
+                  pageSize: summary.aggregatePagination.pageSize,
+                  total: summary.aggregatePagination.total,
+                  showSizeChanger: false,
+                  showQuickJumper: true,
+                  showTotal: (total) => `共 ${total} 条`,
+                }}
+                onChange={(paginationState, _filters, sorter) => {
+                  const size = 10;
+                  const activeSorter = Array.isArray(sorter) ? sorter[0] : sorter;
+                  const sortBy: AggregateSortBy = activeSorter?.columnKey === 'platformCostMicroYuan'
+                    ? 'cost'
+                    : activeSorter?.columnKey === 'billedUnits'
+                      ? 'charge'
+                      : 'calls';
+                  const sortOrder: AggregateSortOrder = activeSorter?.order === 'ascend' ? 'ascend' : 'descend';
+                  const sortChanged = sortBy !== aggregateSortBy || sortOrder !== aggregateSortOrder;
+                  setAggregateSortBy(sortBy);
+                  setAggregateSortOrder(sortOrder);
+                  queryAggregate(sortChanged ? 1 : paginationState.current || 1, size, sortBy, sortOrder);
+                }}
+                scroll={{ x: 980 }}
+                locale={{ emptyText: <Empty description="暂无符合条件的聚合数据" /> }}
+              />
+            </>
+          ) : (
+            <>
+              {attemptError ? <Alert type="error" showIcon message={attemptError} action={<Button onClick={() => void loadAttempts(appliedFilters, pagination.page, pagination.pageSize)}>重试</Button>} /> : null}
+              <Table<AiBillingUsageDisplayRow>
+                rowKey="id"
+                columns={attemptColumns}
+                dataSource={displayAttempts}
+                expandable={{
+                  expandedRowRender: renderTrace,
+                  rowExpandable: (row) => !row.isTxtDocParseSummary,
+                  columnTitle: '溯源',
+                }}
+                loading={attemptLoading}
+                scroll={{ x: 1720 }}
+                locale={{ emptyText: <Empty description="暂无符合条件的调用明细" /> }}
+                pagination={{
+                  current: pagination.page,
+                  pageSize: pagination.pageSize,
+                  total: pagination.total,
+                  pageSizeOptions: PAGE_SIZE_OPTIONS,
+                  showSizeChanger: true,
+                  components: { sizeChanger: AttemptPageSizeSelect },
+                  showQuickJumper: true,
+                  showTotal: (total) => `共 ${total} 条上游记录，TXT 文档解析按任务汇总显示`,
+                  onChange: changePage,
+                }}
+              />
+            </>
+          )}
         </Card>
-
-        <Card title="聚合统计" className={styles.tableCard}>
-          {aggregateError ? <Alert type="error" showIcon message={aggregateError} action={<Button onClick={() => queryAggregate(aggregatePage)}>重试聚合</Button>} /> : null}
-          <Table<AiBillingUsageRow>
-            rowKey={(row) => `${row.fileId || 'none'}-${row.platformSource}-${row.gatewayRoute}-${row.modelId}-${row.currencyType}`}
-            columns={aggregateColumns}
-            dataSource={summary.items}
-            loading={aggregateLoading}
-            pagination={{
-              current: summary.aggregatePagination.page,
-              pageSize: summary.aggregatePagination.pageSize,
-              total: summary.aggregatePagination.total,
-              showSizeChanger: false,
-              showQuickJumper: true,
-              showTotal: (total) => `共 ${total} 条`,
-            }}
-            onChange={(paginationState, _filters, sorter) => {
-              const size = 10;
-              const activeSorter = Array.isArray(sorter) ? sorter[0] : sorter;
-              const sortBy: AggregateSortBy = activeSorter?.columnKey === 'platformCostMicroYuan'
-                ? 'cost'
-                : activeSorter?.columnKey === 'billedUnits'
-                  ? 'charge'
-                  : 'calls';
-              const sortOrder: AggregateSortOrder = activeSorter?.order === 'ascend' ? 'ascend' : 'descend';
-              const sortChanged = sortBy !== aggregateSortBy || sortOrder !== aggregateSortOrder;
-              setAggregateSortBy(sortBy);
-              setAggregateSortOrder(sortOrder);
-              queryAggregate(sortChanged ? 1 : paginationState.current || 1, size, sortBy, sortOrder);
-            }}
-            scroll={{ x: 980 }}
-            locale={{ emptyText: <Empty description="暂无符合条件的聚合数据" /> }}
-          />
-        </Card>
-      </Spin>
-
-      <Card className={styles.filterCard} bordered={false}>
-        <div className={styles.sectionHead}>
-          <div><h3>明细筛选</h3><p>仅影响下方调用明细；总览、趋势、排行和聚合统计保持默认近 7 天范围。</p></div>
-          <Button onClick={refresh} loading={attemptLoading}>刷新明细</Button>
-        </div>
-        <div className={styles.filters}>
-          <label className={`${styles.field} ${styles.timeField}`}><span>调用时间</span><Segmented<PeriodPreset>
-            block
-            size="middle"
-            value={period}
-            onChange={setPeriod}
-            options={[
-              { label: '今日', value: 'today' },
-              { label: '近 7 天', value: '7d' },
-              { label: '近 30 天', value: '30d' },
-              { label: '自定义', value: 'custom' },
-            ]}
-          /></label>
-          {period === 'custom' ? <label className={`${styles.field} ${styles.timeField}`}><span>自定义范围</span><DatePicker.RangePicker
-            size="middle"
-            showTime
-            allowClear
-            onChange={(dates) => setCustomRange(dates?.[0] && dates?.[1] ? {
-              from: dates[0].toISOString(),
-              to: dates[1].toISOString(),
-            } : null)}
-          /></label> : null}
-          <label className={styles.field}><span>用户</span><Input size="middle" allowClear value={userKeyword} onChange={(event) => setUserKeyword(event.target.value)} placeholder="昵称 / userCode / userId" /></label>
-          <label className={styles.field}><span>游戏</span><Input size="middle" allowClear value={gameKeyword} onChange={(event) => setGameKeyword(event.target.value)} placeholder="游戏名 / fileId" /></label>
-          <label className={`${styles.field} ${styles.modelFilterField}`}><span>模型</span><Select
-            size="middle"
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            value={modelId || undefined}
-            onChange={(value) => setModelId(value || '')}
-            options={modelOptions}
-            placeholder="全部模型"
-          /></label>
-          <label className={`${styles.field} ${styles.statusFilterField}`}><span>状态</span><Select size="middle" value={status} onChange={setStatus} options={[
-            { label: '全部状态', value: '' },
-            { label: '进行中', value: 'started' },
-            { label: '成功', value: 'succeeded' },
-            { label: '失败', value: 'failed' },
-            { label: '未完整交付', value: 'incomplete' },
-            { label: '已取消', value: 'cancelled' },
-          ]} /></label>
-          <label className={`${styles.field} ${styles.billedFilterField}`}><span>是否实际扣费</span><Select<BilledToUserFilter> size="middle" value={billedToUser} onChange={setBilledToUser} options={[
-            { label: '全部', value: '' },
-            { label: '已实际扣费', value: 'true' },
-            { label: '未实际扣费', value: 'false' },
-          ]} /></label>
-          <label className={`${styles.field} ${styles.currencyFilterField}`}><span>币种</span><Select<CurrencyTypeFilter> size="middle" value={currencyType} onChange={setCurrencyType} options={[
-            { label: '全部币种', value: '' },
-            { label: 'KK币', value: 'kk' },
-            { label: '织梦豆', value: 'points' },
-          ]} /></label>
-          {hasTraceData ? <label className={`${styles.field} ${styles.statusFilterField}`}><span>用途</span><Select size="middle" value={scene} onChange={setScene} options={[
-            { label: '全部用途', value: '' },
-            ...Object.entries(SCENE_LABEL).map(([value, label]) => ({ label, value })),
-          ]} /></label> : null}
-          {hasTraceData ? <label className={styles.field}><span>请求编号 / 任务分组</span><Input size="middle" allowClear value={traceKeyword} onChange={(event) => setTraceKeyword(event.target.value)} placeholder="clientRequestId / traceGroupId" /></label> : null}
-          <Button type="primary" className={`${styles.queryButton} ${styles.detailQueryButton}`} onClick={query} loading={attemptLoading} disabled={period === 'custom' && !customRange}>查询</Button>
-        </div>
-      </Card>
-
-      <div ref={detailRef} className={styles.detailAnchor} />
-      {drill ? <div className={styles.drillBar} role="status">
-        <span className={styles.drillLabel}>正在查看</span>
-        <Tag closable onClose={(e) => { e.preventDefault(); clearDrill(); }} className={styles.drillTag}>{drill.label}</Tag>
-        <span className={styles.tableHint}>来自上方图表 / 聚合的下钻，时间范围默认近 7 天（聚合行按聚合时间）</span>
-      </div> : null}
-      {attemptError ? <Alert type="error" showIcon message={attemptError} action={<Button onClick={() => void loadAttempts(appliedFilters, pagination.page, pagination.pageSize)}>重试明细</Button>} /> : null}
-      <Card title="调用明细" className={styles.tableCard} extra={<span className={styles.tableHint}>TXT 文档解析按任务汇总，其它调用按上游尝试展示 · 时间倒序</span>}>
-        <Table<AiBillingUsageDisplayRow>
-          rowKey="id"
-          columns={attemptColumns}
-          dataSource={displayAttempts}
-          expandable={{
-            expandedRowRender: renderTrace,
-            rowExpandable: (row) => !row.isTxtDocParseSummary,
-            columnTitle: '溯源',
-          }}
-          loading={attemptLoading}
-          scroll={{ x: 1720 }}
-          locale={{ emptyText: <Empty description="暂无符合条件的调用明细" /> }}
-          pagination={{
-            current: pagination.page,
-            pageSize: pagination.pageSize,
-            total: pagination.total,
-            pageSizeOptions: PAGE_SIZE_OPTIONS,
-            showSizeChanger: true,
-            components: { sizeChanger: AttemptPageSizeSelect },
-            showQuickJumper: true,
-            showTotal: (total) => `共 ${total} 条上游记录，TXT 文档解析按任务汇总显示`,
-            onChange: changePage,
-          }}
-        />
-      </Card>
+      </div>
     </div>
   </ConfigProvider>;
 };

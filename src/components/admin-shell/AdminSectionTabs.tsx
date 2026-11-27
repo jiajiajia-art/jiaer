@@ -69,13 +69,6 @@ const tabsForPath = (pathname: string, t: TFunction, badges: Record<string, numb
     return tabs;
   }
 
-  if (starts(pathname, '/admin/avatars') || starts(pathname, '/admin/art-styles')) {
-    return [
-      { key: 'avatars', label: t('adminUi.nav.items.avatars'), path: '/admin/avatars' },
-      { key: 'artStyles', label: t('adminUi.nav.items.artStyles'), path: '/admin/art-styles' },
-    ];
-  }
-
   if (pathname === '/operator' || starts(pathname, '/operator/reports')) {
     return [
       { key: 'stats', label: t('adminUi.nav.items.stats', { defaultValue: '数据概览' }), path: '/operator' },
@@ -106,15 +99,29 @@ const tabsForPath = (pathname: string, t: TFunction, badges: Record<string, numb
     ];
   }
 
-  const operatorAsset = ['/operator/avatars', '/operator/locations', '/operator/location-assets', '/operator/audio-library', '/operator/art-styles']
+  if (
+    starts(pathname, '/operator/messages')
+    || pathname === '/operator/feedback'
+    || starts(pathname, '/operator/business-coop')
+    || starts(pathname, '/operator/game-issues')
+  ) {
+    return [
+      { key: 'messagesAnnouncements', label: t('adminUi.nav.items.messagesAnnouncements', { defaultValue: '平台消息' }), path: '/operator/messages/announcements' },
+      { key: 'messagesFeedback', label: t('adminUi.nav.items.messagesFeedback', { defaultValue: '意见反馈' }), path: '/operator/messages/feedback' },
+      { key: 'messagesDirect', label: t('adminUi.nav.items.messagesDirect', { defaultValue: '定向站内信' }), path: '/operator/messages/direct' },
+      { key: 'businessCoop', label: t('adminUi.nav.items.businessCoop', { defaultValue: '商务合作' }), path: '/operator/business-coop' },
+      { key: 'gameIssues', label: t('adminUi.nav.items.gameIssues', { defaultValue: '作品问题' }), path: '/operator/game-issues' },
+    ];
+  }
+
+  const operatorAsset = ['/operator/avatars', '/operator/locations', '/operator/location-assets', '/operator/audio-library', '/operator/art-styles', '/operator/writing-style-presets']
     .some((prefix) => starts(pathname, prefix));
   if (operatorAsset) {
     return [
       { key: 'avatars', label: t('adminUi.nav.items.avatars'), path: '/operator/avatars' },
-      { key: 'locations', label: t('adminUi.nav.items.locations'), path: '/operator/locations' },
-      { key: 'locationAssets', label: t('adminUi.nav.items.locationAssets'), path: '/operator/location-assets' },
+      { key: 'locations', label: '地点库与素材', path: '/operator/locations' },
       { key: 'audioLibrary', label: t('adminUi.nav.items.audioLibrary'), path: '/operator/audio-library' },
-      { key: 'artStyles', label: t('adminUi.nav.items.artStyles'), path: '/operator/art-styles' },
+      { key: 'writingStylePresets', label: '游玩配置', path: '/operator/writing-style-presets' },
     ];
   }
 

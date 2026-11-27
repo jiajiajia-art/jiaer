@@ -98,7 +98,7 @@ export default function MapPlacer({ bg, dots, activeId, onPick, onPlace, onBlank
           const on = o.id === activeId;
           return (
             <span key={o.id} data-pin={o.id} className={`absolute flex origin-bottom -translate-x-1/2 -translate-y-full cursor-grab flex-col items-center ${on ? "z-10" : ""}`} style={{ left: `${o.x}%`, top: `${o.y}%`, scale: `${1 / z}` }}>
-              <span className={`whitespace-nowrap rounded-full border px-1.5 py-px text-[10px] font-bold shadow ${on ? "border-coral bg-coral text-white" : "border-line bg-paper/90 text-ink"}`}>{o.label}</span>
+              <span className={`whitespace-nowrap rounded-full border border-[#ffffff]/70 px-2 py-0.5 text-xs font-bold leading-tight text-[#ffffff] shadow ${on ? "bg-[#9d263d]" : "bg-[#231f24]"}`}>{o.label}</span>
               <span className={`block h-2.5 w-2.5 rounded-full border-2 border-white shadow ${on ? "bg-coral" : "bg-jade"}`} />
             </span>
           );
@@ -106,7 +106,7 @@ export default function MapPlacer({ bg, dots, activeId, onPick, onPlace, onBlank
       </div>
       <div className="absolute right-1.5 top-1.5 flex items-center gap-1" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
         <button type="button" onClick={() => zoom(z / 1.4)} disabled={z === 1} className="h-7 w-7 rounded-full border border-line bg-paper/90 text-[14px] font-bold text-ink shadow disabled:opacity-40" aria-label="缩小">−</button>
-        <span className="rounded-full bg-paper/90 px-1.5 text-[10px] tabular-nums text-ink-soft">{Math.round(z * 100)}%</span>
+        <span className="rounded-full bg-[#231f24] px-2 py-0.5 text-xs font-semibold leading-tight text-[#ffffff] tabular-nums shadow">{Math.round(z * 100)}%</span>
         <button type="button" onClick={() => zoom(z * 1.4)} disabled={z === 4} className="h-7 w-7 rounded-full border border-line bg-paper/90 text-[14px] font-bold text-ink shadow disabled:opacity-40" aria-label="放大">＋</button>
       </div>
     </div>

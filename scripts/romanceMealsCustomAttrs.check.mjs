@@ -11,6 +11,25 @@ test('packs_数据只在娱乐圈原版世界回填', () => {
   const src = read('Romance/src/mods/entPacks.ts');
   assert.match(src, /const entOnly = /);
   assert.doesNotMatch(src, /get \w+\(\) \{ return (ent\(\)\.\w+|RAW_MEALS|ENT_BILLS); \}/, '所有数据 getter 须经 entOnly');
+  // 功能注释：生活开销叠到其它世界须用无娱乐圈字段的 mealsPackStarter，禁止直接 structuredClone(RAW_MEALS)
+  assert.match(src, /mealsPackStarter\(\)/);
+  assert.doesNotMatch(src, /structuredClone\(RAW_MEALS\)/);
+});
+
+test('packs_生活开销通用伙食底稿不含娱乐圈属性', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { mealsPackStarter, PACK_MEALS_STARTER } = await import(
+    pathToFileURL(join(root, 'Romance/src/lib/mealsPackStarter.ts')).href,
+  );
+  const meals = mealsPackStarter();
+  assert.equal(meals.length, PACK_MEALS_STARTER.length);
+  for (const m of meals) {
+    assert.equal(m.gain, undefined, m.id);
+    assert.equal(m.cgain, undefined, m.id);
+    assert.equal(m.stress, undefined, m.id);
+    assert.equal(m.styling, undefined, m.id);
+    assert.equal(m.reqs, undefined, m.id);
+  }
 });
 
 test('packs_编辑器只用建角属性_无压力造型名气', () => {
@@ -43,11 +62,15 @@ test('packs_大地图行动与商店只用建角属性', () => {
   assert.doesNotMatch(src, /fame: "名气"/);
 });
 
-test('packs_合约项目行业舆情可用通用模板开始', async () => {
+test('packs_合约项目行业可用通用模板_舆情不露出模板按钮', async () => {
   const panel = read('Romance/src/components/ModEditorPanel.tsx');
-  for (const n of ['contractsStarter', 'projectsStarter', 'industryStarter', 'imageCrisisStarter']) {
+  for (const n of ['contractsStarter', 'projectsStarter', 'industryStarter']) {
     assert.match(panel, new RegExp(`starter=\\{${n}\\.starter\\} templates=\\{${n}\\.templates\\}`));
   }
+  // 功能注释：舆情人设禁止「用通用模板开始」空态按钮；添加声誉包时静默注入 starter
+  assert.match(panel, /templates=\{imageCrisisStarter\.templates\}/);
+  assert.doesNotMatch(panel, /starter=\{imageCrisisStarter\.starter\}/);
+  assert.match(panel, /装上声誉包且尚无舆情人设时直接注入底稿/);
   assert.match(read('Romance/src/components/DataForm.tsx'), /用通用模板开始/);
   const src = read('Romance/src/lib/packStarters.ts');
   assert.match(src, /const ENT_NUM_KEY = \/fame\|black\|tineng\|yanji\|geyi\|controversy\/i/);
@@ -83,7 +106,8 @@ test('metricBind_名气口碑黑粉体能与建角属性双向同步', async () 
 
 test('metricBind_持久化入口与编辑器面板已接入', () => {
   assert.match(read('Romance/src/store/GameContext.tsx'), /s0 = syncBoundMetrics\(prevSame, s0\)/);
-  assert.match(read('Romance/src/components/ModEditorPanel.tsx'), /title="玩法数值绑定"/);
+  assert.match(read('Romance/src/components/ModEditorPanel.tsx'), /PackSub title="玩法数值绑定"/);
+  assert.match(read('Romance/src/components/ModEditorPanel.tsx'), /title="事业经营包"/);
   const proj = read('Romance/src/game/projects.ts');
   assert.match(proj, /statAdd\(grown, tpl\.mainStat, gMain\)/);
   assert.match(proj, /x\.metric === "c:" \+ tpl\.mainStat/);

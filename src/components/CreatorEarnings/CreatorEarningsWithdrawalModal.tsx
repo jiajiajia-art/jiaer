@@ -20,6 +20,8 @@ interface Props {
     open: boolean;
     overview: CreatorEarningOverview | null;
     profileComplete: boolean;
+    /** 功能注释：未签约不可人民币提现，只能提取 KK 币 */
+    cashWithdrawEnabled?: boolean;
     workTitles: Record<string, string>;
     bankCard?: string;
     bankBranch?: string;
@@ -32,6 +34,7 @@ const CreatorEarningsWithdrawalModal: React.FC<Props> = ({
     open,
     overview,
     profileComplete,
+    cashWithdrawEnabled = false,
     workTitles,
     bankCard,
     bankBranch,
@@ -49,6 +52,7 @@ const CreatorEarningsWithdrawalModal: React.FC<Props> = ({
         profileComplete,
         activeStatus: overview?.activeWithdrawal?.status,
         availableCents,
+        cashWithdrawEnabled,
     });
     const active = submittedWithdrawal || overview?.activeWithdrawal;
     const isStatusView = Boolean(active) && (Boolean(submittedWithdrawal) || action === 'status');
@@ -198,21 +202,30 @@ const CreatorEarningsWithdrawalModal: React.FC<Props> = ({
         );
     } else if (overview) {
         const creditedLabel = creditedKk.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const grossLabel = formatYuan(exchangePreview?.grossYuan || overview.summary.availableGrossYuan);
+        // 功能注释：未签约只走 KK 提取文案，不展示人民币 ¥100 门槛
         content = (
             <div className={styles.withdrawContent}>
                 <div className={styles.balanceHero}>
-                    <strong>{t('creatorCenter.exchangeTitle')}</strong>
-                    <p>{t('creatorCenter.exchangeBody', {
-                        gross: formatYuan(exchangePreview?.grossYuan || overview.summary.availableGrossYuan),
-                        kk: creditedLabel,
-                    })}</p>
-                    <div className={styles.progressHeading}>
-                        <span>{t('creatorCenter.currentTotal')}</span>
-                        <b>{formatYuan(overview.summary.availableGrossYuan)} / ¥100.00</b>
-                    </div>
-                    <div className={styles.progressTrack} aria-label={t('creatorCenter.thresholdProgress')}>
-                        <span style={{ width: `${progress}%` }} />
-                    </div>
+                    <p>{cashWithdrawEnabled
+                        ? t('creatorCenter.exchangeBody', { gross: grossLabel, kk: creditedLabel })
+                        : t('creatorCenter.exchangeBodyUnsigned', { gross: grossLabel, kk: creditedLabel })}</p>
+                    {cashWithdrawEnabled ? (
+                        <>
+                            <div className={styles.progressHeading}>
+                                <span>{t('creatorCenter.currentTotal')}</span>
+                                <b>{formatYuan(overview.summary.availableGrossYuan)} / ¥100.00</b>
+                            </div>
+                            <div className={styles.progressTrack} aria-label={t('creatorCenter.thresholdProgress')}>
+                                <span style={{ width: `${progress}%` }} />
+                            </div>
+                        </>
+                    ) : (
+                        <div className={styles.exchangeSummary}>
+                            <div><span>{t('creatorCenter.exchangeGross')}</span><strong>{grossLabel}</strong></div>
+                            <div><span>{t('creatorCenter.exchangeArrival')}</span><strong>{creditedLabel} KK币</strong></div>
+                        </div>
+                    )}
                 </div>
                 <p className={styles.progressText}>{t('creatorCenter.pendingExcluded', { amount: formatYuan(overview.summary.pendingGrossYuan) })}</p>
             </div>

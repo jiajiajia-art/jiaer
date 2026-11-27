@@ -15,10 +15,29 @@
     color: var(--color-text);
 }
 
+/* 功能注释：品牌区可点回首页；重置 button 默认样式，保留原排版 */
 .brand {
     display: flex;
     align-items: center;
     gap: 14px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+}
+
+.brand:hover .brandLabel {
+    color: var(--color-primary);
+}
+
+.brand:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 4px;
+    border-radius: 10px;
 }
 
 .brandAvatarWrap {

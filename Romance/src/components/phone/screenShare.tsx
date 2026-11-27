@@ -58,11 +58,25 @@ export function voiceOf(pid?: string): string | undefined {
 export function ttsAvailable(_cfg?: AIConfig): boolean {
   return hasPlatformPlayAuth();
 }
-export async function synthSpeech(cfg: AIConfig, text: string, gender?: string, voiceId?: string): Promise<string> {
-  const key = `platform|${aiRouteBody("tts").routeId ?? ""}|${voiceId ?? gender ?? ""}|${cfg.ttsSpeed ?? 1}|${text}`;
+/** 功能注释：preview=true 为编辑器试听（不扣费）；正式朗读勿传 preview */
+export async function synthSpeech(
+  cfg: AIConfig,
+  text: string,
+  gender?: string,
+  voiceId?: string,
+  opts?: { preview?: boolean; feature?: string },
+): Promise<string> {
+  const preview = !!opts?.preview;
+  const key = `platform|${preview ? "preview|" : ""}${aiRouteBody("tts").routeId ?? ""}|${voiceId ?? gender ?? ""}|${cfg.ttsSpeed ?? 1}|${text}`;
   const hit = ttsCache.get(key);
   if (hit) return hit;
-  const url = await synthSpeechViaPlatform(text, { voice: voiceId, gender, speed: cfg.ttsSpeed ?? 1 });
+  const url = await synthSpeechViaPlatform(text, {
+    voice: voiceId,
+    gender,
+    speed: cfg.ttsSpeed ?? 1,
+    preview,
+    feature: opts?.feature,
+  });
   ttsCache.set(key, url);
   return url;
 }

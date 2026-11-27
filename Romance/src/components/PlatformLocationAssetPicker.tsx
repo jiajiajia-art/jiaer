@@ -43,7 +43,7 @@ export default function PlatformLocationAssetPicker({
       <p className="mb-2 text-[12px] leading-relaxed text-ink-soft">
         只换当前预览图，不会改地点名称、场景描述或地点树。下架素材不会出现。
       </p>
-      <SearchBox value={q} onChange={setQ} placeholder="搜索名称 / 作者库兰号 / 标签" />
+      <SearchBox value={q} onChange={setQ} placeholder="搜索名称 / 作者编号 / 标签" />
       {err ? <p className="mt-2 text-[12px] text-danger">{err}</p> : null}
       {loading ? <p className="mt-3 text-[12px] text-ink-soft">加载中…</p> : null}
       {!loading && !err && !items.length ? (

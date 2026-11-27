@@ -11,11 +11,47 @@ import { ensurePhone, gameMinutes, gameTimeLabel, msgId, openThread, pushMsg, cr
 import { remember } from "./npcKnowledge";
 import { findNpc } from "../lib/npcIdentity";
 import { mobsHere } from "./mud";
+import { entertainmentPlayOn } from "../mods/registry";
+import { weekdayName } from "./logic";
+import { pendingApptsPrompt } from "./storyAppts";
 
 const ACTS_MAX = 40;
 const NET_MAX = 30;
 const MAILS_MAX = 80;
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
+
+/** 从存档原始聊天取证，包含旧存档及模型漏写摘要的回复。 */
+export function privateChatRecall(g: GameState, participants: readonly string[]): string {
+  const known = new Map(g.npcs.map((npc) => [npc.id, npc.name]));
+  const day = g.sim.day ?? 0;
+  const weekday = weekdayName(day);
+  const shortDay = weekday.slice(-1);
+  const dayMention = /^[一二三四五六日天]$/.test(shortDay)
+    ? new RegExp(`(?:周|星期|礼拜)${shortDay === "日" || shortDay === "天" ? "[日天]" : shortDay}`)
+    : null;
+  const blocks: string[] = [];
+  for (const thread of g.phone?.threads ?? []) {
+    const id = thread.personId;
+    if (thread.kind !== "private" || !id || !known.has(id)) continue;
+    const messages = thread.msgs.filter((m) => m.role === "npc" || (m.role === "me" && m.status !== "sending" && m.status !== "unread" && m.status !== "busy"));
+    const due = messages.slice(-100).filter((m) => {
+      const sentDay = Math.floor(m.gt / 1440);
+      return (day - sentDay >= 0 && day - sentDay <= 7 && dayMention?.test(m.text))
+        || (day - sentDay === 1 && m.text.includes("明天"))
+        || (day - sentDay === 2 && m.text.includes("后天"));
+    }).slice(-3);
+    if (!messages.length) continue;
+    const relevant = participants.includes(id);
+    if (!relevant && !due.length) continue;
+    const selected = new Set([...due, ...messages.slice(relevant ? -8 : -3)]);
+    const block = `◆ ${known.get(id)}与主角的私聊（仅双方知情）\n${messages.filter((m) => selected.has(m)).map((m) => `[${m.label}] ${m.role === "me" ? "主角" : known.get(id)}：${clip(m.text, 200)}`).join("\n")}`;
+    if (due.length) blocks.unshift(block);
+    else blocks.push(block);
+  }
+  return blocks.length
+    ? `【手机私聊与线下约定】今天是${weekday}。以下是已发生的通讯记录。按消息日期、时间、地点核对双方确认的约定及后续改期、取消。约定到期时，即使对方不在场，也应结合当前时间与地点，让相关人员赴约、联系或给出合乎剧情的交代。尚未到时只需记得；提议不等于确认，勿把约定写成已经履行。其他角色不得无故知道私聊内容。\n${blocks.slice(0, 8).join("\n")}`
+    : "";
+}
 
 /* ───────────── 手机操作流水 ───────────── */
 
@@ -164,8 +200,8 @@ export function phoneLinkPrompt(g: GameState): string {
   const silent = ph.contacts.filter((pid) => !canInitiate(g, pid)).map(name);
   parts.push(`〈让角色主动上线联络（剧情自然需要时才用，不必每回合）〉在 JSON 里加：
 "phone":{"messages":[{"from":"角色名","text":["一条","两条"]}],"group":{"title":"群名","from":"发起人","members":["角色名"],"text":["开场白"]},"call":{"from":"角色名","video":false,"reason":"打来想说的事"},"mails":[{"from":"角色名或机构名","subject":"","body":"","reply_to":""}],"friend_requests":[{"from":"角色名","text":"验证消息"}]}
-规则：messages / group 只能来自${commTerm("app")}好友（${friends.join("、") || "暂无"}）；不是好友的人只能 call、mails 或 friend_requests；${silent.length ? `${silent.join("、")} 被主角设为不接收主动消息：不得让 TA 发消息、来电、拉群或发好友申请；` : ""}每回合 messages ≤3 条、mails ≤2 封、call ≤1 个；${here.length ? `此刻和主角当面在一起的（${here.map((p) => p.name).join("、")}）有话直接当面说，不要发消息或来电；` : ""}平台与机构（订单、快递、平台通知、工作邀约、粉丝来信等）也能发邮件，可以紧扣主角最近的手机操作。正文里不必复述手机内容。${commPromptHint()}`);
-  return `\n【手机 ↔ 线下】手机时间与线下同步（现在 ${gameTimeLabel(g)}）。\n${parts.join("\n")}\n`;
+规则：messages / group 只能来自${commTerm("app")}好友（${friends.join("、") || "暂无"}）；不是好友的人只能 call、mails 或 friend_requests；${silent.length ? `${silent.join("、")} 被主角设为不接收主动消息：不得让 TA 发消息、来电、拉群或发好友申请；` : ""}每回合 messages ≤3 条、mails ≤2 封、call ≤1 个；${here.length ? `此刻和主角当面在一起的（${here.map((p) => p.name).join("、")}）有话直接当面说，不要发消息或来电；` : ""}平台与机构（订单、快递、平台通知${entertainmentPlayOn() ? "、工作邀约、粉丝来信" : ""}等）也能发邮件，可以紧扣主角最近的手机操作。${entertainmentPlayOn() ? "" : "本作品没有演艺事业：邮件、来电、短信不得出现经纪公司、经纪人、通告、试镜、粉丝、选角。"}正文里不必复述手机内容。${commPromptHint()}`);
+  return `\n【手机 ↔ 线下】手机时间与线下同步（现在 ${gameTimeLabel(g)}）。\n${parts.join("\n")}${pendingApptsPrompt(g)}\n`;
 }
 
 /* ───────────── 应用线下剧情下发的手机指令 ───────────── */

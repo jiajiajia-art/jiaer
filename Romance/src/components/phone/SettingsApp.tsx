@@ -3,23 +3,16 @@ import { useRef, useState, type ReactNode } from "react";
 import { useGame } from "../../store/gameCtx";
 import { gameTimeLabel } from "../../game/phone";
 import { dayDateLabel, weekdayName, clockLabel } from "../../game/logic";
-import { WALLPAPERS, wallpaperById, resolveWallpaper, customWallpaperCss, CUSTOM_WALLPAPER_ID, type WallpaperKind } from "./wallpapers";
+import { DEFAULT_WALLPAPER, wallpaperById, resolveEffectiveHomeWallpaper, customWallpaperCss, CUSTOM_WALLPAPER_ID, type Wallpaper, type WallpaperKind } from "./wallpapers";
+import { worldCoverImageUrl } from "../Cover";
+import { worldPhoneHomeWallpaper } from "../../mods/registry";
 import { IconChevron, IconGear, IconSun, IconMusic, IconClock, IconUser } from "./icons";
 import { PHONE_FRAMES, frameById, useWide, type FrameId } from "../Phone";
-import type { ThemePref } from "../../lib/store";
+import { SKINS, normalizeSkin, type SkinId } from "../../lib/skins";
 import { liveTerm as T } from "../../mods/live";
-import { ReviewCenter } from "./studio/Studio";
 
 /* 界面主题风格（全站皮肤）：切换 <html> 上的 skin class。 */
-type SkinId = NonNullable<ThemePref["skin"]>;
-const SKINS: { id: SkinId; label: string; desc: string; paper: string; ink: string; accent: string }[] = [
-  { id: "dream", label: "梦幻星紫", desc: "薰衣草糖霜 · 圆润柔光", paper: "#f1ecfd", ink: "#47376f", accent: "#8b6fe0" },
-  { id: "paper", label: "宣纸年代", desc: "奶油纸白 · 旧报复古", paper: "#f3e9d6", ink: "#4a3f2f", accent: "#b06a4f" },
-  { id: "glass", label: "毛玻璃", desc: "通透磨砂 · 冷调现代", paper: "#eef1f6", ink: "#26303f", accent: "#4a7bd0" },
-  { id: "cute", label: "可爱奢华", desc: "甜粉描金 · 少女心", paper: "#fdeef4", ink: "#6b3a52", accent: "#e77aa6" },
-  { id: "bloody", label: "血腥玛丽", desc: "玛丽红 × 奶油白", paper: "#fbf1ec", ink: "#5a2b2b", accent: "#d4425a" },
-];
-const skinLabel = (id?: SkinId) => SKINS.find((s) => s.id === (id ?? "cute"))?.label ?? "梦幻星紫";
+const skinLabel = (id?: SkinId) => SKINS.find((s) => s.id === normalizeSkin(id))?.label ?? "蜜桃金粉";
 
 type Prefs = {
   wallpaper: string;
@@ -95,17 +88,17 @@ const CHECK = (
   </span>
 );
 
-function WallpaperPicker({ current, customCss, onPick, onUpload, onBack }: {
-  current: string;
+function WallpaperPicker({ current, defaultWallpaper, customCss, onPick, onUpload, onBack }: {
+  current: Wallpaper;
+  defaultWallpaper: Wallpaper;
   customCss?: string;
   onPick: (id: string) => void;
   onUpload: (dataUrl: string) => void;
   onBack: () => void;
 }) {
-  const [cat, setCat] = useState<WpCat>(current === CUSTOM_WALLPAPER_ID ? "custom" : wallpaperById(current).kind);
+  const [cat, setCat] = useState<WpCat>(current.id === CUSTOM_WALLPAPER_ID ? "custom" : "photo");
   const [err, setErr] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const list = cat === "custom" ? [] : WALLPAPERS.filter((w) => w.kind === cat);
 
   const pickFile = (file: File | undefined) => {
     setErr("");
@@ -129,8 +122,8 @@ function WallpaperPicker({ current, customCss, onPick, onUpload, onBack }: {
       <div className="flex-1 overflow-y-auto pb-5">
         {/* 当前墙纸预览 */}
         <div className="px-4 py-4">
-          <WallpaperPreview wp={resolveWallpaper(current, customCss)} />
-          <p className="mt-2 text-center text-[12px] text-ink-soft">当前墙纸 · {resolveWallpaper(current, customCss).label}</p>
+          <WallpaperPreview wp={current} />
+          <p className="mt-2 text-center text-[12px] text-ink-soft">当前墙纸 · {current.label}</p>
         </div>
 
         {/* 分类切换（照片 / 自定义） */}
@@ -167,7 +160,7 @@ function WallpaperPicker({ current, customCss, onPick, onUpload, onBack }: {
                 <div className="grid grid-cols-3 gap-3">
                   <button onClick={() => onPick(CUSTOM_WALLPAPER_ID)} className="text-center">
                     <span className="relative block aspect-[9/16] w-full overflow-hidden rounded-2xl ring-1 ring-black/10" style={{ background: customCss }}>
-                      {current === CUSTOM_WALLPAPER_ID && CHECK}
+                      {current.id === CUSTOM_WALLPAPER_ID && CHECK}
                     </span>
                     <span className="mt-1 block text-[11.5px] text-ink-soft">自定义</span>
                   </button>
@@ -182,14 +175,12 @@ function WallpaperPicker({ current, customCss, onPick, onUpload, onBack }: {
         ) : (
           <div className="px-3">
             <div className="grid grid-cols-3 gap-3">
-              {list.map((w) => (
-                <button key={w.id} onClick={() => onPick(w.id)} className="text-center">
-                  <span className="relative block aspect-[9/16] w-full overflow-hidden rounded-2xl ring-1 ring-black/10" style={{ background: w.css }}>
-                    {current === w.id && CHECK}
-                  </span>
-                  <span className="mt-1 block text-[11.5px] text-ink-soft">{w.label}</span>
-                </button>
-              ))}
+              <button onClick={() => onPick(DEFAULT_WALLPAPER)} className="text-center">
+                <span className="relative block aspect-[9/16] w-full overflow-hidden rounded-2xl ring-1 ring-black/10" style={{ background: defaultWallpaper.css }}>
+                  {current.id === defaultWallpaper.id && CHECK}
+                </span>
+                <span className="mt-1 block text-[11.5px] text-ink-soft">默认</span>
+              </button>
             </div>
           </div>
         )}
@@ -324,27 +315,37 @@ function GeneralPage({ onBack, week, dateLabel }: { onBack: () => void; week: nu
 export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () => void; prefs: Prefs; onChange: (p: Partial<Prefs>) => void }) {
   const wide = useWide();
   const { game, theme, setTheme } = useGame();
-  const [page, setPage] = useState<"root" | "wallpaper" | "frame" | "general" | "theme" | "review">("root");
-  const wp = resolveWallpaper(prefs.wallpaper, prefs.customWallpaper);
+  const [page, setPage] = useState<"root" | "wallpaper" | "frame" | "general" | "theme">("root");
+  const cover = worldCoverImageUrl();
+  const worldWallpaper = worldPhoneHomeWallpaper();
+  const defaultWallpaper = resolveEffectiveHomeWallpaper(worldWallpaper, { wallpaper: DEFAULT_WALLPAPER }, cover);
+  const effectiveWallpaper = resolveEffectiveHomeWallpaper(worldWallpaper, prefs, cover);
+  const wp = effectiveWallpaper.id === defaultWallpaper.id ? { ...effectiveWallpaper, label: "默认" } : effectiveWallpaper;
   const week = game!.sim.week ?? 1;
   const dateLabel = gameTimeLabel(game!).split(" ")[0] ?? "";
 
   if (page === "wallpaper") {
     return (
       <WallpaperPicker
-        current={prefs.wallpaper}
+        current={wp}
+        defaultWallpaper={defaultWallpaper}
         customCss={prefs.customWallpaper}
-        onPick={(id) => onChange({ wallpaper: id, wallpaperUserSet: true })}
+        onPick={(id) => onChange({ wallpaper: id, wallpaperUserSet: id !== DEFAULT_WALLPAPER })}
         onUpload={(dataUrl) => onChange({ customWallpaper: customWallpaperCss(dataUrl), wallpaper: CUSTOM_WALLPAPER_ID, wallpaperUserSet: true })}
         onBack={() => setPage("root")}
       />
     );
   }
   if (page === "frame") return <FramePage current={prefs.frameColor} wpCss={wp.css} onPick={(id) => onChange({ frameColor: id })} onBack={() => setPage("root")} />;
-  if (page === "theme") return <ThemeStylePage current={theme.skin} onPick={(skin) => setTheme({ ...theme, skin })} onBack={() => setPage("root")} />;
-  if (page === "review") return (
-    <div className="flex h-full flex-col bg-[#f2f2f7]"><SubHeader title="审核中心" onBack={() => setPage("root")} /><div className="relative min-h-0 flex-1 overflow-y-auto"><ReviewCenter /></div></div>
-  );
+  if (page === "theme") {
+    return (
+      <ThemeStylePage
+        current={normalizeSkin(theme.skin)}
+        onPick={(skin) => setTheme({ ...theme, skin })}
+        onBack={() => setPage("root")}
+      />
+    );
+  }
   if (page === "general") return <GeneralPage week={week} dateLabel={dateLabel} onBack={() => setPage("root")}  />;
 
   return (
@@ -373,16 +374,6 @@ export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () =>
         {/* 显示与亮度 + 墙纸 + 声音 */}
         <div className="mt-4 overflow-hidden rounded-xl border border-black/5 bg-white mx-4">
           <Row icon={<IconSun size={16} />} tint="#0a84ff" label="深色模式" right={<Toggle on={prefs.dark} onChange={(v) => onChange({ dark: v })} />} />
-          <div className="flex items-center gap-3 bg-white px-3.5 py-2.5">
-            <span className="text-ink-soft"><IconSun size={16} /></span>
-            <input
-              type="range" min={55} max={100} value={Math.round(prefs.brightness * 100)}
-              onChange={(e) => onChange({ brightness: Number(e.target.value) / 100 })}
-              className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-black/10 accent-[#0a84ff]"
-              aria-label="亮度"
-            />
-            <span className="w-9 text-right text-[12px] tabular-nums text-ink-soft">{Math.round(prefs.brightness * 100)}%</span>
-          </div>
           <Row icon={<IconGear size={16} />} tint="#5856d6" label="墙纸" right={wp.label} onClick={() => setPage("wallpaper")} last={!wide} />
           {wide ? (
             <>
@@ -408,7 +399,6 @@ export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () =>
 
         {/* 通用 */}
         <div className="mt-4 overflow-hidden rounded-xl border border-black/5 bg-white mx-4">
-          <Row icon={<IconGear size={16} />} tint="#3fb68b" label="审核中心" right="开发者工坊" onClick={() => setPage("review")} />
           <Row icon={<IconGear size={16} />} tint="#8e8e93" label="通用" onClick={() => setPage("general")} last />
         </div>
 

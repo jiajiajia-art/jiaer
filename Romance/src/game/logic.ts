@@ -5,9 +5,9 @@ import { shopPrice } from "./factions";
 import { randomName } from "./names";
 import { looksTiers } from "./data";
 import { activeGender } from "./worldRules";
-import { rollFertility, tickPregnancy, type Pregnancy, type Child } from "./pregnancy";
+import { rollFertility, tickPregnancy, type Pregnancy, type NpcPregnancy, type Child } from "./pregnancy";
 import { FAMILY_NPC_IDS } from "./family";
-import { orderMods, allowsMultiPartner, maxSpouses, sameSexBlocked, divorceMode, DIVORCE_AGREE_MAX, npcGenderOf } from "./worldRules";
+import { orderMods, allowsMultiPartner, maxSpouses, sameSexStigma, isSameSexPartner, sameSexExposureHit, divorceMode, DIVORCE_AGREE_MAX, npcGenderOf } from "./worldRules";
 import {
   BACKGROUNDS,
   DIRECTIONS,
@@ -55,7 +55,7 @@ import {
 } from "./data";
 import { CALENDAR, NEGOTIATION, RELATIONS, TRAVEL, COMPANIES, MOVIE_TITLES, industryGen } from "../worlds/star2005/content";
 import { applyIncome, applyGameRules, applySidelines, applyStorylines } from "./fixedEvents";
-import { getWorldSlot, LIVE_GIGS, LIVE_PEOPLE, getWorldIncome, getWorldGameRules, getWorldStorylines, getWorldSidelines, getWorldId, feature, getWorldStartMet, getWorldStartRoom, worldActivitiesOfRoom as activitiesOfRoom, worldItemsOfRoom as itemsOfRoom, worldLocOf } from "../mods/registry";
+import { getWorldSlot, LIVE_GIGS, LIVE_PEOPLE, getWorldIncome, getWorldGameRules, getWorldStorylines, getWorldSidelines, getWorldId, feature, entertainmentPlayOn, getWorldStartMet, getWorldStartRoom, worldActivitiesOfRoom as activitiesOfRoom, worldItemsOfRoom as itemsOfRoom, worldLocOf } from "../mods/registry";
 import { asModArray } from "../lib/asModArray";
 import type { AttrDef } from "../lib/types";
 import type { ProjectInstance, WorkPiece } from "./projects";
@@ -175,6 +175,7 @@ export type GameState = {
   breach: BreachEvent | null; // 逾期违约：制片人上门追责的对话事件（未了结前挂起）
   fertility?: number; // 隐藏世界数值「生育率」0~100（开局随机，常规界面不展示）
   pregnancy?: Pregnancy | null; // 孕期状态（known=false 时主角尚不知情）
+  npcPregnancies?: NpcPregnancy[]; // NPC 孕期（符合生育制度时可由亲密受孕；好感≥90 可排队告知主角）
   children?: Child[]; // 子女
   log: string[];
 };
@@ -445,6 +446,7 @@ export function createGame(char: Character): GameState {
     breach: null,
     fertility: rollFertility(),
     pregnancy: null,
+    npcPregnancies: [],
     children: [],
     // 功能注释：开局日志只按本作品开局地点写，禁止套用娱乐圈「天光小区 / 出道倒计时」
     log: [`第 1 周 · 你来到了${worldLocOf(getWorldStartRoom())?.name || getWorldStartRoom() || "开局地点"}。`],
@@ -1062,9 +1064,9 @@ export function settleWeek(s: GameState, customTimeLimit = false): WeekResult {
   }
 
   // 固定收支（本周明细逐项列账，供「账单」HTML 呈现）
-  const monthEnd = n.week % 4 === 0;
   // 账单条目来自模组槽 bills，按本周名气取档（娱乐圈：新人普通开销 → 越红开销越高）
   const bills = billsFor(n.fame);
+  const monthEnd = bills.monthly.length > 0 && n.week % bills.cycleWeeks === 0;
   const billLines: { label: string; amount: number }[] = [
     ...(bills.weekly ?? []).map((b) => ({ label: b.label, amount: b.amount })),
     ...(monthEnd ? (bills.monthly ?? []).map((b) => ({ label: b.label, amount: b.amount })) : []),
@@ -1263,7 +1265,7 @@ export function perkRead(s: GameState, key: string, pid: string): number {
 function perkWrite(n: GameState, key: string, pid: string, delta: number) {
   if (key.startsWith("stat:")) { const k = key.slice(5) as StatKey; if (k in n.stats) n.stats = { ...n.stats, [k]: clampStat(k, n.stats[k] + delta) }; return; }
   if (key.startsWith("attr:")) { const k = key.slice(5); n.cattrs = { ...n.cattrs, [k]: Math.max(0, (n.cattrs?.[k] ?? 0) + delta) }; return; }
-  if (key === "affinity") { n.rel = { ...n.rel, [pid]: clamp((n.rel?.[pid] ?? 0) + delta, 0, affinityCapOf(pid)) }; return; }
+  if (key === "affinity") { n.rel = { ...n.rel, [pid]: clamp((n.rel?.[pid] ?? 0) + delta, -100, affinityCapOf(pid)) }; return; }
   if (key === "looks" || key === "week") return; // 派生 / 只读
   const o = n as unknown as Record<string, unknown>;
   if (typeof o[key] !== "number") return;
@@ -1369,8 +1371,7 @@ const startMs = (): number => {
 };
 /* 开局日期展示：「2005.01.03」 */
 export function startDateLabel(): string {
-  const { y, m, d } = dayParts(0);
-  return `${y}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")}`;
+  return dayDateLabel(0);
 }
 /* 第 N 周第 k 天（0=周一）对应的本地 Date（展示用） */
 export function weekLocalDate(week: number, k = 0): Date {
@@ -1384,14 +1385,16 @@ export const dayStartMin = (): number => TRAVEL.dayStartMinute ?? 480;
 export const dayEndMin = (): number => TRAVEL.dayEndMinute ?? 1380;
 /* 开局时刻：与每日起始对齐（作者不可再配几点几分） */
 export const startClockMin = (): number => Math.min(47 * 60, dayStartMin());
-// 把当日分钟数格式化为 时段 HH:MM（跨过 24:00 后按「次日」显示，语义上就是该歇了）
+// 每个行动点代表一个时段，推进约三小时。用于剧情行动与地点行动的统一时间流逝。
+export const actionSlotMinutes = 180;
+// 把当日分钟数格式化为五段时段 HH:MM
 export function clockLabel(min: number): string {
   const total = Math.max(0, Math.round(min));
   const next = total >= 1440;
   const h = Math.floor(total / 60) % 24;
   const m = total % 60;
   const hhmm = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-  const period = next ? "深夜" : h < 6 ? "凌晨" : h < 11 ? "上午" : h < 13 ? "正午" : h < 18 ? "下午" : h < 23 ? "晚上" : "深夜";
+  const period = next || h < 5 ? "晚上" : h < 8 ? "早晨" : h < 11 ? "上午" : h < 14 ? "中午" : h < 18 ? "傍晚" : "晚上";
   return `${period} ${hhmm}`;
 }
 
@@ -1410,7 +1413,7 @@ export function dayParts(day: number): { y: number; m: number; d: number; dow: n
 
 export function dayDateLabel(day: number): string {
   const { y, m, d } = dayParts(day);
-  return `${y}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")}`;
+  return `${String(y).padStart(4, "0")}.${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")}`;
 }
 
 export function weekDate(week: number): string {
@@ -1425,6 +1428,8 @@ export type DayResult = WeekResult & {
   gradeLabel: string; // 档位中文（完美/大成功/成功/失败/糟糕；无则空）
   actLabel: string; // 当天所做之事
   gains: string[]; // 收益明细
+  /** 功能注释：交下一主线回合的提示（如 NPC 孕讯）；由 applyDayResult 写入 pendingCues */
+  cues?: string[];
 };
 
 // 推进「一天」：结算当天（day % 7）安排的一件事，掷出结果档位，翻页到次日。
@@ -1455,11 +1460,13 @@ function advanceDayRaw(s: GameState, customTimeLimit = false): DayResult {
 
   const nextDay = s.day + 1;
   const pgNotes: string[] = [];
+  const pgCues: string[] = [];
   const rollToNext = (base0: GameState, fresh: boolean): GameState => {
-    // 孕期每日推进：征兆知晓 / 行动力上限 / 分娩
+    // 孕期每日推进：征兆知晓 / 行动力上限 / 分娩；NPC 好感≥90 可排队下一回合孕讯
     const pg = tickPregnancy({ ...base0, day: nextDay }, base0.char.name, activeGender());
     const base = { ...pg.next, day: base0.day, log: pg.notes.length ? [...pg.next.log, ...pg.notes] : pg.next.log };
     if (pg.notes.length) pgNotes.push(...pg.notes); // 孕期状态变化：写入日志一次，并在当天旁白里播报
+    if (pg.cues.length) pgCues.push(...pg.cues);
     return {
     ...base,
     day: nextDay,
@@ -1472,10 +1479,15 @@ function advanceDayRaw(s: GameState, customTimeLimit = false): DayResult {
 
   if (dow === 6) {
     const wr = settleWeek(n, customTimeLimit); // 经济/通告/生态结算、week 推进、生涯终局判定
-    const next = rollToNext(wr.next, true); // 新的一周：清空日程重排
+    // 功能注释：世俗偏见下，与同性恋人/配偶公开相处有小概率被撞见起闲话（每局每周最多一次）
+    const gossip = rollSameSexGossip(wr.next);
+    const weekSim = gossip.next;
+    if (gossip.msg) deltas.push(gossip.msg);
+    const next = rollToNext(weekSim, true); // 新的一周：清空日程重排
     return {
       ...wr, next, settled: true, rolledWeek: true, grade: r.grade, gradeLabel, actLabel: r.actLabel, gains: r.gains,
-      dayText: `${weekdayName(s.day)}·${r.actLabel}${gradeLabel ? `（${gradeLabel}）` : ""}${doneNote}。一周落幕，本周结算完成，翻页进入新一周。`,
+      dayText: `${weekdayName(s.day)}·${r.actLabel}${gradeLabel ? `（${gradeLabel}）` : ""}${doneNote}。一周落幕，本周结算完成，翻页进入新一周。${gossip.msg ? "\n" + gossip.msg : ""}${pgNotes.length ? "\n" + pgNotes.join("\n") : ""}`,
+      cues: pgCues.length ? pgCues : undefined,
     };
   }
   const next = rollToNext(n, false);
@@ -1484,10 +1496,13 @@ function advanceDayRaw(s: GameState, customTimeLimit = false): DayResult {
     next, ended: null, headline: `${gradeLabel || r.actLabel} · ${weekdayName(s.day)}`, settled: false, rolledWeek: false,
     grade: r.grade, gradeLabel, actLabel: r.actLabel, gains: r.gains,
     dayText: `${weekdayName(s.day)}·${r.actLabel}${gradeLabel ? `——${gradeLabel}` : ""}${doneNote}，来到 ${label}。${pgNotes.length ? "\n" + pgNotes.join("\n") : ""}`,
+    cues: pgCues.length ? pgCues : undefined,
   };
 }
 
+/** 功能注释：演艺事业生涯阶段词；非演艺题材一律空串，避免「素人期」漏进宫廷等世界观正文。 */
 export function phaseOf(week: number): string {
+  if (!entertainmentPlayOn()) return "";
   if (week <= 13) return "素人期";
   if (week <= 26) return "起步期";
   if (week <= 52) return "上升期";
@@ -1616,6 +1631,26 @@ export function confirmDating(s: GameState, pid: string): { next: GameState; msg
 export function hasPartner(s: GameState, pid: string): boolean {
   return s.dating === pid || !!s.partners?.includes(pid);
 }
+
+/** 当前存档里与主角同性的恋人 / 配偶 id（世俗偏见结算用） */
+export function sameSexBondIds(s: GameState): string[] {
+  if (!sameSexStigma()) return [];
+  const ids = [...new Set([s.dating, ...(s.partners ?? []), ...(s.spouses ?? [])].filter(Boolean))] as string[];
+  return ids.filter((id) => isSameSexPartner(personGender(id)));
+}
+
+/** 周末结算：世俗偏见下小概率「被人发现暧昧」；7 天冷却 */
+export function rollSameSexGossip(s: GameState, rnd = Math.random()): { next: GameState; msg: string } {
+  const bonds = sameSexBondIds(s);
+  if (!bonds.length) return { next: s, msg: "" };
+  const last = s.flags?.sameSexGossipDay ?? -999;
+  if (s.day - last < 7) return { next: s, msg: "" };
+  if (rnd >= 0.18) return { next: s, msg: "" };
+  const id = bonds[Math.floor(rnd * bonds.length) % bonds.length];
+  const who = rosterFind((p) => p.id === id)?.name ?? "对方";
+  const hit = sameSexExposureHit(s, who, "caught");
+  return { next: hit.next, msg: hit.msg };
+}
 /* 可攻略开关：默认人人可攻略，玩家可在人物页逐人关闭（s.noRomance）。
  * 家人缺省为亲情线（不可攻略），玩家可在人物页手动开启（s.familyRomance）；子女恒不可攻略。
  * 不可攻略 = 爱慕冻结不涨、不能表白 / 推进情感线 / 确认交往；好感、信任、心情照常发展。 */
@@ -1631,9 +1666,8 @@ export function canRomance(s: GameState, pid: string): boolean {
 const personGender = (pid: string): string | undefined =>
   npcGenderOf(pid) ?? (rosterFind((p) => p.id === pid) as { gender?: string } | undefined)?.gender ?? LIVE_PEOPLE.find((p) => p.id === pid)?.gender;
 export function datingBlocked(s: GameState, pid: string): string {
+  // 功能注释：可攻略默认全开；关了才拦。同性不再硬拦——世俗偏见只在「被发现」时结算闲话。
   if (!canRomance(s, pid) && !hasPartner(s, pid)) return romanceFixedOff(s, pid) ? (isFamilyNpc(pid) ? "TA 是你的家人，目前是亲情线；可在人物页把 TA 设为「可攻略」。" : "子女之间只有亲情，没有恋爱线。") : "TA 已设为「不可攻略」，你们之间不会发展恋爱关系。";
-  const ss = sameSexBlocked(personGender(pid));
-  if (ss && !hasPartner(s, pid)) return ss;
   if (!s.dating || hasPartner(s, pid) || allowsMultiPartner()) return "";
   const cur = rosterFind((p) => p.id === s.dating)?.name ?? "现任";
   return `恋爱模式「专一」：你已与${cur}确认关系，不能再同时与别人交往。`;
@@ -1656,7 +1690,6 @@ export function weddingBlocked(s: GameState, pid: string, affinity: number, fund
   if (!max) return "这个世界没有婚姻制度（自由伴侣），无法举办婚礼。";
   if (s.spouses?.includes(pid)) return "你们已经是夫妻了。";
   if (!hasPartner(s, pid)) return "需要先确认恋爱关系，才能谈婚论嫁。";
-  { const ss = sameSexBlocked(personGender(pid)); if (ss) return ss; }
   if ((s.spouses?.length ?? 0) >= max) return max === 1 ? "婚姻制度为单偶制，你已有配偶。" : `你的配偶已达上限（${max} 位）。`;
   if (affinity < weddingMinAffinity()) return `好感需达到 ${weddingMinAffinity()} 才能求婚（当前 ${affinity}）。`;
   if (funds < weddingCost()) return `婚礼需要 ${fmt(weddingCost())}，余额不足。`;
@@ -1763,11 +1796,11 @@ function applyCgain(n: GameState, cgain: Record<string, [number, number]> | unde
 
 /** 本周周日账单预估（只读，镜像周结算的固定开销 + 伙食 + 前期减免），供日程面板提前展示扣款明细 */
 export function previewWeekBill(s: GameState): WeekBill {
-  const monthEnd = s.week % 4 === 0;
   const bills = billsFor(s.fame);
+  const monthEnd = bills.monthly.length > 0 && s.week % bills.cycleWeeks === 0;
   const lines: { label: string; amount: number }[] = [
     ...(bills.weekly ?? []).map((b) => ({ label: b.label, amount: b.amount })),
-    ...(monthEnd ? (bills.monthly ?? []).map((b) => ({ label: `${b.label}（月末）`, amount: b.amount })) : []),
+    ...(monthEnd ? bills.monthly : []),
   ];
   const meal = mealOf(s.meal);
   if (meal) lines.push({ label: `伙食 · ${meal.name}`, amount: meal.cost });

@@ -1,3 +1,5 @@
+import type { ScheduleCatCfg } from "../mods/types";
+import { resolveScheduleCats } from "../game/scheduleCats";
 import { RAW_STAT_LABELS, RAW_STAT_ORDER, type GradeReq, type SideJob, type StatsSlot, type WeekendAct } from "../game/data";
 import { FIXED_METRICS } from "../game/fixedEvents";
 import type { AttrDef } from "../lib/types";
@@ -57,8 +59,8 @@ function GainRows({ value, attrs, onChange }: { value?: Record<string, Range>; a
   );
 }
 
-export default function ModActsEditor({ jobs, acts, stats, attrs, onChange, builtinFame = false }: {
-  jobs?: SideJob[]; acts?: WeekendAct[]; stats?: StatsSlot; attrs?: AttrDef[];
+export default function ModActsEditor({ jobs, acts, stats, attrs, categories, onChange, builtinFame = false }: {
+  jobs?: SideJob[]; acts?: WeekendAct[]; stats?: StatsSlot; attrs?: AttrDef[]; categories?: ScheduleCatCfg[];
   /** 功能注释：作品基于娱乐圈底座时才露出内置「名气 / 口碑」字段；其他题材用「解锁条件」+ 建角属性 */
   builtinFame?: boolean;
   onChange: (p: { sideJobs?: SideJob[]; weekendActs?: WeekendAct[] }) => void;
@@ -71,6 +73,7 @@ export default function ModActsEditor({ jobs, acts, stats, attrs, onChange, buil
   ];
   const jl = jobs ?? [];
   const al = acts ?? [];
+  const cats = resolveScheduleCats(categories, () => "任务");
   const setJobs = (n: SideJob[]) => onChange({ sideJobs: n.length ? n : undefined });
   const setActs = (n: WeekendAct[]) => onChange({ weekendActs: n.length ? n : undefined });
   const pj = (i: number, p: Partial<SideJob>) => setJobs(jl.map((j, k) => (k === i ? { ...j, ...p } : j)));
@@ -78,9 +81,10 @@ export default function ModActsEditor({ jobs, acts, stats, attrs, onChange, buil
 
   return (
     <div className="space-y-4">
+      {/* 功能注释：打工区始终展示，与「打工」养成模块绑定；不因尚未添加档位而整块消失 */}
       <div className="space-y-2">
         <p className="text-[12px] font-bold text-ink">打工 <span className="font-normal text-ink-soft">· 按列表顺序为档位，从空白自填</span></p>
-        {!jl.length && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">还没有打工档位。列表顺序就是解锁顺序，可设置做满上一档几次才解锁下一档。</p>}
+        {!jl.length && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">还没有打工档位。添加后会出现在局内日程「打工赚钱」里；列表顺序即解锁顺序。</p>}
         {jl.map((j, i) => (
           <div key={j.id} className="space-y-1.5 rounded-xl border border-line bg-paper p-2.5">
             <div className="flex items-center gap-1.5">
@@ -109,9 +113,10 @@ export default function ModActsEditor({ jobs, acts, stats, attrs, onChange, buil
         <button className={btn} onClick={() => setJobs([...jl, { id: uid("sj"), label: "", pay: 0, stress: 0, fameReq: 0, note: "", needPrev: jl.length ? 3 : undefined }])}>＋ 添加打工</button>
       </div>
 
+      {/* 功能注释：周末/自定义活动始终可填；分类下拉读日程分类（含养成联动挂上的 social/rest） */}
       <div className="space-y-2">
-        <p className="text-[12px] font-bold text-ink">周末活动 <span className="font-normal text-ink-soft">· 从空白自填</span></p>
-        {!al.length && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">还没有周末活动。每个活动可归入「休息调整」或「外出社交」分类。</p>}
+        <p className="text-[12px] font-bold text-ink">自定义日程 <span className="font-normal text-ink-soft">· 从空白自填</span></p>
+        {!al.length && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">添加活动后归入日程分类（外出社交 / 休息等），玩家可在日程板安排。</p>}
         {al.map((a, i) => (
           <div key={a.id} className="space-y-1.5 rounded-xl border border-line bg-paper p-2.5">
             <div className="flex items-center gap-1.5">
@@ -120,9 +125,9 @@ export default function ModActsEditor({ jobs, acts, stats, attrs, onChange, buil
             </div>
             <div className="flex items-center gap-1.5">
               <input className={inp} value={a.effect} placeholder="效果说明" onChange={(e) => pa(i, { effect: e.target.value })} />
-              <select className={`${inp} w-28 shrink-0`} aria-label="日程分类" value={a.cat ?? (a.id === "recuperate" ? "rest" : "social")} onChange={(e) => pa(i, { cat: e.target.value as "rest" | "social" })}>
-                <option value="social">归入外出社交</option>
-                <option value="rest">归入休息调整</option>
+              <select className={`${inp} w-28 shrink-0`} aria-label="日程分类" value={a.cat ?? (a.id === "recuperate" ? "rest" : "social")} onChange={(e) => pa(i, { cat: e.target.value })}>
+                {a.cat && !cats.meta[a.cat] && <option value={a.cat}>已删除分类（请重新选择）</option>}
+                {cats.order.filter((id) => !["work", "lesson", "job"].includes(id)).map((id) => <option key={id} value={id}>{cats.meta[id].label}</option>)}
               </select>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">

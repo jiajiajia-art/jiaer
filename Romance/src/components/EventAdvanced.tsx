@@ -1,12 +1,10 @@
-/* 事件编辑器的细化设定：触发类型 / 「且 · 或」条件组 / 事件链断点 */
-import type { ChainBreak, CondGroup, EventTrigger, FixedEvent } from "../lib/types";
+/* 事件编辑器的细化设定：触发类型 / 「且 · 或」条件组 */
+import type { CondGroup, EventTrigger, FixedEvent } from "../lib/types";
 import { CondRow, useDraftDefaults, type QuestOpt } from "./FixedEventsPanel";
 import { useDraftRefs } from "./draftRefsContext";
 import type { DraftRefs } from "../lib/draftRefs";
 import { LIVE_LOCATIONS as LOCATIONS, LIVE_PEOPLE as PEOPLE, LIVE_ITEMS as ITEMS } from "../mods/registry";
 import { TRIGGER_LABEL } from "../game/eventTriggers";
-import { CHAIN_STATE_LABEL, chainFlag, chainRun } from "../game/fixedEvents";
-import type { GameState } from "../lib/types";
 import AudioPicker from "./AudioPicker";
 import ModExportPicker, { FilterEditor, exportOptions, firstExport } from "./ModExportPicker";
 
@@ -84,11 +82,26 @@ export function TriggerEditor({ ev, events, onChange }: { ev: FixedEvent; events
   const peopleOpts = draftRefs ? draftRefs.people : PEOPLE.map((p) => ({ id: p.id, name: p.name }));
   const itemOpts = draftRefs ? draftRefs.items : ITEMS.map((i) => ({ id: i.id, name: i.name }));
   const withChoices = events.filter((x) => x.id !== ev.id && x.choices?.length);
+  // 功能注释：没有 MOD 导出事件接口时不展示「MOD 事件」；旧档已选中的仍保留以便改回
+  const hasModEvents = exportOptions("events").length > 0;
+  const triggerKinds = (Object.keys(TRIGGER_LABEL) as EventTrigger["kind"][]).filter(
+    (k) => k !== "modEvent" || hasModEvents || t?.kind === "modEvent",
+  );
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <select className={sel} value={t?.kind ?? "auto"} onChange={(e) => onChange(defaultTrigger(e.target.value as EventTrigger["kind"], withChoices, draftRefs))} aria-label="触发类型">
-          {(Object.keys(TRIGGER_LABEL) as EventTrigger["kind"][]).map((k) => <option key={k} value={k}>{TRIGGER_LABEL[k]}</option>)}
+        <select
+          className={sel}
+          value={t?.kind ?? "auto"}
+          onChange={(e) => {
+            const k = e.target.value as EventTrigger["kind"];
+            // 功能注释：切到 MOD 事件但当前无导出时，退回时间自动，避免空接口占位
+            if (k === "modEvent" && !hasModEvents) { onChange(undefined); return; }
+            onChange(defaultTrigger(k, withChoices, draftRefs));
+          }}
+          aria-label="触发类型"
+        >
+          {triggerKinds.map((k) => <option key={k} value={k}>{TRIGGER_LABEL[k]}</option>)}
         </select>
         {t?.kind === "enter" && (
           <select className={sel} value={t.room} onChange={(e) => onChange({ ...t, room: e.target.value })} aria-label="地点">
@@ -122,10 +135,13 @@ export function TriggerEditor({ ev, events, onChange }: { ev: FixedEvent; events
             {itemOpts.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
           </select>
         )}
-        {t?.kind === "modEvent" && (<>
+        {t?.kind === "modEvent" && hasModEvents && (<>
           <ModExportPicker kind="events" mod={t.mod} id={t.event} onChange={(mod, event) => onChange({ kind: "modEvent", mod, event })} />
           <FilterEditor params={exportOptions("events").find((o) => o.mod === t.mod && o.id === t.event)?.params ?? []} value={t.filter} onChange={(filter) => onChange({ ...t, filter })} />
         </>)}
+        {t?.kind === "modEvent" && !hasModEvents && (
+          <button type="button" className={link} onClick={() => onChange(undefined)}>改回时间自动</button>
+        )}
         {t?.kind === "audio" && (<>
           <select className={sel} value={t.on} onChange={(e) => onChange({ ...t, on: e.target.value as typeof t.on })} aria-label="音频信号">
             <option value="ended">播放结束</option><option value="fadeIn">淡入完成</option><option value="fadeOut">淡出完成</option>
@@ -142,56 +158,17 @@ export function TriggerEditor({ ev, events, onChange }: { ev: FixedEvent; events
           </span>
         )}
       </div>
-      <p className={hint}>
-        {!t || t.kind === "auto" ? "按下方「触发时间」与条件，到点即按顺序上演。"
-          : t.kind === "round" ? "按主线对话轮数计（每次 AI 回复算一轮）。"
-          : t.kind === "rel" ? "两次检查之间（通常是一回合）关系的变化量。"
-          : t.kind === "action" ? "主角在主线里的一次行动落地成功、且行动内容包含这段文字时。"
-          : t.kind === "audio" ? "播放器发出该信号时（循环播放的音频不会「播放结束」）。"
-          : t.kind === "modEvent" ? "该 MOD 广播这个导出事件（且满足过滤条件）时；MOD 关闭后不再触发。"
-          : "在那一刻判定一次。"}
-        {t && t.kind !== "auto" && " 仍需满足下方时间与条件，不满足就错过这一次。"}
-      </p>
-    </div>
-  );
-}
-
-/* 事件链：链 id + 断点；同一条链的断点合并生效 */
-export function ChainEditor({ ev, events, game, onChange }: { ev: FixedEvent; events: FixedEvent[]; game?: GameState | null; onChange: (p: Partial<FixedEvent>) => void }) {
-  const dd = useDraftDefaults();
-  const chains = Array.from(new Set(events.map((e) => e.chain?.trim()).filter((x): x is string => !!x)));
-  const breaks = ev.chainBreaks ?? [];
-  const run = ev.chain?.trim() && game ? chainRun(game.sim, ev.chain) : null;
-  const setB = (i: number, b: ChainBreak) => onChange({ chainBreaks: breaks.map((x, j) => (j === i ? b : x)) });
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <input list={`chains-${ev.id}`} className={`${sel} w-44`} value={ev.chain ?? ""} maxLength={20} placeholder="事件链名，如：初恋线" onChange={(e) => onChange({ chain: e.target.value || undefined })} />
-        <datalist id={`chains-${ev.id}`}>{chains.map((c) => <option key={c} value={c} />)}</datalist>
-        {run && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${run === "running" ? "bg-jade/12 text-jade" : run === "paused" ? "bg-gold/15 text-gold" : "bg-danger/12 text-danger"}`}>当前：{CHAIN_STATE_LABEL[run]}</span>}
-      </div>
-      {ev.chain?.trim() && (<>
-        {breaks.map((b, i) => (
-          <div key={i} className="space-y-1.5 rounded-xl bg-paper/60 p-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11.5px] text-ink-soft">满足以下条件时，整条链</span>
-              <select className={sel} value={b.state} onChange={(e) => setB(i, { ...b, state: e.target.value as ChainBreak["state"] })}>
-                <option value="paused">暂停（不满足后自动恢复）</option>
-                <option value="interrupted">中断</option>
-                <option value="failed">永久失败</option>
-              </select>
-              <input className={`${sel} min-w-0 flex-1`} value={b.note ?? ""} placeholder="说明（可选），如：主角搬离了城市" onChange={(e) => setB(i, { ...b, note: e.target.value || undefined })} />
-            </div>
-            <GroupEditor g={b.group} events={events} selfId={ev.id} onChange={(group) => setB(i, { ...b, group })} onDelete={() => { const n = breaks.filter((_, j) => j !== i); onChange({ chainBreaks: n.length ? n : undefined }); }} />
-          </div>
-        ))}
-        <button type="button" className={link} onClick={() => onChange({ chainBreaks: [...breaks, { state: "interrupted", group: { match: "all", conds: [dd.cond("rel")] } }] })}>＋ 断点</button>
+      {!(!t || t.kind === "auto") && (
         <p className={hint}>
-          链状态写在规则变量 <code className="text-jade">{chainFlag(ev.chain)}</code>：0 进行中 · 2 暂停 · -1 中断 · -2 永久失败。主线节点、结局、其他事件都可以用「规则变量」条件识别它；
-          中断后用「规则变量 设为 0」的效果即可恢复，永久失败不会再恢复。链不在「进行中」时，链上所有事件都不会触发。
+          {t.kind === "round" ? "按主线对话轮数计（每次 AI 回复算一轮）。"
+            : t.kind === "rel" ? "两次检查之间（通常是一回合）关系的变化量。"
+            : t.kind === "action" ? "主角行动落地且内容含这段文字时。"
+            : t.kind === "audio" ? "播放器发出该信号时（循环曲无「播放结束」）。"
+            : t.kind === "modEvent" ? "该 MOD 广播此导出事件时；关闭后不再触发。"
+            : "在那一刻判定一次。"}
+          {" 仍需满足下方时间与条件。"}
         </p>
-      </>)}
+      )}
     </div>
   );
 }
-

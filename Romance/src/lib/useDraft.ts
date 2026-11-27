@@ -72,6 +72,36 @@ export function peekDraft<T>(id: string, baseline: string): DraftRecord<T> | nul
 
 export function discardDraftById(id: string): void {
   removeGlobal(draftStorageKey(id));
+  clearDraftSoftContinue(id);
+}
+
+/** 功能注释：本标签页正在编辑时记下；同页重挂载用这份草稿直接续写，禁止再弹「要接着哪份写」 */
+export function draftSoftContinueKey(id: string): string {
+  return `star:draftSoftContinue.${id}`;
+}
+
+export function markDraftSoftContinue(id: string): void {
+  try {
+    sessionStorage.setItem(draftSoftContinueKey(id), "1");
+  } catch {
+    /* 隐私模式 */
+  }
+}
+
+export function clearDraftSoftContinue(id: string): void {
+  try {
+    sessionStorage.removeItem(draftSoftContinueKey(id));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function shouldSoftContinueDraft(id: string): boolean {
+  try {
+    return sessionStorage.getItem(draftSoftContinueKey(id)) === "1";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -85,35 +115,59 @@ export function useDraft<T>(id: string, value: T, baseline: string, dirty: boole
   const cursorRef = useRef(cursor);
   cursorRef.current = cursor;
 
-  // 有改动且未在询问恢复时，800ms 防抖写入草稿；改回与已保存一致则清掉草稿
+  const pendingWrite = useRef<(() => number | null) | null>(null);
+  const leavingWithDraft = useRef(false);
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const write = pendingWrite.current;
+    pendingWrite.current = null;
+    return write?.();
+  };
+
+  // 防抖仅控制日常写盘。编辑器卸载或页面离开时，立即保存最后一次输入。
   useEffect(() => {
     if (pending) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (dirty) {
-        const at = Date.now();
-        const cur = cursorRef.current;
-        const row: DraftRecord<T> = {
-          at,
-          base: baseline,
-          value,
-          ...(cur && (cur.group || typeof cur.scrollY === "number") ? { cursor: { ...cur } } : {}),
-        };
-        if (saveGlobal(key, row)) setSavedAt(at);
-      } else {
+    pendingWrite.current = () => {
+      if (!dirty) {
         removeGlobal(key);
-        setSavedAt(null);
+        return null;
       }
+      const at = Date.now();
+      const cur = cursorRef.current;
+      const row: DraftRecord<T> = {
+        at,
+        base: baseline,
+        value,
+        ...(cur && (cur.group || typeof cur.scrollY === "number") ? { cursor: { ...cur } } : {}),
+      };
+      if (!saveGlobal(key, row)) return null;
+      markDraftSoftContinue(id);
+      return at;
+    };
+    timer.current = setTimeout(() => {
+      const at = flush();
+      if (at !== undefined) setSavedAt(at);
     }, 800);
     return () => {
       if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
     };
-  }, [key, value, baseline, dirty, pending, cursor?.group, cursor?.scrollY]);
+  }, [key, value, baseline, dirty, pending, cursor?.group, cursor?.scrollY, id]);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
 
   // 有未保存改动时关闭 / 刷新页面，浏览器先提醒一次
   useEffect(() => {
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => {
+      if (leavingWithDraft.current) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -122,6 +176,15 @@ export function useDraft<T>(id: string, value: T, baseline: string, dirty: boole
   }, [dirty]);
 
   return {
+    /** 立刻写盘（如预览前），不关掉关闭页提醒 */
+    flushNow: () => {
+      const at = flush();
+      if (at != null) setSavedAt(at);
+      return at;
+    },
+    prepareToLeave: () => {
+      leavingWithDraft.current = flush() !== null;
+    },
     pending,
     /** 草稿生成后，已保存版本又被别处改过（草稿基于旧版本） */
     stale: !!pending && pending.base !== baseline,
@@ -129,16 +192,20 @@ export function useDraft<T>(id: string, value: T, baseline: string, dirty: boole
     restore: () => {
       const row = pending;
       setPending(null);
+      markDraftSoftContinue(id);
       return row ? { value: row.value, cursor: row.cursor } : null;
     },
     discard: () => {
       removeGlobal(key);
       setPending(null);
+      clearDraftSoftContinue(id);
     },
     clear: () => {
-      if (timer.current) clearTimeout(timer.current);
+      pendingWrite.current = null;
+      flush();
       removeGlobal(key);
       setSavedAt(null);
+      clearDraftSoftContinue(id);
     },
   };
 }

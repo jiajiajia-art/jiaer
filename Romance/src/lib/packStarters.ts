@@ -1,10 +1,14 @@
 /**
- * 功能注释：玩法包通用模板——合约 / 影视项目 / 行业生态 / 舆情人设。
+ * 功能注释：玩法包通用模板——合约 / 影视项目 / 行业生态 / 舆情人设 / 生活伙食。
  * 规则：保留引擎结算参数（游戏读取时本来就用这套兜底）；所有内容列表清空交给作者填写；
  * 名气 / 黑粉 / 体能 / 演技 / 歌艺等娱乐圈数值一律置 0，不把娱乐圈门槛带进其它世界。
  * 同时按字段名产出各列表的空白条目样板，供编辑器「新增一项」使用。
  */
+import { mealsPackStarter } from "./mealsPackStarter";
 import { RAW_CONTRACTS, RAW_PROJECTS, RAW_INDUSTRY, RAW_IMAGE_CRISIS } from "../worlds/star2005/content";
+import { imageCrisisSeedContent } from "./imageCrisisSeeds";
+
+export { mealsPackStarter, PACK_MEALS_STARTER } from "./mealsPackStarter";
 
 type J = unknown;
 type Rec = Record<string, J>;
@@ -54,4 +58,25 @@ const make = <T,>(raw: T): PackStarter<T> => ({
 export const contractsStarter = make(RAW_CONTRACTS);
 export const projectsStarter = make(RAW_PROJECTS);
 export const industryStarter = make(RAW_INDUSTRY);
-export const imageCrisisStarter = make(RAW_IMAGE_CRISIS);
+/**
+ * 功能注释：声誉包底稿——参数骨架仍从娱乐圈原表抽空列表，再注入题材种子人设/公开内容/回应，
+ * 避免「只亮开关、半屏空白」。编辑器「用通用模板开始」也走这里。
+ */
+export const imageCrisisStarter: PackStarter<ReturnType<typeof imageCrisisSeedContent>> = {
+  starter: () => {
+    const skel = skeleton(structuredClone(RAW_IMAGE_CRISIS)) as ReturnType<typeof imageCrisisSeedContent>;
+    const seed = imageCrisisSeedContent();
+    return {
+      ...skel,
+      ...seed,
+      crises: [],
+    };
+  },
+  templates: collectTemplates(RAW_IMAGE_CRISIS),
+};
+
+/** 功能注释：编辑器「用通用模板开始」与 pack-living 非娱乐圈底稿共用 */
+export const mealsStarter: PackStarter<ReturnType<typeof mealsPackStarter>> = {
+  starter: mealsPackStarter,
+  templates: { meals: { id: "", name: "", desc: "", cost: 0 } },
+};

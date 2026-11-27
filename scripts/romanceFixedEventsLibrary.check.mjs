@@ -77,25 +77,47 @@ test('FixedEventsPanel_空库不渲染全部导入_模组走resolveModEventLibra
   const src = read('components/FixedEventsPanel.tsx');
   assert.match(src, /resolveModEventLibrary/);
   assert.match(src, /emptyLib/);
-  assert.match(src, /不会预置娱乐圈事件/);
+  // 空库文案改为回到编辑新建或套用模板，不再写「不会预置娱乐圈事件」
+  assert.match(src, /事件库还是空的。回到「编辑」新建，或用「我的模板」套用。/);
   assert.match(src, /emptyLib \? \([\s\S]*EmptyState[\s\S]*\) : \([\s\S]*全部导入/);
   assert.doesNotMatch(src, ENT_PRESET);
   // 模组模式必须走本作品解析，禁止用 getWorld* 当库源
   assert.match(src, /modMode\s*\n\s*\? resolveModEventLibrary/);
 });
 
-test('FixedEventsPanel_事件编辑去掉选项与结束关键词_保留链与关键词触发', () => {
+test('FixedEventsPanel_事件编辑移除支线提示时限后续事件事件链与关键词', () => {
   const panel = read('components/FixedEventsPanel.tsx');
   const advanced = read('components/EventAdvanced.tsx');
-  // 功能注释：编辑器不再露出「事件选项 / 结束关键词」整块；关键词触发与事件链保留
   assert.doesNotMatch(panel, /label="事件选项/);
   assert.doesNotMatch(panel, /label="结束关键词/);
   assert.doesNotMatch(panel, /＋ 添加选项/);
   assert.doesNotMatch(panel, /ChoicesEditor|ChoiceAdvanced/);
   assert.doesNotMatch(panel, /placeholder="如：婚礼落幕、宾客散尽"/);
   assert.doesNotMatch(panel, /每回合持续.*结束词/);
-  assert.match(panel, /label="事件链（可不填）"/);
-  assert.match(panel, /label="关键词触发（可不填）"/);
-  assert.match(panel, /ChainEditor/);
+  assert.doesNotMatch(panel, /玩家看到的提示与时限|后续事件（触发后激活|事件链（可不填）|关键词触发（可不填）|ChainEditor/);
+  assert.doesNotMatch(advanced, /ChainEditor/);
+  assert.match(panel, /触发后的属性变化/);
+  assert.match(panel, /开局提示词/);
   assert.doesNotMatch(advanced, /ChoiceAdvanced|隐藏分支/);
+});
+test('CondRow_功能扩展MOD无扩展包时不硬塞选项_并提示改用常用条件', () => {
+  const panel = read('components/FixedEventsPanel.tsx');
+  assert.match(panel, /hasExtList\("vars"\)/);
+  assert.match(panel, /功能扩展 MOD（需先导入扩展包）/);
+  assert.match(panel, /改用常用条件/);
+  assert.match(panel, /当前没有可用的功能扩展 MOD/);
+  assert.doesNotMatch(panel, /<option value="modCfg">MOD 配置分支<\/option>/);
+  assert.doesNotMatch(panel, /（先导入功能 MOD）/);
+});
+
+test('CondRow_EffectRow_删除钮必须是删除文字按钮', () => {
+  const panel = read('components/FixedEventsPanel.tsx');
+  // 功能注释：曾出现空 button / 仅 ×，现统一为可见「删除」按钮，并钉在行右侧不跟字段换行
+  assert.match(panel, /aria-label="删除条件">删除<\/button>/);
+  assert.match(panel, /aria-label="删除效果">删除<\/button>/);
+  assert.match(panel, /删除钮钉在行右侧/);
+  assert.match(panel, /shrink-0 self-center/);
+  assert.match(panel, /simple\?:/);
+  assert.match(panel, /更多条件…/);
+  assert.doesNotMatch(panel, /onClick=\{onDelete\} className="[^"]*"><\/button>/);
 });

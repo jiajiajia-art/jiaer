@@ -118,13 +118,6 @@ const adminGroups = (badges: Record<string, number>, t: TFunction): AdminNavigat
         matches: (pathname) => pathname.startsWith('/admin/ai-model-center') || pathname.startsWith('/admin/ai-model-pricing') || pathname.startsWith('/admin/image-gen') || pathname.startsWith('/admin/text-llm'),
       },
       {
-        key: 'assetCenter',
-        label: t('adminUi.nav.items.assetCenter'),
-        path: '/admin/avatars',
-        icon: <PictureOutlined />,
-        matches: (pathname) => pathname.startsWith('/admin/avatars') || pathname.startsWith('/admin/art-styles'),
-      },
-      {
         key: 'components',
         label: t('adminUi.nav.items.components'),
         path: '/admin/components',
@@ -222,7 +215,7 @@ const operatorGroups = (isAdmin: boolean, badges: Record<string, number>, t: TFu
         label: t('adminUi.nav.items.assetCenter'),
         path: '/operator/avatars',
         icon: <PictureOutlined />,
-        matches: (pathname) => ['/operator/avatars', '/operator/locations', '/operator/location-assets', '/operator/audio-library', '/operator/art-styles'].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)),
+        matches: (pathname) => ['/operator/avatars', '/operator/locations', '/operator/location-assets', '/operator/audio-library', '/operator/art-styles', '/operator/writing-style-presets'].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)),
       },
       {
         key: 'components',
@@ -231,9 +224,13 @@ const operatorGroups = (isAdmin: boolean, badges: Record<string, number>, t: TFu
         icon: <SettingOutlined />,
         matches: (pathname) => pathname.startsWith('/operator/components') || pathname.startsWith('/operator/play-mods'),
       },
-      { key: 'feedback', label: t('adminUi.nav.items.feedback'), path: '/operator/feedback', icon: <CommentOutlined /> },
-      { key: 'businessCoop', label: t('adminUi.nav.items.businessCoop'), path: '/operator/business-coop', icon: <TeamOutlined /> },
-      { key: 'gameIssues', label: t('adminUi.nav.items.gameIssues'), path: '/operator/game-issues', icon: <AlertOutlined /> },
+      {
+        key: 'messages',
+        label: '消息与事务',
+        path: '/operator/messages/feedback',
+        icon: <CommentOutlined />,
+        matches: (pathname) => pathname.startsWith('/operator/messages') || pathname.startsWith('/operator/feedback') || pathname.startsWith('/operator/business-coop') || pathname.startsWith('/operator/game-issues'),
+      },
     ],
   },
 ];

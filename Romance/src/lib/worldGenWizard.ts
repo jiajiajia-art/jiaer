@@ -1,6 +1,6 @@
 /**
- * 创作游戏 · 生成世界向导：第 1 步（名称/设定/引擎/勾选 AI 模组）→ 真实 AI 分模组生成 → 第 2 步完整编辑器。
- * 旧六项「选择生成内容」UI 已取消，改为勾选编辑器模组（WORLD_GEN_EDITOR_STEPS）；开局游玩偏好不在向导。
+ * 创建世界 · 生成向导：第 1 步（作品名称/故事设定/引擎；固定生成完整基础世界）→ AI 分模组生成 → 第 2 步完整编辑器。
+ * 首屏不再暴露模组勾选；扩展玩法只走编辑器「添加玩法」。开局游玩偏好不在向导。
  * 供 WorldGenWizard UI 与单测共用；不依赖 React。
  */
 import { EDITOR_HUB_MENUS } from "./editorHubMenus.ts";
@@ -8,7 +8,7 @@ import { readFunloomAuthorLabel } from "./platformAvatarLibrary.ts";
 import type { PlayPrefs, PlaySlot } from "./types.ts";
 
 export const WORLD_TITLE_MAX = 20;
-export const WORLD_SETTING_MAX = 5000;
+export const WORLD_SETTING_MAX = 10000;
 /** 功能注释：禁止生成清单上限；可选填写，不占故事设定字数 */
 export const WORLD_FORBID_MAX = 2000;
 /** 功能注释：玩家可见简介默认摘要目标字数；可手改，上限见 modBasicInfoLimits.MOD_DESC_MAX */
@@ -131,11 +131,24 @@ export type WorldGenEditorStep = {
 };
 
 /**
+ * 功能注释：向导首屏「将生成的内容」预览（仅展示，不参与扣费勾选）。
+ * 与 DEFAULT_WORLD_GEN_EDITOR_STEP_IDS 对齐：完整基础世界；扩展玩法不在此列。
+ */
+export const WORLD_GEN_BASICS_PREVIEW: readonly { label: string; tip: string }[] = Object.freeze([
+  { label: "人物", tip: "主要角色与关系" },
+  { label: "地点", tip: "关键地点与场景" },
+  { label: "建角", tip: "开局建角字段" },
+  { label: "时间", tip: "日历与推进节奏" },
+  { label: "剧情", tip: "主线与关键事件" },
+  { label: "规则", tip: "世界书与系统提示词" },
+]);
+
+/**
  * 首次 AI 默认只生成「基础世界」模组（地点/人物/势力/建角/开局事件等）。
  * 玩法组件、手机应用、孕育、经营、通告、座驾等扩展不得进默认勾选。
  */
 export const DEFAULT_WORLD_GEN_EDITOR_STEP_IDS: readonly string[] = Object.freeze([
-  // 世界观：剧本基调 / 世界规则 / 世界书
+  // 世界观：系统提示词 / 世界规则 / 世界书
   "prompt",
   "hub:rules",
   "hub:book",
@@ -147,7 +160,6 @@ export const DEFAULT_WORLD_GEN_EDITOR_STEP_IDS: readonly string[] = Object.freez
   "npcs",
   // 建角（旧 stats / creationFields 在 normalize 时并入 creation）
   "creation",
-  "hub:paths",
   // 开局事件与主线
   "fixedEvents",
   "storylines",
@@ -156,6 +168,19 @@ export const DEFAULT_WORLD_GEN_EDITOR_STEP_IDS: readonly string[] = Object.freez
 
 export function isWorldGenCoreStep(id: string): boolean {
   return (DEFAULT_WORLD_GEN_EDITOR_STEP_IDS as readonly string[]).includes(id);
+}
+
+/**
+ * 向导勾选区不展示的基础模组（生成仍走默认勾选）。
+ * startResources 已并入建角货币项，单独勾选只会重复干扰。
+ */
+export const WORLD_GEN_PICKER_HIDDEN_STEP_IDS: ReadonlySet<string> = new Set(["startResources"]);
+
+/** 勾选区可见的基础模组 id（不含隐藏项） */
+export function worldGenPickerVisibleStepIds(
+  ids: readonly string[] = DEFAULT_WORLD_GEN_EDITOR_STEP_IDS,
+): string[] {
+  return ids.filter((id) => !WORLD_GEN_PICKER_HIDDEN_STEP_IDS.has(id));
 }
 
 /** Hub 菜单 id → 默认关联的第 1 步生成内容 */
@@ -182,7 +207,7 @@ const HUB_CONTENT: Record<string, readonly WorldGenContentId[]> = {
  * 其余 Hub 菜单与模组细项写同一批字段（人物=npcs、地点=rooms…）或只有素材引用（CG），
  * 列进 AI 勾选只会重复计数、重复扣费，故不单列。世界书只走 hub:book。
  */
-const WORLD_GEN_HUB_MENU_IDS: readonly string[] = ["rules", "book", "paths"];
+const WORLD_GEN_HUB_MENU_IDS: readonly string[] = ["rules", "book"];
 
 /** 旧草稿里已下架的 AI 勾选 id → 写同一批字段的现行模组；映射为空数组表示直接丢弃 */
 const RETIRED_WORLD_GEN_STEP_IDS: Record<string, readonly string[]> = {
@@ -202,7 +227,8 @@ const RETIRED_WORLD_GEN_STEP_IDS: Record<string, readonly string[]> = {
   "hub:person": ["npcs"],
   "hub:map": ["rooms"],
   "hub:fixed": ["fixedEvents"],
-  "hub:faction": ["hub:paths"],
+  "hub:faction": ["creation"],
+  "hub:paths": [],
   "hub:timeline": ["storylines"],
   "hub:end": ["storylines"],
   "hub:engine": ["tuning"],
@@ -251,7 +277,7 @@ const MOD_STEPS: WorldGenEditorStep[] = [
   { id: "rooms", group: "① 基础", name: "地点", desc: "多级子地点 · 树状预览 · 准入 · 出口 · 开局地点", contentIds: ["locations"], source: "mod" },
 
   // ④ 剧情（开场页与剧情美化在⑥美化；结局插图仍随结局留在这里）
-  { id: "prompt", group: "① 基础", name: "剧本基调", desc: "写给模型的整段基调（原 GM / 世界观 / 口吻合并）", contentIds: ["world"], source: "mod" },
+  { id: "prompt", group: "① 基础", name: "系统提示词", desc: "写给模型的整段基调（原 GM / 世界观 / 口吻合并）", contentIds: ["world"], source: "mod" },
   { id: "fixedEvents", group: "④ 剧情", name: "固定事件", desc: "首次事件 · 预设剧本 · 时间 / 条件触发 · 事件链", contentIds: ["mainPlot", "sideEvents", "opening"], source: "mod" },
   { id: "storylines", group: "④ 剧情", name: "剧情线", desc: "一条主线（有序节点）· 结局与时限 · 评级；支线手建", contentIds: ["mainPlot", "sideEvents", "world"], source: "mod" },
 
@@ -269,15 +295,15 @@ const MOD_STEPS: WorldGenEditorStep[] = [
   { id: "meals", group: "① 基础", name: "每周吃什么", desc: "伙食档位 · 每周花费 · 压力 / 能力 / 气色", contentIds: ["world"], source: "mod" },
   { id: "titles", group: "① 基础", name: "头衔", desc: "须添加「头衔包」后配置 · 达标条件 · 品阶", contentIds: ["world", "mainPlot"], source: "mod" },
   { id: "pregnancy", group: "① 基础", name: "孕育", desc: "孕期 · 受孕率 · 察觉时间 · 孩子名字池", contentIds: ["characters", "world"], source: "mod" },
-  { id: "relations", group: "① 基础", name: "关系玩法", desc: "须添加「关系玩法」包后配置 · 表白门槛 · 婚礼 · 牵线 · 伴侣加成（勿预置牵线方式）", contentIds: ["characters"], source: "mod" },
+  { id: "relations", group: "① 基础", name: "关系玩法", desc: "游戏本体 · 表白门槛 · 婚礼 · 伴侣加成。人物彼此的好感写在角色的 affTo", contentIds: ["characters"], source: "mod" },
 
-  // ⑤ 美化：开局封面 / 手机应用配置 / 皮肤美化不进 AI 勾选（引擎默认 + 剧本名作封面标题）
+  // ④ 美化：开局封面 / 手机应用配置 / 皮肤美化不进 AI 勾选（引擎默认 + 剧本名作封面标题）；与编辑器页签「④ 美化」对齐
   // 功能注释：开场白默认进基础生成；自定义 HTML 开场页仍由编辑器 OpeningStyleStudio 手改，不交本步
-  { id: "opening", group: "⑤ 美化", name: "开场剧情", desc: "开场白段落 · 标题 · 等待提示（可再改自定义开场页）", contentIds: ["opening"], source: "mod" },
-  { id: "bgm", group: "⑤ 美化", name: "音乐", desc: "内嵌 / 本机 / 链接 · 开局自动播放 · 平台曲目只记 id", contentIds: ["opening"], source: "mod" },
-  { id: "audioRefs", group: "⑤ 美化", name: "作品音频引用", desc: "只引用作品音频库里已有的 id，不打包文件", contentIds: ["opening"], source: "mod" },
-  { id: "lookRules", group: "⑤ 美化", name: "剧情美化", desc: "条件满足时自动切换外观 · 玩家可在美化里关闭", contentIds: ["opening", "mainPlot"], source: "mod" },
-  { id: "navTabs", group: "⑤ 美化", name: "底栏页签", desc: "图标 · 顺序 · 选中态 · 显示名", contentIds: ["world"], source: "mod" },
+  { id: "opening", group: "④ 美化", name: "开场剧情", desc: "开场白段落 · 标题 · 等待提示（可再改自定义开场页）", contentIds: ["opening"], source: "mod" },
+  { id: "bgm", group: "④ 美化", name: "音乐", desc: "内嵌 / 本机 / 链接 · 开局自动播放 · 平台曲目只记 id", contentIds: ["opening"], source: "mod" },
+  { id: "audioRefs", group: "④ 美化", name: "作品音频引用", desc: "只引用作品音频库里已有的 id，不打包文件", contentIds: ["opening"], source: "mod" },
+  { id: "lookRules", group: "④ 美化", name: "剧情美化", desc: "条件满足时自动切换外观 · 玩家可在美化里关闭", contentIds: ["opening", "mainPlot"], source: "mod" },
+  { id: "navTabs", group: "① 基础", name: "底栏 DIY", desc: "添加页签 · 改名 · 排序 · 显隐", contentIds: ["world"], source: "mod" },
 ];
 
 /** 功能注释：永不进「本次需要 AI 生成」勾选、也不占生成次数的美化细项 */
@@ -290,7 +316,7 @@ export const WORLD_GEN_EDITOR_GROUP_ORDER = [
   "② 角色",
   "③ 养成",
   "④ 剧情",
-  "⑤ 美化",
+  "④ 美化",
 ] as const;
 
 export const WORLD_GEN_EDITOR_STEPS: readonly WorldGenEditorStep[] = Object.freeze([
@@ -384,10 +410,18 @@ export function defaultWorldGenStep1(): WorldGenStep1 {
  * 生成世界只允许基础世界模组；孕育/通告/座驾等扩展一律剥掉，改走编辑器「添加玩法」。
  * 旧会话「含扩展全选」也会被收束，禁止再从这里 AI 生成扩展玩法。
  */
+/** 旧草稿与直接重试入口共用迁移，避免已下架的模块进入生成队列。 */
+export function migrateWorldGenStepIds(ids: readonly string[]): string[] {
+  return [...new Set(ids.flatMap((value) => {
+    const id = String(value || "").trim();
+    return id ? (RETIRED_WORLD_GEN_STEP_IDS[id] ?? [id]) : [];
+  }))];
+}
+
 export function normalizeWorldGenStep1(s1: WorldGenStep1): WorldGenStep1 {
   const known = new Set(ALL_WORLD_GEN_EDITOR_STEP_IDS);
   // 功能注释：旧草稿里已下架的 id 换成写同一批字段的现行模组（CG / opening 等直接丢弃）
-  const raw = (s1.editorStepIds ?? []).flatMap((id) => RETIRED_WORLD_GEN_STEP_IDS[id] ?? [id]);
+  const raw = migrateWorldGenStepIds(s1.editorStepIds ?? []);
   // 功能注释：只保留基础世界 id，顺序跟 DEFAULT 一致；扩展玩法永不进生成勾选
   const want = new Set(raw.filter((id) => known.has(id) && isWorldGenCoreStep(id)));
   let ids = DEFAULT_WORLD_GEN_EDITOR_STEP_IDS.filter((id) => want.has(id));
@@ -446,14 +480,45 @@ export function defaultEditorStepsFromContent(contentIds: readonly WorldGenConte
   return WORLD_GEN_EDITOR_STEPS.filter((s) => s.contentIds.some((c) => set.has(c))).map((s) => s.id);
 }
 
+/** 功能注释：生成前本地 XSS 消毒（与主站 xssSanitize 规则对齐；后端仍会二次消毒）。不截断，长度校验仍看原文。 */
+function sanitizeWorldGenPlain(input: unknown): string {
+  return String(input ?? "")
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/on\w+\s*=/gi, "")
+    .replace(/javascript\s*:/gi, "")
+    .replace(/<\/?[a-zA-Z][^>]*>/g, "")
+    .trim();
+}
+
+function sanitizeWorldGenFree(input: unknown): string {
+  return String(input ?? "")
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/on\w+\s*=/gi, "")
+    .replace(/javascript\s*:/gi, "")
+    .trim();
+}
+
+export function sanitizeWorldGenStep1(s: WorldGenStep1): WorldGenStep1 {
+  return {
+    ...s,
+    title: sanitizeWorldGenPlain(s.title).slice(0, WORLD_TITLE_MAX),
+    setting: sanitizeWorldGenFree(s.setting).slice(0, WORLD_SETTING_MAX + 2000),
+    forbidGen: sanitizeWorldGenFree(s.forbidGen).slice(0, WORLD_FORBID_MAX),
+  };
+}
+
 export function validateWorldGenStep1(s: WorldGenStep1): string | null {
-  const title = String(s.title ?? "").trim();
+  // 功能注释：先按原文做长度门禁，再对消毒结果做「是否为空」判断，避免截断掩盖超长错误
+  const rawTitle = String(s.title ?? "").trim();
+  if (!rawTitle) return "请填写作品名称";
+  if (rawTitle.length > WORLD_TITLE_MAX) return `作品名称最多 ${WORLD_TITLE_MAX} 字`;
+  const title = sanitizeWorldGenPlain(s.title);
   if (!title) return "请填写作品名称";
-  if (title.length > WORLD_TITLE_MAX) return `作品名称最多 ${WORLD_TITLE_MAX} 字`;
-  const setting = String(s.setting ?? "").trim();
+  const rawSetting = String(s.setting ?? "");
+  const setting = sanitizeWorldGenFree(s.setting);
   if (!setting) return "请填写故事设定";
   // 功能注释：超限时未勾选 AI 不得照常提交（须先确认截断）；勾选 AI 则交由模型整理到上限内
-  if (String(s.setting ?? "").length > WORLD_SETTING_MAX && !s.aiPolish) {
+  if (rawSetting.length > WORLD_SETTING_MAX && !s.aiPolish) {
     return `故事设定最多 ${WORLD_SETTING_MAX} 字`;
   }
   if (String(s.forbidGen ?? "").length > WORLD_FORBID_MAX) {
@@ -482,9 +547,9 @@ export function defaultWorldGenFeatureFlags(): {
   career: false;
   weeklyPaper: false;
   imageCrisis: false;
-  pregnancy: false;
   cars: false;
   transport: false;
+  pregnancy: false;
   phone: true;
   phoneApps: string[];
 } {
@@ -493,9 +558,9 @@ export function defaultWorldGenFeatureFlags(): {
     career: false,
     weeklyPaper: false,
     imageCrisis: false,
-    pregnancy: false,
     cars: false,
     transport: false,
+    pregnancy: false,
     phone: true,
     // 功能注释：仅基础通讯，不含直播/商城/论坛等扩展应用
     phoneApps: ["wechat", "sms", "call", "settings"],
@@ -540,7 +605,7 @@ export function draftModFromWorldGen(d: WorldGenDraft): {
     name: title,
     version: "0.1.0",
     author: readFunloomAuthorLabel(),
-    // 功能注释：简介默认是约 100 字摘要，禁止 setting.slice 原文照搬；剧本基调留给 AI 写入 scriptTone
+    // 功能注释：简介默认是约 100 字摘要，禁止 setting.slice 原文照搬；系统提示词留给 AI 写入 scriptTone
     description: summarizeWorldGenDescription(setting, title),
     kind: "world",
     dependencies: [],

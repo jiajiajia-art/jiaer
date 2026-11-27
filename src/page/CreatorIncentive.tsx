@@ -200,6 +200,10 @@ const CreatorIncentive: React.FC = () => {
     const benefitLabel = benefitSummary?.isSpecialAuthor
         ? benefitSummary.label || t('creatorCenter.specialInvite')
         : benefitSummary?.level ? `Lv.${benefitSummary.level}` : t('creatorCenter.levelUnknown');
+    /** 功能注释：人民币分成仅签约/特邀；普通未签约只能提 KK 币 */
+    const cashShareEnabled = Boolean(
+        benefitSummary?.isContractedAuthor || benefitSummary?.isSpecialAuthor || benefitSummary?.authorType === 'contracted' || benefitSummary?.authorType === 'special',
+    );
     const formatValue = (value: number) => (Number(value) || 0).toLocaleString(i18n.resolvedLanguage || i18n.language || 'zh');
 
     const handlePeriodChange = (value: CreatorEarningPeriod) => setPeriod(value);
@@ -229,7 +233,7 @@ const CreatorIncentive: React.FC = () => {
                         </button>
                     )}
 
-                    <CreatorEarningsOverview data={overview} loading={overviewStatus === 'loading'} error={overviewStatus === 'error'} profileComplete={profileComplete} benefitLabel={benefitLabel} editorShareRatio={benefitSummary?.editorShareRatio} customShareRatio={benefitSummary?.customShareRatio} onRetry={() => void loadOverview()} onWithdraw={() => setWithdrawOpen(true)} onProfile={() => setProfileOpen(true)} onRecords={() => handleRecords()} onRules={() => setRulesOpen(true)} />
+                    <CreatorEarningsOverview data={overview} loading={overviewStatus === 'loading'} error={overviewStatus === 'error'} profileComplete={profileComplete} benefitLabel={benefitLabel} cashShareEnabled={cashShareEnabled} editorShareRatio={benefitSummary?.editorShareRatio} customShareRatio={benefitSummary?.customShareRatio} onRetry={() => void loadOverview()} onWithdraw={() => setWithdrawOpen(true)} onProfile={() => { if (cashShareEnabled) setProfileOpen(true); }} onRecords={() => handleRecords()} onRules={() => setRulesOpen(true)} />
                     <CreatorEarningsTrend data={overview?.trend || []} loading={overviewStatus === 'loading'} error={overviewStatus === 'error'} period={period} fileId={trendFileId} works={trendWorks} onPeriodChange={handlePeriodChange} onFileChange={setTrendFileId} onRetry={() => void loadOverview()} />
                     <CreatorWorkEarnings data={workViews} loading={worksStatus === 'loading'} error={worksStatus === 'error'} onRetry={() => void loadWorks()} onDetails={handleRecords} />
 
@@ -253,16 +257,18 @@ const CreatorIncentive: React.FC = () => {
                 open={withdrawOpen}
                 overview={overview}
                 profileComplete={profileComplete}
+                cashWithdrawEnabled={cashShareEnabled}
                 workTitles={workTitles}
                 bankCard={profile.bankCard}
                 bankBranch={profile.bankBranch}
                 onClose={() => setWithdrawOpen(false)}
-                onOpenProfile={() => { setWithdrawOpen(false); setProfileOpen(true); }}
+                onOpenProfile={() => { if (!cashShareEnabled) return; setWithdrawOpen(false); setProfileOpen(true); }}
                 onSuccess={refreshEarnings}
             />
             {recordsOpen && <CreatorEarningsRecordsModal open initialFileId={recordsFileId} workTitles={workTitles} onClose={() => setRecordsOpen(false)} />}
-            <CreatorProfileModal open={profileOpen} data={profile} loading={profileStatus === 'loading'} error={profileStatus === 'error'} onRetry={() => void loadProfile()} onClose={() => setProfileOpen(false)} onSave={async (data: CreatorProfileFormData) => { const saved = await saveCreatorProfile(data); setProfile({ ...data, ...saved }); setProfileStatus('success'); }} />
-            <CreatorBenefitRulesModal open={rulesOpen} currentLevel={benefitSummary?.level} isSpecialAuthor={benefitSummary?.isSpecialAuthor} onClose={() => setRulesOpen(false)} />
+            {/* 功能注释：收款资料仅签约/特邀解锁，未签约不打开资料弹窗 */}
+            <CreatorProfileModal open={cashShareEnabled && profileOpen} data={profile} loading={profileStatus === 'loading'} error={profileStatus === 'error'} onRetry={() => void loadProfile()} onClose={() => setProfileOpen(false)} onSave={async (data: CreatorProfileFormData) => { const saved = await saveCreatorProfile(data); setProfile({ ...data, ...saved }); setProfileStatus('success'); }} />
+            <CreatorBenefitRulesModal open={rulesOpen} currentLevel={benefitSummary?.level} isSpecialAuthor={benefitSummary?.isSpecialAuthor} cashShareEnabled={cashShareEnabled} onClose={() => setRulesOpen(false)} />
         </div>
     );
 };

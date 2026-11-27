@@ -32,7 +32,7 @@ function sectionOpen(title) {
 }
 
 test('剧情页签保留_内容未并入基础_路由不改道', () => {
-  assert.match(panel, /k: "story", label: "④ 剧情"/);
+  assert.match(panel, /k: "story", label: "③ 推进"/);
   assert.match(sectionOpen('世界书'), /g="story"/);
   assert.match(sectionOpen('固定事件'), /g="story"/);
   assert.match(sectionOpen('剧情线'), /g="story"/);
@@ -54,6 +54,15 @@ test('safeConds_缺conds时旧写法会炸_新写法不炸', async () => {
   const groups = mod.asCondGroups([{ id: 'g1', match: 'all' }, { id: 'g2', match: 'any', conds: [{ kind: 'time' }] }]);
   assert.deepEqual(groups[0].conds, []);
   assert.equal(groups[1].conds.length, 1);
+  assert.deepEqual(
+    mod.pruneEmptyCondGroups([
+      { kind: 'flag', key: 'a', op: 'gte', value: 1 },
+      { kind: 'group', match: 'any', conds: [] },
+      { kind: 'group', match: 'all', conds: [{ kind: 'group', match: 'any', conds: [] }] },
+      { kind: 'group', match: 'any', conds: [{ kind: 'flag', key: 'b', op: 'gte', value: 1 }] },
+    ]).map((c) => c.kind),
+    ['flag', 'group'],
+  );
   // 功能注释：模拟 FixedEventsPanel / refAudit 挂载路径上的 length 读取
   assert.doesNotThrow(() => {
     for (const gr of groups) {

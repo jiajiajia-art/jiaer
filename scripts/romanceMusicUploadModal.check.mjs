@@ -13,13 +13,22 @@ const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
 test('ModBgmEditor_上传音乐弹窗含本地平台作品三tab', () => {
   const editor = read('Romance/src/components/ModBgmEditor.tsx');
-  assert.match(editor, /＋ 上传音乐/);
-  assert.match(editor, /onClick=\{\(\) => \{ setUploadTab\("local"\); setPickerOpen\(true\); \}\}/);
-  assert.match(editor, /<Modal title="添加音乐"/);
-  for (const label of ['本地上传', '平台音乐素材库', '作品音频库']) {
-    assert.match(editor, new RegExp(label));
+  const settings = read('Romance/src/components/BgmPanel.tsx');
+  const dialog = read('Romance/src/components/MusicUploadDialog.tsx');
+  for (const panel of [editor, settings]) {
+    assert.match(panel, /＋ 上传音乐/);
+    assert.match(panel, /<MusicUploadDialog/);
   }
-  assert.match(editor, /TAB_IDS = \["local", "platform", "work"\]/);
+  assert.doesNotMatch(settings, /AudioMixer/);
+  const prefs = read('Romance/src/components/PlayPrefsPicker.tsx');
+  assert.doesNotMatch(prefs, /跟随世界观/);
+  for (const label of ['第一人称', '第二人称', '第三人称']) assert.ok(prefs.includes(label));
+  assert.match(editor, /onClick=\{\(\) => setPickerOpen\(true\)\}/);
+  assert.match(dialog, /<Modal title="添加音乐"/);
+  for (const label of ['本地上传', '平台音乐素材库', '作品音频库']) {
+    assert.match(dialog, new RegExp(label));
+  }
+  assert.match(dialog, /TAB_IDS = \["local", "platform", "work"\]/);
   assert.match(editor, /addPlatform/);
   assert.match(editor, /addWorkRef/);
   assert.match(editor, /addLocal/);
@@ -36,7 +45,7 @@ test('OpeningStyleStudio_开场剧情下不再套卡片大框', () => {
   assert.doesNotMatch(src, /space-y-3 rounded-2xl border border-line bg-paper\/50 p-3/);
   const panel = read('Romance/src/components/ModEditorPanel.tsx');
   const openingAt = panel.indexOf('title="开场剧情"');
-  const nextAt = panel.indexOf('title="剧情美化"', openingAt);
+  const nextAt = panel.indexOf('</Section>', openingAt);
   assert.ok(openingAt >= 0 && nextAt > openingAt);
   assert.match(panel.slice(openingAt, nextAt), /OpeningStyleStudio/);
 });

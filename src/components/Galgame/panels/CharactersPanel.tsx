@@ -644,6 +644,7 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
       onClose={handleClose}
       hideHeader={mode === 'chat' || mode === 'form'}
       showBack={mode === 'list'}
+      stableHeight={mode === 'chat'}
       onHeaderBack={
         mode === 'detail' || mode === 'import'
           ? backToList
@@ -1106,25 +1107,17 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
                 </button>
               </div>
               <div className={shell.avatarPreviewScroll}>
-                <div className={shell.avatarPreviewPortraitWrap}>
-                  {avatarUrl ? (
-                    <img
-                      className={`${shell.avatarPreviewPortrait}${
-                        isSessionUploadedPortraitUrl(p.avatarUrl) ? ` ${shell.avatarPreviewPortraitPoster}` : ''
-                      }`}
-                      src={avatarUrl}
-                      alt={p.name}
-                    />
-                  ) : (
-                    <div className={shell.avatarPreviewPortraitEmpty} aria-hidden />
-                  )}
-                </div>
+                <button type="button" className={shell.profileAvatarUpload} onClick={() => openEdit(p)} aria-label="上传头像">
+                  {avatarUrl ? <img className={`${shell.avatarPreviewPortrait}${isSessionUploadedPortraitUrl(p.avatarUrl) ? ` ${shell.avatarPreviewPortraitPoster}` : ''}`} src={avatarUrl} alt={p.name} /> : <div className={shell.avatarPreviewPortraitEmpty} aria-hidden />}
+                  <span className={shell.profileAvatarUploadHint}>点击上传头像</span>
+                </button>
                 <header className={shell.avatarPreviewHead}>
                   <h3 className={shell.avatarPreviewName}>{p.name}</h3>
                   {introRelation ? (
                     <p className={shell.avatarPreviewMeta}>关系：{introRelation}</p>
                   ) : null}
                 </header>
+                {/* 功能注释：人物笺只展示介绍，不再挂「资料/情感」空页签，避免叠名、窄屏挤版 */}
                 <div className={shell.avatarPreviewIntro}>
                   <h4 className={shell.avatarPreviewIntroTitle}>人物介绍</h4>
                   {hasIntro ? (
@@ -1132,12 +1125,7 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
                       {displaySummary ? (
                         <p className={shell.avatarPreviewIntroBody}>{displaySummary}</p>
                       ) : null}
-                      {introAttitude ? (
-                        <p className={shell.avatarPreviewIntroBody}>
-                          <span className={shell.avatarPreviewIntroLabel}>对你的态度</span>
-                          {introAttitude}
-                        </p>
-                      ) : null}
+                      {introAttitude ? <p className={shell.avatarPreviewIntroBody}><span className={shell.avatarPreviewIntroLabel}>对你的态度</span>{introAttitude}</p> : null}
                       {introBio ? (
                         <p className={shell.avatarPreviewIntroBody}>{introBio}</p>
                       ) : null}

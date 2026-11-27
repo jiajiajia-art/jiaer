@@ -21,6 +21,80 @@ test("platformRomanceDraft_标题与URL契约", () => {
   assert.match(mod.romanceDraftContentUrl("fid1", ""), /\/api\/auth\/games\/drafts\/romance\/fid1\/content$/);
 });
 
+test("platformRomanceDraft_新建入口不GET_content_续编才拉", () => {
+  // 功能注释：新建不误打；续编才拉（空壳现为 200 empty）
+  assert.equal(
+    mod.shouldFetchRomancePlatformDraftContent({
+      platformDraftId: "e2b9914d",
+      wantResume: false,
+      pendingHeavy: false,
+    }),
+    false,
+  );
+  assert.equal(
+    mod.shouldFetchRomancePlatformDraftContent({
+      platformDraftId: "e2b9914d",
+      wantResume: true,
+      pendingHeavy: false,
+    }),
+    true,
+  );
+  assert.equal(
+    mod.shouldFetchRomancePlatformDraftContent({
+      platformDraftId: "e2b9914d",
+      wantResume: false,
+      pendingHeavy: true,
+    }),
+    true,
+  );
+  assert.equal(
+    mod.shouldFetchRomancePlatformDraftContent({
+      platformDraftId: "",
+      wantResume: true,
+      pendingHeavy: true,
+    }),
+    false,
+  );
+});
+
+test("classifyRomanceDraftContentResponse_空壳与已删分流", () => {
+  assert.equal(
+    mod.classifyRomanceDraftContentResponse(200, { success: true, empty: true, data: null }).status,
+    "empty",
+  );
+  assert.equal(
+    mod.classifyRomanceDraftContentResponse(404, { success: false, code: "draft_content_missing" }).status,
+    "empty",
+  );
+  assert.equal(
+    mod.classifyRomanceDraftContentResponse(404, { success: false, code: "draft_not_found" }).status,
+    "gone",
+  );
+  assert.equal(
+    mod.classifyRomanceDraftContentResponse(410, { success: false, code: "draft_deleted" }).status,
+    "gone",
+  );
+  const ready = mod.classifyRomanceDraftContentResponse(200, {
+    success: true,
+    data: {
+      version: 1,
+      mod: { id: "w1", name: "测", version: "0.1.0", author: "", description: "", kind: "world", dependencies: [], content: {} },
+      draft: {
+        title: "测",
+        setting: "设定",
+        forbidGen: "",
+        aiPolish: true,
+        engineId: "balanced",
+        contentIds: ["world"],
+        editorStepIds: ["world"],
+      },
+      s1: {},
+      updatedAt: 1,
+    },
+  });
+  assert.equal(ready.status, "ready");
+});
+
 test("platformRomanceDraft_正文可用性与组装", () => {
   assert.equal(mod.isUsableRomancePlatformDraftContent(null), false);
   assert.equal(mod.isUsableRomancePlatformDraftContent({ mod: { id: "m" } }), false);
@@ -39,6 +113,71 @@ test("platformRomanceDraft_正文可用性与组装", () => {
   assert.equal(built.version, 1);
   assert.equal(built.mod.name, "帝王后宫录");
   assert.ok(mod.isUsableRomancePlatformDraftContent(built));
+});
+
+test("platformCoverUrlForMetaPatch_data封面不进标题PATCH", () => {
+  assert.equal(mod.platformCoverUrlForMetaPatch(undefined), undefined);
+  assert.equal(mod.platformCoverUrlForMetaPatch(null), null);
+  assert.equal(mod.platformCoverUrlForMetaPatch(""), null);
+  assert.equal(mod.platformCoverUrlForMetaPatch("data:image/png;base64,AAAA"), undefined);
+  assert.equal(mod.platformCoverUrlForMetaPatch("/public/romance/x/cover.webp"), "/public/romance/x/cover.webp");
+});
+
+test("commitRomancePlatformDraftWithContent_正文成功即可且跳过data封面PATCH", async () => {
+  mod.resetRomancePlatformDraftSyncForTests();
+  const calls = [];
+  const deps = {
+    update: async (fileId, title, coverUrl) => {
+      calls.push({ fileId, title, coverUrl });
+      return true;
+    },
+  };
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ success: true, data: { fileId: "d1" } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  try {
+    // 功能注释：无 token 时 put 会失败；这里临时塞 auth-storage
+    globalThis.localStorage = {
+      getItem: (k) => (k === "auth-storage" ? JSON.stringify({ state: { user: { token: "t" } } }) : null),
+      setItem() {},
+      removeItem() {},
+    };
+    const ok = await mod.commitRomancePlatformDraftWithContent(
+      "d1",
+      {
+        title: "合雅居",
+        mod: {
+          id: "w1",
+          name: "合雅居",
+          version: "0.1.0",
+          kind: "world",
+          cover: "data:image/png;base64,iVBOR",
+          content: {},
+        },
+        draft: null,
+        s1: {
+          title: "合雅居",
+          setting: "雨夜",
+          forbidGen: "",
+          aiPolish: true,
+          engineId: "balanced",
+          contentIds: ["world"],
+          editorStepIds: ["world"],
+        },
+      },
+      deps,
+    );
+    assert.equal(ok, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].title, "合雅居");
+    assert.equal(calls[0].coverUrl, undefined);
+  } finally {
+    globalThis.fetch = origFetch;
+    mod.resetRomancePlatformDraftSyncForTests();
+  }
 });
 
 test("platformRomanceDraft_防抖只更新不create", async () => {
@@ -60,15 +199,32 @@ test("platformRomanceDraft_防抖只更新不create", async () => {
   mod.resetRomancePlatformDraftSyncForTests();
 });
 
-test("WorldGenWizard_保存走平台正文且resume无存档提示打不开", () => {
+test("WorldGenWizard_保存走平台正文且空壳续写_已删才打不开", () => {
   const wiz = read("Romance/src/components/WorldGenWizard.tsx");
   assert.match(wiz, /commitRomancePlatformDraftWithContent/);
-  assert.match(wiz, /fetchRomancePlatformDraftContent/);
+  assert.match(wiz, /loadRomancePlatformDraftContent/);
+  assert.match(wiz, /shouldFetchRomancePlatformDraftContent/);
   assert.match(wiz, /scheduleRomancePlatformDraftSync/);
   assert.match(wiz, /readRomancePlatformDraftId/);
+  // 功能注释：空壳打开第 1 步；gone/error 才「打不开」
+  assert.match(wiz, /remoteLoad\?\.status === "empty"/);
+  assert.match(wiz, /已打开创作页继续填写/);
   assert.match(wiz, /打不开这份存档/);
   assert.match(wiz, /resumeLoad/);
+  // 功能注释：顶栏发布始终挂 onPublish；缺 draftId 时用 ensure 兜底，禁止向导里直接写 createRomance
+  assert.match(wiz, /onPublish=\{async/);
+  assert.match(wiz, /ensureRomancePlatformDraftId/);
+  assert.match(wiz, /commitRomancePlatformDraftWithContentResult/);
   assert.doesNotMatch(wiz, /createRomance/);
+  assert.doesNotMatch(wiz, /wantResume \|\| !localOk/);
+});
+
+test("platformRomanceDraft_ensure无draftId可补建并写回URL", async () => {
+  assert.equal(typeof mod.ensureRomancePlatformDraftId, "function");
+  assert.equal(typeof mod.writeRomancePlatformDraftId, "function");
+  const src = read("Romance/src/lib/platformRomanceDraft.ts");
+  assert.match(src, /\/api\/auth\/games\/drafts\/romance/);
+  assert.match(src, /history\.replaceState/);
 });
 
 test("CreateType_Romance只在入口create一次", () => {

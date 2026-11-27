@@ -55,6 +55,18 @@ test('homeMainQuest_节点完成后不再显示该步', () => {
   assert.equal(q?.stepName, '第一次通告');
 });
 
+test('homeMainQuest_定日事件之前显示等待日期', () => {
+  const lines = [{ id: 'main', name: '主线', nodes: [
+    { id: 'july', name: '七月·少年院与契阔', conds: [{ kind: 'event', key: 'july-event' }] },
+  ] }];
+  const dates = { 'july-event': '2018-07-15' };
+  assert.equal(lib.homeMainQuest({}, lines, '2018.06.02', dates)?.waitLabel, '等到 2018.07.15');
+  assert.equal(lib.homeMainQuest({}, lines, '2018.07.15', dates)?.waitLabel, undefined);
+  const shell = readFileSync(join(romance, 'components/GameShell.tsx'), 'utf8');
+  assert.match(shell, /questStep: novelLayout \? mainQuest\.stepName : mainQuest\.waitLabel \|\| mainQuest\.stepName/);
+  assert.match(shell, /questWait: mainQuest\.waitLabel/);
+});
+
 test('HomeTab_主线条点开quest面板_作者预览不重复_也不写地点说明', () => {
   assert.match(home, /homeMainQuest/);
   assert.match(home, /star:navtab[\s\S]*quest|detail:\s*"quest"/);

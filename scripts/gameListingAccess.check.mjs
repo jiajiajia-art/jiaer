@@ -1,5 +1,5 @@
 /**
- * 前端：公开进入门禁 + Romance 平台本体门禁 + 题材单选
+ * 前端：公开进入门禁 + Romance 平台本体门禁 + 题材最多 2 个
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,21 +17,29 @@ test('resolvePublicListingState_与平台门禁', async () => {
   assert.equal(mod.resolvePublicListingState({ is_public: 0, moderation_status: 'rejected' }).message, '未通过');
   assert.equal(mod.shouldGateRomancePlatformShell({ search: '' }), true);
   assert.equal(mod.shouldGateRomancePlatformShell({ search: '?createWorld=1' }), false);
-  assert.equal(mod.shouldGateRomancePlatformShell({ search: '?platformTest=1' }), false);
+  assert.equal(mod.shouldGateRomancePlatformShell({ search: '?platformTest=1' }), true);
   assert.equal(mod.shouldGateRomancePlatformShell({ search: '', isStaff: true }), false);
   assert.equal(mod.shouldGateRomancePlatformShell({ search: '', isAuthorPreview: true }), false);
 });
 
-test('Romance_App_玩家访问平台本体应出门禁', () => {
+test('Romance_App_玩家访问平台本体应出门禁', async () => {
   const app = readFileSync(join(romance, 'App.tsx'), 'utf8');
   const gate = readFileSync(join(romance, 'components/PlatformShellGate.tsx'), 'utf8');
-  const lib = readFileSync(join(romance, 'lib/platformShellGate.ts'), 'utf8');
+  const { shouldGateRomancePlatformShell } = await import(
+    pathToFileURL(join(romance, 'lib/platformShellGate.ts')).href
+  );
   assert.match(app, /PlatformShellGate/);
   assert.match(app, /shouldGateRomancePlatformShell/);
-  assert.match(gate, /全部作品/);
+  assert.match(gate, /页面不可用/);
   assert.match(gate, /data-romance-platform-gate/);
-  assert.match(lib, /platformTest/);
-  assert.match(lib, /createWorld/);
+  assert.doesNotMatch(gate, /href=|<button|这是平台本体/);
+  for (const search of ['', '?platformTest=1', '?play=1', '?reviewPreview=1', '?play=1&fileId=%20']) {
+    assert.equal(shouldGateRomancePlatformShell({ search }), true, search);
+  }
+  for (const search of ['?createWorld=1', '?play=1&fileId=work', '?reviewPreview=1&fileId=work']) {
+    assert.equal(shouldGateRomancePlatformShell({ search }), false, search);
+  }
+  assert.equal(shouldGateRomancePlatformShell({ isStaff: true }), false);
 });
 
 test('GameDetail_非在架应只显示说明', () => {
@@ -43,14 +51,15 @@ test('GameDetail_非在架应只显示说明', () => {
   assert.match(src, /navigate\('\/home'\)[^<]*className=\{styles\.backButton\}[\s\S]{0,80}gameDetail\.backToHome/);
 });
 
-test('WorldPanel_题材单选与停用展示', () => {
+test('WorldPanel_题材最多2个与停用展示', () => {
   const panel = readFileSync(join(root, 'src/components/GameSettingEditor/WorldPanel/WorldPanel.tsx'), 'utf8');
   const form = readFileSync(join(root, 'src/components/GameSettingEditor/WorldPanel/WorldSettingForm.tsx'), 'utf8');
   const edit = readFileSync(join(root, 'src/utils/novelEdit.ts'), 'utf8');
-  assert.match(edit, /THEME_TAG_MAX = 1/);
+  assert.match(edit, /THEME_TAG_MAX = 2/);
   assert.match(edit, /validateEnabledThemeTagSelection/);
   assert.match(panel, /disabledSelectedThemeTagIds/);
   assert.match(panel, /themeTagDisabled/);
+  assert.match(panel, /prev\.length >= 2/);
   assert.match(form, /已停用/);
 });
 

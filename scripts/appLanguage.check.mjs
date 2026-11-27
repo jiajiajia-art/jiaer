@@ -112,6 +112,10 @@ test('i18n_应注册 zh zh-TW en ja 且默认简体', () => {
   assert.match(src, /supportedLngs:\s*\['zh',\s*'zh-TW',\s*'en',\s*'ja'\]/);
   assert.match(src, /DEFAULT_APP_LANGUAGE|readStoredAppLanguage/);
   assert.match(src, /convertSimplifiedToTraditional/);
+  assert.match(src, /ensureTraditionalChineseResources/);
+  assert.match(src, /prepareInitialLanguage/);
+  assert.match(src, /import\('\.\.\/utils\/chineseScript'\)/);
+  assert.doesNotMatch(src, /import \{ convertSimplifiedToTraditional \} from '\.\.\/utils\/chineseScript'/);
   assert.match(read('src/config.ts'), /LANGUAGE:\s*'zh'\s*\|\s*'zh-TW'\s*\|\s*'en'\s*\|\s*'ja'\s*=\s*'zh'/);
 });
 
@@ -150,15 +154,21 @@ test('getNavbarLanguageTriggerLabel_应为英文简称', () => {
 });
 
 test('localizeChineseByLanguage_繁体才转写接口中文', async () => {
-  const { localizeChineseByLanguage } = await import('../src/utils/chineseScript.ts');
+  const {
+    localizeChineseByLanguage,
+    ensureOpenCcConverter,
+  } = await import('../src/utils/chineseScript.ts');
   assert.equal(localizeChineseByLanguage('休闲益智', 'zh'), '休闲益智');
   assert.equal(localizeChineseByLanguage('休闲益智', 'en'), '休闲益智');
+  await ensureOpenCcConverter();
   assert.equal(localizeChineseByLanguage('休闲益智', 'zh-TW'), '休閒益智');
   assert.equal(localizeChineseByLanguage('现代都市', 'zh-TW'), '現代都市');
   const themeTags = read('src/utils/themeTags.ts');
   assert.match(themeTags, /localizeChineseByLanguage\(tag\.name/);
   assert.match(themeTags, /localizeChineseByLanguage\(tag\.pathLabel/);
   assert.match(themeTags, /useLocalizedThemeTags/);
+  assert.match(read('src/utils/chineseScript.ts'), /import\('opencc-js'\)/);
+  assert.doesNotMatch(read('src/utils/chineseScript.ts'), /import \* as OpenCC from 'opencc-js'/);
 });
 
 test('CustomIFCreate_题材芯片应走本地化展示', () => {

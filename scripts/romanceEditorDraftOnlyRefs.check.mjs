@@ -173,12 +173,12 @@ test('FixedEventsPanel_草稿下条件效果下拉只读draftRefs_审计不再sk
   assert.match(src, /itemIds: draftItems\.map/);
 });
 
-test('编辑器审计调用点_世界书固定事件主线结局都传当前表单id', () => {
+test('编辑器审计调用点_世界书固定事件结局都传当前表单id', () => {
   assert.match(code('components/ModWorldBookEditor.tsx'), /auditStory\(\{ draft: true, worldBook: list, npcIds: npcs\.map/);
   assert.doesNotMatch(code('components/ModWorldBookEditor.tsx'), /skip: \[\.\.\.\(npcs\.length/);
-  const story = code('components/StorylinesEditor.tsx');
-  assert.match(story, /draft: true, storylines: list/);
-  assert.doesNotMatch(story, /skip: \["item", "location", "npc", "flag"\]/);
+  // 主线页已去掉 AuditBar/AuditList；空括号组在编辑时直接 prune，不再挂审计条
+  assert.doesNotMatch(code('components/StorylinesEditor.tsx'), /AuditBar|AuditList|auditStory\(/);
+  assert.match(code('components/StorylinesEditor.tsx'), /pruneEmptyCondGroups/);
   const end = code('components/EndingsPanel.tsx');
   assert.match(end, /draft: true, endings: list/);
   assert.match(end, /roomIds: \(draftRefs\?\.rooms/);
@@ -216,8 +216,10 @@ test('新建条件效果默认值与规则预设_走本作品引用池', () => {
 });
 
 test('视角文案_题材中性_编辑器帮助文案不举片场例子', () => {
-  assert.doesNotMatch(read('components/PlayPrefsPicker.tsx'), /走进片场/);
-  assert.match(read('components/PlayPrefsPicker.tsx'), /走进场景/);
+  const picker = read('components/PlayPrefsPicker.tsx');
+  // 叙事视角只留人称名称，不再写走进场景/片场这类举例
+  assert.match(picker, /aria-label="叙事视角"/);
+  assert.doesNotMatch(picker, /走进片场|走进场景/);
   assert.doesNotMatch(read('components/EventAdvanced.tsx'), /去片场/);
   assert.doesNotMatch(read('components/AiEventWriter.tsx'), /改到片场/);
 });

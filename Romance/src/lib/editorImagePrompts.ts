@@ -8,12 +8,19 @@
 import { SCENE_PORTRAIT_GEN_SIZE } from "./scenePortrait.ts";
 
 export type EditorImagePromptParts = {
+  allowImageText?: boolean;
+  initialImageText?: string;
   /** 作品画风（整部统一）；可空 */
   style: string;
-  /** 这一张的主体描述 */
+  /** 这一张的主体描述（不含构图收尾句；构图由 framing 静默拼接） */
   subject: string;
   /** 负面词（不想出现的内容） */
   negative: string;
+  /**
+   * 功能注释：构图收尾句（如「竖屏 9:16 构图，场景背景插画」）。
+   * 只在请求模型时拼进正向词；前端编辑框不展示，避免玩家看到写死技术参数。
+   */
+  framing?: string;
 };
 
 /**
@@ -31,16 +38,42 @@ export const LOCATION_SCENE_GEN_SIZE = SCENE_PORTRAIT_GEN_SIZE;
 export const WORLD_MAP_GEN_SIZE = SCENE_PORTRAIT_GEN_SIZE;
 export const WORK_COVER_GEN_SIZE = SCENE_PORTRAIT_GEN_SIZE;
 
-/** 功能注释：各类图的构图收尾句；与上面的请求尺寸一一对应 */
-const FRAMING_AVATAR = "方形 1:1 构图，半身或胸像，面部清晰";
-const FRAMING_SCENE = "竖屏 9:16 构图，场景背景插画";
-const FRAMING_MAP = "竖屏 9:16 竖向区域图，地点可辨";
-const FRAMING_COVER = "竖屏 9:16 构图，游戏封面插画，有氛围与主体";
+/** 功能注释：各类图的构图收尾句；与上面的请求尺寸一一对应；仅请求时拼入，不给玩家编辑框看 */
+export const FRAMING_AVATAR = "方形 1:1 构图，半身或胸像，面部清晰";
+export const FRAMING_SCENE = "竖屏 9:16 构图，场景背景插画";
+export const FRAMING_MAP = "竖屏 9:16，一张连续的俯瞰地图，从高处垂直往下看整片区域，地点以小建筑和地标分布在同一张图上，不要拆成上下几幅街景或立面，画面中不出现任何文字、地名标注或标签";
+export const FRAMING_COVER = "竖屏 9:16 构图，游戏封面插画，有氛围与主体";
+
+/** 功能注释：封面没写简介、也没写主角外观时，主体框预填这句，玩家可改，不必从空白手打 */
+
+const IMAGE_FRAMING_SUFFIXES = Object.freeze([
+  FRAMING_AVATAR,
+  FRAMING_SCENE,
+  FRAMING_MAP,
+  FRAMING_COVER,
+]);
+
+/**
+ * 功能注释：从主体文案末尾剥掉已知构图收尾句（兼容旧数据把 framing 写进 subject 的情况）。
+ */
+export function splitFramingFromSubject(raw: string): { subject: string; framing: string } {
+  const s = String(raw ?? "").trim();
+  if (!s) return { subject: "", framing: "" };
+  for (const f of IMAGE_FRAMING_SUFFIXES) {
+    if (s.endsWith(`。${f}`)) {
+      return { subject: s.slice(0, -(f.length + 1)).replace(/[。.\s]+$/g, "").trim(), framing: f };
+    }
+    if (s.endsWith(f)) {
+      return { subject: s.slice(0, -f.length).replace(/[。.\s]+$/g, "").trim(), framing: f };
+    }
+  }
+  return { subject: s, framing: "" };
+}
 
 /** 功能注释：各类图固有的负面基线（原先写在正向里的「不要文字/水印/UI」挪到这里） */
 const BASE_NEGATIVE_AVATAR = "文字，水印，UI 边框，多余肢体，畸形手指";
-const BASE_NEGATIVE_SCENE = "文字，水印，UI，人物特写";
-const BASE_NEGATIVE_MAP = "文字，水印，UI，人物特写";
+const BASE_NEGATIVE_SCENE = "文字，水印，UI，人物，角色，人物特写，人物肖像，人影，剪影，行人，人群，路人，人体，雕像， mannequin，空 mannequin";
+const BASE_NEGATIVE_MAP = "文字，地名，标签，标注，牌匾文字，横幅文字，汉字，字母，图例，水印，UI，人物特写，平视街景，建筑立面近景，分镜，拼贴，多格，三联画，上下拼接";
 const BASE_NEGATIVE_COVER = "标题文字，任何文字，水印，UI";
 
 function clip(s: unknown, max = 280): string {
@@ -94,11 +127,13 @@ function makeParts(
   settings: WorkImageStyleSettings,
   subject: string,
   baseNegative: string,
+  framing = "",
 ): EditorImagePromptParts {
   return {
     style: resolveArtStyle(settings.workStyle),
     subject,
     negative: mergeNegativePrompt(settings.workNegative, settings.forbidGen, baseNegative),
+    ...(framing ? { framing } : {}),
   };
 }
 
@@ -135,16 +170,18 @@ export function buildNpcAvatarPromptParts(
     age?: number | string;
     /** 人物外观描述（与小传 bio 分开） */
     appearancePrompt?: string;
+    /** 合并后的人物描述；生图外观留空时截取前段作外观 */
+    bio?: string;
     /** 身份 / 职业（如 咖啡店店长）：没写外观时用来推断衣着气质，不写关系剧情 */
     role?: string;
   },
   settings: WorkImageStyleSettings = {},
 ): EditorImagePromptParts {
-  // 没写外观时：性别年龄脚手架 + 身份职业，避免只剩「女，约22岁」导致千人一面
+  // 没写外观时：人物描述前段 → 性别年龄脚手架 + 身份职业
   const role = clip(n.role, 30);
-  const look = clip(n.appearancePrompt, 320) || joinParts([scaffoldNpcAppearance(n), role ? `身份：${role}，衣着气质贴合身份` : ""], "；");
-  const subject = look ? `${look}。${FRAMING_AVATAR}` : "";
-  return makeParts(settings, subject, BASE_NEGATIVE_AVATAR);
+  const look = clip(n.appearancePrompt, 320) || clip(n.bio, 180) || joinParts([scaffoldNpcAppearance(n), role ? `身份：${role}，衣着气质贴合身份` : ""], "；");
+  const subject = look ? look.replace(/[。.\s]+$/g, "") : "";
+  return makeParts(settings, subject, BASE_NEGATIVE_AVATAR, subject ? FRAMING_AVATAR : "");
 }
 
 /**
@@ -177,15 +214,15 @@ export function buildLocationScenePromptParts(
 ): EditorImagePromptParts {
   const name = clip(r.name, 60);
   const space = sanitizeSceneSpace(name, r.scenePrompt ?? "");
-  // 功能注释：无画面描述时不塞叙事句，改用一句空间脚手架；有描述则「地点名 + 画面」
+  // 功能注释：无画面描述时不塞叙事句，改用一句空间脚手架；有描述则「地点名 + 画面」；构图收尾句进 framing，不进可编辑主体
   const body = space
     ? joinParts([name ? `地点「${name}」` : "", space])
     : (name ? `地点「${name}」的场景空间，布局、光线与陈设` : "");
-  const subject = body ? joinParts([body.replace(/[。.\s]+$/g, ""), FRAMING_SCENE], "。") : "";
-  return makeParts(settings, subject, BASE_NEGATIVE_SCENE);
+  const subject = body ? body.replace(/[。.\s]+$/g, "") : "";
+  return makeParts(settings, subject, BASE_NEGATIVE_SCENE, subject ? FRAMING_SCENE : "");
 }
 
-/** 功能注释：大地图三层——区域名 + 地点列表 + 竖向区域图；地点空时写「按设定补分区」 */
+/** 功能注释：大地图三层——区域名 + 地点列表 + 一张俯瞰图；地点空时写「按设定补分区」 */
 export function buildWorldMapPromptParts(
   m: { name?: string; places?: string[]; desc?: string },
   settings: WorkImageStyleSettings = {},
@@ -195,34 +232,54 @@ export function buildWorldMapPromptParts(
   const places = (m.places ?? []).map((p) => clip(p, 20)).filter(Boolean).slice(0, 12);
   const desc = clip(m.desc, 160);
   const body = joinParts([
-    name ? `区域「${name}」` : "区域图",
-    places.length ? `包含地点：${places.join("、")}` : "按设定补分区",
+    name ? `俯瞰区域「${name}」` : "俯瞰区域图",
+    places.length ? `同一张俯视图里分布这些地点的小建筑/地标（只画景物，不写地名，不要每个地点单独画成一幅）：${places.join("、")}` : "按设定在同一张俯视图里补分区",
     desc,
   ]);
-  const subject = `${body}。${FRAMING_MAP}`;
-  return makeParts(settings, subject, BASE_NEGATIVE_MAP);
+  const subject = body.replace(/[。.\s]+$/g, "");
+  return makeParts(settings, subject, BASE_NEGATIVE_MAP, subject ? FRAMING_MAP : "");
 }
 
 /**
  * 功能注释：作品封面三层——
- * 主体 = 作品氛围（简介摘要）+ 主角外观；画面里不出现作品名（标题文字放负面词）。
+ * 主体由作品氛围和主角外观组成，作品名单独预填在可编辑的图片文字字段。
  */
 export function buildWorkCoverPromptParts(
   w: {
-    /** 仅用于判断是否有内容；不写进画面 */
     title?: string;
-    summary?: string;
+    visualDirection?: string;
     /** 主角外观（性别 / 年龄感 / 发型 / 衣着等），可空 */
     protagonistAppearance?: string;
   },
   settings: WorkImageStyleSettings = {},
 ): EditorImagePromptParts {
-  const vibe = clip(w.summary, 280);
+  const vibe = clip(w.visualDirection, 280);
   const hero = clip(w.protagonistAppearance, 200);
-  // 功能注释：有氛围但没填主角外观时，留一个「主角外观：」空槽给创作者补；不补则组装时自动剔除
-  const body = joinParts([vibe ? `氛围：${vibe}` : "", hero ? `主角外观：${hero}` : vibe ? "主角外观：" : ""]);
-  const subject = body ? `${body}。${FRAMING_COVER}` : "";
-  return makeParts(settings, subject, BASE_NEGATIVE_COVER);
+  const subject = joinParts([vibe ? `氛围：${vibe}` : "", hero ? `主角外观：${hero}` : ""]).replace(/[。.\s]+$/g, "");
+  return {
+    ...makeParts(settings, subject, BASE_NEGATIVE_COVER, FRAMING_COVER),
+    allowImageText: true,
+    initialImageText: w.title?.trim(),
+  };
+}
+
+export function applyCoverImageText(
+  prompt: string,
+  negative: string,
+  imageText: string,
+  framing: string,
+): { prompt: string; negative: string } {
+  const text = imageText.trim();
+  if (!text) return { prompt, negative };
+
+  const textBans = /^(?:(?:不要|禁止|无)\s*)?(?:文字|任何文字|标题文字|文字标题|中文文字|英文文字|汉字|字母|字幕|标题|text|any text|words|letters|typography|title text|captions|subtitles)$|^no (?:text|words|letters|typography|captions|subtitles)$/i;
+  return {
+    prompt: joinParts([
+      prompt || framing,
+      `封面必须逐字呈现以下文字，保留原有字形与标点：${JSON.stringify(text)}。文字清晰可读，排版贴合画面，只显示指定文字，参考图里其他文字不保留`,
+    ], "。"),
+    negative: mergeNegativePrompt(negative).split("，").filter((term) => !textBans.test(term)).join("，"),
+  };
 }
 
 /** 功能注释：去掉脚手架里创作者没填的「标签：」空段，避免把「发型发色：」原样发给模型 */
@@ -234,11 +291,17 @@ export function stripEmptyLabels(text: string): string {
     .trim();
 }
 
-/** 功能注释：正向提示词 = 画风 + 主体（负面词单独走 negative，不并进来）；主体为空返回空串 */
-export function composePositivePrompt(parts: Pick<EditorImagePromptParts, "style" | "subject">): string {
-  const subject = stripEmptyLabels(parts.subject);
+/** 功能注释：正向提示词 = 画风 + 主体 + framing（静默）；负面词单独走 negative，不并进来；主体为空返回空串 */
+export function composePositivePrompt(
+  parts: Pick<EditorImagePromptParts, "style" | "subject" | "framing">,
+): string {
+  const split = splitFramingFromSubject(parts.subject);
+  const subject = stripEmptyLabels(split.subject);
   if (!subject) return "";
-  return joinParts([parts.style, subject], "。");
+  const framing = String(parts.framing || split.framing || "").trim();
+  const body = joinParts([subject, framing], "。");
+  if (!body) return "";
+  return joinParts([parts.style, body], "。");
 }
 
 /** 功能注释：网关只认一条 prompt 时，把负面词以明确标注的段落并在末尾（不混进正向描述）；负面词为空不追加 */

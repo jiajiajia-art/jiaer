@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import activityBannerApi from '../api/banner/activityBannerApi';
 import type { ActivityBannerItem } from '../api/banner/activityBanner.type';
 import { useExternalLinkCopyModal } from '../hooks/useExternalLinkCopyModal';
-import { getImageUrl } from '../utils/constants';
+import { getImageUrl, toHomeBannerDisplayUrl } from '../utils/constants';
 import { openConfiguredLink } from '../utils/promotionNavigation';
 import styles from './ActivityBannerCarousel.module.css';
 
@@ -14,7 +14,9 @@ const SWIPE_THRESHOLD = 42;
 const SWIPE_CLICK_SUPPRESS_MS = 350;
 
 const buildImageUrl = (item: ActivityBannerItem, retryCount: number): string => {
-    const baseUrl = getImageUrl(item.imageUrl);
+    // 功能注释：活动轮播同样优先 display-cover / uploads webp，避免大 PNG 拖慢首页
+    const normalized = toHomeBannerDisplayUrl(item.imageUrl) || item.imageUrl;
+    const baseUrl = getImageUrl(normalized);
     if (!baseUrl || retryCount === 0) return baseUrl;
     const separator = baseUrl.includes('?') ? '&' : '?';
     return `${baseUrl}${separator}activityBannerReload=${retryCount}`;

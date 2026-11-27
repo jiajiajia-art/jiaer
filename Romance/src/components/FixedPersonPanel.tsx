@@ -274,7 +274,7 @@ function Editor({ npc, onSave }: { npc: Npc; onSave: (p: NpcPersona) => void }) 
             placeholder={voiceOf(npc.id) ? `当前：${voiceOf(npc.id)}` : ttsAvailable() ? "留空用线路默认音色" : "未登录平台，将使用浏览器朗读"}
             className={`${field} flex-1 px-3 py-2`} />
           <button type="button" disabled={!ttsAvailable() || tts === "busy"}
-            onClick={async () => { setTts("busy"); try { const u = await synthSpeech(loadConfig(), `我是${npc.name}。`, draft.gender || (game ? personGender(game, npc.id) : undefined), draft.ttsVoice?.trim() || voiceOf(npc.id)); await new Audio(u).play(); setTts(""); } catch (e) { setTts(e instanceof Error ? e.message : "试听失败"); } }}
+            onClick={async () => { setTts("busy"); try { const u = await synthSpeech(loadConfig(), `我是${npc.name}。`, draft.gender || (game ? personGender(game, npc.id) : undefined), draft.ttsVoice?.trim() || voiceOf(npc.id), { preview: true, feature: "editor:tts-preview" }); await new Audio(u).play(); setTts(""); } catch (e) { setTts(e instanceof Error ? e.message : "试听失败"); } }}
             className="shrink-0 rounded-full border border-jade px-3 py-1.5 text-[12px] font-bold text-jade transition hover:bg-jade/10 disabled:opacity-40">{tts === "busy" ? "合成中…" : "试听"}</button>
         </div>
         {tts && tts !== "busy" && <p className="mt-1 text-[11px] text-danger">{tts}</p>}
@@ -282,7 +282,7 @@ function Editor({ npc, onSave }: { npc: Npc; onSave: (p: NpcPersona) => void }) 
 
       <section>
         <p className={label}>
-          TA 的时间线 <span className="text-[11px] font-normal text-ink-soft">过去的经历与未来的安排，随游戏日期推进</span>
+          TA 的时间线 <span className="text-[11px] font-normal text-ink-soft">过往经历</span>
           {!draft.timeline && timelineOf(npc).length > 0 && <span className="ml-auto text-[11px] font-normal text-ink-soft">当前沿用模组预设</span>}
         </p>
         <TimelineEditor value={draft.timeline ?? timelineOf(npc)} today={dayDateLabel(game?.sim?.day ?? 0)} onChange={(timeline) => setDraft({ ...draft, timeline: timeline ?? [] })} />
@@ -304,13 +304,62 @@ function Editor({ npc, onSave }: { npc: Npc; onSave: (p: NpcPersona) => void }) 
   );
 }
 
+type EditPane = "profile" | "persona" | "memory" | "relations";
+
+/** 功能注释：单人编辑页（资料 / 人设 / 记忆 / 关系网）——人物档案与「人物」总表共用 */
+export function NpcEditSheet({ pid, initialPane = "profile" }: { pid: string; initialPane?: EditPane }) {
+  const { game, commitGame } = useGame();
+  const [pane, setPane] = useState<EditPane>(initialPane);
+  const gRef = useRef(game);
+  gRef.current = game;
+  if (!game) return null;
+  const cur = game.npcs.find((n) => n.id === pid);
+  if (!cur) {
+    return <p className="px-1 py-6 text-center text-[13px] text-ink-soft">花名册里还没有这位，先结识后再改资料。</p>;
+  }
+  const save = (id: string, p: NpcPersona) => {
+    const g = gRef.current!;
+    commitGame({ ...g, npcs: g.npcs.map((n) => (n.id === id ? { ...n, persona: Object.keys(p).length ? p : undefined } : n)) });
+  };
+  const saveBase = (id: string, b: Base) => {
+    const g = gRef.current!;
+    const old = g.npcs.find((n) => n.id === id);
+    if (!old) return;
+    const next = applyBase(old, b);
+    const sim = (next.home ?? "") !== (old.home ?? "") && g.sim ? seatAtHome(g.sim, id, next.home) : g.sim;
+    commitGame({ ...g, npcs: g.npcs.map((n) => (n.id === id ? next : n)), sim });
+  };
+  const memN = (() => { const kb = kbOf(game, cur.id); return kb.playerMemory.length + kb.selfMemory.length + (kb.heard?.length ?? 0); })();
+  const relN = (() => { const r = relationsOf(game, cur.id); return REL_FIELDS.reduce((s, f) => s + r[f].length, 0); })();
+
+  return (
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Avatar src={cur.avatar} name={cur.name} size={40} editable={false} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-bold text-ink">{cur.name}</p>
+          <p className="truncate text-[11.5px] text-ink-soft">{[cur.identity, cur.relation, cur.age].filter(Boolean).join(" · ") || "—"}</p>
+        </div>
+        <div className="flex w-full shrink-0 rounded-full border border-line bg-paper p-0.5 sm:w-auto">
+          {([["profile", "资料"], ["persona", "人设"], ["memory", `记忆 ${memN}`], ["relations", `关系网 ${relN}`]] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setPane(k)} aria-pressed={pane === k} className={`flex-auto whitespace-nowrap rounded-full px-2 py-1 text-[12px] font-semibold transition sm:flex-none sm:px-3 ${pane === k ? "bg-ink text-paper-2" : "text-ink-soft hover:text-ink"}`}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <div className="rounded-2xl border border-line bg-paper-2 p-3 sm:p-4">
+        {pane === "profile" ? <ProfileEditor key={cur.id} npc={cur} onSave={(b) => saveBase(cur.id, b)} /> : pane === "persona" ? <Editor key={cur.id} npc={cur} onSave={(p) => save(cur.id, p)} /> : pane === "memory" ? <NpcMemory key={cur.id} pid={cur.id} /> : <RelationEditor key={cur.id} npc={cur} />}
+      </div>
+    </div>
+  );
+}
+
 export default function FixedPersonPanel() {
   const { game, commitGame } = useGame();
   const npcs = game!.npcs;
   const [sel, setSel] = useState(npcs[0]?.id ?? "");
   const [q, setQ] = useState("");
   const [onlyDone, setOnlyDone] = useState(false);
-  const [pane, setPane] = useState<"profile" | "persona" | "memory" | "relations">("profile");
+  const [pane, setPane] = useState<EditPane>("profile");
   const [adding, setAdding] = useState(false);
   const gRef = useRef(game);
   gRef.current = game;

@@ -44,7 +44,7 @@ test('applyCommsBrandText_letter按长词优先替换_modern原样', async () =>
 
 test('worldTheme_读清单题材字段_链上后者覆盖_世界名兜底只在无显式题材时用', async () => {
   const { readWorldThemeHint, resolveWorldCommsBrand } = await load('lib/worldTheme.ts');
-  assert.deepEqual(readWorldThemeHint(null), { themeTagId: null, themeLabel: '', themeCode: '', commsSkin: '' });
+  assert.deepEqual(readWorldThemeHint(null), { themeTagIds: [], themeTagId: null, themeLabel: '', themeCode: '', commsSkin: '' });
   const h = readWorldThemeHint([
     { kind: 'world', themeTagId: 3, themeLabel: '现代都市' },
     { kind: 'addon', themeLabel: ' 古代 ', commsSkin: 'letter' },
@@ -84,11 +84,11 @@ test('WeChatApp_品牌串全部走brand_外壳带data-comms-skin_letter隐藏现
   assert.doesNotMatch(src, /label="绿信安全中心"/);
   assert.doesNotMatch(src, /title="关于绿信"/);
   assert.doesNotMatch(src, /label: "绿信"/);
-  // 书信风：朋友圈改用书信术语（commTerm）、隐藏摇一摇；视频号已整体下线
+  // 书信风：朋友圈改用书信术语；视频号只在现代皮（!letterSkin）渲染
   assert.match(src, /letterSkin = useCommsBrand\(\)\.skin === "letter"/);
   assert.match(src, /!letterSkin && .*label="朋友圈"/s);
   assert.match(src, /letterSkin && \(\s*<div><Item.*?label=\{commTerm\("moments"\)\}/s);
-  assert.doesNotMatch(src, /label="视频号"/);
+  assert.match(src, /!letterSkin && \(\s*<div>\s*<Item[\s\S]*?label="视频号"/);
   assert.match(src, /!letterSkin && \(\s*<div>\s*<Item.*?label="摇一摇"/s);
 });
 
@@ -97,7 +97,9 @@ test('index_css_letter皮肤_纸笺背景_不改modern', () => {
   assert.match(css, /\[data-comms-skin="letter"\]/);
   assert.match(css, /\[data-wx-chat-bg="default"\]/);
   // 所有传讯规则都必须挂在 letter 选择器下，避免污染 modern
-  const block = css.slice(css.indexOf('P4.1 传讯'));
+  const blockStart = css.indexOf('P4.1 传讯');
+  const blockEnd = css.indexOf('/* ═══ 通讯 App 古风皮肤', blockStart);
+  const block = blockEnd > blockStart ? css.slice(blockStart, blockEnd) : css.slice(blockStart);
   for (const line of block.split('\n').filter((l) => /\{\s*$|^\[/.test(l) && l.includes('[data-'))) {
     assert.match(line, /data-comms-skin="letter"/);
   }
@@ -107,8 +109,9 @@ test('index_css_letter皮肤_纸笺背景_不改modern', () => {
 
 test('useCommsBrand_读世界合并链', () => {
   const src = read('components/phone/commsBrand.ts');
-  // 功能注释：品牌与 commTerm / 古风样式共用 worldPhoneCommSkinSet 一个开关，避免标题与正文用语不一致
-  assert.match(src, /resolveCommsBrand\(\{ override: worldPhoneCommSkinSet\(\) \? "letter" : "modern" \}\)/);
+  // 未显式选皮肤时强制 modern；选了则链上 letter 用链，否则 override letter
+  assert.match(src, /if \(!worldPhoneCommSkinSet\(\)\) return resolveCommsBrand\(\{ override: "modern" \}\)/);
+  assert.match(src, /return fromChain\.skin === "letter" \? fromChain : resolveCommsBrand\(\{ override: "letter" \}\)/);
 });
 
 test('chat_绿信语音视频红包转账串走brand_不写死', () => {

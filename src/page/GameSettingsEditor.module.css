@@ -135,17 +135,48 @@
     margin: 0;
 }
 
+/* 功能注释：顶栏 CTA 与 CustomIF 一致——文案前导 icon + 胶囊主次层级 */
+.btnLabel {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.btnIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 1em;
+    height: 1em;
+    font-size: 1.05em;
+    line-height: 1;
+}
+
+.btnIcon svg {
+    width: 1em;
+    height: 1em;
+}
+
 .primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border-radius: 999px;
     border: none;
-    padding: 12px 28px;
+    padding: 11px 22px;
+    min-height: 42px;
     font-weight: 600;
     font-size: 0.9rem;
+    letter-spacing: 0.01em;
     cursor: pointer;
     transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    color: var(--color-text);
+    color: var(--color-on-primary);
     background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-    box-shadow: 0 4px 20px color-mix(in srgb, var(--color-primary) 35%, transparent);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--color-primary) 32%, transparent);
     position: relative;
     overflow: hidden;
 }
@@ -172,6 +203,11 @@
     transform: translateY(0);
 }
 
+.primary:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 70%, transparent);
+    outline-offset: 2px;
+}
+
 .primary:disabled {
     cursor: not-allowed;
     opacity: 0.6;
@@ -180,11 +216,16 @@
 }
 
 .ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border-radius: 999px;
     border: 1.5px solid color-mix(in srgb, var(--color-text) 16%, transparent);
-    padding: 11px 22px;
+    padding: 10px 18px;
+    min-height: 42px;
     font-weight: 600;
     font-size: 0.9rem;
+    letter-spacing: 0.01em;
     cursor: pointer;
     transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     color: var(--editor-text);
@@ -194,8 +235,13 @@
 
 .ghost:hover {
     border-color: var(--primary);
-    color: var(--color-on-primary);
-    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+    color: var(--primary);
+    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+.ghost:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+    outline-offset: 2px;
 }
 
 .ghost:disabled {

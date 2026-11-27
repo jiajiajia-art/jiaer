@@ -4,7 +4,7 @@ import { canRomance, type NPC } from "../game/logic";
 import { MOVIE_TITLES, companyMeta, type FamilyRef } from "../worlds/star2005/content";
 import { useState } from "react";
 import { Avatar, Chip, Modal } from "./ui";
-import { IconCoffee, IconPhone } from "../lib/icons";
+import { IconPhone } from "../lib/icons";
 import { relOf } from "../game/relations";
 import { romanticCapOf } from "../worlds/star2005/content";
 import { StatBars, WorksChips, ProfileBasics, ProfileRelations, ProfileGroup, ProfileHero, RelTag, ResumeTimeline, StatEditor, ProfileMemory, relationRefsOf } from "./personFields";
@@ -56,7 +56,7 @@ export function CompanyModal({ companyId, roster, onOpenStar, onClose }: { compa
 
 /* 艺人资料卡：公司、代表作、履历、情感关系、八维——全为确定性数据，不调用 AI */
 export function StarModal({ star, onOpenStar, onClose }: { star: NPC; onOpenStar: (id: string) => void; onClose: () => void }) {
-  const { game, setRelValue, simContact, phoneExchange, busy } = useGame();
+  const { game, setRelValue, phoneExchange } = useGame();
   const [exchange, setExchange] = useState<null | "ok" | "no">(null);
   const co = companyMeta(star.companyId);
   const roster = game?.sim.npcs ?? [];
@@ -121,26 +121,24 @@ export function StarModal({ star, onOpenStar, onClose }: { star: NPC; onOpenStar
       {uniqWorks.length > 0 && <ProfileGroup title="代表作"><div className="py-2"><WorksChips works={uniqWorks} /></div></ProfileGroup>}
       <ProfileGroup title="个人能力"><div className="py-2"><StatBars stats={star.stats} /></div></ProfileGroup>
 
-      <ProfileGroup title="关系经营"><div className="grid grid-cols-2 gap-2 py-2.5">
-        <button onClick={() => simContact(star.id, star.name)} disabled={busy} className={`${tile} bg-gradient-to-br from-coral/15 to-coral/5 hover:from-coral/25 disabled:cursor-wait disabled:opacity-50`}>
-          <IconCoffee size={16} />
-          <span className="text-[13px] font-bold text-coral">{busy ? "生成中…" : "私下联系"}</span>
-          <span className="text-[11px] text-ink-soft">回暖心情</span>
-        </button>
-        {hasContact ? (
-          <div className={`${tile} bg-jade/10`}>
-            <IconPhone size={16} />
-            <span className="text-[13px] font-bold text-jade">已有联系方式</span>
-            <span className="text-[11px] text-ink-soft">去手机里找 TA</span>
-          </div>
-        ) : (
-          <button onClick={() => setExchange(phoneExchange(star.id) ? "ok" : "no")} className={`${tile} bg-gradient-to-br from-jade/15 to-jade/5 hover:from-jade/25`}>
-            <IconPhone size={16} />
-            <span className="text-[13px] font-bold text-jade">交换联系方式</span>
-            <span className="text-[11px] text-ink-soft">{exchange === "no" ? "TA 婉拒了，改天再试" : "微信 / 电话"}</span>
-          </button>
-        )}
-      </div></ProfileGroup>
+      <ProfileGroup title="关系经营">
+        <p className="pb-1 text-[11px] leading-snug text-ink-soft">好感靠当面交谈与手机消息慢慢养；这里只交换联系方式。</p>
+        <div className="grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-2">
+          {hasContact ? (
+            <div className={`${tile} bg-jade/10`}>
+              <IconPhone size={16} />
+              <span className="text-[13px] font-bold text-jade">已有联系方式</span>
+              <span className="text-[11px] text-ink-soft">去手机里找 TA</span>
+            </div>
+          ) : (
+            <button onClick={() => setExchange(phoneExchange(star.id) ? "ok" : "no")} className={`${tile} bg-gradient-to-br from-jade/15 to-jade/5 hover:from-jade/25`}>
+              <IconPhone size={16} />
+              <span className="text-[13px] font-bold text-jade">交换联系方式</span>
+              <span className="text-[11px] text-ink-soft">{exchange === "no" ? "TA 婉拒了，改天再试" : "微信 / 电话"}</span>
+            </button>
+          )}
+        </div>
+      </ProfileGroup>
       <ProfileGroup title="履历"><ResumeTimeline items={resume.map((e) => ({ year: e.year, title: e.text }))} /></ProfileGroup>
     </Modal>
   );

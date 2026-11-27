@@ -4,7 +4,8 @@
  *   1. 存档 relNet：玩家在「人物 · 关系网」里设定的，或剧情新人物登场时 AI 按 id 明确交代的；
  *   2. 内容池档案里写明了对方 id 的 family / ex（玩家接管该人物之前作为默认值）；
  *   3. 系统锁定关系：主角与双亲、出生的孩子、配偶 / 恋人；孩子的另一位亲人；圈内艺人生态里的现任 / 前任。
- * 绝不按姓氏、称谓、年龄差或常识推导；只写了名字、找不到这个人的引用一律不算（父母显示「未知」）。 */
+ * 绝不按姓氏、年龄差或常识推导；只写了名字、找不到这个人的引用一律不算（父母显示「未知」）。
+ * 唯一例外：身份原文里紧挨着花名册全名写了「之妻 / 之夫」等配偶称谓时，补进现任伴侣，避免档案自相矛盾。 */
 import type { GameState, RelEdge, RelKind, RelNet } from "../lib/types";
 import type { FamilyRef } from "../worlds/star2005/content";
 import { LIVE_PEOPLE, worldPersonById } from "../mods/registry";
@@ -116,6 +117,26 @@ export function lockedRefs(g: G, pid: string): [RelField, RelRef][] {
   return out;
 }
 
+/* 身份原文点名的配偶：只认「花名册全名 + 之妻/之夫/的妻子/的丈夫」，不从「夫人」「相公」这类空称谓猜人 */
+const SPOUSE_TAILS = ["的妻子", "的丈夫", "的夫人", "的相公", "的娘子", "的老婆", "的老公", "之妻", "之夫"] as const;
+function spouseNamedInIdentity(g: G, pid: string): RelRef | undefined {
+  const text = (g.npcs.find((n) => n.id === pid)?.identity ?? "").trim();
+  if (!text) return undefined;
+  const cands: { id: string; name: string }[] = [];
+  for (const n of g.npcs) {
+    if (n.id === pid) continue;
+    const names = [n.name, ...(n.aliases ?? [])].map((x) => x?.trim()).filter((x): x is string => !!x && x.length >= 2);
+    for (const name of names) cands.push({ id: n.id, name });
+  }
+  const playerName = g.player?.name?.trim();
+  if (playerName && playerName.length >= 2) cands.push({ id: PLAYER_REF, name: playerName });
+  cands.sort((a, b) => b.name.length - a.name.length);
+  for (const c of cands) {
+    if (SPOUSE_TAILS.some((tail) => text.includes(c.name + tail))) return { id: c.id, name: c.name };
+  }
+  return undefined;
+}
+
 /* 某人的全部关系（人脉详情 / 场景人物资料 / 艺人资料共用）：系统锁定关系在前，同一人只出现一次 */
 export function relationsOf(g: G | null | undefined, pid: string): RelSummary {
   const out: RelSummary = { 现任: [], 前任: [], 父母: [], 子女: [], 其他: [], noParents: false };
@@ -137,6 +158,11 @@ export function relationsOf(g: G | null | undefined, pid: string): RelSummary {
       if (e.b === pid) add("父母", { id: other, name, note: withKin(kinOfParent(personGender(g, other)), note) });
       else add("子女", { id: other, name, note: withKin(kinOfChild(personGender(g, other)), note) });
     } else add(e.kind === "partner" ? "现任" : e.kind === "ex" ? "前任" : "其他", { id: other, name, note });
+  }
+  // 功能注释：关系网没写配偶，但身份写明「萧景瑜之妻」这类全名称谓时，现任伴侣跟身份对齐
+  if (!out.现任.length) {
+    const named = spouseNamedInIdentity(g, pid);
+    if (named) add("现任", named);
   }
   out.noParents = !out.父母.length && !!g.relNet?.noParents?.includes(pid);
   return out;

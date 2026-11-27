@@ -20,7 +20,7 @@ import { StatusMark } from "../lib/icons";
 /* ═══ 可排入日程的活动：分类定义与编辑器共用 game/scheduleCats ═══ */
 type PlanCat = ScheduleCatId;
 const catCfg = () => resolveScheduleCats(getWorldSlot("schedule")?.cats, (k) => T(k));
-const weekendCat = (w: WeekendAct): PlanCat => w.cat ?? (w.id === "recuperate" ? "rest" : "social");
+const weekendCat = (w: WeekendAct): PlanCat => w.cat && catCfg().meta[w.cat] ? w.cat : (w.id === "recuperate" ? "rest" : "social");
 
 /* 排入槽位的一件事：解码 schedule 字符串为可展示信息（名称/分类/开销/压力）。 */
 type ActInfo = { id: string; name: string; cat: PlanCat; note: string; fee: number; stress: number; dot: string };
@@ -28,7 +28,7 @@ type ActInfo = { id: string; name: string; cat: PlanCat; note: string; fee: numb
 function describeAct(s: GameState, id: string | null): ActInfo | null {
   if (!id) return null;
   const meta = catCfg().meta;
-  const dot = (c: PlanCat) => meta[c].dot;
+  const dot = (c: PlanCat) => meta[c]?.dot ?? meta.social.dot;
   if (id === "rest") {
     const rs = restStressValue();
     return { id, name: "休息", cat: "rest", note: rs == null ? "放空一段时间（本作品未设置减压效果）" : "缓解压力、调整状态", fee: 0, stress: rs == null ? 0 : -rs, dot: dot("rest") };
@@ -137,8 +137,12 @@ export default function ScheduleBoard({ open, onClose }: { open: boolean; onClos
   return (
     <Modal title={`本周日程 · 第 ${s.week} 周`} onClose={() => { onClose(); setPickSeg(null); }}>
       <div className="mb-2 flex justify-end gap-2 text-[11.5px]">
-        <button onClick={() => fillWeek("rest")} className="text-ink-soft transition hover:text-jade">余下休息</button>
-        <span className="text-line">·</span>
+        {restStressValue() != null && (
+          <>
+            <button onClick={() => fillWeek("rest")} className="text-ink-soft transition hover:text-jade">余下休息</button>
+            <span className="text-line">·</span>
+          </>
+        )}
         <button onClick={() => fillWeek(null)} className="text-ink-soft transition hover:text-danger">清空</button>
       </div>
 
@@ -299,8 +303,8 @@ export default function ScheduleBoard({ open, onClose }: { open: boolean; onClos
               );
             }
 
-            // 休息 / 外出社交：从固定活动集取
-            const ids = [...(c === "rest" ? ["rest"] : []), ...WEEKEND_ACTS.filter((w) => weekendCat(w) === c).map((w) => w.id)];
+            // 功能注释：内置「休息」只在本作品写了减压（娱乐圈有默认值）时出现，避免每份作品日程里都有一条没有效果的休息。
+            const ids = [...(c === "rest" && restStressValue() != null ? ["rest"] : []), ...WEEKEND_ACTS.filter((w) => weekendCat(w) === c).map((w) => w.id)];
             const group = ids.map((id) => describeAct(s, id)).filter((x): x is ActInfo => !!x);
             if (!group.length) return null;
             return (
@@ -413,9 +417,12 @@ export default function ScheduleBoard({ open, onClose }: { open: boolean; onClos
               )}
             </div>
             <p className="mt-2 text-[10.5px] leading-relaxed text-ink-soft">今天是{weekdayName(s.day)}。逐日结算日程，期间每周照常周结算，遇到结局会停下。</p>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-ink-soft">每项日程按当天结算。课程看能力与等级门槛，打工看解锁条件，收费项目会扣款，压力和收益会在推进时落地。已过去的日期不能改排。</p>
           </div>
         );
       })()}
     </Modal>
   );
 }
+
+

@@ -1,4 +1,5 @@
 import type { Mod, ModContent } from "../mods/types.ts";
+import { sanitizeCreationBuiltin } from "../game/creationSystemFields.ts";
 import { asNonEmptyTrimmed, asTrimmedString } from "./asTrimmedString.ts";
 import { normalizeRuleBranches } from "./gameRuleShape.ts";
 import { normalizeStartMetList } from "./normalizeStartMet.ts";
@@ -9,7 +10,7 @@ const STRING_FIELD_KEYS = new Set([
   "id", "name", "label", "title", "desc", "bio", "role", "gender", "relation",
   "content", "brief", "detail", "src", "prompt", "memory", "event", "note",
   "subject", "body", "text", "hint", "icon", "version", "author", "description",
-  "startDate", "startRoom", "weather", "platformAutoplay", "phoneHomeWallpaper", "phoneCommSkin",
+  "startDate", "datePrefix", "startRoom", "weather", "platformAutoplay", "phoneHomeWallpaper", "phoneCommSkin",
   "pickTitle", "currency", "freeLabel", "perksLabel", "unlockHint", "group",
   "replyPrompt", "badge", "city", "placeholder", "tag", "blurb", "about",
   "genre", "type", "avatarVariant", "avatar", "summary", "html", "page", "image", "video",
@@ -38,14 +39,14 @@ const ARRAY_FIELD_KEYS = new Set([
   "worldBook", "income", "gameRules", "storylines", "sidelines", "lookRules", "playModInstalls",
   "worldRules", "navTabs", "phoneAppsCfg", "bgm", "audio", "audioRefs", "platformAudioRefs", "musicOrder", "cgs",
   "factions", "locations", "styles", "identities", "backgrounds", "directions",
-  "zodiacs", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "trainings", "sideJobs", "bills", "customAttrs",
+  "zodiacs", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "trainings", "sideJobs", "customAttrs",
   "paths", "fields", "choices", "keywords", "tags", "paragraphs", "nodes",
   "modes", "apps", "acts", "shop", "works", "roam", "options", "conds", "effects",
   "members", "chars", "regions", "lore", "choose", "fixed",
   // 功能注释：门槛 requires 常被 AI 写成单对象；不洗则 evalRequires for-of → is not iterable
   "requires", "requirements",
   // 功能注释：分档 / 公共随机池名常被 AI 写成对象；必须进清洗，否则 [...tiers] / new Set(publicRandom) 炸 is not iterable
-  "tiers", "publicRandom", "looksTiers", "fameTiers",
+  "tiers", "publicRandom", "stylePacks", "looksTiers", "fameTiers",
   // 功能注释：开局势力 / 手机扩展 / 依赖常被 AI 写成对象；必须进清洗，否则预览建角 flatMap/展开仍炸
   "startFactions", "phoneAppsExtra", "dependencies",
 ]);
@@ -112,12 +113,28 @@ function coerceStringList(raw: unknown): string[] | undefined {
 }
 
 /**
+ * 功能注释：地点表是 id→房间对象；旧清洗把 id「shop/items/…」误当成数组字段名，收成 [{…}]。
+ * 已脏稿：若整房是「单元素对象数组」，拆回对象，避免 validateMod 报 desc 缺失。
+ */
+export function unwrapRoomRow(raw: unknown): Record<string, unknown> | null {
+  if (Array.isArray(raw)) {
+    const first = raw.find((row) => row && typeof row === "object" && !Array.isArray(row));
+    if (first && typeof first === "object" && !Array.isArray(first)) {
+      return { ...(first as Record<string, unknown>) };
+    }
+    return null;
+  }
+  if (raw && typeof raw === "object") return { ...(raw as Record<string, unknown>) };
+  return null;
+}
+
+/**
  * 功能注释：递归把 content 树里该是字符串的字段收干净。
  * 仅洗字段名命中 / labels·terms 类映射 / 字符串数组；不改 number/boolean 玩法值。
  */
 function deepCoerceContent(value: unknown, keyHint = ""): unknown {
   if (Array.isArray(value)) {
-    if (["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom"].includes(keyHint)) {
+    if (["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom", "stylePacks"].includes(keyHint)) {
       return coerceStringList(value) ?? [];
     }
     return value.map((row) => deepCoerceContent(row));
@@ -127,6 +144,18 @@ function deepCoerceContent(value: unknown, keyHint = ""): unknown {
   const src = value as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(src)) {
+    if (keyHint === "gradeDim" && k === "src") {
+      if (v && typeof v === "object" && !Array.isArray(v)) out[k] = deepCoerceContent(v);
+      continue;
+    }
+    if (k === "bills") {
+      if (Array.isArray(v)) {
+        out[k] = { weekly: v.map((row) => deepCoerceContent(row)) };
+      } else if (v && typeof v === "object") {
+        out[k] = deepCoerceContent(v);
+      }
+      continue;
+    }
     if (k === "startMet") {
       const met = normalizeStartMetList(v);
       if (met) out[k] = met;
@@ -134,6 +163,22 @@ function deepCoerceContent(value: unknown, keyHint = ""): unknown {
     }
     if (k === "timeline") {
       out[k] = coerceTimeline(v).map((row, i) => normalizeTimelineRow(row, i));
+      continue;
+    }
+    // 功能注释：rooms 的 key 是地点 id（常有 shop/items/paths），绝不能走 ARRAY_FIELD_KEYS
+    if (k === "rooms") {
+      if (!v || typeof v !== "object" || Array.isArray(v)) {
+        out[k] = {};
+        continue;
+      }
+      const roomsOut: Record<string, unknown> = {};
+      for (const [rid, room] of Object.entries(v as Record<string, unknown>)) {
+        const row = unwrapRoomRow(room);
+        if (!row) continue;
+        // 功能注释：房间内部仍可洗 items 等真数组字段；不再把 rid 当 keyHint
+        roomsOut[rid] = deepCoerceContent(row);
+      }
+      out[k] = roomsOut;
       continue;
     }
     if (k === "gameRules") {
@@ -178,10 +223,10 @@ function deepCoerceContent(value: unknown, keyHint = ""): unknown {
     }
     if (ARRAY_FIELD_KEYS.has(k)) {
       const arr = coerceArray(v);
-      const stringLists = new Set(["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom", "audioRefs", "platformAudioRefs", "musicOrder", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "phoneAppsExtra", "dependencies"]);
+      const stringLists = new Set(["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom", "stylePacks", "audioRefs", "platformAudioRefs", "musicOrder", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "phoneAppsExtra", "dependencies"]);
       out[k] = stringLists.has(k)
         ? (coerceStringList(arr) ?? [])
-        : arr.map((row) => deepCoerceContent(row));
+        : arr.map((row) => deepCoerceContent(row, k === "gradeDims" ? "gradeDim" : ""));
       continue;
     }
     if (k === "terms" || k === "labels" || k === "familyVoices") {
@@ -203,6 +248,12 @@ function deepCoerceContent(value: unknown, keyHint = ""): unknown {
       const s = asNonEmptyTrimmed(v);
       if (s) out[k] = s;
       else if (typeof v === "string") out[k] = v;
+      continue;
+    }
+    // 功能注释：creation.builtin.name/gender 是 {value,locked,options} 配置对象；
+    // 不能按 STRING_FIELD_KEYS 的 name/gender 收成纯字符串，否则开局自设读不到预设
+    if (keyHint === "builtin" && v && typeof v === "object" && !Array.isArray(v)) {
+      out[k] = deepCoerceContent(v, "builtinField");
       continue;
     }
     if (STRING_FIELD_KEYS.has(k) || /Label$/i.test(k) || /Hint$/i.test(k) || /Title$/i.test(k)) {
@@ -266,6 +317,54 @@ function healNpcFactionRefs(content: ModContent, fixes: string[]): void {
 }
 
 /**
+ * 功能注释：AI 常把 exits 写成「目标房间 id → 中文说明」或「方向 → 地点名」。
+ * validateMod 要求 value 必须是已有房间 id；加载/保存前就地纠偏。
+ */
+export function healRoomExits(content: ModContent): string[] {
+  const notes: string[] = [];
+  const rooms = content.rooms;
+  if (!rooms || typeof rooms !== "object") return notes;
+  const ids = new Set(Object.keys(rooms));
+  const nameToId = new Map<string, string>();
+  for (const [id, room] of Object.entries(rooms)) {
+    if (!room || typeof room !== "object" || Array.isArray(room)) continue;
+    const name = String((room as { name?: unknown }).name ?? "").trim();
+    if (name && !nameToId.has(name)) nameToId.set(name, id);
+  }
+  let fixed = 0;
+  let dropped = 0;
+  for (const [rid, room] of Object.entries(rooms)) {
+    if (!room || typeof room !== "object" || Array.isArray(room)) continue;
+    const raw = (room as { exits?: unknown }).exits;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const next: Record<string, string> = {};
+    for (const [dir, toRaw] of Object.entries(raw as Record<string, unknown>)) {
+      const key = String(dir ?? "").trim();
+      const to = typeof toRaw === "string" ? toRaw.trim() : toRaw == null ? "" : String(toRaw).trim();
+      if (!key || !to) continue;
+      let dest = "";
+      if (ids.has(to)) dest = to;
+      else if (ids.has(key)) dest = key;
+      else if (nameToId.has(to)) dest = nameToId.get(to)!;
+      else if (nameToId.has(key)) dest = nameToId.get(key)!;
+      if (!dest || dest === rid) {
+        dropped += 1;
+        continue;
+      }
+      const exitKey = key || dest;
+      if (next[exitKey] !== dest) {
+        if (!ids.has(to) || to !== dest) fixed += 1;
+        next[exitKey] = dest;
+      }
+    }
+    (room as { exits?: Record<string, string> }).exits = next;
+  }
+  if (fixed) notes.push(`已校正 ${fixed} 处地点出口目标`);
+  if (dropped) notes.push(`已清除 ${dropped} 处无效地点出口`);
+  return notes;
+}
+
+/**
  * 功能注释：AI 常写 startRoom / NPC.home 指向不存在的房间 id（如 kid_bedroom）。
  * 就地纠偏到有效地点，返回人类可读修复说明；无 rooms 时清除无效 startRoom。
  * 同时清除失效势力绑定（与地点表无关）。
@@ -306,6 +405,7 @@ export function healModRoomRefs(content: ModContent): string[] {
       }
     }
   }
+  fixes.push(...healRoomExits(content));
   healNpcFactionRefs(content, fixes);
   return fixes;
 }
@@ -328,14 +428,24 @@ export function sanitizeModStrings(mod: Mod): Mod {
 
   if (m.content && typeof m.content === "object") {
     m.content = deepCoerceContent(m.content) as ModContent;
-    // 功能注释：房间 name 空时回落 id；desc 必填，空则按地名补一句
+    // 功能注释：把旧清洗收成纯字符串的 builtin.name/gender 还原成 {value,locked}，开局自设才能读到预设
+    if (m.content.creation && typeof m.content.creation === "object") {
+      const builtin = sanitizeCreationBuiltin(m.content.creation.builtin as Parameters<typeof sanitizeCreationBuiltin>[0]);
+      if (builtin) m.content.creation.builtin = builtin;
+      else delete m.content.creation.builtin;
+    }
+    // 功能注释：房间 name 空时回落 id；desc 必填，空则按地名补一句；数组脏房先拆回对象
     const rooms = m.content.rooms;
     if (rooms && typeof rooms === "object") {
       for (const [id, room] of Object.entries(rooms)) {
-        if (!room || typeof room !== "object") continue;
-        const r = room as { name?: string; desc?: string };
-        if (!r.name) r.name = id;
-        if (typeof r.desc !== "string") r.desc = "";
+        const row = unwrapRoomRow(room);
+        if (!row) {
+          delete rooms[id];
+          continue;
+        }
+        if (!row.name) row.name = id;
+        if (typeof row.desc !== "string") row.desc = "";
+        rooms[id] = row as NonNullable<ModContent["rooms"]>[string];
       }
       ensureRoomSceneDescs(rooms);
     }

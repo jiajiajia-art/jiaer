@@ -259,7 +259,7 @@ test('worldGenGenerate_鉴权失败须立刻停批且不打下一波', async () 
   assert.equal(gen.progressHasAuthFailure(result.progress), true);
 });
 
-test('worldGenGenerate_同类须并成两次串联且进度按细项', async () => {
+test('worldGenGenerate_基础与人物地点串联_按现行细项展示进度', async () => {
   const gen = await import(pathToFileURL(join(romance, 'lib/worldGenGenerate.ts')).href);
   const wiz = await import(pathToFileURL(join(romance, 'lib/worldGenWizard.ts')).href);
 
@@ -288,22 +288,24 @@ test('worldGenGenerate_同类须并成两次串联且进度按细项', async () 
   const { meta: _m, ...seedMod } = seed;
   void _m;
 
-  let calls = 0;
+  const calls = [];
   const result = await gen.runWorldGenModules({
     draft,
     seedMod,
-    moduleIds: ['npcs', 'rooms', 'relations', 'hub:paths'],
+    moduleIds: ['npcs', 'rooms', 'relations', 'hub:paths', 'startResources'],
     completeFn: async (_cfg, messages) => {
-      calls += 1;
       const last = String(messages[messages.length - 1].content);
       if (last.includes('当前大类：「基础设定」')) {
+        calls.push('foundation');
         return JSON.stringify({
           content: {
-            creation: { paths: [{ id: 'p1', name: '旅店继承人' }] },
+            startMoney: 100,
+            moneyLabel: '铜币',
           },
         });
       }
       if (last.includes('当前大类：「人物与地点」')) {
+        calls.push('cast');
         return JSON.stringify({
           content: {
             npcs: fiveNpcs(),
@@ -313,6 +315,7 @@ test('worldGenGenerate_同类须并成两次串联且进度按细项', async () 
         });
       }
       if (last.includes('当前大类：「已添加的玩法」')) {
+        calls.push('playMods');
         return JSON.stringify({ content: { relations: { confessThreshold: 60 } } });
       }
       throw new Error(`意外大类提示: ${last.slice(0, 80)}`);
@@ -320,12 +323,11 @@ test('worldGenGenerate_同类须并成两次串联且进度按细项', async () 
     cfg: { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm' },
   });
 
-  // 功能注释：第1次线路 + 第2次人物地点 + 玩法扩展 = 3 次串联
-  assert.equal(calls, 3, `须为基础设定+人物地点+玩法扩展共 3 次，实际 ${calls}`);
-  assert.equal(result.progress.doneCount, 4, '进度按细项：paths/npcs/relations/rooms');
+  assert.deepEqual(calls, ['foundation', 'cast', 'playMods']);
+  assert.equal(result.progress.doneCount, 4);
   assert.deepEqual(
     result.progress.modules.map((m) => m.id).sort(),
-    ['hub:paths', 'npcs', 'relations', 'rooms'].sort(),
+    ['startResources', 'npcs', 'relations', 'rooms'].sort(),
   );
   assert.equal(result.mod.content.npcs[1].name, '林夏');
   assert.equal(result.mod.content.rooms.room1.name, '雾港旅店');

@@ -174,7 +174,7 @@ export default function AdminLocationLibraryManager() {
         <h2 className={styles.title}>地点库</h2>
         <p className={styles.desc}>
           装「大地图 + 地点树」整包。创作者「从地点库添加」会复制进作品；下架后弹窗不再出现，已加进作品的包不受影响。
-          可按名称、作者库兰号搜索。
+          可按名称、作者编号搜索。
         </p>
       </div>
 
@@ -189,8 +189,8 @@ export default function AdminLocationLibraryManager() {
           <textarea className={styles.textarea} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="说明（创作者选库时可见）" />
         </div>
         <div className={styles.formRow}>
-          <span className={styles.label}>作者库兰号</span>
-          <input className={styles.input} value={form.authorKul} onChange={(e) => setForm((f) => ({ ...f, authorKul: e.target.value }))} placeholder="如：0761481355" />
+          <span className={styles.label}>作者编号</span>
+          <input className={styles.input} value={form.authorKul} onChange={(e) => setForm((f) => ({ ...f, authorKul: e.target.value }))} placeholder="输入作者编号" />
         </div>
         <div className={styles.formRow}>
           <span className={styles.label}>标签</span>
@@ -251,7 +251,7 @@ export default function AdminLocationLibraryManager() {
           style={{ maxWidth: 280 }}
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="搜索名称 / 作者库兰号 / 标签"
+          placeholder="搜索名称 / 作者编号 / 标签"
         />
         <button type="button" className={styles.btn} onClick={() => void load()} disabled={loading}>
           {loading ? '刷新中…' : '刷新'}
@@ -277,7 +277,7 @@ export default function AdminLocationLibraryManager() {
                 <p className={styles.meta}>{item.description || '（无说明）'}</p>
                 <p className={styles.meta}>
                   地点 {Array.isArray(item.treeJson?.rooms) ? item.treeJson.rooms.length : 1} 个
-                  {item.authorKul ? ` · 库兰 ${item.authorKul}` : ''}
+                  {item.authorKul ? ` · 作者编号 ${item.authorKul}` : ''}
                   {item.tags?.length ? ` · ${item.tags.join('、')}` : ''}
                 </p>
                 <div className={styles.actions}>

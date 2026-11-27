@@ -2,6 +2,7 @@
  * 草稿一改就重渲染：属性条与分档、头衔门槛、日程收益、事件链串联、规则开关、结局。
  * 属性名按「底层世界 + 本 Mod」的 customAttrs 解析，引用不存在的属性标红。
  * 「进入试玩」由外层调用作者预览，把草稿叠加到世界上真实开一局。 */
+import { attrUsesRandomStart } from "../lib/attrInit";
 import { useMemo, useState, type ReactNode } from "react";
 import { collectAttrSpecs, type AttrSpec } from "../mods/kkmod/attrs";
 import { IconPlay } from "../lib/icons";
@@ -82,9 +83,9 @@ export default function ModPreviewPanel({ modContent, baseContent, onPlaytest, p
       {onPlaytest && (
         <div className="wg-playtest-card rounded-2xl border border-line px-3 py-2.5">
           <button type="button" onClick={onPlaytest} className="wg-playtest-btn inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-jade px-3 py-2 text-[12.5px] font-bold text-white">
-            <IconPlay size={13} />进入试玩（叠加到世界真实开一局）
+            <IconPlay size={13} />进入试玩
           </button>
-          {playtestIssues?.length ? <p className="mt-1.5 text-[11px] text-danger">{playtestIssues.slice(0, 3).join("；")}</p> : <p className="mt-1.5 text-center text-[10.5px] leading-relaxed text-ink-soft">试玩存档与正式存档隔离，退出试玩回到工坊</p>}
+          {playtestIssues?.length ? <p className="mt-1.5 text-[11px] text-danger">{playtestIssues.slice(0, 3).join("；")}</p> : <p className="mt-1.5 text-center text-[10.5px] leading-relaxed text-ink-soft">试玩不会动到正式存档，退出后回到这里</p>}
         </div>
       )}
 
@@ -97,7 +98,7 @@ export default function ModPreviewPanel({ modContent, baseContent, onPlaytest, p
         ))}
       </div>
 
-      {total === 0 && <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[11.5px] text-ink-soft">还没有玩法内容。对话生成后，这里实时显示效果。</p>}
+      {total === 0 && <p className="rounded-xl border border-dashed border-line px-3 py-3 text-center text-[11.5px] text-ink-soft">还没有内容。聊几句或点上方步骤后，这里会显示效果。</p>}
 
       <div className="min-h-0 space-y-2 overflow-y-auto">
         {tab === "attrs" && (
@@ -119,10 +120,10 @@ export default function ModPreviewPanel({ modContent, baseContent, onPlaytest, p
           <>
             {list(c.titles).length > 0 && (
               <Card title="头衔" sub={`${list(c.titles).length} 个`}>
-                <ul className="space-y-1.5">
+                <ul className="wg-title-list space-y-1.5">
                   {list(c.titles).map((t) => (
                     <li key={s(t.id)} className="text-[11.5px]">
-                      <span className="font-semibold">{s(t.name)}</span>{t.tier ? <span className="ml-1 text-[10.5px] text-gold">{s(t.tier)}</span> : null}
+                      <span className="font-semibold">{s(t.name)}</span>{t.tier ? <span className="wg-title-tier ml-1 text-[10.5px] text-gold" data-tier={s(t.tier)}>{s(t.tier)}</span> : null}
                       <div className="mt-0.5 flex flex-wrap gap-1">{isRec(t.req) ? Object.entries(t.req).map(([k, v]) => <Chip key={k}><Metric k={k} /> ≥ {n(v)}</Chip>) : null}</div>
                     </li>
                   ))}
@@ -200,11 +201,6 @@ export default function ModPreviewPanel({ modContent, baseContent, onPlaytest, p
                 ))}
               </Card>
             ))}
-            {list(c.lookRules).length > 0 && (
-              <Card title="剧情美化" sub="条件满足时临时换外观">
-                <ul className="space-y-1">{list(c.lookRules).map((l) => <li key={s(l.id)} className="flex flex-wrap items-center gap-1 text-[11.5px]"><span className="font-semibold">{s(l.name)}</span>{list(l.conds).map(condText)}</li>)}</ul>
-              </Card>
-            )}
             {!counts.rules && <Empty text="还没有规则或开关" />}
           </>
         )}
@@ -218,7 +214,7 @@ function AttrBar({ a }: { a: AttrSpec }) {
   const pct = Math.round(((a.init - a.min) / span) * 100);
   const color = a.color === "coral" ? "var(--coral)" : a.color === "gold" ? "var(--gold)" : a.color === "danger" ? "var(--danger)" : "var(--jade)";
   return (
-    <Card title={a.label} sub={`${a.id} · ${a.min}~${a.max} · 初始 ${a.initMode === "random" ? "随机" : a.init}`}>
+    <Card title={a.label} sub={`${a.id} · ${a.min}~${a.max} · 初始 ${attrUsesRandomStart(a) ? "随机" : a.init}`}>
       <div className="relative mt-1 h-2 overflow-hidden rounded-full bg-paper-2">
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
         {a.tiers?.map((t) => <span key={t.min} className="absolute top-0 h-full w-px bg-ink/30" style={{ left: `${Math.round(((t.min - a.min) / span) * 100)}%` }} />)}

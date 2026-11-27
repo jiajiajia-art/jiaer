@@ -8,6 +8,7 @@ import { readFunloomAuthToken, resolveFunloomApiBase } from "./platformAvatarLib
 
 /** 功能注释：shelf 每一项（PlayModRecord 子集） */
 export type PlayModShelfApiItem = {
+  boundGameFileId?: string | null;
   id: string;
   slug: string;
   name: string;
@@ -52,6 +53,7 @@ function authHeaders(): Record<string, string> {
 function toStoreItem(x: PlayModShelfApiItem): PlayModStoreItem {
   return {
     id: String(x.id),
+    boundGameFileId: x.boundGameFileId || undefined,
     slug: String(x.slug || x.id),
     name: x.name,
     description: x.description || "",

@@ -26,14 +26,18 @@ test('App_PlayScreens不再挂载Cover开始菜单', () => {
   assert.match(app, /封面开始菜单/);
   assert.match(app, /回到建角/);
   assert.doesNotMatch(app, /回到封面/);
+  // 功能注释：正式游玩顶栏挂在 PlayScreens，建角/开幕/局内共用，避免建角漏顶栏
+  assert.match(app, /import PlayerPlayChrome/);
+  assert.match(app, /returnHref \? <PlayerPlayChrome returnHref=\{returnHref\} \/>/);
 });
 
-test('CharacterCreate_禁止返回封面文案_作者预览可退出', () => {
+test('CharacterCreate_禁止返回封面文案_作者预览可退出_无读取存档', () => {
   const create = src('components/CharacterCreate.tsx');
   assert.doesNotMatch(create, /返回封面/);
   assert.match(create, /requestAuthorPreviewEnd/);
   assert.match(create, /退出预览/);
-  assert.match(create, /读取存档/);
+  // 功能注释：建角底栏不再挂「读取存档」，读档走局内菜单
+  assert.doesNotMatch(create, /读取存档/);
 });
 
 test('Ending_再来一局进建角不进封面', () => {

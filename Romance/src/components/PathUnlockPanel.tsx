@@ -150,7 +150,7 @@ export function PathUnlockPanel() {
 /* 游戏内 · 线路开局状态：预设主角 / 开局地点 / 前置记忆 / 绑定事件（本地覆盖，开新局时生效） */
 function RouteStateEditor({ p }: { p: CreationPath }) {
   const [open, setOpen] = useState(false);
-  const save = (k: "hero" | "room" | "memory" | "event" | "eventId" | "name" | "blurb", v: string) => savePathLock(p.id, { [k]: v });
+  const save = (k: "hero" | "room" | "memory" | "event" | "eventId" | "name" | "blurb" | "heroDesc", v: string) => savePathLock(p.id, { [k]: v });
   const people = LIVE_PEOPLE.map((x) => ({ id: x.id, name: x.name }));
   const relationOf = (t: string) => {
     const rel = p.npcs?.find((n) => people.find((x) => x.id === n.id)?.name === t)?.relation;
@@ -158,7 +158,7 @@ function RouteStateEditor({ p }: { p: CreationPath }) {
   };
   const hero = LIVE_PEOPLE.find((x) => x.id === p.hero)?.name;
   const room = LIVE_LOCATIONS.find((x) => x.id === p.room)?.name;
-  const summary = [hero && `主角 ${hero}`, room && `开局在${room}`, p.memory && "有前置记忆", (p.event || p.eventId) && "有开局事件"].filter(Boolean).join(" · ");
+  const summary = [hero && `主角 ${hero}`, room && `开局在${room}`, p.heroDesc && "有个人描述", p.memory && "有前置记忆", (p.event || p.eventId) && "有开局事件"].filter(Boolean).join(" · ");
   return (
     <div className="mt-3 border-t border-line/60 pt-2.5">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between gap-2 text-left text-[11.5px]">
@@ -192,6 +192,9 @@ function RouteStateEditor({ p }: { p: CreationPath }) {
               </select>
             </label>
           </div>
+          <label className="block text-[11px] text-ink-soft">主角个人描述（写进主角档案，档案页展示，AI 可读）
+            <textarea rows={3} className={`${inp} mt-1`} value={p.heroDesc ?? ""} placeholder="外观、性格与本线路开局处境；可用 {name} 占姓名" onChange={(e) => save("heroDesc", e.target.value)} />
+          </label>
           <label className="block text-[11px] text-ink-soft">专属前置记忆（写进主角档案，AI 可读）
             <textarea rows={2} className={`${inp} mt-1`} value={p.memory ?? ""} placeholder="如：三年前在雨夜救过一只流浪猫" onChange={(e) => save("memory", e.target.value)} />
           </label>

@@ -20,9 +20,12 @@ import type {
     MessagePromotion,
     MessagePromotionSubmissionNotification,
     MessageFeedbackReplyNotification,
+    MessageOperatorDirectNotification,
     MessageReportReceivedNotification,
     MessageReportResolvedNotification,
+    MessageWorkSubmissionNotification,
     MessageType,
+    WorkSubmissionMessageStatus,
 } from '../api/message/message.type';
 import type { PromotionReviewStatus } from '../api/promotion/promotion.type';
 import { useMessageStore } from '../store/useMessageStore';
@@ -46,7 +49,7 @@ import {
 import ConfirmModal from '../components/CommonModal/ConfirmModal';
 import styles from './Messages.module.css';
 
-/** 功能注释：消息页「全部已读」图标对齐效果图 */
+/** ????????????????????? */
 const ICON_MARK_ALL_READ = `${import.meta.env.BASE_URL}data/assetsv2/home/icon_mark_all_read.webp`;
 const MESSAGE_AVATAR = `${import.meta.env.BASE_URL}${GAME_CARD_DEFAULT_AVATAR_PATH}`;
 
@@ -54,6 +57,7 @@ type MessageFeedItem =
     | (MessageAnnouncement & { itemType: 'announcement'; sortTime: string | null })
     | (MessagePromotion & { itemType: 'promotion'; sortTime: string | null })
     | (MessagePromotionSubmissionNotification & { itemType: 'promotion_submission_status'; sortTime: string | null })
+    | (MessageWorkSubmissionNotification & { itemType: 'work_submission_status'; sortTime: string | null })
     | (MessageFavoriteGameUpdateNotification & { itemType: 'favorite_game_updated'; sortTime: string | null })
     | (MessageGameModerationNotification & { itemType: 'game_moderation'; sortTime: string | null })
     | (MessageGamePublishAppeal & { itemType: 'game_publish_appeal'; sortTime: string | null })
@@ -61,13 +65,14 @@ type MessageFeedItem =
     | (MessageReportReceivedNotification & { itemType: 'report_received'; sortTime: string | null })
     | (MessageReportResolvedNotification & { itemType: 'report_resolved'; sortTime: string | null })
     | (MessageModerationNotification & { itemType: 'moderation'; sortTime: string | null })
-    | (MessageFeedbackReplyNotification & { itemType: 'feedback_reply'; sortTime: string | null });
+    | (MessageFeedbackReplyNotification & { itemType: 'feedback_reply'; sortTime: string | null })
+    | (MessageOperatorDirectNotification & { itemType: 'operator_direct'; sortTime: string | null });
 
 type SafetyDetail = {
     title: string;
     body: string;
     relatedGameId?: string | null;
-    /** 功能注释：撤销通知对照原警告/处罚详情 */
+    /** ??????????????/???? */
     relatedModerationId?: string | null;
 };
 
@@ -122,6 +127,43 @@ const getSubmissionMessageText = (notification: MessagePromotionSubmissionNotifi
     }
 };
 
+const getWorkSubmissionMessageTitle = (
+    notification: MessageWorkSubmissionNotification,
+    t: (key: string, options?: Record<string, unknown>) => string,
+) => {
+    const activityName = notification.activityName?.trim() || '';
+    if (activityName) {
+        return t('messages.workActivitySubmissionMessage', { activityName });
+    }
+    return t('messages.workActivitySubmissionMessageFallback');
+};
+
+const getWorkSubmissionStatusLabel = (
+    status: WorkSubmissionMessageStatus,
+    t: (key: string, options?: Record<string, unknown>) => string,
+) => {
+    if (status === 'approved') return t('messages.statusApproved');
+    if (status === 'rejected') return t('messages.statusRejected');
+    return t('messages.statusPending');
+};
+
+const getWorkSubmissionMessageText = (
+    notification: MessageWorkSubmissionNotification,
+    t: (key: string, options?: Record<string, unknown>) => string,
+) => {
+    const gameTitle = notification.gameTitle?.trim() || notification.fileId;
+    switch (notification.reviewStatus) {
+        case 'approved':
+            return t('messages.workSubmissionApproved', { gameTitle });
+        case 'rejected':
+            return notification.reviewRemark
+                ? t('messages.workSubmissionRejectedWithRemark', { gameTitle, remark: notification.reviewRemark })
+                : t('messages.workSubmissionRejected', { gameTitle });
+        default:
+            return t('messages.submissionStatusUpdated');
+    }
+};
+
 type SafetyNoticeField = {
     label: string;
     value: string;
@@ -132,6 +174,8 @@ type RowView = {
     variant?: 'default' | 'safetyNotice';
     title: string;
     preview?: string;
+    /** ???????????????????????? */
+    detail?: string;
     time?: string;
     dateLabel?: string;
     fields?: SafetyNoticeField[];
@@ -143,7 +187,7 @@ type RowView = {
 const isAppealResultNotification = (notification: MessageModerationNotification): boolean =>
     String(notification.recordType || '').toLowerCase() === 'appeal';
 
-/** 功能注释：消息中心申诉结果只有 approved / rejected（cancelled 不会进 inbox） */
+/** ??????????????? approved / rejected?cancelled ??? inbox? */
 const getAppealResultLabel = (
     status: string | undefined,
     t: (key: string, options?: Record<string, unknown>) => string,
@@ -158,7 +202,7 @@ const getAppealResultLabel = (
     if (normalized === 'pending') {
         return t('messages.appealResultPending');
     }
-    return status?.trim() || '—';
+    return status?.trim() || '?';
 };
 
 const Messages: React.FC = () => {
@@ -219,6 +263,12 @@ const Messages: React.FC = () => {
             sortTime: item.createdAt || null,
         }));
 
+        const workSubmissionNotifications = (messageCenter?.workSubmissionNotifications || []).map((item) => ({
+            ...item,
+            itemType: 'work_submission_status' as const,
+            sortTime: item.createdAt || null,
+        }));
+
         const favoriteGameUpdateNotifications = (messageCenter?.favoriteGameUpdateNotifications || []).map((item) => ({
             ...item,
             itemType: 'favorite_game_updated' as const,
@@ -267,10 +317,17 @@ const Messages: React.FC = () => {
             sortTime: item.publishedAt || item.createdAt || null,
         }));
 
+        const operatorDirectNotifications = (messageCenter?.operatorDirectNotifications || []).map((item) => ({
+            ...item,
+            itemType: 'operator_direct' as const,
+            sortTime: item.publishedAt || item.createdAt || null,
+        }));
+
         return [
             ...announcements,
             ...promotions,
             ...promotionSubmissionNotifications,
+            ...workSubmissionNotifications,
             ...favoriteGameUpdateNotifications,
             ...gameModerationNotifications,
             ...gamePublishAppeals,
@@ -279,6 +336,7 @@ const Messages: React.FC = () => {
             ...reportResolvedNotifications,
             ...moderationNotifications,
             ...feedbackReplyNotifications,
+            ...operatorDirectNotifications,
         ].sort((left, right) => {
             const leftTime = new Date(left.sortTime || 0).getTime();
             const rightTime = new Date(right.sortTime || 0).getTime();
@@ -304,6 +362,12 @@ const Messages: React.FC = () => {
 
             const promotionSubmissionNotifications = prev.promotionSubmissionNotifications.map((item) => (
                 messageType === 'promotion_submission_status' && item.sourceId === sourceId
+                    ? { ...item, isRead: true }
+                    : item
+            ));
+
+            const workSubmissionNotifications = (prev.workSubmissionNotifications || []).map((item) => (
+                messageType === 'work_submission_status' && item.sourceId === sourceId
                     ? { ...item, isRead: true }
                     : item
             ));
@@ -356,12 +420,19 @@ const Messages: React.FC = () => {
                     : item
             ));
 
+            const operatorDirectNotifications = (prev.operatorDirectNotifications || []).map((item) => (
+                messageType === 'operator_direct' && item.sourceId === sourceId
+                    ? { ...item, isRead: true }
+                    : item
+            ));
+
             return {
                 ...prev,
                 unreadCount: nextUnreadCount,
                 announcements,
                 promotions,
                 promotionSubmissionNotifications,
+                workSubmissionNotifications,
                 favoriteGameUpdateNotifications,
                 gameModerationNotifications,
                 gamePublishAppeals,
@@ -370,6 +441,7 @@ const Messages: React.FC = () => {
                 reportResolvedNotifications,
                 moderationNotifications,
                 feedbackReplyNotifications,
+                operatorDirectNotifications,
             };
         });
     }, []);
@@ -384,6 +456,7 @@ const Messages: React.FC = () => {
                 announcements: markCollectionAsRead(prev.announcements),
                 promotions: markCollectionAsRead(prev.promotions),
                 promotionSubmissionNotifications: markCollectionAsRead(prev.promotionSubmissionNotifications),
+                workSubmissionNotifications: markCollectionAsRead(prev.workSubmissionNotifications || []),
                 favoriteGameUpdateNotifications: markCollectionAsRead(prev.favoriteGameUpdateNotifications || []),
                 gameModerationNotifications: markCollectionAsRead(prev.gameModerationNotifications || []),
                 gamePublishAppeals: markCollectionAsRead(prev.gamePublishAppeals || []),
@@ -392,6 +465,7 @@ const Messages: React.FC = () => {
                 reportResolvedNotifications: markCollectionAsRead(prev.reportResolvedNotifications || []),
                 moderationNotifications: markCollectionAsRead(prev.moderationNotifications || []),
                 feedbackReplyNotifications: markCollectionAsRead(prev.feedbackReplyNotifications || []),
+                operatorDirectNotifications: markCollectionAsRead(prev.operatorDirectNotifications || []),
             };
         });
     }, []);
@@ -459,6 +533,15 @@ const Messages: React.FC = () => {
         navigate(`/promotions?tab=submissions&submissionId=${notification.submissionId}`);
     }, [markMessageAsRead, navigate]);
 
+    const handleOpenWorkSubmissionNotification = useCallback(async (notification: MessageWorkSubmissionNotification) => {
+        await markMessageAsRead('work_submission_status', notification.sourceId, notification.isRead);
+        if (notification.fileId) {
+            navigate(`/game/${encodeURIComponent(notification.fileId)}`);
+            return;
+        }
+        toast.error(t('messages.workSubmissionMissingGame'));
+    }, [markMessageAsRead, navigate, t]);
+
     const handleOpenFavoriteGameUpdateNotification = useCallback(async (notification: MessageFavoriteGameUpdateNotification) => {
         await markMessageAsRead('favorite_game_updated', notification.sourceId, notification.isRead);
         setSelectedFavoriteGameUpdate({ ...notification, isRead: true });
@@ -513,9 +596,17 @@ const Messages: React.FC = () => {
         });
     }, [markMessageAsRead, t]);
 
+    const handleOpenOperatorDirect = useCallback(async (notification: MessageOperatorDirectNotification) => {
+        await markMessageAsRead('operator_direct', notification.sourceId, notification.isRead);
+        setSafetyDetail({
+            title: notification.title?.trim() || t('messages.operatorDirectTitle', { defaultValue: '官方消息' }),
+            body: notification.body || '',
+        });
+    }, [markMessageAsRead, t]);
+
     const handleOpenModeration = useCallback(async (notification: MessageModerationNotification) => {
         await markMessageAsRead('moderation', notification.sourceId, notification.isRead);
-        // 功能注释：申诉结果进结果页；撤销通知只看正文，可再跳原处理；其余进审核详情
+        // ?????????????????????????????????????
         if (isAppealResultNotification(notification)) {
             const appealId = String(notification.appealId || '').trim();
             if (appealId) {
@@ -604,6 +695,26 @@ const Messages: React.FC = () => {
                 continue;
             }
 
+            if (item.itemType === 'work_submission_status') {
+                const gameTitle = item.gameTitle?.trim() || item.fileId;
+                const remark = item.reviewRemark?.trim() || '';
+                const rejectedWithRemark = item.reviewStatus === 'rejected' && Boolean(remark);
+                buckets[section].push({
+                    key: `work-submission-${item.sourceId}`,
+                    title: getWorkSubmissionMessageTitle(item, t),
+                    preview: rejectedWithRemark
+                        ? t('messages.workSubmissionRejected', { gameTitle })
+                        : getWorkSubmissionMessageText(item, t),
+                    detail: rejectedWithRemark
+                        ? `${t('messages.reviewRemark')}${remark}`
+                        : undefined,
+                    time: time || getWorkSubmissionStatusLabel(item.reviewStatus, t),
+                    isRead: item.isRead,
+                    onOpen: () => { void handleOpenWorkSubmissionNotification(item); },
+                });
+                continue;
+            }
+
             if (item.itemType === 'report_received') {
                 buckets[section].push({
                     key: `report-received-${item.sourceId}`,
@@ -668,6 +779,19 @@ const Messages: React.FC = () => {
                 continue;
             }
 
+            if (item.itemType === 'operator_direct') {
+                buckets[section].push({
+                    key: `operator-direct-${item.sourceId}`,
+                    title: item.title?.trim()
+                        || t('messages.operatorDirectTitle', { defaultValue: '官方消息' }),
+                    preview: truncateMessagePreview(item.body || ''),
+                    time,
+                    isRead: item.isRead,
+                    onOpen: () => { void handleOpenOperatorDirect(item); },
+                });
+                continue;
+            }
+
             if (item.itemType === 'creator_earning_withdrawal') {
                 const view = buildCreatorEarningWithdrawalMessageView(item);
                 buckets[section].push({
@@ -684,7 +808,7 @@ const Messages: React.FC = () => {
             if (item.itemType === 'moderation') {
                 if (isAppealResultNotification(item)) {
                     const appealTime = formatMessageDateTime(item.appealedAt || item.createdAt);
-                    // 功能注释：正文用服务端 body（notify_body），勿前端拼「已恢复上架」
+                    // ??????????? body?notify_body?????????????
                     const bodyRaw = (item.body || '').trim();
                     const fields: SafetyNoticeField[] = [
                         {
@@ -700,7 +824,7 @@ const Messages: React.FC = () => {
                     }
                     fields.push({
                         label: t('messages.appealTimeLabel'),
-                        value: appealTime || '—',
+                        value: appealTime || '?',
                     });
                     buckets[section].push({
                         key: `moderation-${item.sourceId}`,
@@ -723,11 +847,11 @@ const Messages: React.FC = () => {
                         fields: [
                             {
                                 label: t('messages.revokeSummaryLabel'),
-                                value: truncateMessagePreview(bodyRaw) || '—',
+                                value: truncateMessagePreview(bodyRaw) || '?',
                             },
                             {
                                 label: t('messages.noticeTimeLabel'),
-                                value: noticeTime || '—',
+                                value: noticeTime || '?',
                             },
                         ],
                         actionLabel: t('messages.viewDetails'),
@@ -748,7 +872,7 @@ const Messages: React.FC = () => {
                     const bodyRaw = (item.body || '').trim();
                     const reasonText = reasonRaw
                         || (publishReview ? truncateMessagePreview(bodyRaw) : '')
-                        || '—';
+                        || '?';
                     const fields: SafetyNoticeField[] = [
                         {
                             label: publishReview
@@ -760,7 +884,7 @@ const Messages: React.FC = () => {
                             label: publishReview
                                 ? t('messages.noticeTimeLabel')
                                 : t('messages.actionTimeLabel'),
-                            value: actionTime || '—',
+                            value: actionTime || '?',
                         },
                     ];
                     if (endTime) {
@@ -785,18 +909,23 @@ const Messages: React.FC = () => {
                 continue;
             }
 
-            buckets[section].push({
-                key: `promotion-submission-${item.sourceId}`,
-                title: getSubmissionMessageTitle(item, t),
-                preview: truncateMessagePreview(
-                    item.reviewRemark
-                        ? `${getSubmissionMessageText(item, t)} ${t('messages.reviewRemark')}${item.reviewRemark}`
+            {
+                const remark = item.reviewRemark?.trim() || '';
+                const rejectedWithRemark = item.reviewStatus === 'rejected' && Boolean(remark);
+                buckets[section].push({
+                    key: `promotion-submission-${item.sourceId}`,
+                    title: getSubmissionMessageTitle(item, t),
+                    preview: rejectedWithRemark
+                        ? t('messages.submissionRejected')
                         : getSubmissionMessageText(item, t),
-                ),
-                time: time || getSubmissionStatusLabel(item.reviewStatus, t),
-                isRead: item.isRead,
-                onOpen: () => { void handleOpenPromotionSubmissionNotification(item); },
-            });
+                    detail: rejectedWithRemark
+                        ? `${t('messages.reviewRemark')}${remark}`
+                        : undefined,
+                    time: time || getSubmissionStatusLabel(item.reviewStatus, t),
+                    isRead: item.isRead,
+                    onOpen: () => { void handleOpenPromotionSubmissionNotification(item); },
+                });
+            }
         }
 
         return buckets;
@@ -809,9 +938,11 @@ const Messages: React.FC = () => {
         handleOpenModeration,
         handleOpenPromotion,
         handleOpenPromotionSubmissionNotification,
+        handleOpenWorkSubmissionNotification,
         handleOpenReportReceived,
         handleOpenReportResolved,
         handleOpenFeedbackReply,
+        handleOpenOperatorDirect,
         messageFeed,
         t,
     ]);
@@ -843,6 +974,7 @@ const Messages: React.FC = () => {
                     {row.time ? <span className={styles.rowTime}>{row.time}</span> : null}
                 </div>
                 {row.preview ? <p className={styles.rowPreview}>{row.preview}</p> : null}
+                {row.detail ? <p className={styles.rowDetail}>{row.detail}</p> : null}
             </div>
         </button>
     );
@@ -996,7 +1128,7 @@ const Messages: React.FC = () => {
                                     onClick={() => {
                                         const gameId = safetyDetail.relatedGameId;
                                         setSafetyDetail(null);
-                                        // 功能注释：违规下架后公开详情不可开，创作者进作品数据页
+                                        // ???????????????????????????
                                         if (gameId) {
                                             navigate(`/createGame?mode=stats&gameId=${encodeURIComponent(gameId)}`);
                                         }

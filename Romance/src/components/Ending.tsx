@@ -135,7 +135,7 @@ function Wing({ side }: { side: "l" | "r" }) {
       className={`end-wing end-wing-${side}`}
       aria-hidden
     >
-      <g fill="#fff" stroke="#ecd2e2" strokeWidth="2" strokeLinejoin="round">
+      <g fill="currentColor" className="end-wing-fill" strokeWidth="2" strokeLinejoin="round">
         <path d="M76 40C62 45 44 50 24 46c12 10 34 12 52 0z" />
         <path d="M76 35C60 38 36 37 12 30c16 16 42 19 64 10z" />
         <path d="M76 30C58 30 30 25 4 10c16 23 46 31 72 25z" />
@@ -143,7 +143,7 @@ function Wing({ side }: { side: "l" | "r" }) {
       <path
         d="M70 31C54 30 34 25 18 18M70 37c-14 1-30 0-44-4"
         fill="none"
-        stroke="#f3dfeb"
+        className="end-wing-vein"
         strokeWidth="1.5"
         strokeLinecap="round"
       />
@@ -763,7 +763,8 @@ export default function Ending({ snap }: { snap?: Snap }) {
                 landscape ? "bottom-[24%] lg:bottom-[40%]" : "bottom-[24%]"
               }`}
             >
-              <div className="end-medal end-bob aspect-[3/4] h-full max-w-[72%]">
+              <div aria-hidden className="end-medal-glow" />
+              <div className="end-medal end-bob relative z-[1] aspect-[3/4] h-full max-w-[72%]">
                 <img
                   src={heroSrc}
                   alt={`${d.name}的形象`}
@@ -786,7 +787,8 @@ export default function Ending({ snap }: { snap?: Snap }) {
             landscape ? "bottom-[24%] lg:bottom-[40%]" : "bottom-[24%]"
           }`}
         >
-          <div className="end-medal end-bob grid aspect-[3/4] h-full max-w-[72%] place-items-center bg-gradient-to-b from-[color-mix(in_srgb,var(--e-pink)_22%,var(--e-card))] to-[color-mix(in_srgb,var(--e-alt)_22%,var(--e-card))]">
+          <div aria-hidden className="end-medal-glow" />
+          <div className="end-medal end-bob relative z-[1] grid aspect-[3/4] h-full max-w-[72%] place-items-center bg-gradient-to-b from-[color-mix(in_srgb,var(--e-pink)_22%,var(--e-card))] to-[color-mix(in_srgb,var(--e-alt)_22%,var(--e-card))]">
             <span className="end-round end-outline text-[72px] leading-none text-[var(--e-pink)]">
               {d.name.slice(0, 1)}
             </span>
@@ -796,20 +798,20 @@ export default function Ending({ snap }: { snap?: Snap }) {
       <div aria-hidden className="end-hero-shade absolute inset-0" />
 
       {/* 手写便签：时长 / 日期 / 结局角标 / 总评，全部来自本局数据 */}
-      <div className="end-note end-hand absolute left-3 top-3 max-w-[46%] -rotate-3 px-3 py-2 text-[16px] leading-snug sm:left-5 sm:top-5 sm:text-[18px]">
+      <div className="end-note end-hand absolute left-3 top-3 z-[2] max-w-[46%] -rotate-3 px-3.5 py-2.5 text-[15px] leading-snug sm:left-5 sm:top-5 sm:text-[17px]">
         <p>{d.dur}的旅程</p>
         <p className="pl-3">在 {d.date} 落幕——</p>
         <p className="pl-1">
           谢谢你一路相伴 <IconHeart size={14} className="inline text-[var(--e-pink)]" />
         </p>
       </div>
-      <div className="end-sticky end-hand absolute right-3 top-5 max-w-[42%] rotate-[4deg] px-3 pb-2 pt-3.5 text-center text-[16px] leading-snug sm:right-5 sm:top-6 sm:text-[18px]">
+      <div className="end-sticky end-hand absolute right-3 top-5 z-[2] max-w-[44%] rotate-[4deg] px-3.5 pb-2.5 pt-4 text-center text-[15px] leading-snug sm:right-5 sm:top-6 sm:text-[17px]">
         <span aria-hidden className="end-tape" />
-        <p className="end-round text-[14px] tracking-wider text-[var(--e-pink)]">
+        <p className="end-round text-[13px] tracking-[0.18em] text-[var(--e-pink)]">
           {d.badge}
         </p>
-        <p className="mt-0.5">“{d.grade.verdict}”</p>
-        <p className="mt-0.5 text-[13px] text-[var(--e-soft)]">
+        <p className="mt-1 font-semibold text-[var(--e-ink)]">“{d.grade.verdict}”</p>
+        <p className="mt-1 text-[12.5px] tracking-wide text-[var(--e-soft)]">
           第 {d.day} 天 · {d.kind}
         </p>
       </div>
@@ -823,18 +825,18 @@ export default function Ending({ snap }: { snap?: Snap }) {
         <Wing side="l" />
         <Wing side="r" />
         <Crown className="end-crown" />
-        <div className="end-plaque-card relative px-8 pb-2.5 pt-3.5 text-center sm:px-11">
-          <h1 className="end-round end-outline text-[40px] leading-none tracking-[0.06em] text-[var(--e-pink)] sm:text-[50px]">
+        <div className="end-plaque-card relative px-9 pb-3 pt-4 text-center sm:px-12">
+          <h1 className="end-round end-outline text-[42px] leading-none tracking-[0.08em] text-[var(--e-pink)] sm:text-[52px]">
             结局评定
           </h1>
-          <p className="mt-1.5 text-[10px] font-bold tracking-[0.42em] text-[var(--e-soft)]">
+          <p className="mt-2 text-[10px] font-bold tracking-[0.46em] text-[var(--e-soft)]">
             ENDING RESULT
           </p>
         </div>
       </div>
-      <p className="mt-3 px-4 text-center text-[12.5px] tracking-[0.12em] text-[var(--e-soft)]">
-        — {d.kind} · {d.name}的{d.dur}
-        {d.worldName ? ` · ${d.worldName}` : ""} —
+      <p className="end-ornament mt-3.5 max-w-[92%] px-3 text-center">
+        {d.kind} · {d.name}的{d.dur}
+        {d.worldName ? ` · ${d.worldName}` : ""}
       </p>
     </div>
   );
@@ -887,95 +889,95 @@ export default function Ending({ snap }: { snap?: Snap }) {
         >
           {/* 你的结局是 · 拍立得 · 同时获得 */}
           <section
-            className="end-rise grid grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] items-center gap-x-3 gap-y-6 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)_minmax(0,0.8fr)] @lg:gap-x-4"
+            className="end-rise end-result"
             style={{ animationDelay: ".08s" }}
           >
-            <figure className="end-polaroid relative mx-auto w-full max-w-[220px]">
-              <span aria-hidden className="end-tape" />
-              <div className="relative aspect-[4/5] overflow-hidden rounded-[2px] bg-gradient-to-br from-[color-mix(in_srgb,var(--e-pink)_20%,var(--e-card))] via-[var(--e-card)] to-[color-mix(in_srgb,var(--e-alt)_20%,var(--e-card))]">
-                {photo ? (
-                  <img
-                    src={photo}
-                    alt={`${d.title}纪念照`}
-                    onError={fail(photo)}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="grid h-full place-items-center content-center gap-1 text-[var(--e-soft)]">
-                    <Glyph
-                      name="flower"
-                      width={56}
-                      height={56}
-                      strokeWidth={1.2}
+            <div className="relative z-[1] grid grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] items-center gap-x-3 gap-y-6 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)_minmax(0,0.8fr)] @lg:gap-x-4">
+              <figure className="end-polaroid relative mx-auto w-full max-w-[220px]">
+                <span aria-hidden className="end-tape" />
+                <div className="end-polaroid-frame aspect-[4/5] bg-gradient-to-br from-[color-mix(in_srgb,var(--e-pink)_20%,var(--e-card))] via-[var(--e-card)] to-[color-mix(in_srgb,var(--e-alt)_20%,var(--e-card))]">
+                  {photo ? (
+                    <img
+                      src={photo}
+                      alt={`${d.title}纪念照`}
+                      onError={fail(photo)}
+                      className="h-full w-full object-cover"
                     />
-                    <span className="end-hand text-[15px] text-[var(--e-soft)]">
-                      {d.name}
-                    </span>
-                  </div>
+                  ) : (
+                    <div className="grid h-full place-items-center content-center gap-1 text-[var(--e-soft)]">
+                      <Glyph
+                        name="flower"
+                        width={56}
+                        height={56}
+                        strokeWidth={1.2}
+                      />
+                      <span className="end-hand text-[15px] text-[var(--e-soft)]">
+                        {d.name}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <figcaption className="end-hand truncate px-1 pb-2.5 pt-2 text-center text-[14.5px] leading-tight tracking-wide text-[var(--e-soft)]">
+                  {d.badge} · {d.date}
+                </figcaption>
+                <div
+                  className="end-stamp absolute -bottom-3 -right-3"
+                  aria-label={`总体评级 ${d.grade.grade}，${d.grade.score} 分`}
+                >
+                  <span className="end-round text-[26px] leading-none">
+                    <GradeLetter g={d.grade.grade} />
+                  </span>
+                  <span className="mt-0.5 text-[9.5px] font-bold tabular-nums tracking-wider">
+                    {d.grade.score} 分
+                  </span>
+                </div>
+              </figure>
+
+              <div className="min-w-0 text-center">
+                <Tag tone="var(--coral)">你的结局是</Tag>
+                <div className="relative mt-4">
+                  <Crown className="absolute -top-6 right-[2%] w-8 rotate-12 drop-shadow-sm" />
+                  <h2
+                    className="end-round end-outline break-words leading-[1.15] text-[var(--e-pink)]"
+                    style={{ fontSize: titleSize }}
+                  >
+                    {d.title}
+                  </h2>
+                </div>
+                {d.quote && (
+                  <p className="end-quote mx-auto">『{d.quote}』</p>
                 )}
               </div>
-              <figcaption className="end-hand truncate px-1 pb-2 pt-1.5 text-center text-[15px] leading-tight text-[var(--e-soft)]">
-                {d.badge} · {d.date}
-              </figcaption>
-              <div
-                className="end-stamp absolute -bottom-4 -right-4"
-                aria-label={`总体评级 ${d.grade.grade}，${d.grade.score} 分`}
-              >
-                <span className="end-round text-[24px] leading-none">
-                  <GradeLetter g={d.grade.grade} />
-                </span>
-                <span className="mt-0.5 text-[9.5px] font-bold tabular-nums tracking-wider">
-                  {d.grade.score} 分
-                </span>
-              </div>
-            </figure>
 
-            <div className="min-w-0 text-center">
-              <Tag tone="var(--coral)">你的结局是</Tag>
-              <div className="relative mt-4">
-                <Crown className="absolute -top-6 right-[4%] w-8 rotate-12" />
-                <h2
-                  className="end-round end-outline break-words leading-[1.12] text-[var(--e-pink)]"
-                  style={{ fontSize: titleSize }}
-                >
-                  {d.title}
-                </h2>
-              </div>
-              {d.quote && (
-                <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--e-ink)]">
-                  『{d.quote}』
-                </p>
-              )}
-            </div>
-
-            <div className="col-span-2 flex justify-center @lg:col-span-1">
-              <div className="end-cloud relative grid w-full max-w-[220px] place-items-center px-4 pb-6 pt-8 text-center">
-                <Tag
-                  tone="var(--jade)"
-                  className="absolute -top-3 left-1/2 -translate-x-1/2 text-[12px]"
-                >
-                  同时获得
-                </Tag>
-                <Glyph
-                  name="sparkle"
-                  width={16}
-                  height={16}
-                  className="absolute left-[16%] top-[30%] text-[var(--e-alt)]"
-                />
-                <Glyph
-                  name="star"
-                  width={12}
-                  height={12}
-                  fill="currentColor"
-                  className="absolute bottom-[22%] right-[15%] text-[var(--e-pink)]"
-                />
-                <Crown className="absolute -top-1 right-[12%] w-6 -rotate-12 opacity-90" />
-                <p
-                  className="end-round end-outline-sm break-words leading-tight text-[var(--e-alt)]"
-                  style={{ fontSize: "clamp(22px, 6.4cqw, 34px)" }}
-                >
-                  {d.sub}
-                </p>
+              <div className="col-span-2 flex justify-center @lg:col-span-1">
+                <div className="end-cloud relative grid w-full max-w-[220px] place-items-center px-4 pb-6 pt-8 text-center">
+                  <Tag
+                    tone="var(--jade)"
+                    className="absolute -top-3 left-1/2 -translate-x-1/2 text-[12px]"
+                  >
+                    同时获得
+                  </Tag>
+                  <Glyph
+                    name="sparkle"
+                    width={16}
+                    height={16}
+                    className="absolute left-[16%] top-[30%] text-[var(--e-alt)]"
+                  />
+                  <Glyph
+                    name="star"
+                    width={12}
+                    height={12}
+                    fill="currentColor"
+                    className="absolute bottom-[22%] right-[15%] text-[var(--e-pink)]"
+                  />
+                  <Crown className="absolute -top-1 right-[12%] w-6 -rotate-12 opacity-90" />
+                  <p
+                    className="end-round end-outline-sm break-words leading-tight text-[var(--e-alt)]"
+                    style={{ fontSize: "clamp(22px, 6.4cqw, 34px)" }}
+                  >
+                    {d.sub}
+                  </p>
+                </div>
               </div>
             </div>
           </section>

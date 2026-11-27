@@ -43,10 +43,11 @@ test('头像_不向创作者展示私库公库与avatarVariant说明', () => {
   assert.match(pools, /aria-label="池名"/);
   assert.match(pools, /匹配优先级/);
   assert.match(pools, /我的头像池/);
-  // 功能注释：人物卡仍写 avatarVariant 字段，但界面文案不得把变量名摊给创作者
-  assert.match(panel, /avatarVariant:/);
+  // 人物卡不再写 avatarVariant；头像池匹配留在「头像」块，界面不摊变量名
+  assert.doesNotMatch(panel, /avatarVariant/);
   assert.doesNotMatch(panel, /头像池（avatarVariant）/);
-  assert.match(panel, /头像池 · 无固定头像时开局从同名池抽一张/);
+  assert.match(panel, /title="头像"/);
+  assert.match(panel, /ModAvatarPoolsEditor/);
 });
 
 test('运行时_日程叙事与年龄随日历内置开启', () => {
@@ -74,7 +75,7 @@ test('类型与生成提示_开关字段标为内置不再让 AI 配置', () => 
   const gen = read('Romance/src/lib/worldGenGenerate.ts');
   assert.match(types, /@deprecated[\s\S]{0,80}ageAuto/);
   assert.match(content, /@deprecated[\s\S]{0,80}advanceStory/);
-  assert.match(gen, /travelTime:[\s\S]{0,160}内置/);
+  assert.match(gen, /travelTime:[\s\S]{0,350}内置/);
   assert.match(gen, /勿写 apPerMove \/ advanceWords/);
   assert.doesNotMatch(gen, /travelTime: "startDate、travel（行动点 \/ 日周月年推进）、play\.ageAuto"/);
 });

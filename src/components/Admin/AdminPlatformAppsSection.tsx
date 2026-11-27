@@ -3,6 +3,7 @@
  * 官方应用适用题材以此处保存的值为准；未保存时前台回退 officialThemeApplicability 种子语义。
  */
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { platformAppsAdminApi, type PlatformApp } from '../../api/platform/platformAppsApi';
 import { formatThemeTagLabels, validateThemeRebind } from '../../utils/applicableThemeTags';
@@ -22,6 +23,7 @@ const AdminPlatformAppsSection: React.FC<Props> = ({ token, themeTags }) => {
   const [q, setQ] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftIds, setDraftIds] = useState<number[]>([]);
+  const createPath = '/operator/components/app';
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -79,6 +81,7 @@ const AdminPlatformAppsSection: React.FC<Props> = ({ token, themeTags }) => {
             <option value="">全部</option>
           </select>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索名称 / appId / 作者" />
+          <Link className={styles.primary} to={createPath}>新建手机应用</Link>
           <button type="button" className={styles.ghost} onClick={() => void load()}>刷新</button>
         </div>
       </div>
@@ -104,6 +107,8 @@ const AdminPlatformAppsSection: React.FC<Props> = ({ token, themeTags }) => {
                   </p>
                 </div>
                 <div className={styles.rowActions}>
+                  <Link className={styles.ghost} to={`/operator/components/app?edit=${encodeURIComponent(app.appId)}`}>预览</Link>
+                  <Link className={styles.ghost} to={`/operator/components/app?edit=${encodeURIComponent(app.appId)}`}>编辑</Link>
                   <button
                     type="button"
                     className={styles.ghost}

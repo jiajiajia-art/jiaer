@@ -46,6 +46,5 @@ test('HomeTab_场景正文overlay随小说模式切换', () => {
   const home = read('components/HomeTab.tsx');
   assert.match(home, /Segments[\s\S]{0,160}overlay=\{!isNovel\}/);
   assert.match(home, /LiveNarration[\s\S]{0,60}overlay=\{!isNovel\}/);
-  assert.match(home, /descText[\s\S]{0,280}story-narration-panel/);
-  assert.doesNotMatch(home, /descText[\s\S]{0,280}bg-black\/50/);
+  assert.doesNotMatch(home, /rawDescText|\{descText\}/);
 });

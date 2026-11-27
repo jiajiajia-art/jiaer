@@ -9,6 +9,16 @@ export function asCondList<T>(conds: T[] | null | undefined): T[] {
   return Array.isArray(conds) ? conds : [];
 }
 
+/** 功能注释：递归丢掉空括号子组（脏稿/AI 常留下无子条件的 group）；编辑提交时清掉，避免无用提醒。 */
+export function pruneEmptyCondGroups<T extends { kind?: string; conds?: T[] | null }>(conds: T[] | null | undefined): T[] {
+  return asCondList(conds).flatMap((c) => {
+    if (c?.kind !== "group") return [c];
+    const nested = pruneEmptyCondGroups(c.conds);
+    if (!nested.length) return [];
+    return [{ ...c, conds: nested }];
+  });
+}
+
 /** 功能注释：条件组列表；组内 conds 缺失时按空组处理。 */
 export function asCondGroups<T extends { conds?: unknown }>(
   groups: T[] | null | undefined,

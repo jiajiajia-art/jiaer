@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import styles from './NormalModeDisplay.module.css';
 import { extractPlainText, truncateTextWithTags } from '../../utils/textUtils';
 import ColoredMarkdownText from './ColoredMarkdownText';
-import { IoArrowDownCircleOutline } from 'react-icons/io5';
+import { IoArrowDownCircleOutline, IoSend } from 'react-icons/io5';
 import { MdAutorenew } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 import type { Message } from '../../hooks/galgame/useGalgameMessage';
@@ -52,6 +52,18 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
 
     const { isWaitingForData, isCompressingContext = false, currentStep, showNextButton } = stepHandlers;
 
+    // 功能注释：无可见正文时不渲染对白壳，避免「下一步」后底栏大块断档空白
+    const hasVisibleDialogueBody = Boolean(
+        currentMessage
+        && currentMessage.type !== 'choice'
+        && String(currentMessage.message || '').trim(),
+    );
+    const showMessagePanel = Boolean(
+        currentMessage
+        && currentMessage.type !== 'choice'
+        && (hasVisibleDialogueBody || isWaitingForData || isCompressingContext),
+    );
+
     const handleCustomInputClick = useCallback(() => {
         setShowCustomInput(true);
     }, []);
@@ -98,7 +110,7 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
 
     return (
         <>
-            {currentMessage?.type !== 'choice' && (
+            {showMessagePanel && (
                 <div
                     className={styles.messageContainer}
                     onClick={(e) => {
@@ -207,8 +219,9 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
             {currentMessage && currentMessage.type === 'choice' && !isWaitingForData && !isCompressingContext && !stepHandlers.loading && (
                 <div className={styles.choiceContainer}>
                     {/* 功能注释：与 CF 一致——选项步只渲染选项/自定义输入，引导旁白走独立 narration 步 */}
+                    {/* 功能注释：选项单独滚动，自定义输入固定在容器底，避免 sticky 盖住最后一条选项文案 */}
                     {currentMessage.options && currentMessage.options.length > 0 && (
-                        <>
+                        <div className={styles.choiceOptionsScroll}>
                             {currentMessage.options.map((option) => (
                                 <div
                                     key={option.id}
@@ -220,7 +233,7 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
                                     </span>
                                 </div>
                             ))}
-                        </>
+                        </div>
                     )}
                     {!showCustomInput ? (
                         <div
@@ -230,7 +243,7 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
                             <span>{t('createGame.customInput')}</span>
                         </div>
                     ) : (
-                        <div className={styles.customInput}>
+                        <div className={styles.customInput} role="group" aria-label={t('createGame.customInput')}>
                             <input
                                 type="text"
                                 placeholder={t('createGame.inputPlaceholder')}
@@ -240,12 +253,16 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
                                 disabled={isCompressingContext}
                                 autoFocus
                             />
+                            {/* 功能注释：圆形发送钮对齐顶栏圆钮语言，避免直角灰块打断立绘氛围 */}
                             <button
+                                type="button"
                                 onClick={handleCustomInputSubmit}
                                 disabled={!customInputValue.trim() || isCompressingContext}
                                 className={styles.customInputButton}
+                                aria-label={t('createGame.send')}
+                                title={t('createGame.send')}
                             >
-                                <span>{t('createGame.send')}</span>
+                                <IoSend aria-hidden />
                             </button>
                         </div>
                     )}

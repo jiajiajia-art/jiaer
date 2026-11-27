@@ -5,6 +5,7 @@ export type UploadCropPresetKey =
     | 'accountBanner'
     | 'avatar'
     | 'promotionCover'
+    | 'activityBanner'
     | 'objectIcon';
 
 export type UploadCropPreset = {
@@ -64,6 +65,13 @@ export const uploadCropPresets: Record<UploadCropPresetKey, Omit<UploadCropPrese
         aspectLabel: '4:3',
         descriptionKey: 'common.imageCrop.promotionCover.description',
         defaultCropScale: 0.90,
+    },
+    activityBanner: {
+        titleKey: 'common.imageCrop.activityBanner.title',
+        aspectRatio: 3 / 2,
+        aspectLabel: '3:2',
+        descriptionKey: 'common.imageCrop.activityBanner.description',
+        defaultCropScale: 0.92,
     },
     objectIcon: {
         titleKey: 'common.imageCrop.objectIcon.title',

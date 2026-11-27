@@ -5,8 +5,9 @@ import { canInitiate, isBlocked, MSG_PREFS, msgPrefLabel, msgPrefOf, setMsgPref,
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useGame } from "../../store/gameCtx";
 import { Avatar } from "../ui";
-import { ensurePhone, threadFor, openThread, createGroup, pushMsg, msgId, gameMinutes, gameTimeLabel, togglePinned, markRead, setThreadCustom, type Thread } from "../../game/phone";
+import { contactRemark, displayName, ensurePhone, threadFor, openThread, createGroup, pushMsg, msgId, gameMinutes, gameTimeLabel, togglePinned, markRead, setThreadCustom, type Thread } from "../../game/phone";
 import { LIVE_PERSON_BY_ID as PERSON_BY_ID } from "../../mods/registry";
+import { shownAvatar } from "../../game/avatarPools";
 import { Empty } from "./shared";
 import { ChatView } from "./chat";
 import { Moments, addFeedMoments, type FeedMoment } from "./Moments";
@@ -124,8 +125,13 @@ function ContactList({ onOpen, onOpenPid }: { onOpen: (threadId: string) => void
   const ph = ensurePhone(game!).phone!;
   const [sub, setSub] = useState<"new" | "groups" | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const nameOf = (pid: string) => game!.npcs.find((n) => n.id === pid)?.name ?? strangers[pid]?.name ?? PERSON_BY_ID[pid]?.name ?? "";
-  const avatarOf = (pid: string) => game!.npcs.find((n) => n.id === pid)?.avatar ?? strangers[pid]?.avatar;
+  // 功能注释：通讯录优先显示玩家备注，否则真名（含摇一摇陌生人）
+  const nameOf = (pid: string) => contactRemark(game!, pid) || game!.npcs.find((n) => n.id === pid)?.name || strangers[pid]?.name || PERSON_BY_ID[pid]?.name || "";
+  const avatarOf = (pid: string) => {
+    const n = game!.npcs.find((x) => x.id === pid);
+    const st = strangers[pid];
+    return shownAvatar({ id: pid, avatar: n?.avatar || st?.avatar, avatarVariant: n?.avatarVariant, name: n?.name || st?.name }, { byName: true, peers: game!.npcs });
+  };
   const pending = ph.pending ?? [];
   const reqs = incomingReqs(game!).filter((r) => game!.npcs.some((n) => n.id === r.pid) || strangers[r.pid]);
   const reqNew = reqs.filter((r) => r.state === "pending").length;
@@ -253,6 +259,7 @@ function addStrangerThread(g: GameState, s: Stranger): GameState {
     ...g1,
     phone: {
       ...ph,
+      contacts: ph.contacts.includes(s.id) ? ph.contacts : [...ph.contacts, s.id],
       threads: ph.threads.map((t) => (t.id === tid && t.title !== s.name
         ? { ...t, title: s.name, msgs: t.msgs.map((m, i) => (i === 0 && m.role === "sys" ? { ...m, text: `你通过「摇一摇」添加了${s.name}，现在可以开始聊天了。` } : m)) }
         : t)),
@@ -470,7 +477,7 @@ function WxAccountPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="flex h-full flex-col bg-[#ededed]">
       <WxSubHeader title="账号与安全" onBack={onBack} />
-      <div className="flex-1 space-y-3 overflow-y-auto pb-6">
+      <div className="flex-1 space-y-3 overflow-y-auto pb-24">
         <div className="mt-1">
           <WxSetRow label={brand.accountLabel} right={wxid} />
           <WxSetRow label="手机号" right="+86 138****0000" />
@@ -495,7 +502,7 @@ function WxGeneralPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="flex h-full flex-col bg-[#ededed]">
       <WxSubHeader title="通用" onBack={onBack} />
-      <div className="flex-1 space-y-3 overflow-y-auto pb-6">
+      <div className="flex-1 space-y-3 overflow-y-auto pb-24">
         <div className="mt-1">
           <WxSetRow label="多语言" right="简体中文" />
           <WxSetRow label="字体大小" right={WX_FONT_LABEL[st.font]} onClick={nextFont} />
@@ -750,7 +757,7 @@ function WxSettingsPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="flex h-full flex-col bg-[#ededed]">
       <WxSubHeader title="设置" onBack={onBack} />
-      <div className="flex-1 space-y-3 overflow-y-auto pb-6">
+      <div className="flex-1 space-y-3 overflow-y-auto pb-24">
         <div className="mt-1">
           <WxSetRow label="账号与安全" right={`${brand.accountLabel} star_${game!.player.name}`} onClick={() => setPage("account")} />
         </div>
@@ -819,15 +826,11 @@ function WxWalletPage({ onBack }: { onBack: () => void }) {
   );
 }
 
-/* 我：个人资料卡 */
-function MePage() {
+/* 我：个人资料卡（设置 / 收藏 / 钱包整页由外壳挂载，避免 absolute 叠在顶栏上造成「返回」与搜索栏重叠） */
+function MePage({ onOpen }: { onOpen: (sub: "settings" | "favs" | "wallet") => void }) {
   const { game } = useGame();
   const brand = useCommsBrand();
   const favs = useFavs();
-  const [sub, setSub] = useState<"settings" | "favs" | "wallet" | null>(() => (takeWalletRequest() ? "wallet" : null));
-  if (sub === "settings") return <div className="absolute inset-0 z-30"><WxSettingsPage onBack={() => setSub(null)} /></div>;
-  if (sub === "favs") return <div className="absolute inset-0 z-30"><WxFavsPage onBack={() => setSub(null)} /></div>;
-  if (sub === "wallet") return <div className="absolute inset-0 z-30"><WxWalletPage onBack={() => setSub(null)} /></div>;
   const bal = wallet.balance(game!);
   const money = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(1)}万` : `${n}`);
   const Row = ({ icon, label, right, onClick }: { icon: ReactNode; label: string; right?: string; onClick: () => void }) => (
@@ -852,9 +855,9 @@ function MePage() {
           <p className="mt-1 text-[14px] text-[#7f7f7f]">{brand.accountLabel}：star_{game!.player.name}</p>
         </div>
       </div>
-      <div><Row icon={<IconWallet size={20} style={{ color: WX_GREEN }} />} label="服务" right={wallet.fmt(bal, game!, (n) => `¥${money(n)}`)} onClick={() => setSub("wallet")} /></div>
-      <div><Row icon={<IconStar size={20} className="text-[#fa9d3b]" />} label="收藏" right={favs.length ? String(favs.length) : undefined} onClick={() => setSub("favs")} /></div>
-      <div><Row icon={<IconGear size={20} className="text-[#2c86fa]" />} label="设置" onClick={() => setSub("settings")} /></div>
+      <div><Row icon={<IconWallet size={20} style={{ color: WX_GREEN }} />} label="服务" right={wallet.fmt(bal, game!, (n) => `¥${money(n)}`)} onClick={() => onOpen("wallet")} /></div>
+      <div><Row icon={<IconStar size={20} className="text-[#fa9d3b]" />} label="收藏" right={favs.length ? String(favs.length) : undefined} onClick={() => onOpen("favs")} /></div>
+      <div><Row icon={<IconGear size={20} className="text-[#2c86fa]" />} label="设置" onClick={() => onOpen("settings")} /></div>
     </div>
   );
 }
@@ -1019,6 +1022,8 @@ function WeChatAppInner({ onBack }: { onBack: () => void }) {
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [greet, setGreet] = useState<string | null>(null);
+  // 功能注释：「我」的子页整页替换外壳（含顶栏），避免叠在 WxHeader 上造成返回键重叠
+  const [meSub, setMeSub] = useState<"settings" | "favs" | "wallet" | null>(() => (takeWalletRequest() ? "wallet" : null));
 
   const thread = open ? ph.threads.find((t) => t.id === open) : null;
   const threads = useMemo(
@@ -1040,6 +1045,9 @@ function WeChatAppInner({ onBack }: { onBack: () => void }) {
 
   if (thread) return <ChatView thread={thread} autoSend={greet ?? undefined} onBack={() => { setOpen(null); setGreet(null); }} />;
   if (creating) return <CreateGroupPage onBack={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpen(id); }} />;
+  if (meSub === "settings") return <WxSettingsPage onBack={() => setMeSub(null)} />;
+  if (meSub === "favs") return <WxFavsPage onBack={() => setMeSub(null)} />;
+  if (meSub === "wallet") return <WxWalletPage onBack={() => setMeSub(null)} />;
 
   if (searching) {
     const q = query.trim();
@@ -1047,7 +1055,11 @@ function WeChatAppInner({ onBack }: { onBack: () => void }) {
     const hitContacts = q
       ? ph.contacts
           .map((pid) => game!.npcs.find((n) => n.id === pid))
-          .filter((n): n is NonNullable<typeof n> => !!n && (n.name.includes(q) || (n.identity ?? "").includes(q)) && !threads.some((t) => t.personId === n.id))
+          .filter((n): n is NonNullable<typeof n> => {
+            if (!n || threads.some((t) => t.personId === n.id)) return false;
+            const shown = displayName(game!, n.id);
+            return shown.includes(q) || n.name.includes(q) || (n.identity ?? "").includes(q) || contactRemark(game!, n.id).includes(q);
+          })
       : [];
     return (
       <div className="flex h-full flex-col bg-[#ededed]">
@@ -1080,10 +1092,14 @@ function WeChatAppInner({ onBack }: { onBack: () => void }) {
               <p className="px-4 pt-3 pb-1 text-[12px] text-ink-soft">联系人</p>
               {hitContacts.map((n) => (
                 <button key={n.id} onClick={() => { commitGame(openThread(game!, n.id)); setOpen(`th_${n.id}`); setSearching(false); setQuery(""); }} className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-black/5">
-                  <WxAvatar src={n.avatar} name={n.name} size={40} />
+                  <WxAvatar src={n.avatar} name={displayName(game!, n.id)} size={40} />
                   <div className="min-w-0">
-                    <p className="text-[15px] text-ink">{n.name}</p>
-                    {n.identity && <p className="truncate text-[12px] text-ink-soft">{n.identity}</p>}
+                    <p className="text-[15px] text-ink">{displayName(game!, n.id)}</p>
+                    {(contactRemark(game!, n.id) || n.identity) && (
+                      <p className="truncate text-[12px] text-ink-soft">
+                        {contactRemark(game!, n.id) ? `昵称：${n.name}` : n.identity}
+                      </p>
+                    )}
                   </div>
                 </button>
               ))}
@@ -1160,7 +1176,7 @@ function WeChatAppInner({ onBack }: { onBack: () => void }) {
         )}
         {tab === "contacts" && <ContactList onOpen={setOpen} onOpenPid={openPid} />}
         {tab === "discover" && <DiscoverPage onSearch={() => setSearching(true)} onOpenChat={(id, greet) => { setTab("chats"); setGreet(greet ?? null); setOpen(id); }} />}
-        {tab === "me" && <MePage />}
+        {tab === "me" && <MePage onOpen={setMeSub} />}
       </div>
       <WxTabBar active={tab} onPick={setTab} unread={unread} newFriends={incomingReqs(game!).filter((r) => r.state === "pending").length} />
     </div>
@@ -1220,7 +1236,7 @@ function ThreadRow({ t, notify, open, onSwipe, onOpen, onMenu, onToggleUnread, o
         className={`relative flex w-full select-none items-stretch gap-3 px-4 py-3 text-left active:bg-[#dedede] ${t.pinned ? "bg-[#f7f7f7]" : "bg-white"}`}
       >
         <div className="relative shrink-0">
-          {t.kind === "group" ? <GroupAvatar members={t.members ?? []} /> : <WxAvatar src={npc?.avatar} name={t.title} size={48} />}
+          {t.kind === "group" ? <GroupAvatar members={t.members ?? []} /> : <WxAvatar src={shownAvatar({ id: npc?.id ?? t.personId, avatar: npc?.avatar, avatarVariant: (npc as { avatarVariant?: string } | undefined)?.avatarVariant, name: npc?.name ?? t.title }, { byName: true, peers: game!.npcs })} name={t.title} size={48} />}
           {showNum && <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#fa5151] px-1 text-[11px] text-white">{t.unread > 99 ? "···" : t.unread}</span>}
           {showDot && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#fa5151]" />}
         </div>

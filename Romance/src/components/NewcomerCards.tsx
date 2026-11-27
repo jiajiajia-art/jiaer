@@ -1,8 +1,8 @@
-/* 剧情初遇：新人物改成一行（左：名字+身份，右：结识）。
- * 点行弹出人物详情；点「结识」记入人脉并触发结识剧情（AI 演绎 + memory 摘要）。 */
+/* 剧情初遇：新人物一行（左：名字+身份，右：结识）。
+ * 点行即结识并看详情；也可点「结识」直接记入人脉并触发结识剧情。主按钮跟皮肤主色 jade，禁止 tone-coral 撞色。 */
 import { useState } from "react";
 import { useGame } from "../store/gameCtx";
-import { introState } from "../game/npcIntro";
+import { introState, meetPerson } from "../game/npcIntro";
 import type { Npc } from "../lib/types";
 import { IconCheck } from "../lib/icons";
 import { Avatar, Modal } from "./ui";
@@ -52,7 +52,7 @@ function MeetRow({
           e.stopPropagation();
           onMeet();
         }}
-        className="ui-btn ui-btn-primary ui-btn-sm shrink-0 tone-coral"
+        className="ui-btn ui-btn-primary ui-btn-sm tone-jade shrink-0"
       >
         结识
       </button>
@@ -84,7 +84,7 @@ function Receipt({ n, met }: { n: Npc; met: boolean }) {
 }
 
 export default function NewcomerCards({ ids }: { ids?: string[] }) {
-  const { game, busy, meetNewcomer } = useGame();
+  const { game, busy, meetNewcomer, patchGame } = useGame();
   const [decided, setDecided] = useState<string[]>([]);
   const [detailId, setDetailId] = useState<string | null>(null);
   if (!game || !ids?.length) return null;
@@ -98,7 +98,15 @@ export default function NewcomerCards({ ids }: { ids?: string[] }) {
   if (!open.length && !done.length) return null;
 
   const detail = detailId ? game.npcs.find((n) => n.id === detailId) : null;
-  const detailKnown = detail ? introState(game, detail.id) === "met" : false;
+
+  // 功能注释：点开详情即结识记入人脉，不必再点一次「结识」
+  const openDetail = (n: Npc) => {
+    if (introState(game, n.id) === "pending") {
+      patchGame((g) => meetPerson(g, n.id));
+      setDecided((d) => (d.includes(n.id) ? d : [...d, n.id]));
+    }
+    setDetailId(n.id);
+  };
 
   return (
     <section aria-label="初遇人物" className="mt-3 space-y-1.5">
@@ -111,7 +119,7 @@ export default function NewcomerCards({ ids }: { ids?: string[] }) {
                 key={n.id}
                 n={n}
                 busy={busy}
-                onOpen={() => setDetailId(n.id)}
+                onOpen={() => openDetail(n)}
                 onMeet={() => {
                   setDecided((d) => (d.includes(n.id) ? d : [...d, n.id]));
                   setDetailId(null);
@@ -127,38 +135,7 @@ export default function NewcomerCards({ ids }: { ids?: string[] }) {
       ))}
       {detail && (
         <Modal panelClassName="ui-dialog-game" title={detail.name} onClose={() => setDetailId(null)}>
-          {detailKnown ? (
-            <PersonProfile pid={detail.id} known />
-          ) : (
-            <div className="space-y-3">
-              <div className="flex items-start gap-3">
-                <Avatar src={detail.avatar || undefined} name={detail.name} size={56} editable={false} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-serif text-[18px] font-black text-ink">{detail.name}</p>
-                  <p className="mt-0.5 text-[12.5px] text-ink-soft">{identityLine(detail)}</p>
-                </div>
-              </div>
-              {detail.bio && (
-                <p className="story-prose whitespace-pre-line rounded-[var(--radius-ui)] border border-line bg-paper-2/60 px-3 py-2.5 text-[13px] leading-relaxed text-[color:var(--story-ink)]">
-                  {detail.bio}
-                </p>
-              )}
-              <div className="flex justify-end border-t border-line pt-3">
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="ui-btn ui-btn-primary tone-coral"
-                  onClick={() => {
-                    setDecided((d) => (d.includes(detail.id) ? d : [...d, detail.id]));
-                    setDetailId(null);
-                    meetNewcomer(detail.id);
-                  }}
-                >
-                  结识
-                </button>
-              </div>
-            </div>
-          )}
+          <PersonProfile pid={detail.id} known />
         </Modal>
       )}
     </section>

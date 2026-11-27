@@ -12,7 +12,12 @@ export function setSlotReader(r: SlotReader) { reader = r; }
  * 玩法包 getter 在合并时会问当前世界 id；若此时走 reader → getWorld() 会再次 resolve 无限递归，
  * 所以解析期间直接用这里的世界 id / 世界自身内容。
  */
-type ResolvingWorld = { id: string; content: Record<string, unknown> };
+type ResolvingWorld = {
+  id: string;
+  content: Record<string, unknown>;
+  themeCode?: string | null;
+  themeLabel?: string | null;
+};
 let resolving: ResolvingWorld | null = null;
 export function withResolvingWorld<T>(w: ResolvingWorld, fn: () => T): T {
   const prev = resolving;
@@ -24,8 +29,18 @@ export function withResolvingWorld<T>(w: ResolvingWorld, fn: () => T): T {
   }
 }
 /** 功能注释：读当前生效世界「自身」内容（不含叠加包），由 registry 注册 */
-let worldOwnReader: (() => { id: string; content: Record<string, unknown> }) | null = null;
-export function setWorldOwnReader(r: () => { id: string; content: Record<string, unknown> }) { worldOwnReader = r; }
+let worldOwnReader: (() => {
+  id: string;
+  content: Record<string, unknown>;
+  themeCode?: string | null;
+  themeLabel?: string | null;
+}) | null = null;
+export function setWorldOwnReader(r: () => {
+  id: string;
+  content: Record<string, unknown>;
+  themeCode?: string | null;
+  themeLabel?: string | null;
+}) { worldOwnReader = r; }
 
 /** 功能注释：当前激活世界观 id；未注册 reader 时按娱乐圈处理，供引擎规则缺省回落。 */
 export function currentWorldId(): string {
@@ -41,6 +56,15 @@ export function currentWorldId(): string {
 export function currentWorldDeclares(key: string): boolean {
   const own = resolving ?? worldOwnReader?.();
   return !!own && own.content[key] !== undefined;
+}
+
+/** 功能注释：当前世界题材提示（解析期 / 运行期），供玩法包底稿按题材选种子；题材在 Mod 根字段上 */
+export function currentWorldThemeHint(): { themeCode?: string | null; themeLabel?: string | null } {
+  const own = resolving ?? worldOwnReader?.();
+  return {
+    themeCode: typeof own?.themeCode === "string" ? own.themeCode : null,
+    themeLabel: typeof own?.themeLabel === "string" ? own.themeLabel : null,
+  };
 }
 
 /* 取槽：当前世界声明了 → 用之；未声明 → off()（功能关闭的空值）或 ent 默认。

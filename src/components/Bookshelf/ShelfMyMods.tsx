@@ -11,7 +11,11 @@ import shelf from './Bookshelf.module.css';
 import styles from './ShelfMyMods.module.css';
 import { playModStoreApi } from '../../api/playMod/playModApi';
 import { platformAppsApi, type PlatformApp } from '../../api/platform/platformAppsApi';
+import { uploadPhoneAppDraft } from '../../lib/uploadPhoneAppDraft';
+import { readAppThemeTagIds, validateApplicableThemesForPublish } from '../../lib/platformAppThemes';
 import { getImageUrl } from '../../utils/constants';
+import toast from 'react-hot-toast';
+import { PLAY_MOD_CREATE_LOCKED, PLAY_MOD_CREATE_LOCKED_HINT } from '../../../Romance/src/lib/playModCreate';
 import {
   KIND_STORAGE_KEY,
   PHONE_APP_CREATE_PATH,
@@ -21,6 +25,8 @@ import {
   type ShelfModKind,
 } from '../../lib/shelfMyMods';
 import {
+  canSubmitPlayMod,
+  canWithdrawPlayMod,
   groupKeyOfPlayModStatus,
   groupMyPlayMods,
   type MyPlayModGroupKey,
@@ -36,11 +42,14 @@ type Row = {
   name: string;
   desc: string;
   group: string;
+  /** 功能注释：原始 status，玩法提审/撤回用 */
+  rawStatus: string;
   statusLabel: string;
   meta: string;
   icon?: string;
   updatedAt: string;
   editPath: string;
+  app?: PlatformApp;
 };
 
 function formatUpdated(v: string | undefined, t: TFn): string {
@@ -66,6 +75,7 @@ function playRows(items: MyPlayModItem[], t: TFn): Row[] {
     name: m.name || m.slug || m.id,
     desc: m.description || t('bookshelfUi.myMods.noDescription'),
     group: groupKeyOfPlayModStatus(m.status),
+    rawStatus: String(m.status || ''),
     statusLabel: playModStatusLabel(m.status, t),
     meta: [m.version ? `v${m.version}` : '', formatUpdated(m.updatedAt, t)].filter(Boolean).join(' · '),
     updatedAt: String(m.updatedAt || ''),
@@ -81,11 +91,13 @@ function appRows(items: PlatformApp[], t: TFn): Row[] {
       name: a.name || a.appId,
       desc: a.summary || t('bookshelfUi.myMods.noDescription'),
       group: published ? 'published' : 'draft',
+      rawStatus: String(a.status || ''),
       statusLabel: published ? t('bookshelfUi.myMods.filterPublished') : t('bookshelfUi.myMods.filterDraft'),
       meta: [a.category, formatUpdated(a.updatedAt || a.createdAt, t)].filter(Boolean).join(' · '),
       icon: a.icon || undefined,
       updatedAt: String(a.updatedAt || a.createdAt || ''),
       editPath: phoneAppEditPath(a.appId),
+      app: a,
     };
   });
 }
@@ -107,6 +119,7 @@ const ShelfMyMods: React.FC<Props> = ({ token, keyword, kind, onKindChange, onBe
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
   const [filter, setFilter] = useState('all');
   const [reloadSeq, setReloadSeq] = useState(0);
+  const [actionId, setActionId] = useState<string | null>(null);
 
   useEffect(() => {
     let aborted = false;
@@ -168,8 +181,64 @@ const ShelfMyMods: React.FC<Props> = ({ token, keyword, kind, onKindChange, onBe
   const noun = kind === 'play' ? t('bookshelfUi.myMods.playModNoun') : t('bookshelfUi.myMods.appNoun');
 
   const go = (path: string) => {
+    if (kind === 'play' && PLAY_MOD_CREATE_LOCKED && path.includes('createPlayMod')) {
+      toast(PLAY_MOD_CREATE_LOCKED_HINT);
+      return;
+    }
     onBeforeLeave?.();
     navigate(path);
+  };
+
+  /** 功能注释：玩法包提审 / 撤回走真实 kkmod API，成功后刷新本人列表 */
+  const runPlayModReview = async (row: Row, action: 'submit' | 'withdraw') => {
+    if (kind !== 'play') return;
+    setActionId(row.id);
+    try {
+      const res = action === 'submit'
+        ? await playModStoreApi.submitKkmod(token, row.id)
+        : await playModStoreApi.withdrawKkmod(token, row.id);
+      if (!res?.success) throw new Error(res?.message || res?.data?.message || (action === 'submit' ? '提审失败' : '撤回失败'));
+      toast.success(
+        res.data?.message
+          || (action === 'submit'
+            ? t('bookshelfUi.myMods.submitOk')
+            : t('bookshelfUi.myMods.withdrawOk')),
+      );
+      setReloadSeq((n) => n + 1);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : (action === 'submit' ? t('bookshelfUi.myMods.submitFail') : t('bookshelfUi.myMods.withdrawFail')));
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const runAppAction = async (app: PlatformApp, action: 'upload' | 'publish' | 'unpublish') => {
+    if (actionId) return;
+    const themeError = action === 'publish' ? validateApplicableThemesForPublish(readAppThemeTagIds(app)) : '';
+    if (themeError) {
+      toast.error(themeError);
+      return;
+    }
+    const failureKey = action === 'upload' ? 'uploadDraftFailed' : `${action}Failed`;
+    setActionId(app.appId);
+    try {
+      if (action === 'upload') {
+        await uploadPhoneAppDraft(token, app);
+        toast.success(t('pagesCreatePlatform.toast.uploadDraftSuccess'));
+      } else {
+        const res = await platformAppsApi[action](token, app.appId);
+        if (!res.success) throw new Error(res.message || '');
+        const status = action === 'publish' ? 'published' : 'draft';
+        setRows((current) => current.map((row) => row.app?.appId === app.appId
+          ? appRows([{ ...row.app, ...res.data, status }], t)[0]
+          : row));
+        toast.success(t(action === 'publish' ? 'pagesCreatePlatform.toast.published' : 'pagesCreatePlatform.toast.unpublishedDraft'));
+      }
+    } catch (error: unknown) {
+      toast.error((error instanceof Error && error.message) || t(`pagesCreatePlatform.toast.${failureKey}`));
+    } finally {
+      setActionId(null);
+    }
   };
 
   const kindSwitch = (
@@ -261,14 +330,57 @@ const ShelfMyMods: React.FC<Props> = ({ token, keyword, kind, onKindChange, onBe
                   <p className={styles.desc}>{r.desc}</p>
                   {r.meta && <p className={styles.meta}>{r.meta}</p>}
                 </div>
-                <button
-                  type="button"
-                  className={`${shelf.primaryButton} ${styles.editBtn}`}
-                  onClick={() => go(r.editPath)}
-                  aria-label={t('bookshelfUi.myMods.editAria', { name: r.name })}
-                >
-                  {t('bookshelfUi.myMods.edit')}
-                </button>
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    className={`${shelf.primaryButton} ${styles.editBtn}`}
+                    disabled={kind === 'app' && actionId !== null}
+                    onClick={() => go(r.editPath)}
+                    aria-label={t('bookshelfUi.myMods.editAria', { name: r.name })}
+                  >
+                    {t('bookshelfUi.myMods.edit')}
+                  </button>
+                  {kind === 'app' && r.app && (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.reviewBtn}
+                        disabled={actionId !== null}
+                        onClick={() => r.app && void runAppAction(r.app, 'upload')}
+                      >
+                        {t('pagesCreatePlatform.uploadDraft')}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.withdrawBtn}
+                        disabled={actionId !== null}
+                        onClick={() => r.app && void runAppAction(r.app, r.group === 'published' ? 'unpublish' : 'publish')}
+                      >
+                        {t(r.group === 'published' ? 'pagesCreatePlatform.unpublish' : 'pagesCreatePlatform.publish')}
+                      </button>
+                    </>
+                  )}
+                  {kind === 'play' && canSubmitPlayMod(r.rawStatus) ? (
+                    <button
+                      type="button"
+                      className={styles.reviewBtn}
+                      disabled={actionId === r.id}
+                      onClick={() => void runPlayModReview(r, 'submit')}
+                    >
+                      {actionId === r.id ? t('bookshelfUi.myMods.submitting') : t('bookshelfUi.myMods.submitReview')}
+                    </button>
+                  ) : null}
+                  {kind === 'play' && canWithdrawPlayMod(r.rawStatus) ? (
+                    <button
+                      type="button"
+                      className={styles.withdrawBtn}
+                      disabled={actionId === r.id}
+                      onClick={() => void runPlayModReview(r, 'withdraw')}
+                    >
+                      {actionId === r.id ? t('bookshelfUi.myMods.withdrawing') : t('bookshelfUi.myMods.withdrawReview')}
+                    </button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>

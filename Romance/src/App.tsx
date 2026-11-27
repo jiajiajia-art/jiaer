@@ -3,7 +3,7 @@ import KkAppPreviewHost, { isKkAppPreviewRoute } from "./components/phone/KkAppP
 import { ensureGameFontsLoaded } from "./lib/gameFonts";
 import { applyLookCss } from "./lib/plotLook";
 import { loadGlobal, saveGlobal } from "./lib/saveScope";
-import { resolveSkinTheme } from "./lib/skins";
+import { normalizeSkin, resolveSkinTheme } from "./lib/skins";
 import { clearWorldGenQuery, shouldOpenWorldGenWizard } from "./lib/worldGenWizard";
 import {
   blockWorldGenPersist,
@@ -30,10 +30,13 @@ import AuthorPreviewChrome from "./components/AuthorPreviewChrome";
 import AuthorPreviewPlayShell from "./components/AuthorPreviewPlayShell";
 import PlatformShellGate from "./components/PlatformShellGate";
 import PlayerPlayBootstrap, { readPlayerPlayBoot } from "./components/PlayerPlayBootstrap";
+import PlayerPlayChrome from "./components/PlayerPlayChrome";
 import { readFunloomStaffFromStorage, shouldGateRomancePlatformShell } from "./lib/platformShellGate";
 import {
   clearPlayModCreateQuery,
   ensurePlayModCreateQuery,
+  PLAY_MOD_CREATE_LOCKED,
+  PLAY_MOD_CREATE_LOCKED_HINT,
   shouldOpenPlayModCreate,
 } from "./lib/playModCreate";
 
@@ -150,14 +153,16 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
-function PlayScreens() {
+function PlayScreens({ returnHref }: { returnHref?: string } = {}) {
   const { screen, saveEpoch, game, go } = useGame();
-  if (screen === "create" || screen === "cover") return <CharacterCreate />;
-  // 功能注释：开幕只挂 Opening，禁止底层 GameShell/底栏透出；点「开始」后再挂载局内界面
-  if (screen === "opening") {
+  // 功能注释：正式游玩顶栏挂在建角 / 开幕 / 局内之上，避免只在 GameShell 出现而建角页漏掉
+  const chrome = returnHref ? <PlayerPlayChrome returnHref={returnHref} /> : null;
+  let body: ReactNode;
+  if (screen === "create" || screen === "cover") body = <CharacterCreate />;
+  else if (screen === "opening") {
     if (!game) {
       // 功能注释：无存档却进开幕 → 脏切屏；回到建角重开，禁止再进封面开始菜单
-      return (
+      body = (
         <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center" data-author-preview-empty="opening">
           <p className="text-sm text-ink-soft">开幕页缺少存档，请重新建角开局。</p>
           <button type="button" className="mt-4 rounded-xl bg-jade px-5 py-2.5 text-sm font-semibold text-paper-2" onClick={() => go("create")}>
@@ -165,13 +170,11 @@ function PlayScreens() {
           </button>
         </div>
       );
-    }
-    return <Opening key={`opening-${saveEpoch}`} />;
-  }
-  if (screen === "game") {
+    } else body = <Opening key={`opening-${saveEpoch}`} />;
+  } else if (screen === "game") {
     if (!game) {
       // 功能注释：GameShell 在 !game 时 return null 会变成静默空白；须可回到建角
-      return (
+      body = (
         <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center" data-author-preview-empty="game">
           <p className="text-sm text-ink-soft">局内界面尚未就绪（测试存档为空）。请重新建角开局。</p>
           <button type="button" className="mt-4 rounded-xl bg-jade px-5 py-2.5 text-sm font-semibold text-paper-2" onClick={() => go("create")}>
@@ -179,26 +182,44 @@ function PlayScreens() {
           </button>
         </div>
       );
-    }
-    return <GameShell key={`shell-${saveEpoch}`} />;
+    } else body = <GameShell key={`shell-${saveEpoch}`} returnHref={returnHref} />;
+  } else if (screen === "ending") body = <Ending />;
+  else {
+    // 功能注释：默认建角；封面开始菜单（标题+开始/继续/配置 AI）已下线
+    body = <CharacterCreate />;
   }
-  if (screen === "ending") return <Ending />;
-  // 功能注释：默认建角；封面开始菜单（标题+开始/继续/配置 AI）已下线
-  return <CharacterCreate />;
+  // 功能注释：有正式游玩顶栏时整屏分栏，避免 GameShell 再吃满 100dvh 把底栏顶出视口
+  // 建角页背景跟创作编辑器壳（world-gen-shell），禁止空灰底
+  const createStage = screen === "create" || screen === "cover";
+  if (!chrome) {
+    return createStage ? <div className="world-gen-shell min-h-[100vh] min-h-[100dvh]">{body}</div> : body;
+  }
+  return (
+    <div
+      className={`flex h-[100vh] h-[100dvh] max-h-[100dvh] flex-col overflow-hidden ${
+        createStage ? "world-gen-shell" : "bg-[var(--paper)]"
+      }`}
+    >
+      {chrome}
+      <div className="min-h-0 flex-1 overflow-hidden">{body}</div>
+    </div>
+  );
 }
 
 function Root() {
   const { screen, theme, setTheme, look, lookCss, game, saveEpoch } = useGame();
-  /** 功能注释：?createWorld=1 或未完成向导会话 → 打开向导；刷新须留在编辑器，不得掉进游戏 */
-  const [worldGenOpen, setWorldGenOpen] = useState(
-    () => shouldOpenWorldGenWizard() || shouldResumeWorldGenSession(),
-  );
   /** 功能注释：?createPlayMod=1 → 玩法 Mod 对话工坊（创作游戏二级入口） */
   const [playModCreateOpen, setPlayModCreateOpen] = useState(() => shouldOpenPlayModCreate());
+  /** 功能注释：?createWorld=1 或未完成向导会话 → 打开向导；玩法对话页不叠创建世界 */
+  const [worldGenOpen, setWorldGenOpen] = useState(
+    () => !shouldOpenPlayModCreate() && !readPlayerPlayBoot().mode && (shouldOpenWorldGenWizard() || shouldResumeWorldGenSession()),
+  );
   /** 功能注释：详情/审核进局：play=1 读发布镜像；reviewPreview=1 读待审快照 */
   const [playerPlayBoot] = useState(() => readPlayerPlayBoot());
   const previewSession = useSyncExternalStore(subscribeAuthorPreview, getAuthorPreviewSession, () => null);
   const previewing = !!previewSession;
+  /** 功能注释：跳回平台前挡住 PlayScreens，避免卸向导后闪一帧娱乐圈本体 */
+  const [suppressPlayShell, setSuppressPlayShell] = useState(false);
 
   useEffect(() => {
     if (!worldGenOpen) return;
@@ -209,6 +230,8 @@ function Root() {
   useEffect(() => {
     if (!playModCreateOpen) return;
     ensurePlayModCreateQuery();
+    // 功能注释：玩法页只留对话；清掉 URL 上的 createWorld，避免刷新后又把创建世界表单垫在下面。会话本身保留，从「游戏世界」入口仍能续编。
+    clearWorldGenQuery();
   }, [playModCreateOpen]);
 
   const closeWorldGen = (keepMounted = false) => {
@@ -225,12 +248,13 @@ function Root() {
     if (!keepMounted) setWorldGenOpen(false);
   };
 
-  // 功能注释：向导「上一步」直接回平台创作类型页；不用 history.back()，编辑器预览等无历史场景会落到本地游戏页
-  const leaveToPlatformCreate = () => {
+  const leaveToPlatform = (destination: "/create/new" | "/bookshelf") => {
+    // 功能注释：先挡住局内壳，再 replace；否则卸向导后会闪一帧默认娱乐圈本体
+    setSuppressPlayShell(true);
     const path = location.pathname;
     const idx = path.indexOf("/romance");
     const base = idx >= 0 ? path.slice(0, idx) : "";
-    location.replace(`${base}/create/new`);
+    location.replace(`${base}${destination}`);
   };
 
   const closePlayModCreate = (keepMounted = false) => {
@@ -259,13 +283,11 @@ function Root() {
         root.classList.remove(
           "dark",
           "accent-jade", "accent-plum", "accent-ink", "accent-fuchsia", "accent-gold", "accent-cyan", "accent-rose", "accent-coral",
-          "skin-glass", "skin-cute", "skin-dream", "skin-bloody",
-          "font-song", "font-hei", "font-round", "font-elegant", "font-brush", "font-hand", "font-cursive", "font-pixel",
+          "skin-glass", "skin-bloody", "skin-cute", "skin-dream",
+          "font-song", "font-songti", "font-hei", "font-round", "font-elegant", "font-brush", "font-hand", "font-cursive", "font-pixel",
           "nav-icon-c", "nav-label-c", "nav-has-img", "ico-c", "ico-sw",
         );
-        // 功能注释：创作壳卸掉局内皮肤配色，但字体必须跟「设置」一致（含自定义字体文件）
-        root.classList.add(`font-${look.font ?? "song"}`);
-        ensureGameFontsLoaded();
+        // 功能注释：创作壳/平台弹窗一律走主站 --font-ui；游戏字体只在局内剧情区生效，禁止带到平台
         delete root.dataset.bubble;
         delete root.dataset.avatar;
         delete root.dataset.aframe;
@@ -275,25 +297,23 @@ function Root() {
         delete root.dataset.navanim;
         delete root.dataset.ibtn;
         delete root.dataset.ibtnfill;
-        const fontOnly = look.free?.font?.url && look.free.font.name
-          ? { on: true as const, font: look.free.font }
-          : undefined;
-        applyFreeStyle(fontOnly, undefined, undefined);
+        applyFreeStyle(undefined, undefined, undefined);
         applyLookCss("");
         for (const k of ["--nav-c", "--nav-icon", "--nav-label", "--nav-img", "--ico-c", "--btn-c", "--ico-sw", "--ico-scale", "--scene-dim", "--scene-blur"]) {
           root.style.removeProperty(k);
         }
         return;
       }
-      const dark = look.mode === "dark" || (look.mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
-      root.classList.toggle("dark", dark);
+      // 功能注释：局内不挂 .dark；血色靠自身黑红 token。旧 glass 经 normalizeSkin 迁 bloody
+      root.classList.remove("dark");
       root.classList.remove("accent-jade", "accent-plum", "accent-ink", "accent-fuchsia", "accent-gold", "accent-cyan", "accent-rose", "accent-coral");
       root.classList.add(`accent-${look.accent}`);
-      root.classList.toggle("skin-glass", look.skin === "glass");
-      root.classList.toggle("skin-cute", look.skin === "cute");
-      root.classList.toggle("skin-dream", look.skin === "dream");
-      root.classList.toggle("skin-bloody", look.skin === "bloody");
-      root.classList.remove("font-song", "font-hei", "font-round", "font-elegant", "font-brush", "font-hand", "font-cursive", "font-pixel");
+      const skin = normalizeSkin(look.skin);
+      root.classList.remove("skin-glass");
+      root.classList.toggle("skin-bloody", skin === "bloody");
+      root.classList.toggle("skin-cute", skin === "cute");
+      root.classList.toggle("skin-dream", skin === "dream");
+      root.classList.remove("font-song", "font-songti", "font-hei", "font-round", "font-elegant", "font-brush", "font-hand", "font-cursive", "font-pixel");
       root.classList.add(`font-${look.font ?? "song"}`);
       // 功能注释：预设字体依赖镜像 stylesheet；未加载时 class 换了字却还是系统默认
       ensureGameFontsLoaded();
@@ -325,7 +345,7 @@ function Root() {
       root.style.setProperty("--scene-dim", String((look.sceneDim ?? 45) / 100));
       root.style.setProperty("--scene-blur", `${look.sceneBlur ?? 0}px`);
       // 功能注释：叙事段落半透明底；设置里可调，正文黑字叠在浅底上才看得清
-      const storyA = Math.min(100, Math.max(40, look.storyBgAlpha ?? 88));
+      const storyA = Math.min(100, Math.max(40, look.storyBgAlpha ?? 65));
       root.style.setProperty("--story-panel-a", String(storyA / 100));
       // 功能注释：正文/地点描写字号跟对话框 DIY「字号」；未设则清掉，回落 CSS 默认 15px
       const storyFs = look.dialogDiy?.on !== false ? look.dialogDiy?.fontSize : undefined;
@@ -354,8 +374,12 @@ function Root() {
 
   return (
     <>
-      {playerPlayBoot.mode && playerPlayBoot.fileId && !previewing ? (
-        <PlayerPlayBootstrap mode={playerPlayBoot.mode} fileId={playerPlayBoot.fileId} />
+      {playerPlayBoot.mode && playerPlayBoot.fileId && (!previewing || playerPlayBoot.mode === "reviewPreview") ? (
+        <PlayerPlayBootstrap mode={playerPlayBoot.mode} fileId={playerPlayBoot.fileId}>
+          {!playModCreateOpen && !worldGenOpen ? <PlayScreens returnHref={playerPlayBoot.mode === "play"
+            ? `${window.location.pathname.replace(/\/romance(?:\/.*)?$/, "")}/game/${encodeURIComponent(playerPlayBoot.fileId)}?from=romance-play`
+            : undefined} /> : null}
+        </PlayerPlayBootstrap>
       ) : null}
       {/* 功能注释：C2.2 玩法对话壳在预览时保活（hidden），避免聊完一轮预览后对话丢失；大屏与预览左右分栏 */}
       {playModCreateOpen ? (
@@ -368,15 +392,32 @@ function Root() {
           data-platform-ui={previewing ? undefined : "1"}
           aria-hidden={previewing || undefined}
         >
-          <PlayModCreateShell
-            onClose={() => {
-              closePlayModCreate(true);
-              leaveToPlatformCreate();
-            }}
-          />
+          {PLAY_MOD_CREATE_LOCKED ? (
+            <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 px-6 text-center">
+              <p className="text-[18px] font-bold text-ink">玩法 Mod 暂时测试中</p>
+              <p className="text-[13px] leading-relaxed text-ink-soft">{PLAY_MOD_CREATE_LOCKED_HINT}</p>
+              <button
+                type="button"
+                className="rounded-full bg-jade px-5 py-2 text-[13px] font-bold text-white"
+                onClick={() => {
+                  closePlayModCreate(true);
+                  leaveToPlatform("/create/new");
+                }}
+              >
+                返回
+              </button>
+            </div>
+          ) : (
+            <PlayModCreateShell
+              onClose={() => {
+                closePlayModCreate(true);
+                leaveToPlatform("/create/new");
+              }}
+            />
+          )}
         </div>
       ) : null}
-      {worldGenOpen ? (
+      {worldGenOpen && !playModCreateOpen ? (
         <div
           /* 功能注释：预览时向导壳保活但 hidden；去掉 data-platform-ui，避免 Modal 误挂进不可见树 */
           className={previewing ? "hidden" : "romance-platform min-h-screen"}
@@ -386,15 +427,18 @@ function Root() {
           <WorldGenWizard
             onBack={() => {
               closeWorldGen(true);
-              leaveToPlatformCreate();
+              leaveToPlatform("/create/new");
             }}
+            onReturnToBookshelf={() => leaveToPlatform("/bookshelf")}
             onComplete={() => {
-              closeWorldGen();
+              // 功能注释：保存/离开须 keepMounted + 跳平台；禁止 closeWorldGen() 卸掉后露出 PlayScreens（娱乐圈本体）
+              closeWorldGen(true);
+              leaveToPlatform("/bookshelf");
             }}
           />
         </div>
       ) : null}
-      {!previewing && !playModCreateOpen && !worldGenOpen ? (
+      {!suppressPlayShell && !playerPlayBoot.mode && !previewing && !playModCreateOpen && !worldGenOpen ? (
         <PlayScreens />
       ) : null}
 
@@ -407,12 +451,12 @@ function Root() {
           data-author-preview-shell="1"
         >
           <AuthorPreviewChrome />
-          {/* 功能注释：结局页自带 h-full overflow-y-auto 纵向滚动容器；预览舞台对 ending 放开纵向滚动，避免后记 / 按钮被裁死（3.15） */}
+          {/* 结局页自带纵向滚动容器，预览舞台允许滚动以免裁掉后记和按钮。 */}
           <div
             className={`author-preview-stage min-h-0 flex-1 ${screen === "ending" ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
             data-author-preview-stage="1"
           >
-            <AuthorPreviewPlayShell>
+            <AuthorPreviewPlayShell scrollOpening={screen === "opening"}>
               <PlayScreens key={`preview-${saveEpoch}`} />
             </AuthorPreviewPlayShell>
           </div>

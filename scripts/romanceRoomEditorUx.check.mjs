@@ -21,6 +21,10 @@ test('ModRoomTreeEditor_不展示房间id且无方向出口表', () => {
   assert.doesNotMatch(src, /地点树自动连通/);
   assert.doesNotMatch(src, /无需再配东南西北出口/);
   assert.match(src, /大地图/);
+  // 功能注释：合并重复列表，只留一处「地点列表」，详情全宽在地图下方
+  assert.match(src, /地点列表/);
+  assert.doesNotMatch(src, /地点结构/);
+  assert.equal((src.match(/aria-label="地点列表"/g) || []).length >= 1, true);
   assert.match(src, /scenePortrait/);
   assert.match(src, /aiGen=\{\{/);
   assert.match(src, /initialParts/);
@@ -58,8 +62,8 @@ test('ensureRoomSceneDescs_空描述按地名补全', async () => {
 
 test('ImagePicker_场景图上传裁切且链接改生图', async () => {
   const picker = read('components/ImagePicker.tsx');
-  assert.match(picker, /fileToScenePortraitDataUrl/);
-  assert.match(picker, /rasterToScenePortraitDataUrl/);
+  assert.match(picker, /saveWorkImage/);
+  assert.match(picker, /scenePortrait/);
   assert.match(picker, /showLink = !scenePortrait/);
   assert.match(picker, /initialPrompt/);
   const portrait = read('lib/scenePortrait.ts');
@@ -67,7 +71,7 @@ test('ImagePicker_场景图上传裁切且链接改生图', async () => {
   assert.match(portrait, /SCENE_PORTRAIT_GEN_SIZE/);
   const mod = await import(pathToFileURL(join(romance, 'lib/scenePortrait.ts')).href);
   assert.equal(mod.SCENE_PORTRAIT_GEN_SIZE, '1080x1920');
-  assert.equal(mod.SCENE_PORTRAIT_HINT, '场景图会裁成 9:16 竖图（1080×1920）');
+  assert.equal(mod.SCENE_PORTRAIT_HINT, '图片会自动裁成竖版，方便手机全屏显示');
 });
 
 test('worldGen_地点字段要求desc必填且合并后ensure', () => {

@@ -1,8 +1,9 @@
 /**
- * 模组编辑器 · 底栏页签：顶部实时预览（机身宽 / 字体 / 线性 SVG / 选中态对齐局内 MudChrome），
- * 下方改名 · 拖拽排序 · 显隐；名称过长或超出格数即时提示。仅预览布局，不进完整游戏。
+ * 模组编辑器 · 底栏 DIY：实时预览 + 添加页签（只从已解锁池里启用隐藏牌位）+ 改名 / 排序 / 显隐。
+ * 事业 / 形象 / 手机等玩法页签须先在「已添加的玩法」挂上对应包解锁；本页禁止顺手打开功能开关。
  */
 import { Fragment, useMemo, useRef, useState } from "react";
+import { Modal } from "./ui";
 import type { FeatureFlags, Terminology } from "../mods/types";
 import {
   NAV_MAX_LABEL,
@@ -29,6 +30,7 @@ type Props = {
     terms?: Terminology;
     navTabs?: NavTabCfg[];
     navSize?: 4 | 6 | 8;
+    features?: FeatureFlags;
   }) => void;
 };
 
@@ -46,6 +48,41 @@ export default function NavTabsModEditor({ terms, features, navTabs, navSize, on
   const warnings = navConfigWarnings(list, size, pool.length);
   const [active, setActive] = useState<NavTabId>(slots[0]?.id ?? "home");
   const dragId = useRef<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+
+  /** 功能注释：池内已有但尚未显示的牌位；未解锁玩法不进此列表，避免「添加页签」偷开事业/形象开关 */
+  const hiddenTabs = list.filter((x) => !x.on && x.id !== "home");
+  /** 下一档更大格数（容量不够时先扩格再加） */
+  const nextSize = ([4, 6, 8] as const).find((n) => n > size && sizes.includes(n));
+
+  const addTab = (id: NavTabId) => {
+    // 功能注释：只启用池内隐藏牌位；不改 FeatureFlags
+    if (!pool.some((p) => p.id === id)) return;
+    const onCount = list.filter((x) => x.on).length;
+    let nextSizeVal = size;
+    if (onCount >= size) {
+      if (!nextSize) return;
+      nextSizeVal = nextSize;
+    }
+    const baseList = editorNavList(pool, seeded, nextSizeVal);
+    const next = baseList.map((x) => ({
+      id: x.id,
+      label: x.id === id ? (x.label || undefined) : (list.find((r) => r.id === x.id)?.label || x.label || undefined),
+      on: x.id === id ? true : (list.find((r) => r.id === x.id)?.on ?? x.on),
+    }));
+    if (!next.some((x) => x.id === id)) {
+      next.push({ id, label: undefined, on: true });
+    } else {
+      for (const row of next) if (row.id === id) row.on = true;
+    }
+    const packed = compactNavConfig(next, nextSizeVal, pool.length);
+    onChange({
+      terms: termsFromNavTabs(next, terms),
+      navTabs: packed.navTabs,
+      navSize: packed.navSize,
+    });
+    setAddOpen(false);
+  };
 
   const commit = (nextTabs: NavTabCfg[], nextSize = size) => {
     const packed = compactNavConfig(nextTabs, nextSize, pool.length);
@@ -151,10 +188,6 @@ export default function NavTabsModEditor({ terms, features, navTabs, navSize, on
 
   return (
     <div className="space-y-3">
-      <p className="text-[11.5px] leading-relaxed text-ink-soft">
-        上方实时预览与玩家底栏同宽、同字体、同线性图标与选中态；改名 / 排序 / 显隐即时同步。档案与支线是本体入口，不在此列表。此处只预览布局，完整试玩请用编辑器顶部「预览」。
-      </p>
-
       {/* —— 顶部：与局内 MudChrome 同结构的底栏预览 —— */}
       <div
         className="overflow-hidden rounded-2xl border border-line shadow-sm"
@@ -244,6 +277,7 @@ export default function NavTabsModEditor({ terms, features, navTabs, navSize, on
         </div>
         <p className="mt-1 text-[10.5px] text-ink-soft">
           已显示 <b className="text-jade-deep">{list.filter((x) => x.on).length}</b> / {size} · 可用牌位 {pool.length}
+          {pool.length < size ? " · 可先选大档，再用「添加页签」填满" : ""}
         </p>
       </div>
 
@@ -324,17 +358,64 @@ export default function NavTabsModEditor({ terms, features, navTabs, navSize, on
         })}
       </ul>
 
-      <button
-        type="button"
-        onClick={() => onChange({ terms: stripTabTerms(terms), navTabs: undefined, navSize: undefined })}
-        className="w-full rounded-xl border border-line py-2 text-[12.5px] text-ink-soft transition hover:border-jade hover:text-jade"
-      >
-        恢复默认底部栏
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setAddOpen(true)}
+          className="flex-1 rounded-xl border border-jade/50 bg-jade/10 py-2 text-[12.5px] font-bold text-jade transition hover:bg-jade/15"
+        >
+          ＋ 添加页签
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange({ terms: stripTabTerms(terms), navTabs: undefined, navSize: undefined })}
+          className="flex-1 rounded-xl border border-line py-2 text-[12.5px] text-ink-soft transition hover:border-jade hover:text-jade"
+        >
+          恢复默认
+        </button>
+      </div>
 
-      <p className="text-[10.5px] leading-relaxed text-ink-soft">
-        货币、名气、通告、作品等叫法请分别在「建角 / 通告库 / 成长规则 / 作品系统」里配置；旧模组术语字段仍会读取。
-      </p>
+      {addOpen && (
+        <Modal title="添加底栏页签" onClose={() => setAddOpen(false)}>
+          <div className="space-y-2">
+            {hiddenTabs.length > 0 && list.filter((x) => x.on).length >= size && !nextSize ? (
+              <p className="rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+                底栏已满，请先隐藏一个页签。
+              </p>
+            ) : null}
+            {hiddenTabs.length > 0 && list.filter((x) => x.on).length >= size && nextSize ? (
+              <p className="text-[11.5px] text-ink-soft">添加后，底栏将扩展至 {nextSize} 格。</p>
+            ) : null}
+            {hiddenTabs.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-[12.5px] leading-relaxed text-ink-soft">
+                暂无可添加的页签。
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {hiddenTabs.map((row) => {
+                  const base = pool.find((p) => p.id === row.id);
+                  return (
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2.5 text-left transition hover:border-jade hover:bg-jade/5"
+                        onClick={() => addTab(row.id)}
+                      >
+                        <span className="grid h-8 w-8 place-items-center text-ink-soft">
+                          <NavGlyph name={base?.glyph ?? "gear"} active={false} size={18} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-bold text-ink">{row.placeholder || row.label || row.id}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

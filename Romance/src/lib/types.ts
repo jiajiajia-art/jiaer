@@ -16,9 +16,9 @@ export type AttrTier = { min: number; label: string; prompt?: string }; // promp
 export type AttrDef = {
   id: string;
   label: string;
-  icon?: string; // emoji
+  icon?: string; // 仅货币属性使用（钱包显示）
   init: number; // 固定开局值；勾选「固定数值」时用；不勾则开局在 min～max 随机
-  /** 开局取值：缺省 / fixed = 作者锁定用 init；random = 最小～最大随机（玩家可重掷）；
+  /** 开局取值：fixed = 作者锁定用 init；缺省 / random = 最小～最大随机（玩家可重掷）；
    * choice = 玩家从 options 里选；custom = 玩家在最小～最大内自填；dice 为旧稿，开局按 random 处理 */
   initMode?: "fixed" | "random" | "dice" | "choice" | "custom";
   /** 功能注释：initMode=choice 时的选项（选中即取 value 作开局值；label 会写进主角档案给 AI 看） */
@@ -30,7 +30,8 @@ export type AttrDef = {
   color?: string; // 进度条颜色：jade/coral/gold/danger 或 #hex
   tiers?: AttrTier[]; // 分档（按 min 升序）：达到即显示该档名
   display?: "num" | "tier" | "both"; // 只显示数值 / 只显示档位 / 都显示（缺省 both）
-  pin?: boolean; // 显示在顶部状态栏
+  /** 功能注释：顶栏主属性（小说顶栏名下最多展示 2 个；勾选顺序靠前优先） */
+  pin?: boolean;
   /** 功能注释：建角页隐藏（仍写入开局 attrs / 可上状态栏）；创作者在「建角字段」里配 */
   hidden?: boolean;
   tierEvent?: boolean; // 升到新档位时触发一段 AI 剧情
@@ -61,6 +62,8 @@ export type Player = {
   klass: string; // 阶层
   description: string;
   avatar: string; // dataURL 或空
+  /** 平台头像库条目 id。同一局内同一 id 只分给一个人 */
+  avatarAssetId?: string;
   attrs: Attr[];
   traits?: Trait[]; // 旧存档遗留，已不再使用
   history: HistoryItem[];
@@ -72,12 +75,15 @@ export type Interaction = { turn: number; time: string; text: string };
 export type AffinityLog = { turn: number; delta: number; reason: string };
 
 export type Npc = {
+  encounterLabel?: string;
   id: string;
   name: string;
   age: string;
   identity: string;
   relation: string; // 与玩家关系
   avatar: string;
+  /** 平台头像库条目 id。同一局内同一 id 只分给一个人 */
+  avatarAssetId?: string;
   bio: string;
   mood: string;
   affinity: number; // 总好感 -100~100
@@ -133,6 +139,7 @@ export type Segment =
   | { kind: "system"; text: string };
 
 export type Turn = {
+  day?: number;
   scene?: string; // 本回合转场到的新地点名（galgame 式转场卡）
   room?: string; // 本回合发生时主角所在地点 id：正文区只显示当前地点的剧情（换场景即翻篇，记录本身保留）
   id: string;
@@ -143,6 +150,8 @@ export type Turn = {
   error?: { title: string; text: string; preview?: string }; // AI 请求失败的提示条（不入 prompt，可重新生成）；preview = 解析失败时已生成的正文，只供查看
   thoughts?: Thought[]; // 回合末尾：在场角色各自没说出口的心事
   newcomers?: string[]; // 本回合剧情里初遇的人物 id：正文底部出名片，由玩家决定结识或暂不结识
+  /** 功能注释：本回合场景人物（AI scene_cast 原名）；在场条 / 落座以此为准 */
+  scene_cast?: { present?: string[]; left?: string[] };
 };
 
 /* 角色心事：剧情末尾附带的内心独白（只读，偷窥感） */
@@ -170,6 +179,7 @@ export type Option = { label: string; value: string };
 
 export type World = {
   time: string;
+  sceneTime?: string;
   location: string;
   weather: string;
   note?: string;
@@ -208,6 +218,8 @@ export type WeekDiaryEntry = {
 };
 
 export type GameState = {
+  /** 玩家在游戏设置中启用的文风预设 ID，下一回合生效 */
+  writingStyleIds?: string[];
   weekDiaries?: WeekDiaryEntry[];
   /** 功能注释：特殊事件支线（触发后等玩家展开；带倒计时 / 过期记录） */
   eventNotices?: import("./eventNotices").EventNotice[];
@@ -235,6 +247,7 @@ export type GameState = {
   endingTitle?: string; // 结局定级标题（依据名气/口碑/奖项或破产）
   endingTag?: string; // 结局定级副标题
   endingId?: string; // 命中的自定义结局 id
+  routeId?: string; // 开局所选人物线路 id（跨周目解锁用）
   endingBadge?: string; // 结局类型标签（如「隐藏结局」「真结局」「结局 2/5」）
   endingSubTitle?: string; // 同时获得的副称号（如「超级美」）
   endingQuote?: string; // 结局画框底部寄语金句
@@ -251,7 +264,9 @@ export type GameState = {
   sim: SimState; // 确定性数值引擎（八维/日程/通告/攻略线）
   contract?: SignedContract; // 开局签署的经纪合约（快照，只读展示）
   phone?: PhoneState; // 手机系统：仿真通讯（微信/短信/电话）持久化
-  navSize?: 4 | 6 | 8; // 底栏格数（2 的倍数，至少 4；中央「推进」不计）
+  /** 手机邀约确认加入的赴约日程；推进到约定日由系统开一场对应剧情 */
+  storyAppts?: import("../game/storyAppts").StoryAppt[];
+  navSize?: 4 | 6 | 8; // 底栏格数（4 / 6 / 8；中央「推进」不计，展示上限受可用牌位约束）
   navTabs?: { id: string; label?: string; on?: boolean }[]; // 编辑器自定义底栏：顺序 / 改名 / 显隐
   worldRules?: WorldRules; // 世界·社会规则：玩家可在设置里下拉选择/开关，注入 AI 叙事
   worldBook?: WorldBookEntry[]; // 世界书：按关键词分组的设定片段，命中时注入 AI 提示
@@ -277,11 +292,15 @@ export type GameState = {
   worldId?: string; // 模组：本局世界观 id（老存档缺省 = "ent"）
   advancePref?: { unit: "day" | "week" | "month" | "year"; count: number }; // 玩家自选的推进单位（缺省 = 模组设定）
   playerAgedYear?: number; // 主角年龄随日历：上次长岁所在的年份（每年只长一次）
+  sampling?: import("./sampling").Sampling;
   playPrefs?: PlayPrefs; // 本局游玩偏好：游玩模式 / 叙事视角 / 屏幕方向（开局按模组默认+建角所选，设置里可改）
   startDate?: string; // 本局开局日期（建角时玩家自选；缺省 = 世界观设定）
   addons?: string[]; // 模组：本局启用的叠加包 id（按优先级顺序）
   modStamp?: import("../mods/modStamp").ModStampEntry[]; // 本局合并链里玩法包的版本（读档时对比，提示移除 / 新增 / 更新）
   itemMemo?: import("../mods/modStamp").ItemMemo; // 背包物品备忘：卸包后定义消失仍能显示名字与来源
+  storyItems?: Record<string, { name: string; desc: string; html?: string }>;
+  /** 功能注释：行囊物件「查看」的 AI 生成 HTML 缓存（仅无自带 html 时使用；itemId → 完整 HTML） */
+  itemDocs?: Record<string, string>;
   entSplit?: boolean; // 娱乐圈拆包后创建 / 已迁移的存档（缺省 = 老存档，读档时补上原版玩法扩展包）
   diaries?: DiaryEntry[]; // NPC 视角日记
   cgs?: CgDef[]; // CG 定义（作者编排）
@@ -343,6 +362,8 @@ export type CustomSpotItem = {
   name: string;
   desc: string;
   icon?: string; // 展示图标，缺省 ◇
+  /** 功能注释：展开用 HTML（宣传单/信件等）；有则行囊「查看」直接渲染 */
+  html?: string;
   prompt?: string; // 拾取或使用时的 AI 剧情提示词（可选）
 };
 
@@ -545,7 +566,9 @@ export type Pov = "1" | "2" | "3";
 /** 屏幕方向：建角游玩偏好选定；局内主题 theme.orient 同步生效，设置里可随时改（无锁定） */
 export type ScreenOrient = "portrait" | "landscape";
 export type PlayPrefs = { mode?: PlayMode; pov?: Pov; orient?: ScreenOrient }; // 不填 mode/pov = 游戏模式 / 跟随世界观；orient 缺省按竖屏
-/* 头像池开关（按剧本）：pools 以「我的头像池」池名为键；publicRandom = 参与随机抽图的公共分类名 */
+/* 头像池开关（按剧本）：pools 以「我的头像池」池名为键。
+ * stylePacks = 本剧启用的官方风格库 id（对应头像库 style_pack，如 anime / realistic / ink）。
+ * publicRandom 是旧的年龄段分类名，不再参与抽图。 */
 export type AvatarPoolToggle = { pick?: boolean; random?: boolean };
 /** 剧本级头像匹配优先级：私人/创作者库 vs 公共库；通用性别兜底。手动锁定始终最高，系统库始终最后。 */
 export type AvatarMatchPrefer = "private" | "public";
@@ -555,6 +578,9 @@ export type AvatarMatchPrefsSlot = {
 };
 export type AvatarSlot = {
   pools?: Record<string, AvatarPoolToggle>;
+  /** 官方风格库 id。写成数组（含空数组）= 创作者明确选过；缺省 = 全部已上架风格库 */
+  stylePacks?: string[];
+  /** @deprecated 旧年龄段分类名。读档可留，抽图与编辑器都不再使用 */
   publicRandom?: string[];
   /** 匹配优先级：随模组导入/导出；未写则用平台默认，不读也不写平台全局设置 */
   match?: AvatarMatchPrefsSlot;
@@ -690,7 +716,7 @@ export type FixedEvent = {
   nextIds?: string[]; // 后续事件（触发后激活），可不填
   once?: boolean; // 是否只触发一次
   locked?: boolean; // 需由前置事件激活后才可触发（默认否）
-  random?: boolean; // 随机触发：不按顺序必触发，而是满足条件时按概率随机上演（NPC 之间事件默认开）
+  random?: boolean; // 自动触发时是否加入随机池；未设置触发时间的自动事件默认加入
   keywords?: string[]; // 关键词触发：玩家发言 / 近两回合剧情出现任一词即触发（仍需满足时间与条件）；填了就不再按顺序自动上演
   endKeywords?: string[]; // 结束关键词：触发后事件设定每回合持续发给 AI，直到 AI 正文出现任一结束词才结束
   cooldown?: number; // 冷却天数：可重复事件两次上演之间至少间隔几天（不填 = 无冷却）
@@ -745,9 +771,8 @@ export type EventChoice = {
   failPrompt?: string; failEffects?: FixedEffect[]; failNextIds?: string[]; // 失败分支
 };
 
-/* 世界书条目：名称 · 正文 · 关键词 · 必须挂本作品地点或人物。
- * 注入时机：玩家在挂靠地点、挂靠人物在场、或正文提到关键词（OR）。
- * 旧条目可无依赖（constant / 全局），兼容内置世界；创作者新写必须有 bindRooms / bindNpcs。 */
+/* 世界书条目：名称 · 正文 · 关键词。地点和人物可选，只作过滤。
+ * 绿灯：最近对话里出现关键词才注入。蓝灯：每回合注入，挂了地点或人物时只在那个场合注入。 */
 export type WorldBookEntry = {
   _mod?: string; // 归属标记：由模板库 MOD 装入（卸载时只删带此标记的资源）
   id: string;
@@ -755,7 +780,7 @@ export type WorldBookEntry = {
   keywords: string[]; // 触发关键词（子串命中即算）
   content: string; // 设定正文
   enabled: boolean; // 单条开关
-  constant?: boolean; // 蓝灯：每回合常驻注入（无需关键词命中）；兼容旧档时以「关键词为空」视为常驻
+  constant?: boolean; // 蓝灯：每回合注入。关键词为空不会因此变成蓝灯。
   order?: number; // 插入顺序/优先级（越小越靠前、越受重视），缺省 100
   probability?: number; // 绿灯触发概率 0~100（命中关键词后仍按此概率决定是否注入），缺省 100 必触发
   /* —— 细化设定（均可缺省，旧条目行为不变）—— */
@@ -826,6 +851,7 @@ export type SignedContract = {
 };
 
 export type AIConfig = {
+  sampling?: import("./sampling").Sampling;
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -861,9 +887,11 @@ export type AIStep = {
     attrs?: { key: string; label?: string; delta?: number; value?: number; max?: number; icon?: string }[];
     identity?: string;
     history_add?: { title: string; detail: string };
+    items_add?: { id?: string; name?: string; desc?: string; html?: string }[];
     extra?: { label: string; value: string }[];
   };
   npc_changes?: {
+    encounterLabel?: string;
     id?: string;
     name: string;
     /** 功能注释：新人物必填；男 / 女 / 其他，写入 persona 供剧情人称锁定 */
@@ -880,7 +908,7 @@ export type AIStep = {
     reason?: string;
     interaction?: string;
     self_event?: string; // NPC 自身发生的事 → 私有 selfMemory
-    avatar_variant?: string; // 新人物的头像池名（须与池名一字不差）
+    avatar_variant?: string; // 已忽略：头像由代码按性别/年龄匹配，不读模型给出的池名
     links?: { id?: string; name?: string; kind?: string; note?: string }[]; // 仅新人物：剧情明确交代的、与已有人物（按 id；只给全名时按名字 / 别名精确匹配）的关系；kind 指对方是 TA 的什么人
   }[];
   thoughts?: { name: string; text: string; diary?: string }[]; // 在场角色心事；diary 为可选的第一人称日记
@@ -892,8 +920,10 @@ export type AIStep = {
   narrative?: string; // 本回合剧情文本（= narration）
   state_diff?: { world?: Partial<World>; player_changes?: AIStep["player_changes"]; npc_changes?: AIStep["npc_changes"]; intimate?: string[]; game_end?: boolean };
   tabs?: Record<string, unknown>; // 分发给各 Tab 的数据（仅作展示提示，事实以状态中枢为准）
-  memory_updates?: { scope?: "main" | "npc"; npc?: string; text: string; imp?: number; who?: string[]; keys?: string[] }[] | string[];
+  memory_updates?: { scope?: "main" | "npc"; npc?: string; text: string; imp?: number; who?: string[]; keys?: string[]; op?: "add" | "update" | "delete"; replaces?: string }[] | string[];
   scene_memory?: import("./chronicle").SceneUpdate; // 此地陈设 / 状态与在场者穿着的变化（无变化省略）
+  /** 功能注释：本回合结束时当面仍在场 / 已离开的人物全名（代码据此落座与在场条；谈到但不在场的人不要写入 present） */
+  scene_cast?: { present?: string[]; left?: string[] };
   save_summary?: string;
   need_clarification?: string[];
 };
@@ -942,3 +972,7 @@ export type EngineRules = {
 export type TextStage = "card" | "global" | "regex"; // 单卡屏蔽词 / 全局屏蔽词 / 正则脚本
 export type BlockWord = { word: string; replace?: string; priority: number }; // priority 越大越先处理
 export type StoryRegex = { id: string; name?: string; find: string; replace: string; flags?: string; on: boolean };
+
+
+
+

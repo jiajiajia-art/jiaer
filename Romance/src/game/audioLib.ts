@@ -13,7 +13,7 @@ import { asModArray } from "../lib/asModArray";
 export const AUDIO_KIND_LABEL: Record<AudioKind, string> = { bgm: "背景音乐", sfx: "短音效", amb: "环境氛围音" };
 export const AUDIO_EXT = /\.(mp3|ogg|wav)$/i;
 export const AUDIO_ACCEPT = ".mp3,.ogg,.wav,audio/mpeg,audio/ogg,audio/wav,audio/x-wav";
-export const AUDIO_MAX_MB = 30;
+export const AUDIO_MAX_MB = 5;
 export const EMBED_MB = 1; // MOD 方式 A 内嵌上限（MOD 存 localStorage）
 export const audioUid = () => `au_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 export const loopOf = (a: AudioAsset) => a.loop ?? a.kind !== "sfx";
@@ -32,7 +32,8 @@ export function setAuthorAudio(list: AudioAsset[] | undefined) {
   if (n === author) return;
   author = n; bump();
 }
-export const useAudioLib = () => { useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => ver); return audioLibrary(); };
+export const subscribeAudioLib = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export const useAudioLib = () => { useSyncExternalStore(subscribeAudioLib, () => ver); return audioLibrary(); };
 
 /* —— MOD 注入 —— */
 export function modAudio(m: Mod): AudioAsset[] {
@@ -56,9 +57,7 @@ export function audioLibrary(): Map<string, AudioAsset> {
   if (cache) return cache;
   const m = new Map<string, AudioAsset>();
   for (const a of author) if (a?.id) m.set(a.id, a);
-  for (const id of activeModIds()) {
-    const mod = allMods().find((x) => x.id === id);
-    if (!mod) continue;
+  for (const mod of getWorld().chain) {
     for (const a of modAudio(mod)) {
       const cur = m.get(a.id);
       if (!cur || (a.override && !cur._mod)) m.set(a.id, a);

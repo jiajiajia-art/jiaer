@@ -51,9 +51,21 @@ const TAB_DEFS: TabDef[] = [
   { id: "settings", glyph: "gear", defaultLabel: "设置" },
 ];
 
-/** 功能注释：terms/label 可能被 AI 写成非字符串，禁止直接 .trim() */
+/** 内部 id / 术语键，不能当显示名（AI 生成的作品常把 id 写进 label：底栏显示 home / npc，P-05） */
+const RESERVED_NAV_WORDS = new Set([
+  ...TAB_DEFS.map((d) => d.id as string),
+  "world", "sim", "quest", "tabworld", "tabindustry", "tabnpc", "tabphone", "tabimage",
+]);
+
+/** 功能注释：terms/label 可能被 AI 写成非字符串，禁止直接 .trim()；内部 id 视为未填 */
 function navText(raw: unknown): string {
-  return typeof raw === "string" ? raw.trim() : "";
+  const t = typeof raw === "string" ? raw.trim() : "";
+  return t && RESERVED_NAV_WORDS.has(t.toLowerCase()) ? "" : t;
+}
+
+/** 牌位兜底中文名 */
+export function navDefaultLabel(id: string): string {
+  return TAB_DEFS.find((d) => d.id === id)?.defaultLabel ?? "";
 }
 
 /** 功能注释：按模组功能开关过滤可选牌位；名称优先 terms，再默认。 */
@@ -77,13 +89,14 @@ export function buildNavPool(
   });
 }
 
-/** 可选格数：2 的倍数且 ≥4，受牌位数量约束 */
-export function navSizesFor(poolLen: number): (4 | 6 | 8)[] {
-  return ([4, 6, 8] as const).filter((n) => n <= poolLen);
+/** 可选格数：编辑器始终给 4 / 6 / 8，实机展示上限仍受可用牌位数量约束 */
+export function navSizesFor(_poolLen?: number): (4 | 6 | 8)[] {
+  return [4, 6, 8];
 }
 
 /**
- * 功能注释：按自定义顺序取「显示」牌位，不足时按默认序补位；世界固定首位。
+ * 功能注释：按自定义顺序取「显示」牌位；世界固定首位。
+ * 有自定义显隐时尊重隐藏，不再强行补满（方便 DIY 组合）；无配置时按默认序补到格数。
  * 与 MudChrome.resolveNav 算法一致。
  */
 export function resolveNavSlots(
@@ -92,7 +105,9 @@ export function resolveNavSlots(
   size?: number,
 ): NavPoolItem[] {
   const sizes = navSizesFor(pool.length);
-  const n = sizes.includes(size as 4 | 6 | 8) ? (size as number) : sizes[0] ?? pool.length;
+  const raw = sizes.includes(size as 4 | 6 | 8) ? (size as number) : sizes[0] ?? 4;
+  // 功能注释：格数可先选大档，牌位不够时按实际可用数展示，不把隐藏项硬塞回来
+  const n = Math.min(raw, Math.max(1, pool.length));
   // 功能注释：旧稿里的档案/支线底栏项一律跳过，本体入口另走头像弹窗 / 菜单剧情志
   const tabs = (navTabs ?? []).filter((c) => !isCoreExcludedNavId(c.id));
   const lbl = (id: string) => navText(tabs.find((c) => c.id === id)?.label);
@@ -101,17 +116,21 @@ export function resolveNavSlots(
     if (c.on !== false && !picked.includes(c.id) && pool.some((p) => p.id === c.id)) picked.push(c.id);
   }
   const hidden = new Set(tabs.filter((c) => c.on === false).map((c) => c.id));
+  const customized = tabs.length > 0;
   for (const id of DEFAULT_NAV_ORDER) {
     if (picked.length < n && !picked.includes(id) && !hidden.has(id) && pool.some((p) => p.id === id)) {
       picked.push(id);
     }
   }
-  for (const id of DEFAULT_NAV_ORDER) {
-    if (picked.length < n && !picked.includes(id) && pool.some((p) => p.id === id)) picked.push(id);
+  // 功能注释：仅默认（无自定义）时才强行补满；DIY 隐藏的页签不得被补位逻辑重新顶上栏
+  if (!customized) {
+    for (const id of DEFAULT_NAV_ORDER) {
+      if (picked.length < n && !picked.includes(id) && pool.some((p) => p.id === id)) picked.push(id);
+    }
   }
   return picked.slice(0, n).map((id) => {
     const p = pool.find((x) => x.id === id)!;
-    return { ...p, label: lbl(id) || p.label };
+    return { ...p, label: lbl(id) || navText(p.label) || navDefaultLabel(id) || p.label };
   });
 }
 
@@ -131,7 +150,7 @@ export function editorNavList(
     const cfg = navTabs?.find((c) => c.id === id);
     return {
       id,
-      label: cfg?.label ?? "",
+      label: navText(cfg?.label),
       placeholder: base.label,
       on: shown.includes(id),
     };

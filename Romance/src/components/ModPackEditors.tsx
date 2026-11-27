@@ -3,10 +3,11 @@ import { StarRating } from "../lib/icons";
 import { useMemo, useState } from "react";
 import { STAT_LABELS, type Gig, type MealPlan, type PregnancySlot } from "../game/data";
 import { DEFAULT_GIG_PRICES, type GigPriceTable } from "../game/gigLibrary";
+import { mealsPackStarter } from "../lib/mealsPackStarter";
 import { BonusRow } from "./ModCarsEditor";
 import type { AttrDef } from "../lib/types";
 
-/* ═══ 玩法包专用编辑器：饮食生活 · 通告库与价目 · 孕育参数 ═══
+/* ═══ 玩法包专用编辑器：饮食生活 · 通告库与价目 ═══
  * 结构扁平、条目多的内容用专门的表单；嵌套很深的（合约 / 项目 / 舆情 / 行业）走通用的 DataForm。 */
 const inp = "min-w-0 w-full rounded-lg border border-line bg-paper px-2 py-1 text-[12.5px] text-ink outline-none focus:border-jade";
 const btn = "rounded-full border border-line bg-paper px-2.5 py-1 text-[11.5px] font-semibold text-ink transition hover:border-jade hover:text-jade disabled:opacity-40";
@@ -52,11 +53,7 @@ export function ModMealsEditor({ value, onChange, customAttrs }: {
     return (
       <div className="rounded-xl border border-dashed border-line p-3 text-center text-[11.5px] text-ink-soft">
             本模组还没写「每周吃什么」。还没写，开局不会生效。
-            <button className={`${btn} ml-2`} onClick={() => onChange([
-              { id: sid("meal_"), name: "简单凑合", desc: "能省则省", cost: 300 },
-              { id: sid("meal_"), name: "家常饭菜", desc: "踏实养人", cost: 1000, default: true },
-              { id: sid("meal_"), name: "吃顿好的", desc: "犒劳自己", cost: 3000 },
-            ])}>用通用模板开始</button>
+            <button className={`${btn} ml-2`} onClick={() => onChange(mealsPackStarter())}>用通用模板开始</button>
       </div>
     );
   }
@@ -299,3 +296,4 @@ export function ModPregnancyEditor({ value, onChange }: { value?: PregnancySlot;
     </div>
   );
 }
+

@@ -25,6 +25,7 @@ export type ChatMsg = {
   emo?: EmotionId; // 人设回复时的情绪
   bpm?: number; // 对应心跳
   os?: string; // 内心独白（UI 用 InnerOsLabel，禁止 Emoji）
+  osOn?: boolean; // 这一轮真的转成内心 OS 才为 true；缺省的旧记录不在气泡下重复贴
   from?: string; // 群聊里发言人的 personId
   img?: string; // 屏幕共享 / 相册图片（已压缩的 dataURL）
 };
@@ -70,6 +71,7 @@ export type Thread = {
   lastTs: number;
   pinned?: boolean;
   custom?: ThreadCustom;
+  patProfile?: { day: number; suffix: string };
 };
 
 export type CallRecord = {
@@ -106,6 +108,8 @@ export type PhoneState = {
   removed?: RemovedFriend[]; // 被主角删除的好友（线下剧情会对此做出反应）
   ringing?: IncomingCall; // 线下剧情触发的来电（等待主角接听）
   msgPref?: Record<string, import("./msgPref").MsgPref>; // 好友消息权限（缺省 = 随剧情），见 game/msgPref.ts
+  /** 功能注释：主角给微信好友起的备注名（仅本地显示；空/缺省 = 用真名） */
+  remarks?: Record<string, string>;
 };
 
 export type PhoneAct = { id: string; gt: number; label: string; app: string; text: string; pid?: string; min: number; sent?: boolean; key?: string };
@@ -171,6 +175,8 @@ export function ensurePhone(g: GameState): GameState {
       ...(Array.isArray(p.mails) ? { mails: p.mails } : {}),
       ...(Array.isArray(p.removed) ? { removed: p.removed } : {}),
       ...(p.ringing ? { ringing: p.ringing } : {}),
+      ...(p.msgPref && typeof p.msgPref === "object" ? { msgPref: p.msgPref } : {}),
+      ...(p.remarks && typeof p.remarks === "object" ? { remarks: p.remarks } : {}),
     },
   };
 }
@@ -254,9 +260,39 @@ export function threadFor(p: PhoneState, personId: string): Thread | undefined {
   return p.threads.find((t) => t.kind === "private" && t.personId === personId);
 }
 
-export function displayName(g: GameState, personId: string): string {
+/** 功能注释：人物真名（不含玩家备注）；删好友日志、AI 真名引用用这个 */
+export function realName(g: GameState, personId: string): string {
   const npc = g.npcs.find((n) => n.id === personId);
   return npc?.name ?? PERSON_BY_ID[personId]?.name ?? g.sim?.npcs?.find((n) => n.id === personId)?.name ?? "神秘联系人";
+}
+
+/** 功能注释：通讯录/会话展示名——有备注用备注，否则真名 */
+export function displayName(g: GameState, personId: string): string {
+  const note = g.phone?.remarks?.[personId]?.trim();
+  if (note) return note;
+  return realName(g, personId);
+}
+
+/** 功能注释：读取备注原文（未设置返回空串） */
+export function contactRemark(g: GameState, personId: string): string {
+  return g.phone?.remarks?.[personId]?.trim() ?? "";
+}
+
+/**
+ * 功能注释：设置/清除微信好友备注，并同步私聊会话标题。
+ * 传空串清除备注，标题回到真名。
+ */
+export function setContactRemark(g: GameState, personId: string, remark: string): GameState {
+  const ph = ensurePhone(g).phone!;
+  const next = remark.trim().slice(0, 32);
+  const remarks = { ...(ph.remarks ?? {}) };
+  if (next) remarks[personId] = next;
+  else delete remarks[personId];
+  const title = next || realName(g, personId);
+  const threads = ph.threads.map((t) =>
+    t.kind === "private" && t.personId === personId && t.title !== title ? { ...t, title } : t,
+  );
+  return { ...g, phone: { ...ph, remarks, threads } };
 }
 
 /* 建群：把若干联系人拉进同一个群聊 */
@@ -390,12 +426,12 @@ export function applyChatEffects(
   if (typeof eff.relDelta === "number" && eff.relDelta !== 0) {
     const d = Math.max(-CHAT_REL_CAP, Math.min(CHAT_REL_CAP, Math.round(eff.relDelta)));
     const before = s.rel[personId] ?? npc?.affinity ?? 0; // 无引擎条目的人物从展示值起算，不把原有好感冲成 0
-    const after = Math.max(0, Math.min(cap, before + d));
+    const after = Math.max(-100, Math.min(cap, before + d));
     const real = after - before;
     if (real !== 0) {
       s.rel[personId] = after;
       if (npc) {
-        npc.affinity = Math.max(0, Math.min(100, after));
+        npc.affinity = Math.max(-100, Math.min(100, after));
         npc.affinityHistory.push({ turn: next.turnCount, delta: real, reason: memory || tag || "私聊往来" });
       }
     }

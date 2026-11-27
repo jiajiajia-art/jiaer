@@ -22,7 +22,9 @@ const ModelImportDialog: React.FC<Props> = ({
   const { t } = useTranslation();
   const capabilityLabel = capability === 'text'
     ? t('aiModelCenter.catalog.capabilityText')
-    : t('aiModelCenter.catalog.capabilityImage');
+    : capability === 'tts'
+      ? t('aiModelCenter.catalog.capabilityTts')
+      : t('aiModelCenter.catalog.capabilityImage');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);

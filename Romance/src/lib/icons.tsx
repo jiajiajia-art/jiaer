@@ -287,7 +287,6 @@ export const IconExternal = adapt(ExternalLink);
 
 const SKIN_ICON: Record<SkinIconKey, ReturnType<typeof adapt>> = {
   spark: IconSpark,
-  heart: IconHeart,
   sparkle: IconSparkle,
   star: IconStar,
   scroll: IconScroll,

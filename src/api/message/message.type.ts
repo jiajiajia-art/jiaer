@@ -5,6 +5,7 @@ export type MessageType =
     | 'announcement'
     | 'promotion'
     | 'promotion_submission_status'
+    | 'work_submission_status'
     | 'favorite_game_updated'
     | 'game_moderation'
     | 'game_publish_appeal'
@@ -12,7 +13,10 @@ export type MessageType =
     | 'report_received'
     | 'report_resolved'
     | 'moderation'
-    | 'feedback_reply';
+    | 'feedback_reply'
+    | 'operator_direct';
+
+export type WorkSubmissionMessageStatus = 'pending' | 'approved' | 'rejected';
 
 export interface MessageAnnouncement extends AnnouncementRecord {
     messageType: 'announcement';
@@ -37,6 +41,23 @@ export interface MessagePromotionSubmissionNotification {
     reviewRemark: string;
     createdAt: string | null;
     messageType: 'promotion_submission_status';
+    sourceId: number;
+    isRead: boolean;
+}
+
+/** 作品活动投稿审核通知（与推广投稿分离） */
+export interface MessageWorkSubmissionNotification {
+    id: number;
+    userId: string;
+    submissionId: number | string;
+    activityId: string;
+    activityName: string;
+    fileId: string;
+    gameTitle?: string;
+    reviewStatus: WorkSubmissionMessageStatus;
+    reviewRemark: string;
+    createdAt: string | null;
+    messageType: 'work_submission_status';
     sourceId: number;
     isRead: boolean;
 }
@@ -151,6 +172,19 @@ export interface MessageFeedbackReplyNotification {
     isRead: boolean;
 }
 
+/** 运营定向站内信 */
+export interface MessageOperatorDirectNotification {
+    id: number;
+    sourceId: number;
+    messageType: 'operator_direct';
+    title: string;
+    body: string;
+    createdByNickname?: string | null;
+    createdAt: string | null;
+    publishedAt?: string | null;
+    isRead: boolean;
+}
+
 /** 创作者：违规 / 处罚 / 申诉结果通知 */
 export interface MessageModerationNotification {
     id: number;
@@ -187,6 +221,7 @@ export interface MessageCenterData {
     announcements: MessageAnnouncement[];
     promotions: MessagePromotion[];
     promotionSubmissionNotifications: MessagePromotionSubmissionNotification[];
+    workSubmissionNotifications?: MessageWorkSubmissionNotification[];
     favoriteGameUpdateNotifications: MessageFavoriteGameUpdateNotification[];
     gameModerationNotifications: MessageGameModerationNotification[];
     gamePublishAppeals: MessageGamePublishAppeal[];
@@ -195,6 +230,7 @@ export interface MessageCenterData {
     reportResolvedNotifications?: MessageReportResolvedNotification[];
     moderationNotifications?: MessageModerationNotification[];
     feedbackReplyNotifications?: MessageFeedbackReplyNotification[];
+    operatorDirectNotifications?: MessageOperatorDirectNotification[];
 }
 
 export interface MessageUnreadCountData {

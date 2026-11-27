@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { IconCamera, IconClose, IconSpark } from "../lib/icons";
+import { IconCamera, IconClose } from "../lib/icons";
 import { romancePortalRoot } from "../lib/romancePortalRoot";
 import AvatarLibraryPicker from "./AvatarLibraryPicker";
+import { takenAvatarKeys } from "../game/avatarPools";
 import LocalAvatarCropFlow from "./LocalAvatarCropFlow";
 
 /* —— 终端平铺分节标题：▌CODE 中文 ······ —— */
@@ -23,8 +24,8 @@ export function SectionHead({ code, cn, hint, right }: { code?: string; cn: stri
 const ModalDepth = createContext(0);
 
 /* 所有弹窗共用 .ui-dialog：宽 min(1000px, 100vw-24px)、max-width 1000px，高度随内容，过高才封顶滚动
- * footer：钉在框底、不进滚动区；panelClassName：如建角向导 ui-dialog-create（85vw×85dvh） */
-export function Modal({ title, onClose, children, footer, panelClassName, heavyBackdrop, locked = false }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; panelClassName?: string; heavyBackdrop?: boolean; /** 必须点内容里的按钮才能离开：遮罩、Esc、关闭钮都不收起 */ locked?: boolean }) {
+ * footer：钉在框底、不进滚动区；panelClassName：如建角向导 ui-dialog-create（85vw 居中弹窗） */
+export function Modal({ title, onClose, children, footer, panelClassName, overlayClassName, heavyBackdrop, locked = false, hideHead = false, titleIcon, titleAction }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; panelClassName?: string; /** 功能注释：遮罩额外 class（如建角预览顶对齐，避免 chrome 下大块空白） */ overlayClassName?: string; heavyBackdrop?: boolean; /** 必须点内容里的按钮才能离开：遮罩、Esc、关闭钮都不收起 */ locked?: boolean; /** 功能注释：隐藏顶栏标题（建角向导贴顶时不再重复「路径·人设」） */ hideHead?: boolean; /** 标题左侧图标；传 false 隐藏，不传仍用默认星标 */ titleIcon?: ReactNode | false; /** 标题行右侧操作（如建角「随机」） */ titleAction?: ReactNode }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const lockedRef = useRef(locked);
@@ -61,31 +62,36 @@ export function Modal({ title, onClose, children, footer, panelClassName, heavyB
   if (!portalRoot) return null;
   return createPortal(
     <ModalDepth.Provider value={depth + 1}>
-    <div className={`ui-overlay ui-overlay-modal z-50 ${heavyBackdrop ? "ui-overlay-heavy" : ""}`} style={{ zIndex: 50 + depth * 10 }} onClick={locked ? undefined : onClose}>
+    <div className={`ui-overlay ui-overlay-modal z-50 ${heavyBackdrop ? "ui-overlay-heavy" : ""}${overlayClassName ? ` ${overlayClassName}` : ""}`} style={{ zIndex: 50 + depth * 10 }} onClick={locked ? undefined : onClose}>
       <div
         ref={sheetRef}
-        className={`ui-sheet modal-sheet ui-dialog${panelClassName ? ` ${panelClassName}` : ""}`}
+        className={`ui-sheet modal-sheet ui-dialog${panelClassName ? ` ${panelClassName}` : ""}${hideHead ? " ui-dialog--nohead" : ""}`}
         onClick={(e) => e.stopPropagation()}
         role={locked ? "alertdialog" : "dialog"}
         aria-modal="true"
         aria-label={title}
       >
-        <div className="ui-sheet-head-bar z-10 rounded-t-[var(--radius-ui-lg)]">
-          <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5 sm:px-5">
-            <h3 className="ui-title flex min-w-0 items-center gap-2 truncate sm:text-[17px]">
-              <IconSpark size="md" className="shrink-0 text-coral" />
-              {title}
-            </h3>
-            {locked ? null : (
-              <div className="flex shrink-0 items-center gap-1">
-                <button onClick={onClose} aria-label="关闭" className="ui-icon-btn">
-                  <IconClose />
-                </button>
-              </div>
-            )}
+        {!hideHead ? (
+          <div className="ui-sheet-head-bar z-10 rounded-t-[var(--radius-ui-lg)]">
+            <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5 sm:px-5">
+              <h3 className="ui-title flex min-w-0 items-center gap-2 truncate sm:text-[17px]">
+                {titleIcon === false ? null : (titleIcon ?? <span aria-hidden className="ui-dialog-brand-icon" style={{ backgroundImage: `url("${import.meta.env.BASE_URL}data/assets/LOGO.png")` }} />)}
+                {title}
+              </h3>
+              {(titleAction || !locked) ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {titleAction}
+                  {locked ? null : (
+                    <button onClick={onClose} aria-label="关闭" className="ui-icon-btn">
+                      <IconClose />
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>
-        </div>
-        <div className="ui-dialog-body px-4 pb-5 pt-1 sm:px-5">{children}</div>
+        ) : null}
+        <div className={`ui-dialog-body px-4 pb-5 sm:px-5 ${hideHead ? "pt-2.5" : "pt-2.5"}`}>{children}</div>
         {footer}
       </div>
     </div>
@@ -95,9 +101,11 @@ export function Modal({ title, onClose, children, footer, panelClassName, heavyB
 }
 
 /* —— 头像（点击打开头像选择：本地上传 / 创作者头像库 / 系统头像库） —— */
-export function Avatar({ src, name, size = 48, onPick, editable = true, square = true, avatarSlot }: { src?: string; name: string; size?: number; onPick?: (dataUrl: string) => void; editable?: boolean; square?: boolean; avatarSlot?: import("../lib/types").AvatarSlot | null }) {
+export function Avatar({ src, name, size = 48, onPick, editable = true, uploadDirectly = false, square = true, avatarSlot, excludeAvatars, appearance, fallback }: { src?: string; name: string; size?: number; onPick?: (dataUrl: string) => void; editable?: boolean; uploadDirectly?: boolean; square?: boolean; avatarSlot?: import("../lib/types").AvatarSlot | null; excludeAvatars?: readonly string[]; appearance?: React.ComponentProps<typeof AvatarLibraryPicker>["appearance"]; fallback?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   const [lib, setLib] = useState(false);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { setBroken(false); }, [src]);
   /** 功能注释：本地上传先进裁切+预览，确认后再写入 onPick */
   const [localFile, setLocalFile] = useState<File | null>(null);
   const pick = (f?: File) => {
@@ -110,20 +118,21 @@ export function Avatar({ src, name, size = 48, onPick, editable = true, square =
   return (
     <>
     <Tag
-      {...(editable ? { type: "button" as const, onClick: () => (onPick ? setLib(true) : ref.current?.click()) } : {})}
+      {...(editable ? { type: "button" as const, onClick: () => (onPick && !uploadDirectly ? setLib(true) : ref.current?.click()) } : {})}
       className={`group relative flex shrink-0 overflow-hidden ${square ? "" : "rounded-full"} border border-line bg-gradient-to-br from-jade/25 to-coral/15 ${editable ? "cursor-pointer" : "cursor-default"}`}
       style={{ width: size, height: size, ...(square ? { borderRadius: Math.max(6, Math.round(size * 0.18)) } : {}) }}
       aria-label={editable ? `更换${name}的头像` : name}
     >
-      {src ? (
-        <img src={(src) || undefined} alt={name} className={`h-full w-full object-cover ${square ? "object-center" : ""}`} />
+      {src && !broken ? (
+        <img src={(src) || undefined} alt="" className={`h-full w-full object-cover ${square ? "object-center" : ""}`} onError={() => setBroken(true)} />
       ) : (
         <span className="flex h-full w-full items-center justify-center font-serif font-bold text-jade" style={{ fontSize: size * 0.42 }}>
-          {initial}
+          {fallback ?? initial}
         </span>
       )}
+      {/* 功能注释：相机标仅精细指针悬停或键盘聚焦时出现；触屏点一下会粘住 :hover，不能用 group-hover 常显 */}
       {editable && (
-        <span className="absolute inset-0 hidden items-center justify-center bg-black/45 text-paper-2 group-hover:flex">
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45 text-paper-2 opacity-0 transition-opacity group-focus-visible:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100">
           <IconCamera width={size * 0.4} height={size * 0.4} />
         </span>
       )}
@@ -143,7 +152,8 @@ export function Avatar({ src, name, size = 48, onPick, editable = true, square =
     {/* 弹窗经 portal 渲染，但 React 事件仍沿组件树冒泡：拦住，免得点遮罩又触发外层按钮 */}
     {lib && onPick && (
       <span className="contents" onClick={(e) => e.stopPropagation()}>
-        <AvatarLibraryPicker name={name} current={src} slot={avatarSlot}
+        <AvatarLibraryPicker name={name} current={src} slot={avatarSlot} appearance={appearance}
+          taken={takenAvatarKeys((excludeAvatars ?? []).map((avatar) => ({ avatar })), src)}
           onPick={(url) => { onPick(url); setLib(false); }}
           onUpload={() => { setLib(false); ref.current?.click(); }}
           onClose={() => setLib(false)} />

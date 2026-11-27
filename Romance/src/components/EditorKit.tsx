@@ -85,7 +85,12 @@ export function FieldErr({ children }: { children?: ReactNode }) {
 }
 
 export function Dirty({ on }: { on: boolean }) {
-  return on ? <span className="rounded-full bg-gold/20 px-2 py-0.5 text-[10.5px] font-bold text-gold">● 未保存</span> : null;
+  return on ? (
+    <span className="inline-flex items-center gap-1 rounded-full border border-gold/25 bg-gold/15 px-2 py-0.5 text-[10.5px] font-bold text-gold shadow-[inset_0_1px_0_color-mix(in_srgb,white_35%,transparent)]">
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-gold" />
+      未保存
+    </span>
+  ) : null;
 }
 
 /* 属性颜色：四个主题色（随皮肤变化）+ 自定义色 */
@@ -159,7 +164,7 @@ export function AuditBar({ issues, onJump }: { issues: Issue[]; onJump?: (at: st
   const [open, setOpen] = useState(false);
   const err = issues.filter((x) => x.level === "error").length;
   const warn = issues.length - err;
-  if (!issues.length) return <p className="rounded-xl bg-jade/8 px-3 py-2 text-[12px] font-semibold text-jade">检查通过：没有失效引用、死循环或永远不会触发的设置。</p>;
+  if (!issues.length) return <p className="rounded-xl bg-jade/8 px-3 py-2 text-[12px] font-semibold text-jade">检查通过：无失效引用、循环依赖或不可达配置。</p>;
   const jump = (at: string) => {
     onJump?.(at);
     window.setTimeout(() => document.getElementById(auditDomId(at))?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
@@ -167,9 +172,9 @@ export function AuditBar({ issues, onJump }: { issues: Issue[]; onJump?: (at: st
   return (
     <div className={`rounded-xl border px-3 py-2 ${err ? "border-danger/40 bg-danger/5" : "border-gold/40 bg-gold/5"}`}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 text-left text-[12.5px]">
-        <span className={`font-bold ${err ? "text-danger" : "text-gold"}`}>{err ? `${err} 个错误` : ""}{err && warn ? " · " : ""}{warn ? `${warn} 个提醒` : ""}</span>
-        <span className="min-w-0 flex-1 truncate text-ink-soft">{err ? "有设置在游戏里不会按预期生效" : "可以玩，但有些地方值得再看一眼"}</span>
-        <span className="inline-flex shrink-0 items-center gap-0.5 text-[11.5px] text-ink-soft">{open ? <>收起 <IconChevronUp size={12} /></> : <>查看 <IconChevronDown size={12} /></>}</span>
+        <span className={`font-bold ${err ? "text-danger" : "text-gold"}`}>{err ? `${err} 项错误` : ""}{err && warn ? " · " : ""}{warn ? `${warn} 项提醒` : ""}</span>
+        <span className="min-w-0 flex-1 truncate text-ink-soft">{err ? "存在无法按预期生效的配置" : "存在可复核的配置提醒"}</span>
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-[11.5px] text-ink-soft">{open ? <>收起 <IconChevronUp size={12} /></> : <>详情 <IconChevronDown size={12} /></>}</span>
       </button>
       {open && (
         <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">

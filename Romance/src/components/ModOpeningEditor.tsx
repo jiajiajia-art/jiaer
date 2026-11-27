@@ -63,6 +63,7 @@ export function ModCoverEditor({
   workTitle,
   workSummary,
   imageGen,
+  panelExtra,
 }: {
   value?: CoverCopy;
   onChange: (v?: CoverCopy) => void;
@@ -73,10 +74,13 @@ export function ModCoverEditor({
   workSummary?: string;
   /** 功能注释：作品级画风 / 负面词与保存回调，封面生图三层提示词共用 */
   imageGen?: WorkImageGenBinding;
+  /** 功能注释：简介 / 系统提示词等跟在封面卡下方（名称与题材已提到封面上方） */
+  panelExtra?: import("react").ReactNode;
 }) {
   const c = value ?? {};
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
+      {/* 功能注释：冗长说明在创作世界壳内由 .wg-field-help 隐藏；其它入口仍可见 */}
       <p className="wg-field-help text-[11px] leading-relaxed text-ink-soft">
         作品展示封面只用来展示，不做出开始界面。列表、详情、书架卡片会显示这张图；真正开局后不会再显示一次封面。本页只配背景，预览里没有「开始游戏 / 继续游戏 / 配置 AI」。
       </p>
@@ -89,8 +93,8 @@ export function ModCoverEditor({
         onChange={(v) => onChange(clean(fromDiy({ ...c, mode: undefined, html: undefined, htmlUI: undefined }, v)))}
         cvText={{ title: workTitle, intro: workSummary }}
         workTitle={workTitle}
-        workSummary={workSummary}
         imageGen={imageGen}
+        panelExtra={panelExtra}
         previewCv={fromDiy({ ...c, title: undefined, kicker: undefined, subtitle: undefined, intro: undefined }, toDiy(c))}
         previewD={toDiy(c)}
       />
@@ -98,7 +102,7 @@ export function ModCoverEditor({
   );
 }
 
-export default function ModOpeningEditor({ value, onChange }: { value?: OpeningCopy; onChange: (v?: OpeningCopy) => void }) {
+export default function ModOpeningEditor({ value, onChange, compact }: { value?: OpeningCopy; compact?: boolean; onChange: (v?: OpeningCopy) => void }) {
   const o = value ?? {};
   const set = (p: Partial<OpeningCopy>) => onChange(clean({ ...o, ...p }));
   const [text, setText] = useState((o.paragraphs ?? []).join("\n\n"));
@@ -109,17 +113,13 @@ export default function ModOpeningEditor({ value, onChange }: { value?: OpeningC
   }, [o.paragraphs]);
   return (
     <div className="space-y-2.5">
-      <p className="text-[11px] leading-relaxed text-ink-soft">
-        建角后、点「开始」前的开幕页：只展示下方配置的文字 / 图 / 视频 / 自定义页。系统不会追加手记、时间或地点；正式开局剧情在玩家点「开始」后于剧情区由 AI 单独生成。全部留空则跳过开幕，直接入局生成开局剧情。
-      </p>
-      <Row label="顶部小字"><input className={inp} value={o.kicker ?? ""} onChange={(e) => set({ kicker: e.target.value })} placeholder="PROLOGUE" /></Row>
       <Row label="标题"><input className={inp} value={o.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="开幕标题" /></Row>
-      <Row label="副标题"><input className={inp} value={o.subtitle ?? ""} onChange={(e) => set({ subtitle: e.target.value })} placeholder="可选" /></Row>
       <Row label="正文段落（空行分段，逐段浮现）">
         <textarea className={inp} rows={7} value={text}
           onChange={(e) => { setText(e.target.value); set({ paragraphs: toParas(e.target.value), mode: "fixed" }); }}
           placeholder={"可用占位：{name} 主角名 · {school} 母校 · {father}/{mother} 父母职业 · {money} 开局资金 · {parents} 父母态度段\n\n空行分隔每一段"} />
       </Row>
+      {!compact && <>
       <Row label="正文 HTML（可选，填了替代上面的段落）">
         <textarea className={`${inp} font-mono text-[12px]`} rows={6} value={o.html ?? ""}
           onChange={(e) => set({ html: e.target.value, mode: "fixed" })}
@@ -139,6 +139,7 @@ export default function ModOpeningEditor({ value, onChange }: { value?: OpeningC
           </select>
         </Row>
       )}
+      </>}
     </div>
   );
 }

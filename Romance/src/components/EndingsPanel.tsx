@@ -9,7 +9,7 @@ import IntInput from "./IntInput";
 import { matchCustomEnding, groupMet, endingCondsMet, evalFixedCond, condCurrent, metricDefaultFull } from "../game/fixedEvents";
 import { dayDateLabel, endingText, startDateLabel } from "../game/logic";
 import { creationCopy, type CreationPath, type StatsSlot } from "../game/data";
-import { defaultGradeDims, dimValue, endingPillars } from "../game/grade";
+import { defaultGradeDims, dimValue, endingPillars, validGradeDims } from "../game/grade";
 import { GROUP_BUILTIN, favorTargets, srcValue, valueSources, type ValueSrc } from "../game/valueSources";
 import { getWorldSlot } from "../mods/registry";
 import { GLYPHS } from "../lib/iconGlyphs";
@@ -50,12 +50,13 @@ function DimGlyph({ icon, size = 14 }: { icon: GradeDimIcon; size?: number }) {
 function Area({ n, title, desc, right, children }: { n: number; title: string; desc?: ReactNode; right?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-xl border border-line bg-paper px-3.5 py-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {/* 功能注释：标题与说明同一行，避免说明掉到下一行占高 */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[var(--jade)] text-[11px] font-bold text-white">{n}</span>
-        <h3 className="min-w-0 flex-1 text-[13px] font-bold leading-5 text-ink">{title}</h3>
+        <h3 className="shrink-0 text-[13px] font-bold leading-5 text-ink">{title}</h3>
+        {desc ? <span className="min-w-0 flex-1 truncate text-[11px] leading-5 text-ink-soft">{desc}</span> : <span className="min-w-0 flex-1" />}
         {right}
       </div>
-      {desc ? <div className="mt-1 pl-7 text-[11px] leading-relaxed text-ink-soft">{desc}</div> : null}
       <div className="mt-2.5 space-y-2">{children}</div>
     </section>
   );
@@ -229,7 +230,7 @@ export default function EndingsPanel({
   const sides = sideOpts(modMode ? sidelinesValue : undefined);
 
   /* ——— 区域 3：评级维度 ——— */
-  const dims = modMode ? (gradeDimsValue ?? []) : (game?.gradeDims ?? []);
+  const dims = validGradeDims(modMode ? gradeDimsValue : game?.gradeDims);
   const saveDims = (next: GradeDim[]) => {
     const v = next.length ? next : undefined;
     if (modMode) onGradeDimsChange?.(v);
@@ -466,7 +467,7 @@ export default function EndingsPanel({
       </Area>
 
       {/* 区域 3｜结局评级维度设置 —— 【评级维度】：结局确定后才打分，不参与决定是哪个结局 */}
-      <Area n={3} title="评级维度" desc={`最多 ${GRADE_DIM_MAX} 项 · 未配则按建角属性自动生成`}>
+      <Area n={3} title="评级维度" desc={`最多 ${GRADE_DIM_MAX} 项 · 未配置则按建角属性自动生成`}>
         {dims.length === 0 && (
           autoDims.length ? (
             <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-line px-2.5 py-2">
@@ -485,8 +486,6 @@ export default function EndingsPanel({
         )}
 
         {dims.map((d) => {
-          // 功能注释：脏评级维度可能缺 src；跳过整行，禁止 d.src.kind 崩④剧情
-          if (!d || !d.src || typeof d.src.kind !== "string") return null;
           const card = dimCards.find((c) => c.id === d.id);
           const known = srcs.some((x) => x.kind === d.src.kind && x.key === d.src.key);
           const nextIcon = DIM_ICON_ORDER[(DIM_ICON_ORDER.indexOf(d.icon) + 1) % DIM_ICON_ORDER.length];

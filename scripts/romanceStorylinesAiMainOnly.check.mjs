@@ -21,7 +21,9 @@ test('StorylinesEditor_主线节点去掉奖励与激活事件', () => {
   assert.doesNotMatch(ed, /label="失败分支事件"/);
   assert.doesNotMatch(ed, /EffectRow/);
   assert.doesNotMatch(ed, /name: "新节点"/);
-  assert.match(ed, /主线节点不配奖励/);
+  // 主线节点只配目标说明与完成/失败条件，编辑器不再提供奖励入口
+  assert.match(ed, /主线节点只配目标说明与完成\/失败条件/);
+  assert.match(ed, /不再提供奖励或激活事件入口/);
 });
 
 test('SidelinesEditor_默认折叠且空态提示不手写生成', () => {
@@ -29,7 +31,7 @@ test('SidelinesEditor_默认折叠且空态提示不手写生成', () => {
   assert.match(ed, /默认折起/);
   assert.match(ed, /aria-expanded=\{open\}/);
   assert.match(ed, /IconChevronDown|IconChevronUp/);
-  assert.match(ed, /生成世界不会自动写支线|点「新建支线」添加/);
+  assert.match(ed, /生成世界不写支线|点区头「＋ 新增」添加|点标题行「＋ 新增」添加/);
   assert.match(ed, /SIDELINES_EMPTY_TEXT/);
 });
 

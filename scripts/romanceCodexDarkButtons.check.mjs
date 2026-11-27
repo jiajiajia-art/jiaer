@@ -23,10 +23,11 @@ test("AiModelBillingBadge_用jade珊瑚软底_禁止金底纸底", () => {
   assert.doesNotMatch(block, /bg-gold|text-gold|bg-paper/);
 });
 
-test("OpeningStyleStudio_状态胶囊禁止rounded-full+bg-paper", () => {
+test("OpeningStyleStudio_首屏不再挂状态胶囊", () => {
   const src = read("Romance/src/components/OpeningStyleStudio.tsx");
-  assert.match(src, /bg-jade\/15 text-coral ring-jade\/35/);
-  assert.match(src, /bg-ink\/10 text-ink-soft ring-line/);
+  // 功能注释：未生成 / 生效中胶囊与计费条已删，禁止再出现 bg-paper 状态胶囊
+  assert.doesNotMatch(src, /未生成/);
+  assert.doesNotMatch(src, /AiModelBillingBadge/);
   assert.doesNotMatch(src, /rounded-full[^`\n]*bg-paper text-ink-soft/);
 });
 

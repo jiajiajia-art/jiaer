@@ -69,7 +69,7 @@ test('romanceAuthorPreview_编辑器顶栏保存预览_底栏无重复保存', (
   assert.match(registry, /endAuthorPreviewMod/);
   // 功能注释：预览须把 selection 也指到草稿，否则封面/建角仍读库内旧世界
   assert.match(registry, /selection = \{ world: mod\.id/);
-  assert.match(registry, /if \(authorPreviewMod\)/);
+  assert.match(registry, /if \(authorPreviewSelection\)/);
   assert.match(app, /AuthorPreviewChrome/);
   assert.match(app, /subscribeAuthorPreview|getAuthorPreviewSession/);
   // 功能注释：预览时向导壳 hidden；游玩区用局内纸色壳（非 romance-platform），建角 Modal 挂 data-author-preview-shell
@@ -88,9 +88,9 @@ test('romanceAuthorPreview_编辑器顶栏保存预览_底栏无重复保存', (
   const portal = readFileSync(join(romance, 'lib/romancePortalRoot.ts'), 'utf8');
   assert.match(portal, /data-author-preview-shell='1'/);
   const panel = readFileSync(join(romance, 'components/ModEditorPanel.tsx'), 'utf8');
-  assert.match(panel, /requestAuthorPreview\(out/);
-  assert.match(panel, /backToWizard/);
-  assert.match(panel, /有未保存的修改/);
+  assert.match(panel, /requestAuthorPreview\(prepared, warnings/);
+  assert.match(panel, /onReturnToBookshelf/);
+  assert.match(panel, /放弃未保存的修改/);
   const ctx = readFileSync(join(romance, 'store/GameContext.tsx'), 'utf8');
   assert.match(ctx, /clearAuthorPreviewSave\(AUTHOR_PREVIEW_GAME_ID\)/);
 });

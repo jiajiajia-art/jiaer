@@ -47,7 +47,7 @@ function fiveFixedEvents() {
   }));
 }
 
-test('worldGenTwoPhase_默认核心细项折叠为两次串联大类', async () => {
+test('worldGen_默认核心细项折叠为三次串联大类', async () => {
   const gen = await import(pathToFileURL(join(romance, 'lib/worldGenGenerate.ts')).href);
   const wiz = await import(pathToFileURL(join(romance, 'lib/worldGenWizard.ts')).href);
 
@@ -66,19 +66,16 @@ test('worldGenTwoPhase_默认核心细项折叠为两次串联大类', async () 
   );
   const waves = gen.partitionWorldGenBatchWaves(batches.map((b) => b.id));
   assert.deepEqual(waves, [[gen.WORLD_GEN_PHASE1_BATCH_ID], [gen.WORLD_GEN_PHASE2_BATCH_ID], [gen.WORLD_GEN_PHASE3_BATCH_ID]]);
-  assert.equal(gen.worldGenBatchMaxTokens(batches[0].stepIds), 16000);
+  assert.equal(gen.worldGenBatchMaxTokens(batches[0].stepIds), 12000);
   assert.equal(gen.worldGenBatchMaxTokens(batches[1].stepIds), 10000);
   assert.equal(gen.worldGenBatchMaxTokens(batches[2].stepIds), 10000);
 });
 
-test('worldGenTwoPhase_运行时严格两次请求且串行_缺日期本地兜底', async () => {
+test('worldGen_运行时严格三次请求且串行_缺日期本地兜底', async () => {
   const gen = await import(pathToFileURL(join(romance, 'lib/worldGenGenerate.ts')).href);
   const wiz = await import(pathToFileURL(join(romance, 'lib/worldGenWizard.ts')).href);
 
-  const ids = [
-    'prompt', 'hub:rules', 'hub:book', 'travelTime', 'creation', 'startResources', 'hub:paths',
-    'npcs', 'rooms', 'fixedEvents', 'storylines',
-  ];
+  const ids = [...wiz.DEFAULT_WORLD_GEN_EDITOR_STEP_IDS];
   const draft = {
     ...wiz.defaultWorldGenStep1(),
     title: '雾港来信',
@@ -126,7 +123,6 @@ test('worldGenTwoPhase_运行时严格两次请求且串行_缺日期本地兜�
               { id: 'charm', label: '魅力', desc: '待客手腕', min: 0, max: 100, init: 45 },
               { id: 'stamina', label: '体力', desc: '扛货熬夜', min: 0, max: 100, init: 50 },
             ],
-            creation: { paths: [{ id: 'path-heir', name: '旅店继承人' }] },
           },
         });
       }
@@ -167,7 +163,7 @@ test('worldGenTwoPhase_运行时严格两次请求且串行_缺日期本地兜�
 
   assert.equal(calls, 3, '核心流程恰好三次请求');
   assert.deepEqual(callOrder, ['phase1', 'phase2', 'phase3']);
-  assert.equal(maxInflight, 1, '两次必须串联，禁止并行');
+  assert.equal(maxInflight, 1, '三批必须串联，禁止并行');
   assert.equal(result.progress.doneCount, ids.length);
   assert.equal(result.progress.failedCount, 0);
   assert.match(String(result.mod.content.startDate || ''), /^\d{4}\.\d{2}\.\d{2}$/);

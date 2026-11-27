@@ -1,6 +1,5 @@
 /**
- * 生成世界编辑器选中页签上的已填数量必须是深字白底。
- * 开关滑块会把 class 里含 bg-white 的圆角 span 刷成白底，数字再写 text-white 就会看不见。
+ * 编辑器计数徽标在选中和未选中时都使用独立的高对比配色。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,12 +11,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const panel = readFileSync(join(root, 'Romance/src/components/ModEditorPanel.tsx'), 'utf8');
 const css = readFileSync(join(root, 'Romance/src/index.css'), 'utf8');
 
-test('选中页签数量_深字白底且不走bg-white', () => {
-  assert.match(panel, /wg-tab-count rounded-full/);
-  assert.match(panel, /on \? "is-on"/);
-  assert.doesNotMatch(panel, /bg-white\/25 text-white/);
-  assert.match(css, /\.world-gen-editor button\[aria-pressed="true"\] \.wg-tab-count\.is-on/);
-  assert.match(css, /background-color: #ffffff !important;/);
-  assert.match(css, /color: #6e1228 !important;/);
-  assert.match(css, /bg-white"\]:not\(\.wg-tab-count\)/);
+test('页签徽标_未选中为酒红底白字_选中为白底酒红字', () => {
+  const badgeClasses = panel.match(/className="(wg-tab-count[^"]*)"/)?.[1];
+  assert.ok(badgeClasses);
+  assert.doesNotMatch(badgeClasses, /\b(?:bg-|text-(?:white|jade))/);
+  assert.match(css, /\.mod-editor-root \.wg-tab-count\s*\{\s*background-color: #6e1228;\s*color: #fff;/);
+  assert.match(css, /\.mod-editor-root button\[aria-pressed="true"\] \.wg-tab-count\s*\{\s*background-color: #fff;\s*color: #6e1228;/);
 });

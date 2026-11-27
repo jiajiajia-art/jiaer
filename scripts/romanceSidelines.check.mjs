@@ -1,5 +1,5 @@
 /**
- * 剧情线：「主线与目标」「结局与时限」合并为一个「剧情线」页（主线 / 支线 / 结局三栏）+ 新增支线。
+ * 剧情线：「主线与目标」「结局与时限」合并为一个「剧情线」页（主线 / 结局）；支线并入「固定事件」。
  * 支线判定为纯函数（Romance/src/lib/sidelines.ts），只写 side:* 进度，不碰主线 quest:*。
  */
 import assert from 'node:assert/strict';
@@ -126,28 +126,40 @@ test('sidelineBrief_只报进行中的支线', () => {
   assert.equal(sidelineBrief(undefined, { flags: {} }), '');
 });
 
-test('ModEditorPanel_剧情线一页纵向合并_不再拆主线与目标和结局与时限', () => {
+test('ModEditorPanel_剧情线一页纵向合并_支线并入固定事件', () => {
   const panel = read('components/ModEditorPanel.tsx');
   assert.match(panel, /title="剧情线"/);
   assert.doesNotMatch(panel, /title="主线与目标"/);
   assert.doesNotMatch(panel, /title="结局与时限"/);
   assert.doesNotMatch(panel, /title="经济收官"/);
-  assert.match(panel, /<PlotLinesTabs[\s\S]*?main=\{<StorylinesEditor[\s\S]*?side=\{<SidelinesEditor[\s\S]*?end=\{[\s\S]*?<EndingsPanel[\s\S]*?sidelinesValue=\{c\.sidelines\}/);
+  // 功能注释：剧情线只留主线 / 结局；支线编辑器挂在固定事件区内
+  assert.match(panel, /<PlotLinesTabs[\s\S]*?main=\{<StorylinesEditor[\s\S]*?end=\{[\s\S]*?<EndingsPanel[\s\S]*?sidelinesValue=\{c\.sidelines\}/);
+  assert.doesNotMatch(panel, /side=\{<SidelinesEditor/);
+  assert.match(panel, /title="固定事件"[\s\S]*?<SidelinesEditor/);
+  assert.match(panel, /条件触发的桥段与可追踪支线/);
   const tabs = read('components/PlotLinesTabs.tsx');
-  for (const label of ['"主线"', '"支线"', '"结局"']) assert.ok(tabs.includes(label), label);
+  for (const label of ['"主线"', '"结局"']) assert.ok(tabs.includes(label), label);
+  assert.doesNotMatch(tabs, /"支线"/);
   // 功能注释：同页纵向展示，不再用互斥 tab 把主线/结局拆成看不见的另一页
   assert.doesNotMatch(tabs, /role="tablist"/);
-  assert.match(tabs, /space-y-5/);
+  // 剧情线同页纵向间距现为 space-y-4
+  assert.match(tabs, /space-y-4/);
 });
 
 test('SidelinesEditor_复用条件与奖励组件_空状态文案', () => {
   const ed = read('components/SidelinesEditor.tsx');
-  assert.match(ed, /还没有支线。点「新建支线」添加/);
+  // 空状态常量现为「还没有支线」；新增按钮改挂标题行，文案为「＋ 新增」
+  assert.match(ed, /export const SIDELINES_EMPTY_TEXT = "还没有支线"/);
+  assert.match(ed, /SidelineAddButton/);
+  assert.match(ed, /＋ 新增/);
   assert.match(ed, /\bCondRow\b/);
   assert.match(ed, /\bEffectRow\b/);
   assert.match(ed, /\bEventPicks\b/);
   assert.match(ed, /useConfirm/);
   assert.match(ed, /aria-expanded=\{open\}/);
+  assert.match(ed, /simple/);
+  assert.match(ed, /设置失败（可选）/);
+  assert.match(ed, /conds: \[dd\.cond\("metric"\)\]/);
   assert.doesNotMatch(ed, /window\.confirm|\balert\(/);
 });
 
@@ -209,7 +221,8 @@ test('引擎接线_日结在主线之后结算支线_条件可读支线_AI读sim
 });
 
 test('人物线路空状态文案未改动', () => {
+  // 空状态现为先去建角添加属性再回来绑定
   const hits = ['components/ModEditorPanel.tsx', 'components/EndingsPanel.tsx', 'components/FixedEventsPanel.tsx']
-    .some((p) => read(p).includes('本作品还没有自定义属性或人物线路词条'));
-  assert.ok(hits, '原文案须保留');
+    .some((p) => read(p).includes('本作品还没有建角属性。先在「建角」里添加属性，再回来绑定。'));
+  assert.ok(hits, '空状态文案须保留');
 });

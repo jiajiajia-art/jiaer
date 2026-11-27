@@ -110,6 +110,17 @@ export function markAssetGapBannerPending(fileId: string, kind: 'text' | 'full' 
   }
 }
 
+/**
+ * 功能注释：生图成功后必须清掉「生成中」标记；否则进度 session 已删，横幅会长期显示 0%。
+ */
+export function clearAssetGapBannerKind(fileId: string): void {
+  if (!fileId) return;
+  safeRemove(`${BANNER_PREFIX}${fileId}`);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ASSET_GAP_BANNER_EVENT, { detail: { fileId, kind: null } }));
+  }
+}
+
 export function peekAssetGapBannerKind(fileId: string): 'text' | 'full' | 'generating' | null {
   if (!fileId) return null;
   const v = safeGet(`${BANNER_PREFIX}${fileId}`);

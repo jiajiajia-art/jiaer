@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { useGame } from "../store/gameCtx";
-import { roomDesc } from "../game/mud";
+import { roomBgOf, roomDesc } from "../game/mud";
 import type { CustomSpotAct, CustomSpotItem, MapEdits, MapSpotEdit, ShopGood, SpotEvent } from "../lib/types";
 import { LIVE_LOCATIONS as LOCATIONS } from "../mods/registry";
 import { MAIN_SHEET, mapSheets, sheetOf } from "../game/mapSheets";
 import MapSheetsEditor from "./MapSheetsEditor";
 import MapSpotExtras from "./MapSpotExtras";
+import LocationBackgroundPicker from "./LocationBackgroundPicker";
 import MapPlacer from "./MapPlacer";
 import { spotPos } from "../game/mapPos";
 import { getWorldMap, worldActivitiesOfRoom } from "../mods/registry";
@@ -28,23 +29,6 @@ import { IconSpark } from "../lib/icons";
 /* 地图编辑器：玩家为地图上的每个点位覆写「名称 / 场景描述 / 背景图」，
  * 并新增可在场景里拾取、收进行囊的「点位物件」。所有覆写以点位 id 存入 GameState.mapEdits，
  * 留空即回落到世界内容池的默认值——与题材解耦，任何世界都通用。 */
-/* 本地上传的地点图：缩到长边 1280 并转 JPEG，避免存档里塞进原图体积 */
-const shrinkImage = (file: File, max = 1280): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      resolve(c.toDataURL("image/jpeg", 0.85));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
-    img.src = url;
-  });
-
 const newItem = (): CustomSpotItem => ({
   id: `usr_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
   name: "",
@@ -89,6 +73,11 @@ export default function MapEditorPanel() {
   const { game, setMapEdits } = useGame();
   const [openId, setOpenId] = useState<string | null>(null);
   const [spotTab, setSpotTab] = useState<"base" | "look" | "items" | "story">("base");
+  const locationCards = useRef(new Map<string, HTMLDivElement>());
+  const openLocation = (id: string | null) => {
+    setSpotTab("base");
+    setOpenId(id);
+  };
   const bgFileRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [onlyEdited, setOnlyEdited] = useState(false);
@@ -123,8 +112,6 @@ export default function MapEditorPanel() {
     saveSheets(sheets.filter((x) => x.id !== id), base);
   };
   const visible = LOCATIONS.filter((l) => (!multi || sheetOf(edits, l.id, sheets) === sheet.id) && (!onlyEdited || hasEdit(edits[l.id])) && matches(q, l.name, l.func, (edits[l.id] as MapSpotEdit | undefined)?.name));
-  const badUrl = (u?: string) => !!u?.trim() && !/^(https?:|data:image\/|\/|blob:)/.test(u.trim());
-
   const patch = (roomId: string, part: Partial<MapSpotEdit>) => {
     const nextSpot: MapSpotEdit = { ...(edits[roomId] ?? {}), ...part };
     // 清掉全空的覆写，保持存档干净
@@ -191,7 +178,10 @@ export default function MapEditorPanel() {
           bg={sheet.bgUrl || (sheet.id === MAIN_SHEET ? getWorldMap().background : undefined)}
           dots={visible.map((l) => { const p = spotPos(edits, l.id, edits._config?.mode ?? "panorama"); return { id: l.id, ...p, label: (edits[l.id] as MapSpotEdit | undefined)?.name?.trim() || l.name }; })}
           activeId={openId && visible.some((l) => l.id === openId) ? openId : null}
-          onPick={(id) => setOpenId(id)}
+          onPick={(id) => {
+            openLocation(id);
+            requestAnimationFrame(() => locationCards.current.get(id)?.scrollIntoView({ block: "nearest" }));
+          }}
           onPlace={(id, x, y) => patch(id, { x, y })}
         />
         <p className="text-[11px] leading-relaxed text-ink-soft">{openId && visible.some((l) => l.id === openId) ? "拖动图钉调整位置，或点地图空白处把选中的地点放过去。" : "点图钉选中地点，拖动即可调整位置。"}</p>
@@ -201,7 +191,7 @@ export default function MapEditorPanel() {
         <button type="button" onClick={() => {
           const next = addSpots(edits, [{ name: "新地点", desc: "", x: 50, y: 50 }], { sheet: sheet.id, link: startId });
           setMapEdits(next);
-          setOpenId(Object.keys(next).find((k) => !(k in edits)) ?? null);
+          openLocation(Object.keys(next).find((k) => !(k in edits)) ?? null);
         }} className="rounded-xl border border-dashed border-jade/50 bg-jade/5 py-2 text-[12.5px] font-bold text-jade-deep hover:bg-jade/10">＋ 添加地点</button>
         <button type="button" onClick={() => setParseOpen(!parseOpen)} className={`rounded-xl border border-dashed py-2 text-[12.5px] font-bold transition ${parseOpen ? "border-jade bg-jade/10 text-jade-deep" : "border-line text-ink-soft hover:border-jade/50"}`}>从文本解析</button>
       </div>
@@ -234,9 +224,14 @@ export default function MapEditorPanel() {
           const edited = hasEdit(e);
           const displayName = e.name?.trim() || loc.name;
           return (
-            <div key={loc.id} className={`overflow-hidden rounded-2xl border transition ${edited ? "border-jade/50 bg-jade/[0.04]" : "border-line bg-paper/40"}`}>
+            <div key={loc.id} ref={(node) => {
+              if (node) locationCards.current.set(loc.id, node);
+              else locationCards.current.delete(loc.id);
+            }} className={`overflow-hidden rounded-2xl border transition ${edited ? "border-jade/50 bg-jade/[0.04]" : "border-line bg-paper/40"}`}>
               <button
-                onClick={() => setOpenId(open ? null : loc.id)}
+                type="button"
+                aria-expanded={open}
+                onClick={() => openLocation(open ? null : loc.id)}
                 className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left"
               >
                 <span className="text-[15px] leading-none">{loc.icon || <IconSpark size={16} />}</span>
@@ -257,7 +252,7 @@ export default function MapEditorPanel() {
               {open && (
                 <div className="space-y-3 border-t border-line/60 px-3.5 py-3.5">
                   <div className="-mx-1 flex gap-1 overflow-x-auto rounded-xl bg-paper-2 p-1 [scrollbar-width:none]">
-                    {([["base", "基本 · 描述"], ["look", "图标 · 开局 · 解锁"], ["items", `物件 · 行动${items.length + acts.length ? " " + (items.length + acts.length) : ""}`], ["story", `剧情${events.length ? " " + events.length : ""}`]] as const).map(([k, l]) => (
+                    {([["base", "描述与背景"], ["look", "图标 · 开局 · 解锁"], ["items", `物件 · 行动${items.length + acts.length ? " " + (items.length + acts.length) : ""}`], ["story", `剧情${events.length ? " " + events.length : ""}`]] as const).map(([k, l]) => (
                       <button key={k} type="button" onClick={() => setSpotTab(k)}
                         className={`shrink-0 flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold transition ${spotTab === k ? "bg-paper text-jade shadow-sm" : "text-ink-soft hover:text-ink"}`}>{l}</button>
                     ))}
@@ -296,10 +291,11 @@ export default function MapEditorPanel() {
                   )}
                   <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <label className="text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">地点描述 · 进入此地时的旁白</label>
+                      <label htmlFor={`map-spot-desc-${loc.id}`} className="text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">地点描述</label>
                       <span className="text-[10px] text-ink-soft">{(e.desc ?? "").length} 字</span>
                     </div>
                     <textarea
+                      id={`map-spot-desc-${loc.id}`}
                       value={e.desc ?? ""}
                       onChange={(ev) => patch(loc.id, { desc: ev.target.value || undefined })}
                       placeholder={roomDesc(loc.id) || "写下这里的样子：光线、气味、常来的人、能做的事……留空则沿用默认描述"}
@@ -312,6 +308,12 @@ export default function MapEditorPanel() {
                     </div>
                     <p className="mt-1 text-[10.5px] text-ink-soft">AI 会把这段当作此地设定来写剧情。</p>
                   </div>
+                  <LocationBackgroundPicker
+                    key={loc.id}
+                    value={e.background}
+                    fallback={roomBgOf(loc.id)}
+                    onChange={(background) => patch(loc.id, { background })}
+                  />
                   </>)}
                   {spotTab === "look" && (<>
                   <MapSpotExtras e={e} name={displayName} isStart={startId === loc.id} patch={(p) => patch(loc.id, p)} setStart={(on) => setStart(loc.id, on)} />
@@ -335,38 +337,6 @@ export default function MapEditorPanel() {
                     </div>
                   )}
 
-                  <div>
-                    <div className="mb-1 flex items-center justify-between">
-                      <label className="block text-[10.5px] font-bold tracking-[0.16em] text-ink-soft">地点图片</label>
-                      <div className="flex items-center gap-1.5">
-                        <label className="cursor-pointer rounded-md border border-line bg-paper-2 px-2 py-0.5 text-[11px] text-ink hover:border-jade">
-                          上传图片
-                          <input type="file" accept="image/*" className="hidden" onChange={async (ev) => {
-                            const f = ev.target.files?.[0]; ev.target.value = "";
-                            if (!f) return;
-                            try { patch(loc.id, { background: await shrinkImage(f) }); } catch { /* 读取失败则保持原值 */ }
-                          }} />
-                        </label>
-                        {e.background?.trim() && (
-                          <button type="button" onClick={() => patch(loc.id, { background: undefined })}
-                            className="rounded-md border border-line px-2 py-0.5 text-[11px] text-ink-soft hover:text-danger">清除</button>
-                        )}
-                      </div>
-                    </div>
-                    <input
-                      value={e.background?.startsWith("data:") ? "（已上传本地图片）" : (e.background ?? "")}
-                      readOnly={!!e.background?.startsWith("data:")}
-                      onChange={(ev) => patch(loc.id, { background: ev.target.value })}
-                      placeholder="上传图片，或贴一张 https:// 图片直链；留空用默认实景"
-                      className="w-full rounded-lg border border-line bg-paper-2 px-2.5 py-1.5 font-mono text-[11.5px] text-ink placeholder:font-sans placeholder:text-ink-soft/70 focus:border-jade focus:outline-none"
-                    />
-                    {badUrl(e.background) && <p className="mt-0.5 text-[11px] text-danger">看起来不是有效的图片地址（需以 http(s):// 开头）。</p>}
-                    {e.background?.trim() && !badUrl(e.background) && (
-                      <div className="mt-2 overflow-hidden rounded-lg border border-line bg-jade-deep/10">
-                        <img src={(e.background) || undefined} alt="背景预览" className="h-24 w-full object-cover" loading="lazy" />
-                      </div>
-                    )}
-                  </div>
                   </>)}
 
                   {spotTab === "base" && worldActivitiesOfRoom(loc.id).length > 0 && (

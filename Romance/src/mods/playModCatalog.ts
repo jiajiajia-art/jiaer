@@ -4,7 +4,8 @@
  * 玩法 Mod = 创作者给某一剧本加的可选玩法（孕育 / 出行 / 座驾 / 通告事业等），用「添加玩法」启用。
  * 禁止把娱乐圈骨架、校园骨架等世界观底子放进本目录；那些不是创作者要勾的玩法。
  * 头衔是可选玩法（pack-titles）：需要的剧本才添加，未添加不显示配置区。
- * 关系玩法（pack-relations）：表白 / 婚礼 / 牵线 / 伴侣加成；未添加不显示配置与人物页表白婚礼入口。
+ * 养成是可选玩法（pack-grow）：日程板 / 课程 / 打工 / 账单 / 玩法规则；未添加不显示配置，本体只用「推进」+ 周记。
+ * 关系玩法（表白 / 婚礼 / 牵线 / 伴侣加成）是游戏本体，在编辑器①基础直接配置，不进本目录。
  * 存档结构、登录、档案、人脉、设置 = 游戏本体功能，不进本目录；基础设定、建角、地点、人物、事件也在编辑器其它页直接配。
  * 本目录不是游戏本体；本体功能不进本目录。
  * 编辑器按「已安装组件」动态显示配置，不再硬编码通告/孕育/座驾等入口。
@@ -29,11 +30,13 @@ export type PlayModEditorPanelId =
   | "travel"
   | "cars"
   | "titles"
+  | "grow"
   | "relations"
   | "factionRep"
   | "phoneApp";
 
 export type PlayModInstallConfig = {
+  boundGameFileId?: string;
   modId: string;
   slug: string;
   versionPinned: string;
@@ -57,6 +60,7 @@ export type PlayModInstallConfig = {
 };
 
 export type LocalPlayModCatalogItem = {
+  boundGameFileId?: string;
   id: string;
   slug: string;
   name: string;
@@ -89,18 +93,21 @@ export type LocalPlayModCatalogItem = {
   applicableThemeTagIds?: number[] | null;
 };
 
-/** 功能注释：给官方种子补齐商店详情字段，与后端上架契约对齐 */
+/**
+ * 功能注释：给官方离线兜底补齐商店详情字段。
+ * 下载量禁止写假数——货架接口用 stats.installGames；离线兜底一律 0。
+ * 预览图仅作图标 SVG 兜底；真实预览以后台上传的 http(s) 为准。
+ */
 function withStoreDetail(
   item: Omit<LocalPlayModCatalogItem, "authorName" | "downloadCount" | "detailDescription" | "previewImages" | "applicableThemeCodes">,
-  detail: { downloads: number; detail: string },
+  detail: { detail: string },
 ): LocalPlayModCatalogItem {
   const codes = OFFICIAL_PLAY_MOD_THEME_CODES[item.slug];
   return {
     ...item,
     authorName: "官方",
-    downloadCount: detail.downloads,
+    downloadCount: 0,
     detailDescription: detail.detail,
-    // 功能注释：官方种子用包图标作商店预览，详情至少一张图；作者上传的照片以后台为准
     previewImages: [
       `data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.iconSvg || `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"/>`)}`,
     ],
@@ -129,9 +136,7 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       romanceAddonId: "pack-career",
       componentKind: "gameplay",
     },
-    {
-      downloads: 4820,
-      detail:
+    { detail:
         "事业经营包为剧本增加接单、合约谈判、长期项目与行业生态，适用任何题材：在编辑器里把通告、艺人、经纪公司改成委托、弟子、门派等叫法，分类与阵容角色也能自定义。可选挂「事业」底栏页，不改动档案、人脉、登录与存档结构。",
     },
   ),
@@ -150,10 +155,8 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       romanceAddonId: "pack-image",
       componentKind: "gameplay",
     },
-    {
-      downloads: 3100,
-      detail:
-        "声誉舆情包提供公众形象经营与声誉危机事件：流言、对立者与公关抉择，关注者、口碑等叫法跟随「玩法叫法」。作者可改触发与字段结算，可选挂「形象」底栏。",
+    { detail:
+        "声誉舆情包提供公众形象经营与声誉危机事件：流言、对立者与公关抉择。作者可改触发与字段结算，可选挂「形象」底栏。",
     },
   ),
   withStoreDetail(
@@ -171,9 +174,7 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       romanceAddonId: "pack-paper",
       componentKind: "gameplay",
     },
-    {
-      downloads: 1980,
-      detail: "周报包按周汇总热点、榜单与作品内动向，作为可选玩法面板；默认不占底栏，需要时可自行挂载。",
+    { detail: "周报包按周汇总热点、榜单与作品内动向，作为可选玩法面板；默认不占底栏，需要时可自行挂载。",
     },
   ),
   withStoreDetail(
@@ -181,7 +182,7 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       id: "pm-pack-transport",
       slug: "pack-transport",
       name: "出行与交通",
-      description: "内置交通系统：出行方式、花费、选择区文案；未安装时点哪去哪",
+      description: "内置交通系统：出行方式与花费；未安装时点哪去哪",
       priceKk: 0,
       version: "1.0.0",
       defaultNavLabel: "",
@@ -191,10 +192,8 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       romanceAddonId: "pack-transport",
       componentKind: "gameplay",
     },
-    {
-      downloads: 2650,
-      detail:
-        "出行与交通是可选玩法：提供出行方式、花费与选择区文案。未安装时仍可点哪去哪。属于剧本加料，不是建角/时间推进本体。",
+    { detail:
+        "出行与交通是可选玩法：提供出行方式与花费。未安装时仍可点哪去哪。属于剧本加料，不是建角/时间推进本体。",
     },
   ),
   withStoreDetail(
@@ -213,9 +212,7 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       componentKind: "gameplay",
       dependsOn: ["pack-transport"],
     },
-    {
-      downloads: 1520,
-      detail:
+    { detail:
         "座驾包支持购车与切换座驾，依赖「出行与交通」。添加时会提示一并安装依赖。不占用档案/人脉等本体入口。",
     },
   ),
@@ -224,7 +221,7 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       id: "pm-pack-pregnancy",
       slug: "pack-pregnancy",
       name: "孕育包",
-      description: "孕期与分娩玩法",
+      description: "兼容旧档（孕育已并入本体）",
       priceKk: 0,
       version: "1.0.0",
       defaultNavLabel: "",
@@ -234,10 +231,8 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       romanceAddonId: "pack-pregnancy",
       componentKind: "gameplay",
     },
-    {
-      downloads: 2210,
-      detail:
-        "孕育包为可选恋爱向玩法：征兆、孕期与分娩随日程推进。触发与字段结算可在编辑器内调整；不属于本体档案功能。",
+    { detail:
+        "孕育与亲密已是游戏本体，无需再添加本包。征兆、孕期与分娩随日程推进；参数在编辑器「孕育」区调整。",
     },
   ),
   withStoreDetail(
@@ -255,9 +250,7 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       romanceAddonId: "pack-living",
       componentKind: "gameplay",
     },
-    {
-      downloads: 1740,
-      detail: "生活开销包提供每周伙食与住行账单玩法；伙食档位、花费与属性影响按本作品建角属性填写，不带入娱乐圈数值。",
+    { detail: "生活开销包提供每周伙食与住行账单玩法；伙食档位、花费与属性影响按本作品建角属性填写，不带入娱乐圈数值。",
     },
   ),
   withStoreDetail(
@@ -275,31 +268,27 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       romanceAddonId: "pack-titles",
       componentKind: "gameplay",
     },
-    {
-      downloads: 1680,
-      detail:
+    { detail:
         "头衔包为可选玩法：作者自填头衔名、品阶与达标条件。未添加的剧本不出现头衔配置与开局头衔表；数值分档请在建角属性里配，不要与头衔混用。",
     },
   ),
   withStoreDetail(
     {
-      id: "pm-pack-relations",
-      slug: "pack-relations",
-      name: "关系玩法",
-      description: "表白门槛、婚礼费用与好感、NPC 牵线、伴侣加成",
+      id: "pm-pack-grow",
+      slug: "pack-grow",
+      name: "养成包",
+      description: "日程板、课程、打工、账单与玩法规则；未添加时本体只用推进与周记",
       priceKk: 0,
       version: "1.0.0",
       defaultNavLabel: "",
       needsNavEntry: false,
-      editorPanels: ["relations"],
-      iconSvg: ICON('<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>'),
-      romanceAddonId: "pack-relations",
+      editorPanels: ["grow"],
+      iconSvg: ICON('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>'),
+      romanceAddonId: "pack-grow",
       componentKind: "gameplay",
     },
-    {
-      downloads: 2560,
-      detail:
-        "关系玩法为可选恋爱向组件：表白门槛、婚礼费用与好感、NPC 牵线开关、伴侣加成。从商店加进作品后才出现配置区，人物页才显示表白与婚礼入口；未添加的剧本不出现整块关系玩法。",
+    { detail:
+        "养成包为可选玩法：添加后可配置日程分类、培训课程、打工与周末活动、固定账单、周期收入与每天/每周玩法规则。未添加时底栏中央为「推进」，点推进仍会周结算并流式写周记；不出现日程板与养成配置区。",
     },
   ),
   withStoreDetail(
@@ -317,13 +306,26 @@ export const LOCAL_PLAY_MOD_CATALOG: LocalPlayModCatalogItem[] = [
       romanceAddonId: "pack-faction-rep",
       componentKind: "gameplay",
     },
-    {
-      downloads: 1880,
-      detail:
+    { detail:
         "阵营声望为作品里的势力加上经营数值：主角在每个势力有 -100~100 的声望，建角时可选择加入势力并获得初始声望，在势力控制的地点购物按声望打折或加价，对势力成员的好感变化会外溢到声望；事件可按声望触发、改变声望。未添加时势力只作设定与人物归属，不出现任何声望数值。",
     },
   ),
 ];
+
+/**
+ * 功能注释：货架没返回的官方玩法仍应出现在「添加玩法」里。
+ * 关系玩法、孕育已进游戏本体，不补进商店。
+ */
+export function officialGameplayPacksNotOnShelf(known: ReadonlySet<string>): LocalPlayModCatalogItem[] {
+  return LOCAL_PLAY_MOD_CATALOG.filter((item) => {
+    if (item.componentKind !== "gameplay") return false;
+    if (item.slug === "pack-relations" || item.id === "pm-pack-relations") return false;
+    if (item.slug === "pack-pregnancy" || item.id === "pm-pack-pregnancy") return false;
+    if (known.has(item.slug) || known.has(item.id)) return false;
+    return !(item.romanceAddonId && known.has(item.romanceAddonId));
+  });
+}
+
 /**
  * 功能注释：玩家菜单「玩法 Mod」入口（支票/账单）是否展示。
  * 仅当作品装了演艺事业（通告支票）或生活开销（账单槽）等对应玩法时出现；都没选则菜单里也不出现。
@@ -365,23 +367,19 @@ export function recommendPlayModsFromSetting(
     if (!hits.some((h) => h.id === item.id)) hits.push(item);
   };
 
-  if (/娱乐|明星|经纪人|通告|影视|综艺|偶像|演艺|出道|片场|经纪/.test(text)) {
-    add("pack-career");
-    add("pack-image");
-    add("pack-paper");
-  }
-  if (/怀孕|孕育|结婚|生育|孩子|孕期/.test(text)) add("pack-pregnancy");
-  if (/交通|出行|公交|地铁|打车|车费|怎么去/.test(text)) add("pack-transport");
-  if (/座驾|购车|开车|跑车|豪车/.test(text)) {
-    add("pack-transport");
-    add("pack-cars");
-  }
-  if (/吃饭|伙食|生活开销|房租|账单|租房/.test(text)) add("pack-living");
-  if (/头衔|称号|成就称号|佩戴头衔/.test(text)) add("pack-titles");
-  if (/表白|婚礼|恋爱|结婚|伴侣|牵线|好感门槛|关系玩法/.test(text)) add("pack-relations");
-  if (/帮派|门派|宗门|阵营|派系|宫斗|站队|声望|势力/.test(text)) add("pack-faction-rep");
+  // 功能注释：一词只推荐对应的那一个包。明星/结婚/吃饭/开车/站队/声望这类常见词不再成套带出。
+  if (/通告|经纪人|经纪公司|演艺|出道|片场|接戏|试镜|影视项目/.test(text)) add("pack-career");
+  if (/舆情|黑粉|热搜|公关危机|人设危机/.test(text)) add("pack-image");
+  if (/娱乐周报|八卦小报|周报头条/.test(text)) add("pack-paper");
+  // 功能注释：孕育已并入本体，关键词不再推荐添加孕育包
+  if (/公交|地铁|打车|车费|交通费|出行方式/.test(text)) add("pack-transport");
+  if (/购车|座驾|跑车|豪车|买车/.test(text)) add("pack-cars");
+  if (/伙食|生活开销|每周账单|住行账单/.test(text)) add("pack-living");
+  if (/头衔|佩戴头衔|成就称号/.test(text)) add("pack-titles");
+  if (/养成|日程板|培训课程|打工兼职|每日安排/.test(text)) add("pack-grow");
+  if (/门派|宗门|帮派|阵营|派系|宫斗/.test(text)) add("pack-faction-rep");
 
-  return hits.slice(0, 6);
+  return hits.slice(0, 4);
 }
 
 export function catalogBySlug(slug: string) {
@@ -392,6 +390,7 @@ export function catalogBySlug(slug: string) {
 export function makeInstallFromCatalog(item: LocalPlayModCatalogItem, sortOrder = 0): PlayModInstallConfig {
   return {
     modId: item.id,
+    ...(item.boundGameFileId ? { boundGameFileId: item.boundGameFileId } : {}),
     slug: item.slug,
     versionPinned: item.version,
     installedAt: new Date().toISOString(),
@@ -416,7 +415,6 @@ export const PLAY_MOD_FEATURE_BY_SLUG = Object.freeze({
   "pack-pregnancy": Object.freeze(["pregnancy"] as const),
   "pack-transport": Object.freeze(["transport"] as const),
   "pack-cars": Object.freeze(["cars"] as const),
-  "pack-relations": Object.freeze(["relationsPlay"] as const),
   "pack-faction-rep": Object.freeze(["factionRep"] as const),
 });
 
@@ -495,10 +493,20 @@ export function shouldAutoAttachEntPacks(worldId: string | undefined | null): bo
 export function resolveInstallAddonModIds(
   installs: PlayModInstallConfig[] | undefined,
   isAddonAvailable: (modId: string) => boolean,
+  /** 功能注释：开局游玩偏好勾选覆盖；key 为 slug 或 modId，缺省仍看 install.enabled */
+  playerOverrides?: Record<string, boolean> | null,
 ): string[] {
   const out: string[] = [];
   for (const inst of Array.isArray(installs) ? installs : []) {
-    if (!inst || typeof inst !== "object" || inst.enabled === false) continue;
+    if (!inst || typeof inst !== "object") continue;
+    const over =
+      playerOverrides &&
+      (Object.prototype.hasOwnProperty.call(playerOverrides, inst.slug) ||
+        Object.prototype.hasOwnProperty.call(playerOverrides, inst.modId));
+    const enabled = over
+      ? !!(playerOverrides![inst.slug] ?? playerOverrides![inst.modId])
+      : inst.enabled !== false;
+    if (!enabled) continue;
     const cat = catalogBySlug(inst.slug) ?? catalogBySlug(inst.modId);
     if (inst.componentKind === "phone_app" || cat?.componentKind === "phone_app") continue;
     const candidates = [cat?.romanceAddonId, inst.slug, inst.modId].filter(

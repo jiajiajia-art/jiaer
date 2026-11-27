@@ -27,13 +27,15 @@ test('formatMessageListTime_今天昨天与月日', () => {
 
 test('truncateMessagePreview_应截断过长预览', () => {
   assert.equal(truncateMessagePreview('短'), '短');
-  assert.ok(truncateMessagePreview('字'.repeat(40)).endsWith('…'));
+  assert.equal(truncateMessagePreview('字'.repeat(40)), '字'.repeat(40));
+  assert.ok(truncateMessagePreview('字'.repeat(100)).endsWith('…'));
 });
 
 test('resolveMessageListSection_应按类型归入分区', () => {
   assert.equal(resolveMessageListSection('announcement'), 'system');
   assert.equal(resolveMessageListSection('promotion'), 'activity');
   assert.equal(resolveMessageListSection('promotion_submission_status'), 'activity');
+  assert.equal(resolveMessageListSection('work_submission_status'), 'activity');
   assert.equal(resolveMessageListSection('favorite_game_updated'), 'interaction');
   assert.equal(resolveMessageListSection('report_received'), 'safety');
   assert.equal(resolveMessageListSection('moderation'), 'safety');

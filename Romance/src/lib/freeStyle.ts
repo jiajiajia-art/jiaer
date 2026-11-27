@@ -90,7 +90,7 @@ export const loadAssets = (): Asset[] => {
 };
 const newId = () => Math.random().toString(36).slice(2, 9);
 /** 功能注释：P8 采用生图后进「我的素材库」；同 URL 去重，写入后广播 star:assets，并同步云端。ImagePicker 与批量生图共用，勿各写一份。 */
-export function rememberImageAsset(url: string, name = "图片", kind?: AssetKind): boolean {
+export function rememberImageAsset(url: string, name = "图片", kind?: AssetKind, syncCloud = true): boolean {
   if (!url) return false;
   const a = loadAssets();
   const hit = a.find((x) => x.url === url);
@@ -105,7 +105,7 @@ export function rememberImageAsset(url: string, name = "图片", kind?: AssetKin
     ok = saveAssets([{ id: newId(), name: name.slice(0, 24) || "图片", url, at: Date.now(), ...(kind ? { kind } : {}) }, ...a]);
     emitAssets();
   }
-  if (ok) syncRememberToCloud(url, name);
+  if (syncCloud) syncRememberToCloud(url, name);
   return ok;
 }
 /** 生图结果自动收进素材库（临时）；已存在则只刷新使用时间 */
@@ -225,8 +225,9 @@ export function buildDialogCss(d?: DialogDiy): string {
   if (d.nameText) nm.push(`color: ${d.nameText} !important;`);
   if (d.nameShape === "pill") nm.push("border-radius: 9999px !important;");
   if (d.nameShape === "plain") nm.push("background: transparent !important; box-shadow: none !important; padding-left: 0 !important; color: " + (d.nameText ?? "var(--jade)") + " !important;");
-  if (d.nameShape === "underline") nm.push("background: transparent !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 2px 2px !important; border-bottom: 2px solid " + (d.nameBg ?? "var(--jade)") + "; color: " + (d.nameText ?? "var(--ink)") + " !important;");
-  if (nm.length) o.push(`${R} .dlg-nametag { ${nm.join(" ")} }`);
+  // 功能注释：下划线用 1px 细线，避免正文里名字看起来像粗杠
+  if (d.nameShape === "underline") nm.push("background: transparent !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 2px 1px !important; border-bottom: 1px solid " + (d.nameBg ?? "var(--jade)") + "; color: " + (d.nameText ?? "var(--ink)") + " !important;");
+  if (nm.length) o.push(`${R} .dlg-nametag, ${R} .dlg-name { ${nm.join(" ")} }`);
   if (d.nameText) o.push(`${R} .dlg-name { color: ${d.nameText} !important; }`);
   const bb: string[] = [];
   if (d.bubbleBg) bb.push(`background: ${d.bubbleBg} !important; backdrop-filter: none !important;`);

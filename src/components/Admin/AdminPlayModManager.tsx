@@ -23,8 +23,14 @@ const STATUS_LABEL: Record<PlayModStatus, string> = {
   private_test: '私有测试',
   listed: '已上架',
   delisted: '已下架',
-  disabled: '已停用',
+  disabled: '已锁定',
 };
+
+/** 功能注释：列表 / 表单只展示可访问的 http(s) 预览图 */
+function httpPreviewUrls(mod: Partial<PlayModRecord> | null | undefined): string[] {
+  const raw = Array.isArray(mod?.previewImages) ? mod!.previewImages! : [];
+  return raw.map((u) => String(u || '').trim()).filter((u) => /^https?:\/\//i.test(u));
+}
 
 const emptyForm = (): Partial<PlayModRecord> => ({
   name: '',
@@ -60,6 +66,8 @@ const AdminPlayModManager: React.FC = () => {
   const [themeTags, setThemeTags] = useState<ThemeTagOption[]>([]);
   const [themeEditId, setThemeEditId] = useState<string | null>(null);
   const [themeDraftIds, setThemeDraftIds] = useState<number[]>([]);
+  const [activeTab, setActiveTab] = useState<'mods' | 'apps' | 'recommend'>('mods');
+  const [formOpen, setFormOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -127,7 +135,7 @@ const AdminPlayModManager: React.FC = () => {
 
   /** 功能注释：运营直接上传预览图（与作者上传同一图床接口），最多 6 张 */
   const [previewUploading, setPreviewUploading] = useState(false);
-  const previewList: string[] = Array.isArray(form.previewImages) ? form.previewImages : [];
+  const previewList: string[] = httpPreviewUrls(form);
   const uploadPreviews = async (files: FileList | null) => {
     if (!token || !files?.length) return;
     const room = 6 - previewList.length;
@@ -192,6 +200,7 @@ const AdminPlayModManager: React.FC = () => {
     toast.success('已保存');
     setEditingId(null);
     setForm(emptyForm());
+    setFormOpen(false);
     void load();
   };
 
@@ -238,6 +247,17 @@ const AdminPlayModManager: React.FC = () => {
     toast.success('推荐权重已更新');
   };
 
+  const weightMeta: Record<string, { label: string; help: string }> = {
+    recentInstalls: { label: '近期安装量', help: '近 7 天安装越多，排名越靠前' },
+    enableRate: { label: '启用率', help: '安装后真正启用的比例' },
+    retentionRate: { label: '留存率', help: '用户持续使用的比例' },
+    rating: { label: '用户评分', help: '作品评分越高，排名越靠前' },
+    favoriteConvert: { label: '收藏转化率', help: '看到作品后收藏或使用的比例' },
+    freshness: { label: '新鲜度', help: '新发布作品的加成，系统会随时间降低' },
+    refundPenalty: { label: '退款惩罚', help: '退款或负反馈带来的扣分，数值越高扣得越多' },
+    officialBoost: { label: '官方推荐加成', help: '标记为官方推荐时增加的分数' },
+  };
+
   return (
     <div className={styles.root}>
       <header className={styles.header}>
@@ -247,11 +267,18 @@ const AdminPlayModManager: React.FC = () => {
         </p>
       </header>
 
-      <section className={styles.card}>
+      <nav className={styles.card} style={{ display: 'flex', gap: 8, padding: 8 }} aria-label="组件管理分区">
+        {([['mods', '玩法组件'], ['apps', '手机应用'], ['recommend', '推荐配置']] as const).map(([id, label]) => (
+          <button key={id} type="button" className={id === activeTab ? styles.primary : styles.ghost} onClick={() => setActiveTab(id)}>{label}</button>
+        ))}
+      </nav>
+
+      {activeTab === 'mods' && formOpen && <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(20, 12, 12, .45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }} onMouseDown={(e) => { if (e.target === e.currentTarget) { setFormOpen(false); setEditingId(null); setForm(emptyForm()); } }}>
+        <section className={styles.card} style={{ width: 'min(900px, 100%)', maxHeight: '90vh', overflowY: 'auto' }}>
         <div className={styles.cardHead}>
           <h3>{editingId ? '编辑 Mod' : '新建官方 Mod'}</h3>
           {editingId ? (
-            <button type="button" className={styles.ghost} onClick={() => { setEditingId(null); setForm(emptyForm()); }}>
+            <button type="button" className={styles.ghost} onClick={() => { setEditingId(null); setForm(emptyForm()); setFormOpen(false); }}>
               取消编辑
             </button>
           ) : null}
@@ -260,22 +287,30 @@ const AdminPlayModManager: React.FC = () => {
           <label>名称<input value={form.name || ''} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
           <label>Slug<input value={form.slug || ''} onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))} placeholder="pack-career" /></label>
           <label>分类<input value={form.category || ''} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} /></label>
-          <label>版本<input value={form.version || ''} onChange={(e) => setForm((f) => ({ ...f, version: e.target.value }))} /></label>
           <label>KK 币价格（0=免费）<input type="number" min={0} value={form.priceKk ?? 0} onChange={(e) => setForm((f) => ({ ...f, priceKk: Number(e.target.value) || 0 }))} /></label>
-          <label>作者展示名<input value={form.authorDisplayName || ''} onChange={(e) => setForm((f) => ({ ...f, authorDisplayName: e.target.value }))} placeholder="官方 / 创作者昵称" /></label>
-          <label>默认底栏名<input value={form.defaultNavLabel || ''} onChange={(e) => setForm((f) => ({ ...f, defaultNavLabel: e.target.value }))} /></label>
-          <label className={styles.check}>
-            <input type="checkbox" checked={!!form.needsNavEntry} onChange={(e) => setForm((f) => ({ ...f, needsNavEntry: e.target.checked }))} />
-            需要底栏入口
-          </label>
           <label className={styles.full}>列表短说明<textarea rows={2} value={form.description || ''} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} /></label>
           <label className={styles.full}>玩法详细说明（上架必填）<textarea rows={3} value={form.detailMd || ''} onChange={(e) => setForm((f) => ({ ...f, detailMd: e.target.value }))} placeholder="详情页完整说明，至少 8 字" /></label>
+          <label>上架状态
+            <select
+              value={form.status || 'draft'}
+              onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as PlayModStatus }))}
+            >
+              <option value="listed">上架（商店可见）</option>
+              <option value="disabled">锁定（商店不可见）</option>
+              <option value="delisted">下架</option>
+              <option value="draft">草稿</option>
+              <option value="pending">待审核</option>
+              <option value="private_test">私有测试</option>
+            </select>
+          </label>
           <div className={styles.full}>
-            <span>预览图（作者上传，运营也可补传 / 删除；上架至少 1 张，最多 6 张）</span>
+            <span>预览图（可点图查看；上架至少 1 张 http 图，最多 6 张）</span>
             <div className={styles.previewGrid}>
               {previewList.map((url, i) => (
                 <div key={url} className={styles.previewItem}>
-                  <img src={url} alt={`预览图 ${i + 1}`} />
+                  <a href={url} target="_blank" rel="noreferrer" title="新窗口查看预览图">
+                    <img src={url} alt={`预览图 ${i + 1}`} />
+                  </a>
                   <button
                     type="button"
                     aria-label={`删除预览图 ${i + 1}`}
@@ -303,24 +338,18 @@ const AdminPlayModManager: React.FC = () => {
               )}
             </div>
           </div>
-          <label className={styles.full}>线性 SVG 图标<textarea rows={2} value={form.iconSvg || ''} onChange={(e) => setForm((f) => ({ ...f, iconSvg: e.target.value }))} placeholder="<svg>...</svg>" /></label>
-          <label className={styles.full}>编辑器面板（逗号分隔）
-            <input
-              value={Array.isArray(form.editorPanels) ? form.editorPanels.join(',') : String(form.editorPanels || '')}
-              onChange={(e) => setForm((f) => ({ ...f, editorPanels: e.target.value.split(/[,，\s]+/).filter(Boolean) as unknown as string[] }))}
-              placeholder="gigs,contracts,pregnancy"
-            />
-          </label>
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.primary} onClick={() => void save()}>保存</button>
         </div>
-      </section>
+        </section>
+      </div>}
 
-      <section className={styles.card}>
+      {activeTab === 'mods' && <section className={styles.card}>
         <div className={styles.cardHead}>
           <h3>玩法 / 组件目录（含官方玩法适用题材）</h3>
           <div className={styles.filters}>
+            <button type="button" className={styles.primary} onClick={() => { setEditingId(null); setForm(emptyForm()); setFormOpen(true); }}>新建官方 Mod</button>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索名称 / slug" />
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="">全部类型</option>
@@ -349,9 +378,20 @@ const AdminPlayModManager: React.FC = () => {
                     {mod.officialRecommend ? <span className={styles.official}>官方推荐</span> : null}
                   </div>
                   <p className={styles.meta}>
-                    {mod.slug} · v{mod.version} · {mod.priceKk ? `${mod.priceKk} KK` : '免费'} · 安装游戏 {mod.stats?.installGames ?? 0} · 购买账号 {mod.stats?.buyers ?? 0}
+                    {mod.slug} · v{mod.version} · {mod.priceKk ? `${mod.priceKk} KK` : '免费'} · 下载 {mod.stats?.installGames ?? 0} · 购买账号 {mod.stats?.buyers ?? 0}
                   </p>
                   <p className={styles.desc}>{mod.description}</p>
+                  {httpPreviewUrls(mod).length > 0 ? (
+                    <div className={styles.listPreviewRow} aria-label={`${mod.name} 预览图`}>
+                      {httpPreviewUrls(mod).slice(0, 4).map((url, i) => (
+                        <a key={url} href={url} target="_blank" rel="noreferrer" className={styles.listPreviewThumb} title="查看预览图">
+                          <img src={url} alt={`${mod.name} 预览 ${i + 1}`} />
+                        </a>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className={styles.muted}>暂无预览图 · 编辑后上传，商店详情才会显示</p>
+                  )}
                   <p className={styles.desc}>
                     适用题材：{mod.applicableThemeTagIds?.length
                       ? formatThemeTagLabels(mod.applicableThemeTagIds, themeTags)
@@ -378,7 +418,7 @@ const AdminPlayModManager: React.FC = () => {
                 >
                   {themeEditId === mod.id ? '收起题材' : '改绑题材'}
                 </button>
-                <button type="button" className={styles.ghost} onClick={() => { setEditingId(mod.id); setForm(mod); }}>编辑</button>
+                <button type="button" className={styles.ghost} onClick={() => { setEditingId(mod.id); setForm(mod); setFormOpen(true); }}>编辑</button>
                 {mod.status === 'pending' ? (
                   <>
                     <button type="button" className={styles.primary} onClick={() => void audit(mod, true)}>通过</button>
@@ -386,13 +426,17 @@ const AdminPlayModManager: React.FC = () => {
                   </>
                 ) : null}
                 {mod.status === 'listed' ? (
-                  <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'delisted')}>下架</button>
-                ) : null}
-                {mod.status !== 'disabled' ? (
-                  <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'disabled')}>停用</button>
+                  <>
+                    <button type="button" className={styles.primary} disabled>已上架</button>
+                    <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'disabled')}>锁定</button>
+                    <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'delisted')}>下架</button>
+                  </>
                 ) : (
-                  <button type="button" className={styles.ghost} onClick={() => void setModStatus(mod, 'listed')}>重新上架</button>
+                  <button type="button" className={styles.primary} onClick={() => void setModStatus(mod, 'listed')}>上架</button>
                 )}
+                {mod.status === 'disabled' ? (
+                  <button type="button" className={styles.ghost} disabled>已锁定</button>
+                ) : null}
                 <button type="button" className={styles.ghost} onClick={() => void toggleOfficial(mod)}>
                   {mod.officialRecommend ? '取消官方推荐' : '官方推荐'}
                 </button>
@@ -401,28 +445,24 @@ const AdminPlayModManager: React.FC = () => {
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
 
-      <AdminPlatformAppsSection token={token} themeTags={themeTags} />
+      {activeTab === 'apps' && <AdminPlatformAppsSection token={token} themeTags={themeTags} />}
 
-      <section className={styles.card}>
+      {activeTab === 'recommend' && <section className={styles.card}>
         <div className={styles.cardHead}><h3>推荐权重</h3></div>
         <div className={styles.grid}>
-          {Object.entries(weights).map(([k, v]) => (
-            <label key={k}>{k}
-              <input
-                type="number"
-                step="0.01"
-                value={v}
-                onChange={(e) => setWeights((w) => ({ ...w, [k]: Number(e.target.value) }))}
-              />
-            </label>
-          ))}
+          {Object.entries(weights).map(([k, v]) => {
+            const meta = weightMeta[k] || { label: k, help: '影响推荐排序的分数' };
+            return <label key={k}><span>{meta.label}</span><small style={{ display: 'block', color: '#777', marginTop: 4 }}>{meta.help}</small>
+              <input type="number" step="0.01" value={v} onChange={(e) => setWeights((w) => ({ ...w, [k]: Number(e.target.value) }))} />
+            </label>;
+          })}
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.primary} onClick={() => void saveWeights()}>保存权重</button>
         </div>
-      </section>
+      </section>}
 
       <ConfirmModal
         isOpen={!!confirmDel}

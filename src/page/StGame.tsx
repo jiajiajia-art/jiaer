@@ -10,6 +10,7 @@ import { authFetch } from '../api/base';
 import { buildStSceneSrcDoc } from '../utils/stSceneHtml';
 import { useTranslation } from 'react-i18next';
 import type { Currency } from '../api/common/currency';
+import { useGameDurationTracking } from '../hooks/useGameDurationTracking';
 
 type CreateResp = {
   success: boolean;
@@ -69,6 +70,7 @@ const StGame: React.FC = () => {
   const [rules, setRules] = useState<StRenderRule[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
+  useGameDurationTracking(!creatorTest && !loading && sessionId ? appId : undefined);
   const [sending, setSending] = useState(false);
   const [openingHtml, setOpeningHtml] = useState<string>('');
   const [messages, setMessages] = useState<Msg[]>([]);

@@ -79,6 +79,29 @@ test('AppDetail_不显示隐私信息表与推荐占位', () => {
   assert.doesNotMatch(detail, /H t="信息"/);
 });
 
+test('AppDetail_开发者可点_预览可放大_简介去重_无底部开发者行', () => {
+  const util = readFileSync(join(romance, 'components/phone/UtilApps.tsx'), 'utf8');
+  assert.match(util, /function buildAppBlurb/);
+  assert.match(util, /function DeveloperPage/);
+  assert.match(util, /setDevOpen\(true\)/);
+  assert.match(util, /Lightbox/);
+  assert.match(util, /setPreview\(src\)/);
+  assert.match(util, /简介/);
+  const detail = util.slice(util.indexOf('function AppDetail'), util.indexOf('function DeveloperPage'));
+  // 功能注释：底部重复「开发者」行已删；开发者入口只在打开按钮下方
+  assert.doesNotMatch(detail, /text-ink-soft\/70">开发者</);
+  assert.match(detail, /buildAppBlurb\(d\)/);
+});
+
+test('Phone_platformToStoreItem_优先内置简介且带covers', () => {
+  const phone = readFileSync(join(romance, 'components/Phone.tsx'), 'utf8');
+  const fn = phone.slice(phone.indexOf('function platformToStoreItem'), phone.indexOf('const PLATFORM_TYPE_CAT'));
+  assert.match(fn, /CORE_META\[app\.appId\]/);
+  assert.match(fn, /covers:/);
+  assert.match(fn, /meta\?\.\[3\]/);
+  assert.doesNotMatch(fn, /story: app\.summary \|\| ""/);
+});
+
 test('Phone_已装应用应写入存档私有键', () => {
   const phone = readFileSync(join(romance, 'components/Phone.tsx'), 'utf8');
   assert.match(phone, /star2005\.phone\.apps/);

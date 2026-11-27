@@ -4,10 +4,13 @@
  * 这里只做「读数据 + 通用比较」，符合「内容在池、规则在引擎、参数不入引擎」的契约。
  */
 import { parse } from "yaml";
-import { slot, liveArray, liveRecord, liveById, memoBy } from "../../mods/live";
+import { slot, liveArray, liveRecord, liveById, memoBy, currentWorldThemeHint } from "../../mods/live";
 import type { GameState as SimState } from "../../game/logic";
 import { computeLooks } from "../../game/looks";
 import { asModArray } from "../../lib/asModArray";
+import { healImageCrisisContent, imageCrisisSeedContent } from "../../lib/imageCrisisSeeds";
+import { classifyThemeTagLabel } from "../../lib/officialThemeApplicability";
+import { DEFAULT_ANCIENT_START_DATE } from "../../lib/worldGenStartDate";
 import raw from "./world.yaml?raw";
 import contractsRaw from "./entertainment-contracts.yaml?raw";
 import projectsRaw from "./projects.yaml?raw";
@@ -57,11 +60,16 @@ export type PersonContent = {
   metStart?: boolean; // 通用开关：开局已认识，但不一定在联系人里
   wxStart?: boolean; // 通用开关：开局出现在联系人里，并视为已认识
   relation?: string; // 与玩家的关系（档案「与你」栏；缺省则显示「尚未得知」）
+  /**
+   * 功能注释：此人对其他人物的情感，有方向。id=对方人物 id。
+   * value=友好（-100~100）；romantic=爱慕（0~100，可省略）。不是对主角的好感。
+   */
+  affTo?: { id: string; value: number; romantic?: number }[];
   gender?: string; // 性别（档案确定性数据，非推断）
   groups?: string[]; // 旧数据兼容：人脉页已不读取，玩家列表只按实时关系阶段分组
   org?: string; // 人物所属组织资料（只显示在卡片上，不参与人脉分组）
   avatarVariant?: string; // 头像池名（须与「我的头像池」或公共分类名完全一致）；开局从该池抽一张做头像
-  /** 功能注释：固定头像（上传 / 生图）；优先于头像池；都没有则游玩端用首字头像 */
+  /** 功能注释：固定头像（上传 / 生图）；优先于头像池；都没有则按性别×年龄走本剧匹配，再空才用首字 */
   avatar?: string;
   age?: number; // 年龄（档案确定性数据，非推断）
   birthday?: { m: number; d: number }; // 生日（选填；留空时系统按人物自动分配）
@@ -396,7 +404,17 @@ export const SIDEQUEST_CAST: Record<string, QuestRole[]> = liveRecord(() => slot
 export const SIDEQUESTS: SideQuest[] = liveArray(() => slot("sideQuests", () => RAW_SIDEQUESTS, () => []));
 export const SIDEQUEST_BY_ID: Record<string, SideQuest> = liveById(() => slot("sideQuests", () => RAW_SIDEQUESTS, () => []));
 
-export type RoomItem = { id: string; name: string; icon: string; desc: string; linksProjects?: boolean; price?: number; use?: { msg?: string } };
+export type RoomItem = {
+  id: string;
+  name: string;
+  icon: string;
+  desc: string;
+  /** 功能注释：物件展开内容（宣传单/信件等）；有则「查看」直接 iframe 渲染，不再按文本生成文书 */
+  html?: string;
+  linksProjects?: boolean;
+  price?: number;
+  use?: { msg?: string };
+};
 /* 居家/在场活动：可点选的日常小事，增益全为纯数值增减（引擎不认识具体活动语义） */
 export type RoomActivity = {
   id: string;
@@ -487,21 +505,20 @@ export type WorldContent = {
 export const WORLD = parse(raw) as WorldContent;
 
 /* 日历 / 出行参数：模组未声明时沿用引擎默认（即娱乐圈原值） */
-const calendarNow = memoBy(() => slot<CalendarContent>("calendar", () => WORLD.calendar), (c) => c);
 export const CALENDAR: CalendarContent = liveRecord(() => {
   // 功能注释：AI 常只写 calendar.startDate 残缺对象；必须与引擎默认合并，否则 weekdayNames.length 崩预览
-  const raw = calendarNow();
+  const raw = slot<CalendarContent | undefined>("calendar", () => undefined);
   const c: CalendarContent = {
     ...WORLD.calendar,
     ...(raw && typeof raw === "object" ? raw : {}),
   };
   if (!Array.isArray(c.weekdayNames) || !c.weekdayNames.length) c.weekdayNames = WORLD.calendar.weekdayNames;
   const sd = slot<string | undefined>("startDate", () => undefined); // 简写：「2005.01.03」或「2005-01-03」
-  if (sd && typeof sd === "string") return { ...c, startDate: sd.replace(/[./]/g, "-") };
-  if (typeof c.startDate === "string" && c.startDate) {
-    return { ...c, startDate: c.startDate.replace(/[./]/g, "-") };
-  }
-  return { ...c, startDate: WORLD.calendar.startDate };
+  const { themeCode, themeLabel } = currentWorldThemeHint();
+  const ancient = (classifyThemeTagLabel(themeCode ?? "") ?? classifyThemeTagLabel(themeLabel ?? "")) === "ancient";
+  const startDate = [sd, raw?.startDate].find((date) => typeof date === "string" && date.trim())
+    || (ancient ? DEFAULT_ANCIENT_START_DATE : WORLD.calendar.startDate);
+  return { ...c, startDate: startDate.replace(/[./]/g, "-"), startYear: Number(startDate.slice(0, 4)) };
 });
 export const DIR_LABEL = WORLD.directions;
 export const ROOMS = WORLD.rooms;
@@ -601,8 +618,16 @@ export type ImageCrisisContent = {
   };
 };
 export const RAW_IMAGE_CRISIS = parse(imageRaw) as ImageCrisisContent;
-/* 模组槽 imageCrisis：未声明=无人设 / 公开行动 / 危机（参数沿用引擎默认，界面隐藏） */
-const imageNow = () => slot<ImageCrisisContent>("imageCrisis", () => RAW_IMAGE_CRISIS, () => ({ ...RAW_IMAGE_CRISIS, personas: [], publicActs: [], crises: [], responses: [] }));
+/* 模组槽 imageCrisis：未声明时用题材种子底稿（装包即可玩）；声明了但列表被掏空时仍 heal 补种子 */
+const imageNow = (): ImageCrisisContent => {
+  const hint = currentWorldThemeHint();
+  const raw = slot<ImageCrisisContent>(
+    "imageCrisis",
+    () => RAW_IMAGE_CRISIS,
+    () => imageCrisisSeedContent(hint.themeCode, hint.themeLabel),
+  );
+  return healImageCrisisContent(raw, hint.themeCode, hint.themeLabel);
+};
 export const IMAGE_CRISIS: ImageCrisisContent = liveRecord(imageNow);
 export const PERSONAS: PersonaContent[] = liveArray(() => imageNow().personas);
 export const PUBLIC_ACTS: PublicActContent[] = liveArray(() => imageNow().publicActs);

@@ -1,5 +1,5 @@
 /**
- * 建角人设向导：姓名风格条上移；双骰子；属性整组重掷；卡片间距收紧；弹窗 85vw×85dvh
+ * 建角人设向导：姓名风格条上移；双骰子；属性整组重掷；卡片间距收紧；居中弹窗 85vw×85dvh
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,16 +29,12 @@ test('CharacterCreate_人设页不渲染formIntro与作品简介', () => {
   assert.match(who, /基本信息/);
 });
 
-test('CharacterCreate_姓名风格条在Head.extra不在输入框下', () => {
+test('CharacterCreate_姓名随机无独立风格条', () => {
   const who = create.slice(create.indexOf('const stepWho'), create.indexOf('const stepAttrs'));
-  const bar = create.slice(create.indexOf('const nameStyleBar'), create.indexOf('const stepWho'));
-  assert.match(bar, /不限/);
-  assert.match(bar, /字库/);
-  assert.match(bar, /名字风格/);
-  assert.match(who, /extra=\{nameStyleBar\}/);
-  // 功能注释：姓名 input 下不得再挂风格条
-  assert.doesNotMatch(who, /input[\s\S]{0,200}名字风格/);
-  assert.doesNotMatch(who, /input[\s\S]{0,200}不限/);
+  assert.doesNotMatch(create, /nameStyleBar|名字风格/);
+  assert.match(create, /genName|randomName/);
+  assert.match(who, /姓名/);
+  assert.doesNotMatch(who, /名字风格|字库|不限/);
 });
 
 test('CharacterCreate_重掷用IconDiceDuo且属性标题可整组重掷', () => {
@@ -54,7 +50,8 @@ test('CharacterCreate_重掷用IconDiceDuo且属性标题可整组重掷', () =>
 });
 
 test('CharacterCreate_基本信息与属性间距收紧', () => {
-  assert.match(create, /who: <div className="space-y-2"/);
+  // 功能注释：人设页字段多，间距收成 space-y-1.5，禁止再回到宽松的 space-y-3
+  assert.match(create, /who: <div className="space-y-1\.5"/);
   assert.doesNotMatch(create, /who: <div className="space-y-3"/);
 });
 
@@ -67,13 +64,30 @@ test('CharacterCreate_底栏走Modal.footer禁止sticky盖住属性', () => {
   assert.match(ui, /panelClassName\?: string/);
 });
 
-test('uiDialogCreate_宽高均为屏幕85%', () => {
+test('CharacterCreate_世界规则在开局第二页且标题去掉自设', () => {
+  // 功能注释：世界规则放开局第二页，不再单独挂「世界规则」大标题；禁止「自设」与独立步骤条
+  assert.match(create, /WorldRuleCards/);
+  assert.match(create, /setWorldRules/);
+  assert.doesNotMatch(create, /title="世界规则"/);
+  assert.match(create, /stepRules/);
+  assert.match(create, /\{ k: "setup", label: "开局" \}/);
+  assert.match(create, /setup: <div className="space-y-3">\{needSigning && stepSign\}\{stepFactions\}\{stepEndless\}\{stepRules\}<\/div>/);
+  assert.match(create, /who: <div className="space-y-1\.5">\{stepWho\}<\/div>/);
+  assert.match(create, /\$\{formTitle\} · \$\{step\.label\}/);
+  assert.match(create, /replace\(\/\\s\*·\\s\*自设\\s\*\$\/u/);
+  assert.doesNotMatch(create, /aria-current=\{on \? "step"/);
+  assert.doesNotMatch(create, /建角不再让玩家选/);
+});
+
+test('uiDialogCreate_宽85vw高度随内容最高85dvh', () => {
   const box = rule('.ui-dialog.ui-dialog-create');
   assert.match(box, /width:\s*85vw/);
   assert.match(box, /max-width:\s*85vw/);
-  assert.match(box, /height:\s*85vh/);
-  assert.match(box, /height:\s*85dvh/);
+  assert.match(box, /(?<![\w-])height:\s*auto/);
+  assert.match(box, /max-height:\s*85vh/);
   assert.match(box, /max-height:\s*85dvh/);
+  assert.doesNotMatch(css, /\.ui-overlay:has\(> \.ui-dialog-create\)/);
   const body = rule('.ui-dialog.ui-dialog-create > .ui-dialog-body');
-  assert.match(body, /flex:\s*1 1 auto/);
+  assert.match(body, /flex:\s*0 1 auto/);
+  assert.match(css, /--create-pad-x:/);
 });

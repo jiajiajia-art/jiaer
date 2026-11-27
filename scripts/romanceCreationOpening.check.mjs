@@ -27,7 +27,7 @@ test('playerAttrsFromCreatorDefs_只按创作者列表_不预填八维', () => {
   assert.deepEqual(lib.playerAttrsFromCreatorDefs(undefined), []);
   assert.deepEqual(lib.playerAttrsFromCreatorDefs([]), []);
   const out = lib.playerAttrsFromCreatorDefs([
-    { id: 'ling', label: '灵根', init: 12, max: 100 },
+    { id: 'ling', label: '灵根', init: 12, max: 100, initMode: 'fixed' },
     { id: 'qi', label: '气势', initMode: 'dice', dice: 6, min: 1, max: 6 },
   ], () => 0);
   assert.equal(out.length, 2);
@@ -35,7 +35,8 @@ test('playerAttrsFromCreatorDefs_只按创作者列表_不预填八维', () => {
   assert.equal(out[0].label, '灵根');
   assert.equal(out[0].value, 12);
   assert.equal(out[1].key, 'qi');
-  assert.equal(out[1].value, 1); // rand=0 → 掷出 1
+  // rand=0 → 范围 [min,max] 取下界
+  assert.equal(out[1].value, 1 + Math.floor(0 * (6 - 1 + 1)));
   assert.doesNotMatch(JSON.stringify(out), /演技|歌艺|yanji|geyi/);
 });
 
@@ -47,21 +48,16 @@ test('ModAttrsEditor_去掉能力分档八维预填_表单由统一建角字段�
   assert.match(attrsEd, /建角页隐藏/);
 });
 
-test('ModEditorPanel_建角合成一块_人物线路紧挨建角之下', () => {
-  assert.match(panel, /title="建角"/);
-  assert.doesNotMatch(panel, /title="角色属性"/);
-  // Section 标题仍是「建角」；列表内文案「建角字段」允许出现在子编辑器
-  assert.doesNotMatch(panel, /title="建角字段"/);
+test('ModEditorPanel_建角统一字段编辑器且不再展示人物线路', () => {
   const jian = panel.indexOf('title="建角"');
-  const path = panel.indexOf('title="人物线路"');
   const loc = panel.indexOf('title="地点"');
-  assert.ok(jian > 0 && path > jian, '人物线路须在建角之下');
-  assert.ok(loc > path, '地点须在人物线路之下');
-  assert.match(panel, /g="base" title="人物线路"/);
-  assert.doesNotMatch(panel, /g="role" title="人物线路"/);
-  const createSec = panel.slice(jian, path);
+  assert.ok(jian > 0 && loc > jian);
+  const createSec = panel.slice(jian, loc);
   assert.match(createSec, /ModCreationFieldsEditor/);
+  assert.doesNotMatch(panel, /title="人物线路"/);
+  assert.doesNotMatch(createSec, /ModPathsEditor/);
   assert.doesNotMatch(createSec, /ModAttrsEditor/);
+  assert.doesNotMatch(createSec, /人物线路/);
 });
 
 test('CharacterCreate_开局不预填DEFAULT_ATTRS_只渲染系统四项与自定义字段', () => {

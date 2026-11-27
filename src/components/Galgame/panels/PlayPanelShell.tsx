@@ -17,9 +17,11 @@ interface PlayPanelShellProps {
   showBack?: boolean;
   /** 隐藏标题区（子页自带顶栏时） */
   hideHeader?: boolean;
+  /** 功能注释：私聊等长会话页锁中档壳高，避免气泡长短把整窗撑得忽高忽低 */
+  stableHeight?: boolean;
 }
 
-/** 功能注释：四面板统一壳；支持 UE 顶栏返回 / 右上操作。 */
+/** 功能注释：四面板统一居中弹窗壳；支持顶栏返回 / 右上操作。 */
 const PlayPanelShell: React.FC<PlayPanelShellProps> = ({
   isOpen,
   title,
@@ -31,13 +33,17 @@ const PlayPanelShell: React.FC<PlayPanelShellProps> = ({
   onHeaderBack,
   showBack = true,
   hideHeader = false,
+  stableHeight = false,
 }) => {
   const { t } = useTranslation();
   if (!isOpen) return null;
   const hasFooter = Boolean(footer) || showBack;
   return (
     <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.panel} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`${styles.panel}${stableHeight ? ` ${styles.panelStableHeight}` : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         {!hideHeader ? (
           <header className={styles.header}>
             <div className={styles.headerRow}>
@@ -54,7 +60,7 @@ const PlayPanelShell: React.FC<PlayPanelShellProps> = ({
             </div>
           </header>
         ) : null}
-        <div className={styles.body}>{children}</div>
+        <div className={`${styles.body}${stableHeight ? ` ${styles.bodyStableHeight}` : ''}`}>{children}</div>
         {hasFooter ? (
           <footer className={styles.footer}>
             {footer}

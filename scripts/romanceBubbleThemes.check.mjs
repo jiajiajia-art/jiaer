@@ -5,7 +5,7 @@ test("theme list matches the requested A/B sets", () => {
   const A = BUBBLE_THEMES.filter((t) => t.kind === "A").map((t) => t.label);
   const B = BUBBLE_THEMES.filter((t) => t.kind === "B").map((t) => t.label);
   assert.deepEqual(A, ["默认", "立体3D", "拟态", "柔和条纹", "网格", "可爱风", "简约os"]);
-  assert.deepEqual(B, ["拟态2", "古风", "国风", "手绘涂鸦", "手绘涂鸦2", "可爱条纹", "渐变彩虹", "发光果冻", "金属质感", "海洋风", "猫爪风", "绿色", "自定义"]);
+  assert.deepEqual(B, ["拟态2", "古风", "国风", "手绘涂鸦", "手绘涂鸦2", "可爱条纹", "渐变彩虹", "海洋风", "猫爪风", "绿色", "自定义"]);
   assert.ok(bubbleThemesCss().includes(".wxb-A{background:var(--wxb-bg)"));
 });
 test("custom css is scoped to bubbles", () => {

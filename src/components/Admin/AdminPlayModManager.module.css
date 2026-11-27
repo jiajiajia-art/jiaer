@@ -255,6 +255,27 @@
   gap: 8px;
 }
 
+/* 功能注释：列表行可直接点开预览图 */
+.listPreviewRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.listPreviewThumb {
+  display: block;
+  width: 56px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--color-highlight) 22%, transparent);
+}
+.listPreviewThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /* 功能注释：后台预览图上传缩略图区 */
 .previewGrid {
   display: grid;

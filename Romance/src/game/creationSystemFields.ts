@@ -38,25 +38,71 @@ export function normalizeGenderOptions(options?: readonly string[] | unknown): s
   return ["男", "女", ...new Set(custom)];
 }
 
+export function parseBirthdayPreset(value?: string): { birthMonth: number; birthDay: number } | undefined {
+  const match = /^(\d{1,2})-(\d{1,2})$/.exec(String(value ?? "").trim());
+  if (!match) return undefined;
+  const birthMonth = Number(match[1]);
+  const birthDay = Number(match[2]);
+  const days = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (birthDay >= 1 && birthDay <= (days[birthMonth - 1] ?? 0)) return { birthMonth, birthDay };
+}
+
 type BuiltinCfg = { label?: string; hidden?: boolean; locked?: boolean; value?: string; options?: string[] };
 
 /**
- * 功能注释：建角 builtin 只保留四个系统字段的显示名 / 性别选项；
- * 丢掉旧稿里的 identity/description/… 以及 hidden/locked（系统项不可藏、不可改非必填）。
+ * 功能注释：建角 builtin 保留系统四项预设与锁定。
+ * 年龄和生日名称固定，不存显示名。丢掉旧稿里的 identity/description/… 以及 hidden。
  */
+/** 功能注释：旧清洗曾把 builtin.name/gender 收成纯字符串；读档时还原成 { value } */
+function coerceBuiltinEntry(raw: unknown): BuiltinCfg | undefined {
+  if (typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean") {
+    const value = String(raw).trim();
+    return value ? { value } : undefined;
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  return raw as BuiltinCfg;
+}
+
 export function sanitizeCreationBuiltin(
-  builtin?: Partial<Record<string, BuiltinCfg>> | null,
+  builtin?: Partial<Record<string, BuiltinCfg | string>> | null,
 ): Partial<Record<SystemCreationFieldKey, BuiltinCfg>> | undefined {
   if (!builtin || typeof builtin !== "object") return undefined;
   const out: Partial<Record<SystemCreationFieldKey, BuiltinCfg>> = {};
   for (const field of SYSTEM_CREATION_FIELDS) {
-    const raw = builtin[field.key];
-    if (!raw || typeof raw !== "object") continue;
+    const raw = coerceBuiltinEntry(builtin[field.key]);
+    if (!raw) continue;
     const next: BuiltinCfg = {};
-    const label = String(raw.label ?? "").trim();
-    if (label) next.label = label;
+    // 功能注释：年龄、生日不再改显示名，标题就用系统名
+    if (field.key === "name" || field.key === "gender") {
+      const label = String(raw.label ?? "").trim();
+      if (label) next.label = label;
+    }
+    // 功能注释：系统四项均可预设 + 锁定（有有效预设值时才能锁，玩家开局不可改）
+    if (field.key === "name" || field.key === "gender") {
+      const value = String(raw.value ?? "").trim();
+      if (value) next.value = value;
+      if (value && raw.locked) next.locked = true;
+    }
+    if (field.key === "age" && /^\d+$/.test(String(raw.value ?? "").trim())) {
+      const age = Number(raw.value);
+      if (Number.isSafeInteger(age) && age >= 1) {
+        next.value = String(age);
+        if (raw.locked) next.locked = true;
+      }
+    }
+    if (field.key === "birthday") {
+      const birthday = parseBirthdayPreset(raw.value);
+      if (birthday) {
+        next.value = `${birthday.birthMonth}-${birthday.birthDay}`;
+        if (raw.locked) next.locked = true;
+      }
+    }
     if (field.key === "gender") {
       const options = normalizeGenderOptions(raw.options);
+      if (next.value && !options.includes(next.value)) {
+        delete next.value;
+        delete next.locked;
+      }
       // 功能注释：只有额外自定义性别时才写入 options，避免每个作品都冗余存 ["男","女"]
       if (options.length > 2) next.options = options;
     }

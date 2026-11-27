@@ -10,6 +10,7 @@ import { liveTerm as T } from "../../mods/live";
 import Studio, { PlayerApps } from "./studio/Studio";
 import { takeStudioRequest } from "./studio/review";
 import { pickTodayFeaturedIds } from "../../lib/appStoreToday";
+import { Lightbox } from "./shared";
 
 export type StoreItem = {
   id: string;
@@ -21,13 +22,34 @@ export type StoreItem = {
   rating: number;
   size: string;
   cover: string;
+  /** 功能注释：详情「预览」横滑图；缺省时用 cover */
+  covers?: string[];
   kicker: string;
   story: string;
   kind?: "app" | "widget";
   core?: boolean;
   /** 功能注释：平台应用作者展示名 */
   authorName?: string;
+  /** 功能注释：作者头像；缺省时详情页用首字圆标 */
+  authorAvatar?: string;
 };
+
+/** 功能注释：详情简介去重——副标题已展示 tagline，正文不再叠同句；story/desc 相同只留一句 */
+function buildAppBlurb(d: StoreItem): string {
+  const tagline = String(d.tagline || "").trim();
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const raw of [d.story, d.desc]) {
+    const t = String(raw || "").trim();
+    if (!t || seen.has(t) || t === tagline) continue;
+    seen.add(t);
+    parts.push(t);
+  }
+  if (!parts.length && tagline) parts.push(tagline);
+  let text = parts.join("\n\n") || "暂无简介";
+  if (d.size && /\d/.test(d.size)) text += `\n\n安装包约 ${d.size}`;
+  return text;
+}
 
 export type IconApp = { id: string; label: string; node: ReactNode };
 
@@ -123,7 +145,16 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
 
   /* App 详情页：仿真 iOS App Store 产品页 */
   if (detail) {
-    return <AppDetail item={detail} pill={<Pill id={detail.id} kind={detail.kind} />} onBack={() => setDetail(null)} backLabel={tab === "today" ? "今天" : tab === "search" ? "搜索" : "App"} />;
+    return (
+      <AppDetail
+        item={detail}
+        catalog={catalog}
+        pill={<Pill id={detail.id} kind={detail.kind} />}
+        onBack={() => setDetail(null)}
+        onOpenItem={setDetail}
+        backLabel={tab === "today" ? "今天" : tab === "search" ? "搜索" : "App"}
+      />
+    );
   }
 
   return (
@@ -169,6 +200,7 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
               {catalog.filter((c) => c.kind === "widget").map((item) => <Row key={item.id} item={item} />)}
             </div>
             <PlayerApps variant="list" />
+            <StoreEndHint />
           </div>
         )}
 
@@ -194,6 +226,7 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
               })}
             </div>
             <p className="px-4 pt-5 text-center text-[11.5px] text-ink-soft/70">自定义图标仅存于本机</p>
+            <StoreEndHint />
           </div>
         )}
 
@@ -210,6 +243,7 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
               {results.length === 0 && <p className="py-10 text-center text-[13px] text-ink-soft">没有找到「{q}」相关内容</p>}
               {results.map((item) => <Row key={item.id} item={item} />)}
             </div>
+            <StoreEndHint />
           </div>
         )}
       </div>
@@ -281,6 +315,7 @@ function TodayFeatured({
             </div>
           ))
         )}
+        <StoreEndHint />
       </div>
     </div>
   );
@@ -591,8 +626,8 @@ const MOODS = ["😊", "🥰", "😌", "😎", "😢", "😤", "😴", "🤩"];
 export function NotesApp({ onBack }: { onBack: () => void }) {
   const [list, setList] = useState<Memo[]>(() => {
     return loadData<Memo[]>(MEMO_KEY, [
-      { id: "m1", text: "试镜清单\n· 提前一周背台词\n· 准备两套定妆造型\n· 早睡，别熬夜", ts: Date.now() },
-      { id: "m2", text: "第一次进组\n今天第一次走进摄影棚，灯光亮得睁不开眼。导演说我眼睛里有故事。\n哪怕只是个小角色，也告诉自己——总有一天，今夜她是主角。", ts: Date.now() - 86400000 },
+      { id: "m1", text: "今天要办的事\n· 回一条消息\n· 出门前看一眼天气\n· 早睡", ts: Date.now() },
+      { id: "m2", text: "随手记\n路过时想起来的一句话，先写在这里，免得回头忘了。", ts: Date.now() - 86400000 },
     ]);
   });
   const [open, setOpen] = useState<string | null>(null);
@@ -705,29 +740,68 @@ export function WeatherApp({ onBack }: { onBack: () => void }) {
 }
 
 /* —— 仿真 App Store 产品页 —— */
-/** 功能注释：详情只展示真实字段；删年龄/假语言/写死工作室名；无真实预览图不造假截图卡 */
-function AppDetail({ item: d, pill, onBack, backLabel }: { item: StoreItem; pill: ReactNode; onBack: () => void; backLabel: string }) {
+/** 功能注释：列表/详情滚到底的轻提示，仿论坛页尾 */
+function StoreEndHint() {
+  return (
+    <p className="px-4 pb-2 pt-4 text-center text-[11.5px] text-ink-soft/55" aria-hidden>
+      — 已经到底了 —
+    </p>
+  );
+}
+
+/** 功能注释：详情只展示真实字段；开发者可点进工坊页；预览可放大；简介去重，底部不再重复开发者行 */
+function AppDetail({
+  item: d,
+  catalog,
+  pill,
+  onBack,
+  onOpenItem,
+  backLabel,
+}: {
+  item: StoreItem;
+  catalog: StoreItem[];
+  pill: ReactNode;
+  onBack: () => void;
+  onOpenItem: (item: StoreItem) => void;
+  backLabel: string;
+}) {
   const [scrolled, setScrolled] = useState(false);
   const [more, setMore] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [devOpen, setDevOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.scrollTo({ top: 0 }); setMore(false); setScrolled(false); }, [d.id]);
+  useEffect(() => {
+    ref.current?.scrollTo({ top: 0 });
+    setMore(false);
+    setScrolled(false);
+    setPreview(null);
+    setDevOpen(false);
+  }, [d.id]);
   const developer = String(d.authorName || "").trim();
+  const authorFace = String(d.authorAvatar || "").trim();
   const strip: Array<{ k: string; v: ReactNode; sub: string }> = [];
   if (d.cat) strip.push({ k: "类别", v: d.cat, sub: "" });
-  if (developer) {
-    strip.push({
-      k: "开发者",
-      v: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>,
-      sub: developer,
-    });
-  }
   if (d.size && /\d/.test(d.size)) strip.push({ k: "大小", v: d.size.replace(/\s*MB/i, ""), sub: "MB" });
-  const hasCover = Boolean(String(d.cover || "").trim());
+  const previewImgs = (d.covers?.length ? d.covers : [d.cover]).map((u) => String(u || "").trim()).filter(Boolean);
+  const blurb = buildAppBlurb(d);
+  const blurbLong = blurb.length > 90 || blurb.includes("\n");
+
+  if (devOpen && developer) {
+    return (
+      <DeveloperPage
+        name={developer}
+        avatar={authorFace}
+        apps={catalog.filter((x) => String(x.authorName || "").trim() === developer)}
+        onBack={() => setDevOpen(false)}
+        onOpen={(item) => { setDevOpen(false); onOpenItem(item); }}
+      />
+    );
+  }
 
   return (
     <div className="relative flex h-full flex-col bg-white">
       <div className={`z-10 flex h-11 shrink-0 items-center justify-between px-2 transition-colors ${scrolled ? "border-b border-black/[0.08] bg-[#f9f9f9]/90 backdrop-blur" : "bg-white"}`}>
-        <button onClick={onBack} className="flex items-center text-[17px] text-[#0a84ff]">
+        <button type="button" onClick={onBack} className="flex items-center text-[17px] text-[#0a84ff]">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5-7 7 7 7" /></svg>
           {backLabel}
         </button>
@@ -742,8 +816,23 @@ function AppDetail({ item: d, pill, onBack, backLabel }: { item: StoreItem; pill
             <p className="text-[21px] font-semibold leading-tight tracking-tight text-ink">{d.label}</p>
             <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-ink-soft">{d.tagline}</p>
             <div className="mt-auto flex items-center justify-between">
-              <div className="flex flex-col items-start gap-0.5">
+              <div className="flex flex-col items-start gap-1">
                 {pill}
+                {developer ? (
+                  <button
+                    type="button"
+                    onClick={() => setDevOpen(true)}
+                    className="flex max-w-full items-center gap-1.5 rounded-md pl-0.5 pr-1 py-0.5 text-left transition active:opacity-60"
+                    aria-label={`查看开发者 ${developer}`}
+                  >
+                    <span className="grid h-5 w-5 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e9e9ef] text-[10px] font-semibold text-ink-soft ring-1 ring-black/[0.06]">
+                      {authorFace
+                        ? <img src={authorFace} alt="" className="h-full w-full object-cover" />
+                        : developer.slice(0, 1)}
+                    </span>
+                    <span className="truncate text-[12px] font-medium text-[#0a84ff]">{developer}</span>
+                  </button>
+                ) : null}
                 <span className="pl-1 text-[9px] text-ink-soft/70">免费 · 无 App 内购买</span>
               </div>
             </div>
@@ -764,35 +853,96 @@ function AppDetail({ item: d, pill, onBack, backLabel }: { item: StoreItem; pill
           </div>
         ) : null}
 
-        {hasCover ? (
+        {previewImgs.length > 0 ? (
           <>
             <div className="flex items-baseline justify-between px-4 pb-2 pt-5">
               <p className="text-[21px] font-bold tracking-tight text-ink">预览</p>
             </div>
             <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 [scrollbar-width:none]">
-              <div className="relative aspect-[9/19.5] w-[58%] shrink-0 snap-start overflow-hidden rounded-[22px] bg-[#f2f2f7] ring-1 ring-black/[0.08]">
-                <img src={d.cover} alt="" className="h-full w-full object-cover object-center" />
-              </div>
+              {previewImgs.map((src) => (
+                <button
+                  key={src}
+                  type="button"
+                  onClick={() => setPreview(src)}
+                  className="relative aspect-[4/3] w-[48%] shrink-0 snap-start overflow-hidden rounded-[14px] bg-[#f2f2f7] ring-1 ring-black/[0.08] transition active:opacity-85"
+                  aria-label="查看预览大图"
+                >
+                  <img src={src} alt="" className="h-full w-full object-cover object-center" />
+                </button>
+              ))}
             </div>
             <div className="mx-4 mt-4 h-px bg-black/[0.1]" />
           </>
         ) : null}
 
-        <div className="px-4 pt-4 pb-6">
-          <p className={`whitespace-pre-line text-[14px] leading-relaxed text-ink ${more ? "" : "line-clamp-3"}`}>
-            {[d.story, d.desc, d.tagline].filter(Boolean).join("\n\n") || "暂无简介"}
-            {d.size && /\d/.test(d.size) ? `\n\n· 安装包约 ${d.size}` : ""}
+        <div className="px-4 pt-4 pb-2">
+          <p className="mb-1.5 text-[21px] font-bold tracking-tight text-ink">简介</p>
+          <p className={`whitespace-pre-line text-[14px] leading-[1.55] text-ink/90 ${more ? "" : "line-clamp-3"}`}>
+            {blurb}
           </p>
-          {!more && <button type="button" onClick={() => setMore(true)} className="text-[14px] text-[#0a84ff]">更多</button>}
-          {developer ? (
-            <div className="mt-3 flex items-center justify-between">
-              <div>
-                <p className="text-[14px] text-[#0a84ff]">{developer}</p>
-                <p className="text-[12px] text-ink-soft/70">开发者</p>
-              </div>
-            </div>
+          {!more && blurbLong ? (
+            <button type="button" onClick={() => setMore(true)} className="mt-0.5 text-[14px] font-medium text-[#0a84ff]">更多</button>
           ) : null}
         </div>
+        <StoreEndHint />
+      </div>
+      {preview ? <Lightbox src={preview} onClose={() => setPreview(null)} /> : null}
+    </div>
+  );
+}
+
+/** 功能注释：商店开发者页——点头像/名字进入，列出该作者的其它 App */
+function DeveloperPage({
+  name,
+  avatar,
+  apps,
+  onBack,
+  onOpen,
+}: {
+  name: string;
+  avatar: string;
+  apps: StoreItem[];
+  onBack: () => void;
+  onOpen: (item: StoreItem) => void;
+}) {
+  return (
+    <div className="relative flex h-full flex-col bg-white">
+      <div className="z-10 flex h-11 shrink-0 items-center border-b border-black/[0.06] px-2">
+        <button type="button" onClick={onBack} className="flex items-center text-[17px] text-[#0a84ff]">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5-7 7 7 7" /></svg>
+          返回
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto pb-8">
+        <div className="flex flex-col items-center gap-2 px-4 pt-6 pb-5">
+          <span className="grid h-16 w-16 place-items-center overflow-hidden rounded-full bg-[#e9e9ef] text-[22px] font-semibold text-ink-soft ring-1 ring-black/[0.06]">
+            {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : name.slice(0, 1)}
+          </span>
+          <p className="text-[22px] font-bold tracking-tight text-ink">{name}</p>
+          <p className="text-[13px] text-ink-soft">开发者 · {apps.length} 个 App</p>
+        </div>
+        <div className="mx-4 divide-y divide-black/[0.06] border-t border-black/[0.08]">
+          {apps.length === 0 ? (
+            <p className="py-10 text-center text-[13px] text-ink-soft">暂无其它应用</p>
+          ) : (
+            apps.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onOpen(item)}
+                className="flex w-full items-center gap-3 py-3 text-left transition active:opacity-60"
+              >
+                <span className="ios-icon block h-[52px] w-[52px] shrink-0 overflow-hidden">{item.icon}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-semibold text-ink">{item.label}</p>
+                  <p className="truncate text-[12.5px] text-ink-soft">{item.tagline}</p>
+                </div>
+                <span className="text-[18px] text-ink-soft/50">›</span>
+              </button>
+            ))
+          )}
+        </div>
+        <StoreEndHint />
       </div>
     </div>
   );

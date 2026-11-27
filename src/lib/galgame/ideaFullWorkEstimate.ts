@@ -48,11 +48,11 @@ export interface IdeaAssetCountEstimate {
   npcCount: number;
 }
 
-/** 完整作品默认勾选：立绘+场景，封面默认不勾（对齐设计稿） */
+/** 完整作品默认勾选：立绘 + 场景 + 封面，避免一键完整作品漏掉封面 */
 export const DEFAULT_FULL_ASSET_FLAGS: IdeaAssetFlags = {
   portraits: true,
   scenes: true,
-  cover: false,
+  cover: true,
 };
 
 export const DEFAULT_TEXT_GENERATE_OPTIONS: IdeaGenerateOptions = {

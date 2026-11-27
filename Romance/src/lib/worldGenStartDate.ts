@@ -7,6 +7,8 @@ import { asTrimmedString } from "./asTrimmedString.ts";
 import { formatStartDate, parseStartDateParts } from "./startDateFields.ts";
 import { readScriptTone } from "./scriptTone.ts";
 
+export const DEFAULT_ANCIENT_START_DATE = "1800.03.15";
+
 /** 功能注释：把 AI 常见日期写法（点/横杠/斜杠/中文年月日/纯年）收成 YYYY.MM.DD */
 export function coerceWorldGenStartDate(raw: unknown): string {
   const s = asTrimmedString(raw);
@@ -68,7 +70,7 @@ function worldGenDateContextBlob(draft: DraftBits, mod?: Mod | null): string {
 export function inferWorldGenStartDate(draft: DraftBits, mod?: Mod | null): string {
   const blob = worldGenDateContextBlob(draft, mod);
 
-  const full = blob.match(/\b(1[89]\d{2}|20\d{2}|21\d{2})[./-](\d{1,2})[./-](\d{1,2})\b/);
+  const full = blob.match(/\b(\d{3,4})[./-](\d{1,2})[./-](\d{1,2})\b/);
   if (full) {
     const formatted = formatStartDate({
       year: Number(full[1]),
@@ -77,7 +79,7 @@ export function inferWorldGenStartDate(draft: DraftBits, mod?: Mod | null): stri
     });
     if (formatted) return formatted;
   }
-  const cn = blob.match(/(1[89]\d{2}|20\d{2}|21\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/);
+  const cn = blob.match(/(?<!\d)(\d{3,4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/);
   if (cn) {
     const formatted = formatStartDate({
       year: Number(cn[1]),
@@ -87,7 +89,7 @@ export function inferWorldGenStartDate(draft: DraftBits, mod?: Mod | null): stri
     if (formatted) return formatted;
   }
 
-  const yearHits = [...blob.matchAll(/\b(1[89]\d{2}|20[0-2]\d)\b/g)].map((m) => Number(m[1]));
+  const yearHits = [...blob.matchAll(/(?<!\d)(\d{3,4})(?!\d)\s*年|\b(1[89]\d{2}|20[0-2]\d)\b/g)].map((m) => Number(m[1] ?? m[2]));
   let year: number | null = yearHits.length ? yearHits[yearHits.length - 1]! : null;
 
   if (year == null) {
@@ -96,7 +98,7 @@ export function inferWorldGenStartDate(draft: DraftBits, mod?: Mod | null): stri
     else if (/八十年代|1980\s*年代/.test(blob)) year = 1985;
     else if (/九十年代|1990\s*年代/.test(blob)) year = 1995;
     else if (/千禧|00后|零零后|2000\s*年/.test(blob)) year = 2005;
-    else if (/古代|仙侠|修真|王朝|唐朝|宋朝|明朝|清朝/.test(blob)) year = 1800;
+    else if (isAncientWorld(draft, mod)) year = Number(DEFAULT_ANCIENT_START_DATE.slice(0, 4));
     else year = 2024;
   }
 
@@ -134,6 +136,11 @@ export function inferWorldGenStartDate(draft: DraftBits, mod?: Mod | null): stri
   return formatStartDate({ year, month, day }) || "2024.03.15";
 }
 
+function isAncientWorld(draft: DraftBits, mod?: Mod | null): boolean {
+  const theme = [mod?.themeCode, mod?.themeLabel, draft.title, draft.setting].join(" ");
+  return /古代|古风|宫廷|侯门|侯府|宅斗|宫斗|武侠|仙侠|修真|王朝|唐朝|宋朝|明朝|清朝|ancient|xianxia|court/i.test(theme);
+}
+
 /**
  * 功能注释：时间与推进补丁必须带合法 startDate；AI 已写则规范化，漏写则按题材推断写入。
  */
@@ -144,6 +151,11 @@ export function ensureWorldGenTravelTimeStartDate(
 ): Record<string, unknown> {
   const normalized = normalizeWorldGenPatchStartDate(patch);
   const existing = coerceWorldGenStartDate(normalized.startDate);
-  if (existing) return { ...normalized, startDate: existing };
+  if (existing && !(existing.startsWith("2005.") && isAncientWorld(draft, mod))) {
+    return { ...normalized, startDate: existing };
+  }
+  if (existing && /(?<!\d)2005\s*(?:年|[./-]\d)/.test(draft.setting ?? "")) {
+    return { ...normalized, startDate: existing };
+  }
   return { ...normalized, startDate: inferWorldGenStartDate(draft, mod) };
 }

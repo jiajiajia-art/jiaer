@@ -24,19 +24,23 @@ test('CodexChat_ViewSwitch与计费徽章为统一入口', () => {
   assert.doesNotMatch(src, /AiModelBillingBadge[\s\S]{0,200}text-\[10\.5px\]/);
 });
 
-test('OpeningStyleStudio_预览对话切换_计费清晰_可粘贴HTML', () => {
+test('OpeningStyleStudio_预览对话切换_粘贴代码弹窗', () => {
   const src = read('Romance/src/components/OpeningStyleStudio.tsx');
   assert.match(src, /ViewSwitch/);
-  assert.match(src, /AiModelBillingBadge mode="platform"/);
+  // 功能注释：首屏不再挂计费条 / 未生成胶囊 / 长说明；平台模型仍走 completeViaPlatform
+  assert.doesNotMatch(src, /AiModelBillingBadge/);
+  assert.doesNotMatch(src, /版本 · 内置排版/);
+  assert.doesNotMatch(src, /使用平台文案模型 · 按积分计费/);
   assert.match(src, /completeViaPlatform/);
   assert.match(src, /moduleId: "opening-style"/);
   assert.doesNotMatch(src, /loadConfig|streamChat|isConfigured/);
   assert.doesNotMatch(src, /菜单「AI 配置」|需要先在菜单/);
   assert.match(src, /直接粘贴 HTML/);
-  assert.match(src, /setPaste\(""\)/);
+  // 功能注释：粘贴代码改弹窗；paste=null 关闭，应用后 setPaste(null)
+  assert.match(src, /useState<string \| null>\(null\)/);
+  assert.match(src, /Modal title="粘贴开场页代码"/);
+  assert.match(src, /addVersion\(paste\.trim\(\), "手动粘贴"\); setPaste\(null\)/);
   assert.match(src, /粘贴代码/);
-  assert.doesNotMatch(src, /text-\[10\.5px\][\s\S]{0,40}按接口计费/);
-  // 功能注释：自定义开场页样式不再套一层圆角卡片大框，内容直接排在开场剧情下
   assert.doesNotMatch(src, /rounded-2xl border border-line bg-paper\/50 p-3/);
   assert.match(src, /不再套一层圆角卡片大框/);
 });
@@ -44,7 +48,7 @@ test('OpeningStyleStudio_预览对话切换_计费清晰_可粘贴HTML', () => {
 test('ModEditorPanel_开场剧情删掉固定事件脚注', () => {
   const panel = read('Romance/src/components/ModEditorPanel.tsx');
   const openingAt = panel.indexOf('title="开场剧情"');
-  const nextAt = panel.indexOf('title="剧情美化"', openingAt);
+  const nextAt = panel.indexOf('</Section>', openingAt);
   assert.ok(openingAt >= 0 && nextAt > openingAt);
   const sec = panel.slice(openingAt, nextAt);
   assert.match(sec, /OpeningStyleStudio/);

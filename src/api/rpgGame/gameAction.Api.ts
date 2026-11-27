@@ -7,6 +7,8 @@ export interface PublishGameRequest {
     versionNotes?: string | null;
     notifyFavoritedUsers?: boolean;
     audienceType?: 'male' | 'female' | 'all';
+    /** 作品活动投稿；不传或 [] = 不报名 */
+    activityIds?: string[];
 }
 
 export interface PublishGameResponse {

@@ -77,7 +77,7 @@ const content: ModContent = {
     gig: "工作", fans: "粉丝", reputation: "口碑", fame: "名气", money: "收入", works: "作品", advance: "日程",
     city: "", industry: "", celebrity: "",
   },
-  features: { industryTab: false, weeklyPaper: false, career: false, imageCrisis: false, phone: true, pregnancy: false, cars: false },
+  features: { industryTab: false, weeklyPaper: false, career: false, imageCrisis: false, phone: true, cars: false },
 };
 
 const entMod: Mod = {

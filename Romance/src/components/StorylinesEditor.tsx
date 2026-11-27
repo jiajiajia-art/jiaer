@@ -1,9 +1,7 @@
 import { IconClose } from "../lib/icons";
 import { CondRow, questOpts, sideOpts, useDraftDefaults } from "./FixedEventsPanel";
-import type { FixedEvent, QuestNode, Sideline, Storyline } from "../lib/types";
-import { AuditBar, AuditList, auditDomId } from "./EditorKit";
-import { auditStory, issuesAt } from "../game/refAudit";
-import { useDraftRefs } from "./draftRefsContext";
+import type { FixedCond, FixedEvent, QuestNode, Sideline, Storyline } from "../lib/types";
+import { pruneEmptyCondGroups } from "../game/safeConds";
 
 /* 模组编辑器 · 剧情线 · 主线：有序节点，每天结束由代码判定完成 / 失败。
  * 功能注释：主线节点只配目标说明与完成/失败条件；编辑器不再提供奖励或激活事件入口。 */
@@ -14,6 +12,9 @@ const link = "text-[11.5px] font-semibold text-jade hover:underline";
 const uid = (p: string) => `${p}_${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}`;
 /* 功能注释：新节点默认条件取当前作品属性（dd 带草稿引用池）；没有属性就留空不预选 */
 const newNode = (dd: ReturnType<typeof useDraftDefaults>): QuestNode => ({ id: uid("qn"), name: "", desc: "", conds: [dd.cond("metric")] });
+
+/** 功能注释：写回节点条件时清掉空括号子组，避免脏稿留下无用 group。 */
+const cleanConds = (list?: FixedCond[]) => pruneEmptyCondGroups(list ?? []);
 
 export function EventPicks({ label, ids, events, onChange }: { label: string; ids?: string[]; events: FixedEvent[]; onChange: (v?: string[]) => void }) {
   const list = ids ?? [];
@@ -39,9 +40,16 @@ function NodeCard({ n, idx, total, events, quests, sides, onChange, onMove, onDe
   onChange: (n: QuestNode) => void; onMove: (d: -1 | 1) => void; onDelete: () => void;
 }) {
   const dd = useDraftDefaults();
+  const conds = cleanConds(n.conds);
+  const fails = cleanConds(n.failConds);
+  const setConds = (next: FixedCond[]) => onChange({ ...n, conds: cleanConds(next) });
+  const setFails = (next: FixedCond[]) => {
+    const f = cleanConds(next);
+    onChange({ ...n, failConds: f.length ? f : undefined });
+  };
   return (
     <div className={`space-y-1.5 rounded-xl border-l-[3px] bg-paper/60 py-2 pl-3 pr-2 ${n.optional ? "border-gold/70" : "border-jade/70"}`}>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-black ${n.optional ? "bg-gold/15 text-gold" : "bg-jade/15 text-jade"}`}>{n.optional ? "可选目标" : `第 ${idx + 1} 步`}</span>
         <input className={inp} value={n.name} maxLength={24} placeholder="节点名称（如：拿下首个主角）" onChange={(e) => onChange({ ...n, name: e.target.value })} />
         <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">
@@ -53,26 +61,54 @@ function NodeCard({ n, idx, total, events, quests, sides, onChange, onMove, onDe
       </div>
       <input className={inp} value={n.desc ?? ""} maxLength={80} placeholder="目标说明（给玩家与 AI 看，如：在年底前拿下第一个主角）" onChange={(e) => onChange({ ...n, desc: e.target.value || undefined })} />
 
-      <div className="flex items-center gap-2 pt-0.5">
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <p className="text-[11px] font-bold text-ink-soft">完成条件</p>
-        {(n.conds ?? []).length > 1 && (
+        {conds.length > 1 && (
           <select className={sel} value={n.match ?? "all"} onChange={(e) => onChange({ ...n, match: e.target.value as "all" | "any" })}>
             <option value="all">全部满足</option><option value="any">任一满足</option>
           </select>
         )}
+        <span className="text-[10.5px] text-ink-soft">常用：属性 · 已触发事件 · 已过时间。右侧「删除」可去掉条件；更多种类点行内「更多条件…」。</span>
       </div>
-      {(n.conds ?? []).map((c, i) => (
-        <CondRow key={i} c={c} events={events} selfId="" quests={quests} sides={sides} onChange={(x) => onChange({ ...n, conds: (n.conds ?? []).map((y, j) => (j === i ? x : y)) })} onDelete={() => onChange({ ...n, conds: (n.conds ?? []).filter((_, j) => j !== i) })} />
+      {conds.map((c, i) => (
+        <CondRow key={i} c={c} events={events} selfId="" quests={quests} sides={sides} simple onChange={(x) => setConds(conds.map((y, j) => (j === i ? x : y)))} onDelete={() => setConds(conds.filter((_, j) => j !== i))} />
       ))}
-      <button className={link} onClick={() => onChange({ ...n, conds: [...(n.conds ?? []), dd.cond("metric")] })}>＋ 完成条件</button>
-      {!(n.conds ?? []).length && <p className="text-[11px] text-danger">没有完成条件的节点不会自动完成</p>}
+      {!conds.length && <p className="text-[11px] text-danger">没有完成条件的节点不会自动完成</p>}
 
-      <p className="pt-0.5 text-[11px] font-bold text-ink-soft">失败条件（任一满足即失败，可留空）</p>
-      {(n.failConds ?? []).map((c, i) => (
-        <CondRow key={i} c={c} events={events} selfId="" quests={quests} sides={sides} onChange={(x) => onChange({ ...n, failConds: n.failConds!.map((y, j) => (j === i ? x : y)) })} onDelete={() => { const f = n.failConds!.filter((_, j) => j !== i); onChange({ ...n, failConds: f.length ? f : undefined }); }} />
-      ))}
-      <button className={link} onClick={() => onChange({ ...n, failConds: [...(n.failConds ?? []), dd.cond("time")] })}>＋ 失败条件</button>
+      {fails.length > 0 && (
+        <>
+          <p className="pt-0.5 text-[11px] font-bold text-ink-soft">失败条件（任一满足即失败）</p>
+          {fails.map((c, i) => (
+            <CondRow key={i} c={c} events={events} selfId="" quests={quests} sides={sides} simple onChange={(x) => setFails(fails.map((y, j) => (j === i ? x : y)))} onDelete={() => setFails(fails.filter((_, j) => j !== i))} />
+          ))}
+        </>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 pt-0.5">
+        <button className={link} onClick={() => setConds([...conds, dd.cond("metric")])}>＋ 完成条件</button>
+        <button className={link} onClick={() => setFails([...fails, dd.cond("time")])}>＋ 失败条件</button>
+      </div>
     </div>
+  );
+}
+
+function healNode(n: QuestNode): QuestNode {
+  const conds = cleanConds(n.conds);
+  const fail = cleanConds(n.failConds);
+  return { ...n, conds, failConds: fail.length ? fail : undefined };
+}
+
+/** 功能注释：新建一条空主线（标题行「＋ 新增」与编辑器共用） */
+export function blankStoryline(dd: ReturnType<typeof useDraftDefaults>): Storyline {
+  return { id: uid("sl"), name: "主线", nodes: [newNode(dd)] };
+}
+
+/** 功能注释：挂在「主线」标题右侧的新增按钮 */
+export function StorylineAddButton({ value, onChange }: { value?: Storyline[]; onChange: (v?: Storyline[]) => void }) {
+  const dd = useDraftDefaults();
+  const list = value ?? [];
+  return (
+    <button type="button" className={btn} onClick={() => onChange([...list, blankStoryline(dd)])}>＋ 新增</button>
   );
 }
 
@@ -81,25 +117,15 @@ export default function StorylinesEditor({ value, sidelines, events = [], onChan
   const list = value ?? [];
   const quests = questOpts(list);
   const sides = sideOpts(sidelines ?? []);
-  const draftRefs = useDraftRefs();
-  // 功能注释：主线节点的人物/地点/物品引用也要校验，只认当前表单（空就是空），不再 skip
-  const audit = auditStory({
-    draft: true, storylines: list, sidelines: sidelines ?? [], events,
-    npcIds: (draftRefs?.people ?? []).map((p) => p.id), roomIds: (draftRefs?.rooms ?? []).map((r) => r.id), itemIds: (draftRefs?.items ?? []).map((i) => i.id),
-    people: draftRefs?.people, factions: draftRefs?.factions?.map((f) => ({ id: f.id, name: f.name, members: [] })),
-    skip: ["flag"],
-  });
   const commit = (n: Storyline[]) => onChange(n.length ? n : undefined);
   const set = (id: string, p: Partial<Storyline>) => commit(list.map((l) => (l.id === id ? { ...l, ...p } : l)));
-  const setNodes = (l: Storyline, nodes: QuestNode[]) => set(l.id, { nodes });
+  const setNodes = (l: Storyline, nodes: QuestNode[]) => set(l.id, { nodes: nodes.map(healNode) });
 
   return (
     <div className="space-y-2.5">
-      <button className={btn} onClick={() => commit([...list, { id: uid("sl"), name: "主线", nodes: [newNode(dd)] }])}>＋ 新建主线</button>
-      {list.length > 0 && <AuditBar issues={audit.issues.filter((x) => x.at?.startsWith("quest:"))} onJump={() => undefined} />}
-      {!list.length && <p className="rounded-xl border border-dashed border-line/80 bg-paper-2/40 px-3 py-3.5 text-center text-[12px] text-ink-soft">还没有主线</p>}
+      {!list.length && <p className="wg-story-empty rounded-xl px-3 py-3 text-center text-[12px] text-ink-soft">还没有主线</p>}
       {list.map((l) => (
-        <div key={l.id} id={auditDomId(`quest:${l.id}`)} className={`scroll-mt-3 space-y-2 rounded-2xl border border-line bg-paper-2/60 p-2.5 ${l.enabled === false ? "opacity-60" : ""}`}>
+        <div key={l.id} className={`space-y-2 rounded-2xl border border-line bg-paper-2/60 p-2.5 ${l.enabled === false ? "opacity-60" : ""}`}>
           <div className="flex items-center gap-2">
             <input className={`${inp} !text-[13px] font-bold`} value={String(l.name ?? "")} maxLength={24} placeholder="主线名称" onChange={(e) => set(l.id, { name: e.target.value })} />
             <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">
@@ -107,7 +133,6 @@ export default function StorylinesEditor({ value, sidelines, events = [], onChan
             </label>
             <button className="shrink-0 text-[12px] text-ink-soft hover:text-danger" onClick={() => commit(list.filter((x) => x.id !== l.id))} aria-label="删除主线"><IconClose size={14} /></button>
           </div>
-          <AuditList issues={issuesAt(audit, `quest:${l.id}`)} />
           <input className={inp} value={l.desc ?? ""} maxLength={120} placeholder="简介（可留空）" onChange={(e) => set(l.id, { desc: e.target.value || undefined })} />
           <p className="text-[10.5px] text-ink-soft">
             {(l.nodes ?? []).filter((n) => !n.optional).length} 必做 · {(l.nodes ?? []).filter((n) => n.optional).length} 可选

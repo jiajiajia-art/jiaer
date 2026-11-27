@@ -82,17 +82,30 @@
 }
 
 .track {
-  height: 2px;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
   overflow: hidden;
+  position: relative;
 }
 
 .trackFill {
   height: 100%;
-  border-radius: 0;
+  border-radius: 999px;
   background: var(--gap-accent-hot);
   transition: width 0.35s ease;
+  min-width: 0;
+}
+
+/* 功能注释：0% 时仍要有可见进度条动画，避免用户以为卡住 */
+.trackIndeterminate .trackFill {
+  width: 36%;
+  animation: gapTrackSlide 1.4s ease-in-out infinite;
+}
+
+@keyframes gapTrackSlide {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
 }
 
 .steps {

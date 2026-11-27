@@ -16,14 +16,24 @@ export type StartOpts = {
   playPrefs?: import("../lib/types").PlayPrefs;
   startDate?: string;
   pathNpcs?: import("../game/data").PathNpc[];
-  route?: Pick<import("../game/data").CreationPath, "hero" | "room" | "memory" | "event" | "eventId" | "fx">;
+  route?: Pick<import("../game/data").CreationPath, "id" | "hero" | "heroCustom" | "heroDesc" | "room" | "memory" | "event" | "eventId" | "fx"> & Partial<Pick<import("../game/data").CreationPath, "name" | "about">>;
   factions?: import("../game/data").StartFaction[];
   joined?: string[];
   /** 功能注释：建角页已掷的自定义属性开局值；有则开局沿用，避免预览与入局再掷不一致 */
   cattrStarts?: Record<string, number>;
+  /** 功能注释：玩家勾选「无限模式」——本局不按作品时限结算 */
+  endless?: boolean;
 };
 /* 弹窗重试参数：弹窗类行动（事件 / 支线 / 询问）演绎失败时存下原请求，供「重新触发」原样重发 */
-export type PopupRetry = { input: string; hideInput?: boolean; journalMeta?: Omit<import("../lib/types").JournalEntry, "id" | "ts" | "text">; preSettled?: boolean };
+export type SimLock = {
+  keys: string[];
+  rel: string[];
+  cattrs: string[];
+  stats: string[];
+  item?: { id: string; name: string };
+};
+export type PopupRetry = { input: string; hideInput?: boolean; journalMeta?: Omit<import("../lib/types").JournalEntry, "id" | "ts" | "text">; preSettled?: boolean; lock?: SimLock | null; popupTitle?: string };
+export type BagAction = "use" | "gift" | "discard";
 /* 周结算报告：结构化呈现（不再拼成一大段系统文字） */
 export type WeekReport = { week: number; weekTo?: number; span?: string; grade?: string; act: string; gains: string[]; events: { tag: string; text: string }[]; settle: string[]; warnings: string[] };
 /* 推进手记：时间解析 + 日程 + 属性变化解析 */
@@ -32,7 +42,7 @@ export type Diary = {
   days: string[]; sources: string[];
   rows: { label: string; from: number; to: number; hint: string }[];
 };
-export type Popup = { title: string; segments: Segment[]; changes: string[]; scene?: { location?: string; time?: string }; retry?: PopupRetry; report?: WeekReport; diary?: Diary; newcomers?: string[] } | null;
+export type Popup = { title: string; segments: Segment[]; changes: string[]; scene?: { location?: string; time?: string }; retry?: PopupRetry; report?: WeekReport; diary?: Diary; newcomers?: string[]; streaming?: boolean } | null;
 
 export type Ctx = {
   cfg: AIConfig;
@@ -61,6 +71,13 @@ export type Ctx = {
   removeTheater: (id: string) => void;
   /** 摇一摇的网友约见面：加入人物名单并在主角所在地上演见面剧情 */
   meetStranger: (pid: string) => boolean;
+  /** 手机邀约：询问是否加入赴约日程 */
+  apptAsk: import("../game/storyAppts").StoryApptDraft | null;
+  proposeStoryAppt: (draft: import("../game/storyAppts").StoryApptDraft) => void;
+  confirmStoryAppt: () => void;
+  declineStoryAppt: () => void;
+  /** 推进后检查到期赴约并开剧情；有则返回 true */
+  fireDueStoryAppts: () => boolean;
   setPlayerAvatar: (dataUrl: string) => void;
   setNpcAvatar: (id: string, dataUrl: string) => void;
   setNpcPortrait: (id: string, url: string) => void;
@@ -69,6 +86,9 @@ export type Ctx = {
   setNpcDim: (pid: string, label: string, value: number) => void; // 手动调节情感印象（爱慕/友善/敌意…）
   saveNow: () => Promise<boolean>; // 立即把当前进度刷入自动存档
   regenerate: () => void; // 重新生成上一回合（AI 输出异常时）
+  rerollTurn: (turnId: string) => void; // 重新生成最新的成功 AI 回合（换一版剧情）
+  rewindTo: (turnId: string) => boolean; // 回溯到某个 AI 回合刚落地时的状态，之后的进度丢弃
+  snapIds: string[]; // 本次会话内可重新生成 / 回溯的 AI 回合 id
   saveEpoch: number; // 切档代数：游戏界面以此为 key 整树重挂载
   canRetry: boolean; // 最近一次主线请求失败，可重新生成
   retryPopup: () => void; // 弹窗行动失败后「重新触发」
@@ -88,6 +108,7 @@ export type Ctx = {
   leaveBranch: () => void; // 结束支线，回到主线并落入剧情志
   playQuest: (questId: string) => void; // 演绎一段支线剧情并存入剧情志
   toggleFav: (entryId: string) => void; // 收藏 / 取消收藏一条剧情志
+  favStoryTurn: (turnId: string) => boolean; // 正文回合收藏进剧情志（再点取消）；返回是否已收藏
   removeJournal: (entryId: string) => void; // 删除一条剧情志
   exportJournal: (onlyFav?: boolean) => void; // 导出剧情志为 Markdown 下载
   // —— 确定性引擎（养成/日程/通告/攻略）——
@@ -100,8 +121,7 @@ export type Ctx = {
   simEvent: (encounterId: string) => void; // 触发条件邂逅：结算数值并交 AI 演绎
   simMove: (roomId: string, companionId?: string, trip?: { fee: number; minutes: number; modeLabel: string; ownCar?: boolean }) => string[];
   simPickup: (itemId: string) => string;
-  simUseItem: (itemId: string) => string; // 使用背包物品：记录一次确定性交互，不消耗物品
-  simGiftItem: (itemId: string, personId: string) => string; // 赠送物品：消耗物品并提升该联系人的关系
+  simActOnItem: (action: BagAction, itemId: string, quantity: number, personId?: string) => string;
   simActivity: (actId: string) => string; // 居家活动：看电视/休息/看书
   simBuy: (itemId: string) => string; // 购买标价物品（书店买书）
   simAskIntel: (personId: string, intelId: string) => string;
@@ -120,6 +140,8 @@ export type Ctx = {
   simWedding: (pid: string) => void;
   simDivorce: (pid: string) => void;
   simConfess: (pid: string, name?: string) => void;
+  /** 人脉「亲密」：后台 roll 受孕（隐藏），再交 AI 写场景；成功约第二个月弹「身体异样」 */
+  simIntimate: (pid: string, name?: string) => void;
   /** 牵线两位 NPC；返回空串 = 已执行，否则为不能执行的原因 */
   simBridge: (aId: string, bId: string, mode: import("../game/bridge").BridgeMode) => string;
   // —— 制作人对话接通告（登门洽谈 / 逐步追问解锁项目字段）——

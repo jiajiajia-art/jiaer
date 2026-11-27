@@ -18,7 +18,8 @@ test('openPreview_传clean后的当前表单_不读已保存库', () => {
   assert.ok(openAt >= 0);
   const open = panel.slice(openAt, panel.indexOf('useEffect(() => { if (!savedTip)', openAt));
   assert.match(open, /const out = clean\(\)/);
-  assert.match(open, /requestAuthorPreview\(out/);
+  assert.match(open, /prepareModForSave\(out\)/);
+  assert.match(open, /requestAuthorPreview\(prepared/);
   assert.doesNotMatch(open, /importModJson\(|modById\(|getWorld\(/);
   // 功能注释：注释须写明「保存与否都走同一路径」
   assert.match(open, /保存与否都走同一路径|当前表单/);
@@ -47,8 +48,8 @@ test('registry_预览同步selection且保护applied', () => {
   assert.doesNotMatch(begin, /write\(K_SEL|write\(K_APPLIED/);
   assert.match(end, /selection\s*=\s*authorPreviewRestore\.selection/);
   assert.match(end, /write\(K_SEL/);
-  assert.match(commit, /if \(authorPreviewMod\)/);
-  assert.match(activate, /if \(authorPreviewMod\?\.kind === "world"\)/);
+  assert.match(commit, /if \(authorPreviewSelection\)/);
+  assert.match(activate, /if \(authorPreviewSelection\) return/);
 });
 
 test('GameContext_每次预览须清空旧测试档', () => {
@@ -64,10 +65,29 @@ test('GameContext_每次预览须清空旧测试档', () => {
   );
 });
 
-test('ModEditorPanel_返回设定须确认未保存修改', () => {
+test('ModEditorPanel_返回书架前写入本机草稿', () => {
   const panel = read('components/ModEditorPanel.tsx');
-  assert.match(panel, /const backToWizard = async/);
-  assert.match(panel, /有未保存的修改/);
-  assert.match(panel, /void backToWizard\(\)/);
-  assert.doesNotMatch(panel, /onClick=\{onBackToWizard\}/);
+  assert.match(panel, /draft\.prepareToLeave\(\);\s*onReturnToBookshelf\(\)/);
+  assert.match(read('App.tsx'), /onReturnToBookshelf=\{\(\) => leaveToPlatform\("\/bookshelf"\)\}/);
+});
+
+test('requestAuthorPreview_先派START再emit_避免首帧落到娱乐圈本体', () => {
+  const src = read('lib/authorPreview.ts');
+  const fn = src.slice(src.indexOf('export function requestAuthorPreview'), src.indexOf('export function reportAuthorPreviewFatal'));
+  const startAt = fn.indexOf('AUTHOR_PREVIEW_START');
+  const emitAt = fn.lastIndexOf('emit()');
+  assert.ok(startAt >= 0 && emitAt > startAt, '须先派 AUTHOR_PREVIEW_START，再 emit 通知 React');
+  assert.match(fn, /beginAuthorPreviewMod|把 selection 指到草稿|娱乐圈本体/);
+});
+
+test('App_离开创作不卸向导后闪娱乐圈本体', () => {
+  const app = read('App.tsx');
+  assert.match(app, /suppressPlayShell/);
+  assert.match(app, /setSuppressPlayShell\(true\)/);
+  // 功能注释：编辑器 onComplete 须 keepMounted 并跳书架，禁止裸 closeWorldGen\(\)
+  const complete = app.slice(app.indexOf('onComplete={() =>'), app.indexOf('onComplete={() =>') + 280);
+  assert.match(complete, /closeWorldGen\(true\)/);
+  assert.match(complete, /leaveToPlatform\("\/bookshelf"\)/);
+  assert.doesNotMatch(complete, /closeWorldGen\(\);/);
+  assert.match(app, /!suppressPlayShell && !playerPlayBoot\.mode/);
 });

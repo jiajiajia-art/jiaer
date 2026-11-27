@@ -7,6 +7,24 @@ import { portraitCoverUrl } from './gameCovers.ts';
 /** 去掉 query/hash，避免路径匹配失败 */
 const pathOnly = (url: string): string => url.split(/[?#]/, 1)[0] || '';
 
+/**
+ * 功能注释：列表/卡片禁止直接请求 PNG——素材库与封面路径统一改写为同名 webp。
+ * 服务端会懒转或已批处理落盘；前端不再发起 .png 请求。
+ */
+export const preferWebpImageUrl = (imageUrl: string | null | undefined): string => {
+  const only = pathOnly(typeof imageUrl === 'string' ? imageUrl.trim() : '');
+  if (!only) return '';
+  if (/\.webp$/i.test(only)) return only;
+  if (
+    /\/(?:cover|display-cover|portrait-cover)\//i.test(only)
+    || /\/location-asset-library\//i.test(only)
+    || /\/location-library\//i.test(only)
+  ) {
+    return only.replace(/\.(png|jpe?g)$/i, '.webp');
+  }
+  return only;
+};
+
 /** 原图 …/cover/xxx → 展示图 …/display-cover/cover.webp */
 export const toDisplayCoverUrl = (coverUrl: string | null | undefined): string => {
   const raw = typeof coverUrl === 'string' ? coverUrl.trim() : '';
@@ -14,7 +32,27 @@ export const toDisplayCoverUrl = (coverUrl: string | null | undefined): string =
   // 去掉 query/hash，避免 …/cover/cover.png?t=1 匹配失败
   const only = pathOnly(raw);
   if (!only) return '';
-  return only.replace(/\/cover\/[^/]+$/i, '/display-cover/cover.webp');
+  if (/\/cover\/[^/]+$/i.test(only)) {
+    return only.replace(/\/cover\/[^/]+$/i, '/display-cover/cover.webp');
+  }
+  // 功能注释：非标准 cover 路径（如 location-asset-library/*.png）也改写 webp，避免列表拉 2MB PNG
+  return preferWebpImageUrl(only);
+};
+
+/**
+ * 功能注释：首页轮播图展示路径——游戏 cover 走 display-cover；管理端 uploads 的 png/jpg 改同名 webp。
+ * 与后端 adapters/image/homeBannerDisplayUrl.js 规则对齐。
+ */
+export const toHomeBannerDisplayUrl = (imageUrl: string | null | undefined): string => {
+  const only = pathOnly(typeof imageUrl === 'string' ? imageUrl.trim() : '');
+  if (!only) return '';
+  if (/\/cover\/[^/]+$/i.test(only)) {
+    return only.replace(/\/cover\/[^/]+$/i, '/display-cover/cover.webp');
+  }
+  if (/uploads\/admin\/banners\//i.test(only) && /\.(png|jpe?g)$/i.test(only)) {
+    return only.replace(/\.(png|jpe?g)$/i, '.webp');
+  }
+  return only;
 };
 
 /**
@@ -51,7 +89,7 @@ export const resolveOriginalCoverUrl = (
 };
 
 /**
- * 功能注释：display-cover 加载失败时回退到 cover_url；已是原图或无原图则返回空。
+ * 功能注释：display-cover 加载失败时回退到 cover 的 webp 路径；禁止回退到 PNG 原图。
  */
 export const coverUrlAfterDisplayCoverError = (
   failedUrl: string | null | undefined,
@@ -61,8 +99,11 @@ export const coverUrlAfterDisplayCoverError = (
   const original = typeof coverUrl === 'string' ? pathOnly(coverUrl.trim()) : '';
   if (!original) return '';
   if (!failed || !/\/display-cover\//i.test(failed)) return '';
-  if (original === failed) return '';
-  return original;
+  const webpOriginal = preferWebpImageUrl(original);
+  if (!webpOriginal || webpOriginal === failed) return '';
+  // 功能注释：仍是 png/jpg 则不回退，避免页面再次请求数 MB 原图
+  if (/\.(png|jpe?g)$/i.test(webpOriginal)) return '';
+  return webpOriginal;
 };
 
 /**
@@ -79,6 +120,6 @@ export const resolveGameListCoverUrl = (
   } | null | undefined,
 ): string => {
   const portrait = portraitCoverUrl(game);
-  if (portrait) return portrait;
+  if (portrait) return preferWebpImageUrl(portrait);
   return resolveGameCoverUrl(game);
 };

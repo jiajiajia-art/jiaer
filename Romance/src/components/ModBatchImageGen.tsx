@@ -2,7 +2,8 @@
  * 范围三选一：当前大地图无图地点 / 所有大地图无图地点 / 手动勾选；
  * 逐张走 imageGenBatch.runImageGenBatch（同一个平台生图网关），可中止、可只重试失败项；
  * 成功项统一裁成 9:16 竖图后一次性回写 room.bg / map.bg，并收进「我的素材库」（与 ImagePicker 采用生图一致）。 */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { useGame } from "../store/gameCtx";
 import {
@@ -24,8 +25,6 @@ import {
 import { mergeNegativePrompt, type WorkImageGenBinding } from "../lib/editorImagePrompts";
 import ArtStylePicker from "./ArtStylePicker";
 import { platformImageConfigured } from "../lib/platformImageGen";
-import { rasterToScenePortraitDataUrl } from "../lib/scenePortrait";
-import { rememberImageAsset } from "../lib/freeStyle";
 import type { RoomContent } from "../worlds/star2005/content";
 import type { WorldMapDef } from "../lib/worldMaps";
 
@@ -40,6 +39,10 @@ type Props = {
   imageGen?: WorkImageGenBinding;
   /** 功能注释：批量结束（或重试结束）后把成功项一次性写回；父组件负责 commit */
   onApply: (patch: BatchApplyPatch) => void;
+  /** 功能注释：开关按钮挂到地点列表标题行；展开面板仍留在本组件，收起时不占底部 */
+  toggleHost?: HTMLElement | null;
+  /** 功能注释：宿主还没挂上时不要把按钮画回底部，避免闪一下 */
+  detachToggle?: boolean;
 };
 
 /** 功能注释：把重试子队列的结果按 id 并回整张列表，保证进度表不丢其它行 */
@@ -48,7 +51,7 @@ function mergeById(base: BatchImageJobResult[], sub: BatchImageJobResult[]): Bat
   return base.map((r) => byId.get(r.id) ?? r);
 }
 
-export default function ModBatchImageGen({ rooms, maps, curMapId, imageGen, onApply }: Props) {
+export default function ModBatchImageGen({ rooms, maps, curMapId, imageGen, onApply, toggleHost, detachToggle }: Props) {
   // 功能注释：批量生图也可选画风；开始时写回作品级画风，与单张生图保持统一
   const [style, setStyle] = useState(imageGen?.settings.workStyle ?? "");
   const [styleNeg, setStyleNeg] = useState("");
@@ -84,19 +87,11 @@ export default function ModBatchImageGen({ rooms, maps, curMapId, imageGen, onAp
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  /** 功能注释：把本轮新完成的图裁成 9:16、入素材库，再一次性回写；裁剪失败退回原图 URL */
-  const applyDone = async (final: BatchImageJobResult[]) => {
+  const applyDone = (final: BatchImageJobResult[]) => {
     const fresh = final.filter((r) => r.status === "done" && r.url && !appliedRef.current.has(r.id));
     if (!fresh.length) return 0;
-    const fitted: BatchImageJobResult[] = [];
-    for (const r of fresh) {
-      let url = r.url as string;
-      try { url = await rasterToScenePortraitDataUrl(url); } catch { /* 裁剪失败保留原图 */ }
-      rememberImageAsset(url, r.label, "location");
-      appliedRef.current.add(r.id);
-      fitted.push({ ...r, url });
-    }
-    const patch = collectBatchApplyPatch(fitted);
+    for (const r of fresh) appliedRef.current.add(r.id);
+    const patch = collectBatchApplyPatch(fresh);
     // 功能注释：先用 applyBatchPatch 预演，确认确有可写项（用户批量期间删掉的地点会被忽略）再通知父组件
     const probe = applyBatchPatch(roomsRef.current, mapsRef.current, patch);
     if (probe.changed > 0) onApplyRef.current(patch);
@@ -141,7 +136,7 @@ export default function ModBatchImageGen({ rooms, maps, curMapId, imageGen, onAp
         onProgress: (r) => setResults(r.map((x) => ({ ...x }))),
       });
       setResults(final);
-      report(final, await applyDone(final));
+      report(final, applyDone(final));
     } finally {
       abortRef.current = null;
       setRunning(false);
@@ -165,7 +160,7 @@ export default function ModBatchImageGen({ rooms, maps, curMapId, imageGen, onAp
         onProgress: (sub) => setResults(mergeById(base, sub.map((x) => ({ ...x })))),
       });
       setResults(final);
-      report(final, await applyDone(final));
+      report(final, applyDone(final));
     } finally {
       abortRef.current = null;
       setRunning(false);
@@ -178,17 +173,15 @@ export default function ModBatchImageGen({ rooms, maps, curMapId, imageGen, onAp
     return next;
   });
 
-  return (
-    <div className="space-y-1.5 rounded-2xl border border-line bg-paper-2 p-2" data-batch-image-gen>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" className={pill} data-batch-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          {open ? "收起批量生图" : "批量生图"}
-        </button>
-        {!open && <span className="text-[11px] text-ink-soft">一次给多个地点 / 大地图补场景图（9:16），默认只补没图的</span>}
-      </div>
+  const toggleBtn: ReactNode = (
+    <button type="button" className={pill} data-batch-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      {open ? "收起批量生图" : "批量生图"}
+    </button>
+  );
 
-      {open && (
+  const panel = open ? (
         <div className="space-y-2">
+          <p className="text-[11px] text-ink-soft">一次给多个地点或大地图补图，默认只补还没有图的</p>
           {!configured && (
             <p className="text-[11.5px] text-danger" data-batch-unconfigured>请先登录平台账号或配置生图 Key 后再批量生图。</p>
           )}
@@ -259,7 +252,28 @@ export default function ModBatchImageGen({ rooms, maps, curMapId, imageGen, onAp
             </div>
           )}
         </div>
-      )}
+  ) : null;
+
+  if (toggleHost || detachToggle) {
+    return (
+      <>
+        {toggleHost ? createPortal(toggleBtn, toggleHost) : null}
+        {panel && (
+          <div className="space-y-1.5 rounded-2xl border border-line bg-paper-2 p-2" data-batch-image-gen>
+            {panel}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5 rounded-2xl border border-line bg-paper-2 p-2" data-batch-image-gen>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {toggleBtn}
+        {!open && <span className="text-[11px] text-ink-soft">一次给多个地点或大地图补图，默认只补还没有图的</span>}
+      </div>
+      {panel}
     </div>
   );
 }

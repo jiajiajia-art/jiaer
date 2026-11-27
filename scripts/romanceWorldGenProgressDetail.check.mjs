@@ -70,20 +70,21 @@ test('worldGenGenerate_进度按细项展示且两次串联合并请求', async 
   const gen = await import(pathToFileURL(join(romance, 'lib/worldGenGenerate.ts')).href);
   const wiz = await import(pathToFileURL(join(romance, 'lib/worldGenWizard.ts')).href);
 
-  const init = gen.makeInitialProgress(['hub:rules', 'hub:book', 'hub:paths', 'npcs']);
+  const ids = ['hub:rules', 'hub:book', 'startResources', 'npcs'];
+  const init = gen.makeInitialProgress(ids);
   assert.deepEqual(
     init.modules.map((m) => m.id).sort(),
-    ['hub:book', 'hub:paths', 'hub:rules', 'npcs'].sort(),
+    [...ids].sort(),
   );
   assert.ok(init.modules.every((m) => m.batchId));
-  assert.equal(new Set(init.modules.map((m) => m.batchId)).size, 2, '规则书线路归第一次；人物归第二次');
+  assert.equal(new Set(init.modules.map((m) => m.batchId)).size, 2, '规则、世界书、资源归第一批，人物归第二批');
 
   const draft = {
     ...wiz.defaultWorldGenStep1(),
     title: '雾港来信',
     setting: '玩家继承海边旅店。',
-    editorStepIds: ['hub:rules', 'hub:book', 'hub:paths', 'npcs'],
-    contentIds: wiz.contentIdsFromEditorSteps(['hub:rules', 'hub:book', 'hub:paths', 'npcs']),
+    editorStepIds: ids,
+    contentIds: wiz.contentIdsFromEditorSteps(ids),
   };
   const seed = wiz.draftModFromWorldGen(draft);
   const { meta: _m, ...seedMod } = seed;
@@ -103,8 +104,6 @@ test('worldGenGenerate_进度按细项展示且两次串联合并请求', async 
     age: 22 + i,
     home: `room${(i % 5) + 1}`,
     bio: '这是一段足够长的人物小传，用来通过软校验：人物须写出贴合世界观的简介与动机，不能只剩一句空话。',
-    // 功能注释：线路回填要求有对应人物；n1 是线路 p1 的主角
-    ...(i === 0 ? { pathId: 'p1' } : {}),
   }));
 
   const details = [];
@@ -132,7 +131,8 @@ test('worldGenGenerate_进度按细项展示且两次串联合并请求', async 
             worldBook: [
               { id: 'tide', title: '雾港潮汐', keywords: ['潮汐'], content: '海边潮汐决定码头作息。' },
             ],
-            creation: { paths: [{ id: 'p1', name: '旅店继承人' }] },
+            startMoney: 100,
+            moneyLabel: '元',
           },
         });
       }
@@ -149,23 +149,22 @@ test('worldGenGenerate_进度按细项展示且两次串联合并请求', async 
   assert.ok(details.some((x) => /hub:rules:.*婚姻/.test(x)), `须出现世界规则明细，实际=${details.slice(0, 8).join('|')}`);
   assert.ok(
     result.progress.modules.every((m) => m.status !== 'done' || (m.summary && m.summary.length > 0)),
-    '完成项须带可点开摘要',
+    '完成项的进度数据须带摘要',
   );
   const book = result.progress.modules.find((m) => m.id === 'hub:book');
   assert.match(book?.summary || '', /雾港潮汐|世界书/);
-  const path = result.progress.modules.find((m) => m.id === 'hub:paths');
-  assert.match(path?.summary || '', /旅店继承人/);
+  assert.ok(result.progress.modules.find((m) => m.id === 'startResources')?.summary);
   assert.ok(result.mod.content.worldBook?.some((e) => e.title === '雾港潮汐'));
-  assert.ok(result.mod.content.creation?.paths?.some((p) => p.name === '旅店继承人' && p.hero === 'n1'));
+  assert.equal(result.mod.content.startMoney, 100);
+  assert.equal(result.mod.content.moneyLabel, '元');
   assert.ok(result.mod.content.npcs.length >= 2);
 });
 
-test('worldGenWizard_进度UI须展示明细与摘要展开', () => {
+test('worldGenWizard_进度UI展示生成中明细并隐藏完成摘要', () => {
   const wiz = readFileSync(join(romance, 'components/WorldGenWizard.tsx'), 'utf8');
   const gen = readFileSync(join(romance, 'lib/worldGenGenerate.ts'), 'utf8');
   assert.match(wiz, /world-gen-mod-detail/);
-  assert.match(wiz, /查看生成摘要|收起生成摘要/);
-  assert.match(wiz, /expandedSummaryIds/);
+  assert.doesNotMatch(wiz, /查看生成摘要|收起生成摘要|world-gen-mod-summary|m\.summary/);
   assert.match(wiz, /worldGenBatchProgressCounts/);
   assert.doesNotMatch(wiz, /if \(status === "running"\) return "进行中"/);
   assert.match(gen, /worldGenStepRunningDetail|onBatchProgress/);

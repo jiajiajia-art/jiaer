@@ -3,15 +3,17 @@
 .overviewList {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: clamp(0.45rem, 1.6vw, 0.65rem);
+  /* 功能注释：总览随弹窗内容收缩，不把短列表撑成整屏 */
+  flex: 0 0 auto;
 }
 
 .overviewCard {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: clamp(0.55rem, 2.4vw, 0.75rem);
   width: 100%;
-  padding: 0.85rem 0.9rem;
+  padding: clamp(0.7rem, 2.8vw, 0.85rem) clamp(0.7rem, 2.8vw, 0.9rem);
   border-radius: 0.75rem;
   border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
   background: color-mix(in srgb, var(--color-text) 4%, transparent);
@@ -28,15 +30,15 @@
 
 .overviewIcon {
   flex-shrink: 0;
-  width: 2.4rem;
-  height: 2.4rem;
+  width: clamp(2.1rem, 9vw, 2.4rem);
+  height: clamp(2.1rem, 9vw, 2.4rem);
   border-radius: 0.55rem;
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--color-primary) 16%, transparent);
   border: 1px solid color-mix(in srgb, var(--color-primary-light) 35%, transparent);
   color: var(--color-primary-fg);
-  font-size: 0.95rem;
+  font-size: clamp(0.85rem, 3.6vw, 0.95rem);
   font-weight: 800;
 }
 
@@ -47,14 +49,14 @@
 
 .overviewTitle {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: clamp(0.88rem, 3.8vw, 0.95rem);
   font-weight: 750;
 }
 
 .overviewDesc {
   margin: 0.2rem 0 0;
-  font-size: 0.75rem;
-  color: color-mix(in srgb, var(--color-primary-lighter) 55%, transparent);
+  font-size: clamp(0.7rem, 3.2vw, 0.75rem);
+  color: color-mix(in srgb, var(--color-text-secondary) 72%, var(--color-primary-lighter));
   line-height: 1.35;
 }
 
@@ -63,6 +65,24 @@
   color: var(--color-text-muted);
   font-size: 1.2rem;
   font-weight: 300;
+}
+
+@media (max-width: 22rem) {
+  .overviewCard {
+    gap: 0.5rem;
+  }
+
+  .wbCard {
+    flex-direction: column;
+  }
+
+  .wbSide {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+  }
 }
 
 .headerActions {

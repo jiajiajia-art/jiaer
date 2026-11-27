@@ -210,6 +210,10 @@ export function collectKkAppMetrics(raw: unknown): string[] {
   const out = new Set<string>();
   const walk = (v: unknown) => {
     if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (typeof v === "string") {
+      for (const m of v.matchAll(/\{(money|stress|energy|fame|reputation|works|c:[^}]+)\}/g)) out.add(m[1]);
+      return;
+    }
     if (!isRec(v)) return;
     if (typeof v.metric === "string" && v.metric) out.add(v.metric);
     for (const x of Object.values(v)) walk(x);

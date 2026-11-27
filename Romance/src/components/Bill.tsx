@@ -8,7 +8,7 @@ export default function Bill({ bill, payer }: { bill: WeekBill; payer: string })
   const expense = bill.lines.reduce((a, l) => a + Math.max(0, l.amount), 0);
   const income = bill.lines.reduce((a, l) => a + Math.max(0, -l.amount), 0);
   const net = expense - income;
-  const title = bill.monthEnd ? "月末结算账单" : "本周生活账单";
+  const title = bill.monthEnd ? "周期结算账单" : "本周生活账单";
   return (
     <div className="overflow-hidden rounded-sm border border-line bg-paper font-serif text-ink shadow-[0_2px_12px_-8px_rgba(0,0,0,0.35)]">
       {/* 抬头 */}
@@ -20,7 +20,7 @@ export default function Bill({ bill, payer }: { bill: WeekBill; payer: string })
       <div className="px-4 py-3">
         <div className="mb-2 flex items-center justify-between text-[11px] text-ink-soft">
           <span>{title}</span>
-          <span>{bill.monthEnd ? (income > 0 ? "月末收支" : "含月度固定项") : "日常开销"}</span>
+          <span>{bill.monthEnd ? (income > 0 ? "本期收支" : "含周期固定项") : "日常开销"}</span>
         </div>
 
         {/* 明细：虚线牵引 */}

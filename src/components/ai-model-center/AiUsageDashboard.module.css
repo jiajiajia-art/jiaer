@@ -5,11 +5,10 @@
   --usage-muted: var(--color-text-muted);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
   color: var(--usage-text);
 }
 
-.filterCard,
 .metric,
 .chartCard,
 .tableCard {
@@ -17,14 +16,6 @@
   box-shadow: none;
 }
 
-.filterCard {
-  background: linear-gradient(135deg, var(--color-surface) 0%, var(--color-surface) 100%);
-}
-
-.aggregateFilterCard {
-  margin-top: 20px;
-  margin-bottom: 20px;
-}
 
 .sectionHead,
 .sectionTitle {
@@ -56,53 +47,58 @@
   line-height: 1.6;
 }
 
-.filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(150px, 1fr) minmax(190px, 1.2fr) minmax(190px, 1.2fr) minmax(180px, 1fr);
-  gap: 16px;
-  align-items: end;
+.detailFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--usage-border);
 }
 
-.filters > :nth-child(1) {
-  grid-column: span 2;
-}
-
-.modelFilterField {
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.statusFilterField {
-  grid-column: 2;
-  grid-row: 2;
-}
-
-.billedFilterField {
-  grid-column: 3;
-  grid-row: 2;
-}
-
-.currencyFilterField {
-  grid-column: 4;
-  grid-row: 2;
+.detailFilters .field {
+  flex: 1 1 148px;
   max-width: 220px;
 }
 
-.detailQueryButton {
-  grid-column: 5;
-  grid-row: 2;
+.detailFilters .timeField {
+  flex: 1 1 min(100%, 420px);
+  max-width: none;
+  min-width: min(100%, 280px);
 }
 
-.aggregateFilters {
-  grid-template-columns: minmax(300px, 1.2fr) minmax(220px, .8fr) auto;
+.detailFilters .queryButton {
+  flex: 0 0 auto;
+  align-self: flex-end;
 }
 
-.aggregateFilters .timeField {
-  grid-column: auto;
+.detailCardTitle h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  line-height: 1.3;
+  color: var(--usage-text);
 }
 
-.timeField {
-  grid-column: span 2;
+.detailCardTitle p {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--usage-muted);
+}
+
+.detailCardExtra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 14px;
+  max-width: min(100%, 520px);
+}
+
+.detailCardExtra .tableHint {
+  text-align: right;
 }
 
 .field {
@@ -159,7 +155,7 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 /* 功能注释：仪表盘分组卡——调用质量 / 平台成本 / 用户扣费合并展示 */
@@ -242,15 +238,70 @@
   border-left: 4px solid var(--color-accent);
 }
 
+.metric :global(.ant-card-body) {
+  padding: 12px 16px;
+}
+
+.metric :global(.ant-statistic-title) {
+  margin-bottom: 4px;
+  line-height: 1.35;
+  font-size: 14px;
+}
+
+.metric :global(.ant-statistic-content) {
+  font-size: 28px;
+  line-height: 1.15;
+}
+
 .warningMetric {
   border-left-color: var(--color-highlight);
   background: var(--color-bg);
 }
 
+.chartSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chartToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.chartToolbarTitle {
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+.chartToolbarTitle h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.chartToolbarTitle p {
+  margin: 0;
+  color: var(--usage-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .chartGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
   gap: 16px;
+  align-items: stretch;
+}
+
+.chartCard :global(.ant-card-head-wrapper) {
+  gap: 8px;
+}
+
+.chartCard :global(.ant-card-extra) {
+  margin-inline-start: 0;
 }
 
 .aggregateInlineFilters {
@@ -313,34 +364,16 @@
 }
 
 @media (max-width: 1280px) {
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .detailFilters .field {
+    max-width: none;
   }
 
-  .filters > :nth-child(1) {
-    grid-column: 1 / -1;
-  }
-
-  .modelFilterField {
-    grid-column: auto;
-    grid-row: auto;
-  }
-
-  .statusFilterField,
-  .billedFilterField,
-  .currencyFilterField,
-  .detailQueryButton {
-    grid-column: auto;
-    grid-row: auto;
-  }
-
-  .aggregateFilters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .dashGrid,
-  .chartGrid {
+  .dashGrid {
     grid-template-columns: 1fr;
+  }
+
+  .chartGrid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(240px, 0.9fr);
   }
 
   .dashPanelWide {
@@ -421,15 +454,13 @@
   }
 
   .chartCard :global(.ant-card-head),
-  .tableCard :global(.ant-card-head),
-  .filterCard :global(.ant-card-head) {
+  .tableCard :global(.ant-card-head) {
     min-height: 0;
     padding: 12px 14px;
   }
 
   .chartCard :global(.ant-card-head-wrapper),
-  .tableCard :global(.ant-card-head-wrapper),
-  .filterCard :global(.ant-card-head-wrapper) {
+  .tableCard :global(.ant-card-head-wrapper) {
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
@@ -443,40 +474,58 @@
     white-space: normal;
   }
 
-  .filters,
   .dashGrid,
   .chartGrid {
     grid-template-columns: 1fr;
   }
 
-  .filters > :nth-child(1),
-  .modelFilterField,
-  .statusFilterField,
-  .billedFilterField,
-  .currencyFilterField,
-  .detailQueryButton {
-    grid-column: auto;
-    grid-row: auto;
+  .chartToolbar {
+    align-items: stretch;
   }
 
-  .filters > :nth-child(6),
-  .filters > :nth-child(7) {
-    max-width: none;
-  }
-
-  .queryButton {
+  .trendFilters {
     width: 100%;
   }
 
-  .aggregateFilters {
-    grid-template-columns: 1fr;
+  .trendFilter {
+    flex: 1 1 100%;
   }
 
-  .timeField {
-    grid-column: auto;
+  .trendFilter :global(.ant-select) {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
   }
 
-  .filterCard :global(.ant-card-body),
+  .detailFilters .field,
+  .detailFilters .timeField {
+    flex: 1 1 100%;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .detailFilters .queryButton {
+    width: 100%;
+  }
+
+  .detailCardExtra {
+    max-width: none;
+    justify-content: flex-start;
+  }
+
+  .detailCardExtra .tableHint {
+    text-align: left;
+  }
+
+  .detailFilters {
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+  }
+
+  .drillBar {
+    margin-bottom: 12px;
+  }
+
   .tableCard :global(.ant-card-body),
   .chartCard :global(.ant-card-body) {
     padding: 16px;
@@ -514,67 +563,7 @@
   padding: 0;
 }
 
-/* 功能注释：按用途拆分卡片 */
-.sceneGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.sceneCard {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-  border: 1px solid var(--border-color, var(--color-border));
-  border-radius: 12px;
-  background: var(--card-bg, var(--color-surface));
-  color: var(--color-text);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.sceneCard:hover,
-.sceneCard:focus-visible {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
-  outline: none;
-}
-
-.sceneName {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-
-.sceneCost {
-  font-size: 22px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.sceneBar {
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
-  overflow: hidden;
-}
-
-.sceneBar span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--color-primary);
-}
-
-.sceneMeta {
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-/* 功能注释：明细下钻条 */
+/* 功能注释：明细筛选与表格同卡；下钻条贴在表上方 */
 .detailAnchor {
   scroll-margin-top: 72px;
 }
@@ -584,6 +573,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  margin-bottom: 14px;
   padding: 10px 14px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--color-primary) 8%, transparent);
@@ -635,4 +625,72 @@
   font-size: 12.5px;
   color: var(--color-text-muted);
   opacity: 0.7;
+}
+.trendFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.trendFilter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.trendFilter > span {
+  flex: none;
+}
+
+.trendFilter :global(.ant-select) {
+  width: min(100%, 13.5rem);
+  min-width: 10.5rem;
+}
+
+.trendOption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.trendOptionDesc {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 功能注释：图表选中用途时的一行摘要，替代原先分散的用途卡片 */
+.trendSceneHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.trendSceneHint > span {
+  color: var(--color-text);
+}
+
+.rankingHint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--usage-muted);
 }

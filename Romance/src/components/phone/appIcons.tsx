@@ -247,15 +247,14 @@ const SHEETS = {
   a: { src: sheet, size: "427% 427%", xs: [8.4, 50, 91.6], ys: [4.8, 46.4, 88.3] },
   b: { src: sheet2, size: "394% 394%", xs: [7.6, 50, 92.3], ys: [5.5, 47.6, 89.5] },
 };
-function Sprite({ col, row, set = "a" }: { col: number; row: number; set?: keyof typeof SHEETS }) {
+function Sprite({ col, row, set = "a", backgroundColor = "transparent" }: { col: number; row: number; set?: keyof typeof SHEETS; backgroundColor?: string }) {
   const { src, size, xs, ys } = SHEETS[set];
   return (
     <span
       aria-hidden
       className="block h-full w-full bg-transparent"
       style={{
-        /* 功能注释：雪碧图 WebP 须带 alpha；背景色必须透明，否则透明像素会显示成白底 */
-        backgroundColor: "transparent",
+        backgroundColor,
         backgroundImage: `url(${src})`,
         backgroundSize: size,
         backgroundPosition: `${xs[col]}% ${ys[row]}%`,
@@ -277,7 +276,7 @@ Object.assign(APP_ICON, {
   peek: <Sprite set="b" col={0} row={0} />,
   ticket: <Sprite set="b" col={1} row={0} />,
   appstore: <Sprite set="b" col={2} row={0} />,
-  weibo: <Sprite set="b" col={0} row={1} />,
+  weibo: <Sprite set="b" col={0} row={1} backgroundColor="#fff" />,
   xhs: <Sprite set="b" col={1} row={1} />,
   bosspin: <Sprite set="b" col={2} row={1} />,
   pomodoro: <Sprite set="b" col={0} row={2} />,

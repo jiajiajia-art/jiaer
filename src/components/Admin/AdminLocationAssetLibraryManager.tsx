@@ -170,7 +170,7 @@ export default function AdminLocationAssetLibraryManager() {
         <h2 className={styles.title}>地点素材库</h2>
         <p className={styles.desc}>
           只装图。编辑器大地图 / 地点上的「素材库」按用途筛选选图，只替换预览，不改地点结构。
-          可按名称、作者库兰号搜索；下架后弹窗不再出现，作品里已选用的图保留。
+          可按名称、作者编号搜索；下架后弹窗不再出现，作品里已选用的图保留。
         </p>
       </div>
 
@@ -197,8 +197,8 @@ export default function AdminLocationAssetLibraryManager() {
           </select>
         </div>
         <div className={styles.formRow}>
-          <span className={styles.label}>作者库兰号</span>
-          <input className={styles.input} value={form.authorKul} onChange={(e) => setForm((f) => ({ ...f, authorKul: e.target.value }))} placeholder="如：0761481355" />
+          <span className={styles.label}>作者编号</span>
+          <input className={styles.input} value={form.authorKul} onChange={(e) => setForm((f) => ({ ...f, authorKul: e.target.value }))} placeholder="输入作者编号" />
         </div>
         <div className={styles.formRow}>
           <span className={styles.label}>标签</span>
@@ -230,7 +230,7 @@ export default function AdminLocationAssetLibraryManager() {
           style={{ maxWidth: 240 }}
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="搜索名称 / 库兰号 / 标签"
+          placeholder="搜索名称 / 作者编号 / 标签"
         />
         <select
           className={styles.input}
@@ -266,7 +266,7 @@ export default function AdminLocationAssetLibraryManager() {
                 <h3 className={styles.name}>{item.name}</h3>
                 <p className={styles.meta}>{item.description || '（无说明）'}</p>
                 <p className={styles.meta}>
-                  {item.authorKul ? `库兰 ${item.authorKul}` : '未填库兰号'}
+                  {item.authorKul ? `作者编号 ${item.authorKul}` : '未填写作者编号'}
                   {item.tags?.length ? ` · ${item.tags.join('、')}` : ''}
                 </p>
                 <div className={styles.actions}>

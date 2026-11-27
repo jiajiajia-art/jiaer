@@ -9,6 +9,19 @@ import { readFileSync } from 'node:fs';
 
 const romance = join(dirname(fileURLToPath(import.meta.url)), '../Romance/src');
 
+test('模组清洗保留评级维度的指标来源对象', async () => {
+  const { sanitizeModStrings } = await import(pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href);
+  const dim = { id: 'skill', label: '学业', icon: 'star', src: { kind: 'metric', key: 'c:skill' }, full: 100 };
+  const oldDim = { ...dim, src: undefined };
+  const clean = sanitizeModStrings({
+    id: 'world', name: '作品', version: '1.0.0',
+    world: { content: { gradeDims: [oldDim, dim] } },
+  });
+  assert.deepEqual(clean.world.content.gradeDims[1].src, dim.src);
+  assert.equal(clean.world.content.gradeDims[0].src, undefined);
+  assert.deepEqual(sanitizeModStrings(clean), clean);
+});
+
 test('sanitizeModStrings_对象型label_terms_prompt_须收成字符串', async () => {
   const mod = await import(pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href);
   const dirty = {
@@ -134,6 +147,59 @@ test('sanitizeModStrings_母校与父母职业对象须显示成名称', async (
   assert.doesNotMatch(pools, /parentJobs/);
 });
 
+test('sanitizeModStrings_地点id为shop或items时不得收成数组', async () => {
+  const { sanitizeModStrings } = await import(pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href);
+  const clean = sanitizeModStrings({
+    id: 'w1',
+    name: '雾港',
+    version: '1.0.0',
+    kind: 'world',
+    content: {
+      rooms: {
+        shop: { name: '杂货铺', desc: '货架上摆满零食。', exits: {} },
+        items: { name: '仓库', desc: '堆着木箱。', exits: {} },
+        paths: { name: '小径', desc: '落叶铺路。', exits: {} },
+        inn: { name: '旅店', desc: '海风', exits: {} },
+      },
+    },
+  });
+  for (const id of ['shop', 'items', 'paths', 'inn']) {
+    const room = clean.content.rooms[id];
+    assert.equal(Array.isArray(room), false, `${id} 不应被收成数组`);
+    assert.equal(typeof room, 'object');
+    assert.equal(typeof room.desc, 'string');
+    assert.ok(room.desc.trim().length > 0, `${id} desc 应保留或补全`);
+  }
+  assert.equal(clean.content.rooms.shop.name, '杂货铺');
+  assert.equal(clean.content.rooms.shop.desc, '货架上摆满零食。');
+  assert.equal(clean.content.rooms.items.desc, '堆着木箱。');
+});
+
+test('sanitizeModStrings_已脏的数组型房间须拆回对象并保留desc', async () => {
+  const { sanitizeModStrings, unwrapRoomRow } = await import(
+    pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href
+  );
+  const unwrapped = unwrapRoomRow([{ name: '杂货铺', desc: '旧货架', exits: {} }]);
+  assert.equal(unwrapped.name, '杂货铺');
+  assert.equal(unwrapped.desc, '旧货架');
+  assert.equal(unwrapRoomRow(null), null);
+
+  const clean = sanitizeModStrings({
+    id: 'w1',
+    name: '雾港',
+    version: '1.0.0',
+    kind: 'world',
+    content: {
+      rooms: {
+        shop: [{ name: '杂货铺', desc: '货架上摆满零食。', exits: {} }],
+      },
+    },
+  });
+  assert.equal(Array.isArray(clean.content.rooms.shop), false);
+  assert.equal(clean.content.rooms.shop.desc, '货架上摆满零食。');
+  assert.equal(clean.content.rooms.shop.name, '杂货铺');
+});
+
 test('healModRoomRefs_悬空引用须清除且不得猜测开局地点', async () => {
   const { healModRoomRefs, sanitizeModStrings } = await import(
     pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href
@@ -167,4 +233,34 @@ test('healModRoomRefs_悬空引用须清除且不得猜测开局地点', async (
   assert.doesNotMatch(panel, /healModRoomRefs/);
   const gen = readFileSync(join(romance, 'lib/worldGenGenerate.ts'), 'utf8');
   assert.match(gen, /healModRoomRefs/);
+});
+
+test('sanitizeModStrings_出口说明文案_进编辑器应纠偏为房间id', async () => {
+  const { sanitizeModStrings } = await import(
+    pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href
+  );
+  const clean = sanitizeModStrings({
+    id: 'jinguyuan',
+    name: '金谷园',
+    version: '1.0.0',
+    kind: 'world',
+    content: {
+      rooms: {
+        'rainy-street': {
+          name: '雨中街口',
+          desc: '雨',
+          exits: { 'jinguyuan-hall': '往亮着灯箱的门廊走几步就是' },
+        },
+        'jinguyuan-hall': {
+          name: '金谷园大厅',
+          desc: '厅',
+          exits: { 'window-seat': '靠窗那张空桌' },
+        },
+        'window-seat': { name: '靠窗那张空桌', desc: '桌', exits: {} },
+      },
+      startRoom: 'rainy-street',
+    },
+  });
+  assert.equal(clean.content.rooms['rainy-street'].exits['jinguyuan-hall'], 'jinguyuan-hall');
+  assert.equal(clean.content.rooms['jinguyuan-hall'].exits['window-seat'], 'window-seat');
 });

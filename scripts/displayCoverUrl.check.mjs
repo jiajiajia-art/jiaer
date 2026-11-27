@@ -6,10 +6,12 @@ import assert from 'node:assert/strict';
 
 import {
   coverUrlAfterDisplayCoverError,
+  preferWebpImageUrl,
   resolveGameCoverUrl,
   resolveGameListCoverUrl,
   resolveOriginalCoverUrl,
   toDisplayCoverUrl,
+  toHomeBannerDisplayUrl,
 } from '../src/utils/displayCoverUrl.ts';
 
 test('toDisplayCoverUrl_应将cover原图换成display-cover.webp', () => {
@@ -69,12 +71,42 @@ test('resolveGameListCoverUrl_优先竖版封面且不改写portrait-cover路径
   );
 });
 
-test('coverUrlAfterDisplayCoverError_缺display时应回退原图cover', () => {
+test('toHomeBannerDisplayUrl_应将uploads_png与cover改写为webp展示路径', () => {
+  assert.equal(
+    toHomeBannerDisplayUrl('uploads/admin/banners/hero.png'),
+    'uploads/admin/banners/hero.webp',
+  );
+  assert.equal(
+    toHomeBannerDisplayUrl('/public/visual/images/abc/cover/cover.png'),
+    '/public/visual/images/abc/display-cover/cover.webp',
+  );
+  assert.equal(
+    toHomeBannerDisplayUrl('uploads/admin/banners/hero.webp'),
+    'uploads/admin/banners/hero.webp',
+  );
+});
+
+test('preferWebpImageUrl_素材库png应改写为webp', () => {
+  assert.equal(
+    preferWebpImageUrl('/public/location-asset-library/u1/mwom55ba_hf3zem.png'),
+    '/public/location-asset-library/u1/mwom55ba_hf3zem.webp',
+  );
+  assert.equal(
+    toDisplayCoverUrl('/public/location-asset-library/u1/mwom55ba_hf3zem.png'),
+    '/public/location-asset-library/u1/mwom55ba_hf3zem.webp',
+  );
+});
+
+test('coverUrlAfterDisplayCoverError_缺display时应回退webp封面且禁止png', () => {
   const cover = '/public/visual/images/abc/cover/cover.webp';
   const display = '/public/visual/images/abc/display-cover/cover.webp';
   assert.equal(coverUrlAfterDisplayCoverError(display, cover), cover);
   assert.equal(coverUrlAfterDisplayCoverError(`${display}?t=1`, `${cover}?x=1`), cover);
   assert.equal(coverUrlAfterDisplayCoverError(cover, cover), '');
   assert.equal(coverUrlAfterDisplayCoverError(display, ''), '');
+  assert.equal(
+    coverUrlAfterDisplayCoverError(display, '/public/visual/images/abc/cover/cover.png'),
+    '/public/visual/images/abc/cover/cover.webp',
+  );
   assert.equal(resolveOriginalCoverUrl({ cover_url: `${cover}?t=9` }), cover);
 });

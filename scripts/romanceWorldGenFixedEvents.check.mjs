@@ -53,6 +53,14 @@ test('worldGenFixedEvents_建议条数且清洗半成品', async () => {
   }
   assert.equal(fe.softValidateWorldGenFixedEvents(cleaned), null);
   assert.match(fe.softValidateWorldGenFixedEvents({ fixedEvents: [] }) || '', /至少 1/);
+
+  assert.equal(fe.softenAiFixedEventName('听雪阁密谈·闺蜜的底牌'), '听雪阁密谈');
+  const softened = fe.normalizeWorldGenFixedEventsPatch({
+    fixedEvents: [
+      completeEvent(1, { name: '中馈之争·月钱袋里的刀' }),
+    ],
+  });
+  assert.equal(softened.fixedEvents[0].name, '中馈之争');
 });
 
 test('worldGenGenerate_sanitize与softValidate_固定事件', async () => {

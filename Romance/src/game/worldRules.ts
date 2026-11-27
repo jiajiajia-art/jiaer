@@ -15,10 +15,12 @@ export const npcGenderOf = (id: string): string | undefined => active.npcGender[
 export const activeGender = (): "男" | "女" => (active.female ? "女" : "男");
 
 export type RuleDim = "love" | "marriage" | "surname" | "order" | "birth" | "samesex" | "divorce" | "inherit";
+/** 功能注释：一律读 choices；enabled 只表示「玩家改过默认」，不再当开关——否则勾了海王/禁止同性却因 enabled 算错而不生效。 */
 export function ruleOf(dim: RuleDim): string {
   const def = { love: "loyal", marriage: "mono", surname: "father", order: "standard", birth: "female", samesex: "allow", divorce: "mutual", inherit: "equal" }[dim];
   const r = active.rules;
-  return r?.enabled ? r.choices[dim] ?? def : def;
+  const v = r?.choices?.[dim];
+  return typeof v === "string" && v.trim() ? v : def;
 }
 
 /* 恋爱模式：海王可同时与多人交往 */
@@ -34,10 +36,51 @@ export function maxSpouses(): number {
   return 1;
 }
 
-/* 同性婚恋：禁止时，与同性角色无法确认交往或成婚（对方性别未知时不拦截） */
-export function sameSexBlocked(partnerGender?: string): string {
-  if (ruleOf("samesex") !== "forbid" || !partnerGender) return "";
-  return /男/.test(partnerGender) === !active.female ? "同性婚恋「禁止」：这个社会不认可同性之间的恋爱与婚姻。" : "";
+/** 对方是否与主角同性（性别未知时不算） */
+export function isSameSexPartner(partnerGender?: string): boolean {
+  if (!partnerGender) return false;
+  return /男/.test(partnerGender) === !active.female;
+}
+
+/** 世俗偏见：同性仍可攻略 / 交往 / 成婚，但被旁人发现暧昧会有舆论反噬 */
+export function sameSexStigma(): boolean {
+  return ruleOf("samesex") === "forbid";
+}
+
+/**
+ * 旧版「禁止」会硬拦表白与婚礼；现已改为世俗偏见，不再拦截。
+ * 功能注释：保留空串返回，避免旧调用方崩溃。
+ */
+export function sameSexBlocked(_partnerGender?: string): string {
+  return "";
+}
+
+type ExposureKind = "gossip" | "wedding" | "caught";
+
+/**
+ * 被发现同性暧昧 / 公开成婚：只记日志与叙事提示，不改口碑 / 压力 / 黑粉。
+ * 功能注释：很多作品根本没有这些数值，禁止硬扣；闲话与疑惑交给 AI 按规则演绎。
+ */
+export function sameSexExposureHit<S extends {
+  log: string[];
+  day: number;
+  week: number;
+  flags?: Record<string, number>;
+}>(s: S, who: string, kind: ExposureKind = "gossip"): { next: S; msg: string } {
+  if (!sameSexStigma()) return { next: s, msg: "" };
+  const msg = kind === "wedding"
+    ? `世俗偏见：你与${who}的婚礼引来旁人疑惑与闲话。`
+    : kind === "caught"
+      ? `有人撞见你与${who}的亲密，闲话很快传开。`
+      : `圈里对你与${who}的关系起了疑惑与闲话。`;
+  return {
+    next: {
+      ...s,
+      flags: { ...(s.flags ?? {}), sameSexGossipDay: s.day },
+      log: [...s.log, `【第 ${s.week} 周 · 世俗】${msg}`].slice(-40),
+    },
+    msg,
+  };
 }
 
 /* 离婚权限 */
@@ -96,7 +139,13 @@ export function ruleEffects(dim: string, opt: string, female = true, hasGigs = f
       if (opt === "new") return ["你家另立新姓：父母均保留原姓，你的姓为新立", "孩子出生时另起新姓"];
       return ["你随父姓：父亲与你同姓", "你将来的孩子也随父方姓"];
     case "samesex":
-      return opt === "forbid" ? ["与同性角色无法确认交往", "与同性角色无法举办婚礼"] : ["同性恋人可确认交往", "同性恋人可举办婚礼"];
+      if (opt === "forbid") {
+        return [
+          "同性恋爱与婚礼不拦截",
+          "被旁人发现暧昧时，叙事会出现疑惑与闲话（不乱扣数值）",
+        ];
+      }
+      return ["同性恋爱与婚礼不拦截", "公开暧昧也很少有人说闲话"];
     case "divorce":
       if (opt === "forbid") return ["婚姻不可解除，没有离婚入口"];
       if (opt === "unilateral") return ["你可随时提出离婚", "离婚后对方好感 -30，压力 +10"];
@@ -107,9 +156,9 @@ export function ruleEffects(dim: string, opt: string, female = true, hasGigs = f
       if (opt === "any") return ["所有子女不论婚生与否均分"];
       return ["婚生子女各得一份，非婚生子女得半份"];
     case "birth":
-      if (opt === "male") return female ? ["你（女性）不会因亲密而怀孕", "男性伴侣可能怀胎生子"] : ["亲密后你有概率受孕", "怀胎十月，第十一个月分娩；孩子将加入人脉"];
-      if (opt === "both") return ["无论男女，亲密后都有概率受孕", "怀胎十月，第十一个月分娩；孩子将加入人脉"];
-      return female ? ["亲密后你有概率受孕", "怀胎十月，第十一个月分娩；孩子将加入人脉"] : ["你（男性）不会怀孕", "女性伴侣可能怀胎生子"];
+      if (opt === "male") return female ? ["你（女性）不会因亲密而怀孕", "男性伴侣可能怀胎生子；好感≥90 时有概率当面告知"] : ["亲密后你有概率受孕", "怀胎十月，第十月必定出生；孩子加入人脉与通讯录"];
+      if (opt === "both") return ["无论男女，亲密后都有概率受孕", "怀胎十月，第十月必定出生；孩子加入人脉与通讯录；伴侣好感≥90 时有概率当面告知"];
+      return female ? ["亲密后你有概率受孕", "怀胎十月，第十月必定出生；孩子加入人脉与通讯录"] : ["你（男性）不会怀孕", "女性伴侣可能怀胎生子；好感≥90 时有概率当面告知"];
     case "order": {
       const favored = (opt === "matriarchy" && female) || (opt === "patriarchy" && !female);
       const dis = (opt === "matriarchy" && !female) || (opt === "patriarchy" && female);

@@ -25,11 +25,57 @@ export function spotDescFor(name: string, aiDesc?: string): string {
   return `你来到了「${name}」。`;
 }
 
+/**
+ * 功能注释：「你来到了「地名」。」是提示词用的进入脚手架，不是给玩家看的正文。
+ * 整句命中（含无书名号变体）视为样板句，界面应隐藏。
+ */
+export function isArrivalBoilerplate(text: string | undefined | null, placeName?: string): boolean {
+  const t = (text ?? "").trim();
+  if (!t) return false;
+  const esc = (placeName ?? ".+?").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^你来到了[「"']?${esc}[」"']?[。.!！…]*$`).test(t);
+}
+
 /** 自建地点 id：按地名生成稳定短哈希，同名只会得到同一 id（同日 / 同名只建一次） */
 export function customSpotIdFor(name: string): string {
   let h = 0;
   for (const ch of name.trim()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return `cus_ai_${h.toString(36)}`;
+}
+
+/** 功能注释：太泛的场所词不能单独当「同一个地点」 */
+const GENERIC_PLACE = /^(公寓|宿舍|别墅|酒店|旅馆|民宿|宾馆|大厦|大楼|小区|房间|卧室|客厅|厨房|书房|浴室|家|屋|室|楼|馆|店|铺|吧|厅)$/;
+
+/**
+ * 功能注释：地名可比对的几种写法。去掉行政区前缀（巴黎第16区·）和「的」，
+ * 「曦瑶的公寓」与「巴黎第16区·曦瑶公寓」会得到同一个「曦瑶公寓」。
+ */
+export function placeKeys(name: string): string[] {
+  const raw = name.trim().replace(/\s+/g, "");
+  if (raw.length < 2) return [];
+  const chunks = raw.split(/[·・•.|/／\-—]/).map((s) => s.trim()).filter((s) => s.length >= 2);
+  const keys = new Set<string>();
+  for (const s of [raw, ...chunks]) {
+    keys.add(s);
+    keys.add(s.replace(/的(?=公寓|宿舍|别墅|酒店|旅馆|民宿|宾馆|大厦|大楼|小区|房间|卧室|客厅|厨房|书房|浴室|宅|府|苑|屋|室|楼|馆|店|铺|吧|厅|家)/g, ""));
+  }
+  return [...keys].filter((k) => k.length >= 2);
+}
+
+/** 功能注释：两个地名是不是同一个地方。全等、去掉「的」和区域前缀后全等，或较短的一侧被较长的一侧包含。 */
+export function samePlaceName(a: string, b: string): boolean {
+  const ak = placeKeys(a);
+  const bk = placeKeys(b);
+  for (const x of ak) {
+    for (const y of bk) {
+      if (x === y) return true;
+      const short = x.length <= y.length ? x : y;
+      const long = x.length <= y.length ? y : x;
+      if (short.length < 3 || GENERIC_PLACE.test(short)) continue;
+      if (long.includes(short)) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -97,7 +143,7 @@ export function pickSimilarSceneAsset(
   const contain = usable
     .filter((a) => {
       const n = a.name.trim().toLowerCase();
-      return n.length >= 2 && (n.includes(q) || q.includes(n));
+      return n.length >= 2 && (n.includes(q) || q.includes(n) || samePlaceName(placeName, a.name));
     })
     .sort((a, b) => Math.abs(a.name.length - q.length) - Math.abs(b.name.length - q.length))[0];
   if (contain) return contain;

@@ -201,12 +201,13 @@
 .inputRow {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 12px 14px;
+    gap: 8px;
+    padding: 12px 12px;
     background: color-mix(in srgb, var(--color-text) 28%, transparent);
     border-radius: 10px;
     border: 1px solid var(--ex-border);
     transition: border-color 0.2s ease;
+    min-width: 0;
 }
 
 .inputRow:focus-within {
@@ -217,12 +218,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 22px;
+    height: 22px;
     border-radius: 0;
     background: transparent;
     color: var(--ex-primary);
-    flex-shrink: 0;
+    flex: 0 0 auto;
 }
 
 .inputPrefix svg {
@@ -231,7 +232,10 @@
 }
 
 .input {
-    flex: 1;
+    /* 功能注释：width:0 + flex 吃掉剩余宽度，避免占位文字按内容撑开盖住右侧单位 */
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
     border: none;
     background: transparent;
     padding: 6px 0;
@@ -239,13 +243,18 @@
     color: var(--ex-value);
     outline: none;
     font-weight: 600;
-    min-width: 0;
     font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .input::placeholder {
     color: var(--ex-label);
     font-weight: 500;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .input:disabled {
@@ -253,6 +262,7 @@
 }
 
 .inputSuffix {
+    flex: 0 0 auto;
     font-size: 13px;
     color: var(--ex-label);
     font-weight: 500;

@@ -1,5 +1,5 @@
-/* 人物时间线：按游戏当前日期把条目分成 已发生 / 今天 / 近期（7 天内）/ 未来，供 AI 叙事与界面展示。
- * 未来条目不告诉 AI，避免提前剧透；自由文字日期（如「2003年」）一律视为过往经历。 */
+/* 人物时间线：作者侧只写过往经历；运行时仍可按日期分成 已发生 / 今天 / 近期 / 未来（兼容旧稿远期条目）。
+ * 未来条目不告诉 AI；自由文字日期（如「2003年」）一律视为过往经历。 */
 import type { Npc, NpcTimelineEntry } from "../lib/types";
 import { LIVE_PEOPLE } from "../mods/registry";
 import { dayDateLabel } from "./logic";
@@ -39,11 +39,8 @@ export function timelinePrompt(n: Pick<Npc, "id" | "persona">, day: number): str
   const today = dayDateLabel(day);
   const by = (s: TimelineStatus) => list.filter((e) => statusOf(e, today) === s);
   const out: string[] = [];
-  const past = by("past").slice(-3); // 速览；完整经历在该 NPC 的私有知识库里
+  // 功能注释：编辑器已取消「未来安排」；提示词只注入过往经历（含历史日期）。旧稿远期条目仍不注入。
+  const past = [...by("past"), ...by("today")].slice(-4);
   if (past.length) out.push(`经历：${past.map(line).join("；")}`);
-  const now = by("today");
-  if (now.length) out.push(`今天（${today}）正在：${now.map(line).join("；")}（若与主角同场或被提及，须在叙事中体现）`);
-  const soon = by("soon");
-  if (soon.length) out.push(`近期安排：${soon.map(line).join("；")}（可作伏笔，未到日期不得写成已发生）`);
   return out.join("\n  · ");
 }

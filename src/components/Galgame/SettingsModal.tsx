@@ -1,6 +1,10 @@
 import React from 'react';
 import styles from './SettingsModal.module.css';
 import { useTranslation } from 'react-i18next';
+import {
+  GALGAME_PLAY_SKIN_OPTIONS,
+  type GalgamePlaySkin,
+} from '../../lib/galgame/playSkin';
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -31,6 +35,9 @@ export interface SettingsModalProps {
   points?: number | string | null;
   onOpenSave?: () => void;
   onOpenHistory?: () => void;
+  /** 功能注释：局内 HUD 皮肤（与 Romance 隔离） */
+  playSkin?: GalgamePlaySkin;
+  onPlaySkinChange?: (skin: GalgamePlaySkin) => void;
   isTextMode?: boolean;
   onToggleTextMode?: () => void;
   isAutoPlay?: boolean;
@@ -64,6 +71,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   points,
   onOpenSave,
   onOpenHistory,
+  playSkin = 'black',
+  onPlaySkinChange,
   isTextMode,
   onToggleTextMode,
   isAutoPlay,
@@ -223,6 +232,28 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           ) : null}
 
+          {onPlaySkinChange ? (
+            <div className={styles.row}>
+              <div className={styles.rowLabel}>
+                <div className={styles.rowTitle}>{t('galgame.playSkin')}</div>
+                <div className={styles.rowDesc}>{t('galgame.playSkinDesc')}</div>
+              </div>
+              <div className={styles.skinSwitch} role="group" aria-label={t('galgame.playSkin')}>
+                {GALGAME_PLAY_SKIN_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`${styles.skinOption} ${playSkin === option.value ? styles.skinOptionActive : ''}`}
+                    aria-pressed={playSkin === option.value}
+                    onClick={() => onPlaySkinChange(option.value)}
+                  >
+                    {t(option.labelKey)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {onOpenSave ? (
             <button type="button" className={styles.actionRow} onClick={() => runAndClose(onOpenSave)}>
               <span className={styles.rowTitle}>{t('galgame.save')}</span>
@@ -307,6 +338,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           ) : null}
 
+        </div>
+
+        <div className={styles.footer}>
           <div className={styles.buttonContainer}>
             {onDeleteSession && (
               <button type="button" className={styles.restartButton} onClick={onDeleteSession}>

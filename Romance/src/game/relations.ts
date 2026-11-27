@@ -96,7 +96,16 @@ function displayName(pid: string, name?: string): string {
   return name ?? PEOPLE.find((p) => p.id === pid)?.name ?? pid;
 }
 
-/* 动作：主动私下联系（问候/约见）——回暖心情、推进好感/信任/心动。任何人都可攻略。 */
+/** 当面交谈 / 手机往来等真实互动记为「联系过」，避免只剩冷落衰减。 */
+export function noteContactDay(s: GameState, pid: string): GameState {
+  if (!pid) return s;
+  const relations = ensureRelations(s.relations);
+  const r = relations[pid] ?? blankRel();
+  if (r.lastContactDay >= s.day) return s;
+  return { ...s, relations: { ...relations, [pid]: { ...r, lastContactDay: s.day } } };
+}
+
+/* 动作：主动私下联系（问候/约见）——引擎保留；玩法入口已下线，改由当面/手机互动记联系日。 */
 export function contactPerson(s: GameState, pid: string, name?: string): RelResult {
   const C = RELATIONS.contact;
   const relations = ensureRelations(s.relations);

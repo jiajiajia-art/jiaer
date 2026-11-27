@@ -166,3 +166,14 @@ test('GameSettingsEditor_创作壳应对齐funloom暗色', () => {
   assert.match(scenesCss, /(?:#1A1A1A|#1C1C1E|var\(--|color-mix\()/);
   assert.doesNotMatch(charsCss, /\.card\s*\{[^}]*background:\s*#fff(?:fff)?\b/);
 });
+
+test('Sidebar_品牌区点击应跳转首页', () => {
+  const sidebarTsx = readFileSync(join(root, 'src/components/GameSettingEditor/Sidebar.tsx'), 'utf8');
+  const sidebarCss = readFileSync(join(root, 'src/components/GameSettingEditor/Sidebar.module.css'), 'utf8');
+  // 功能注释：左上角 Logo+文案可点回 /home，与顶栏 Logo 一致
+  assert.match(sidebarTsx, /useNavigate/);
+  assert.match(sidebarTsx, /navigate\(['"]\/home['"]\)/);
+  assert.match(sidebarTsx, /className=\{styles\.brand\}/);
+  assert.match(sidebarTsx, /aria-label=\{t\(['"]nav\.logoHome['"]\)\}/);
+  assert.match(sidebarCss, /\.brand\s*\{[\s\S]*?cursor:\s*pointer/);
+});

@@ -42,6 +42,10 @@ import {
     markStreamPerfCanvasFirstPaint,
     markStreamPerfRequestStart,
 } from '../../lib/galgame/streamPerfDebug';
+import {
+    peelLeadingBlankTextSteps,
+    shouldAutoSkipBlankTextStep,
+} from '../../lib/galgame/playStepVisibility';
 
 export function createGalgameActionId(sessionId: string | null, _action: string): string {
     const randomPart = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -108,6 +112,8 @@ export const useGalgameStep = ({
     const loadingRef = useRef(false);
     /** 功能注释：Aliyun raw 旁白分页（同屏最多 3 句，其余点下一步整页替换） */
     const rawTextPageRef = useRef<RawTextBridgePageState>(createEmptyRawTextBridgePage());
+    /** 功能注释：空文案自动跳过时调用下一步，避免 effect 依赖整段 handleNextStep */
+    const handleNextStepRef = useRef<(() => void) | null>(null);
     /** 功能注释：对白立绘可能早于旁白上屏，先记下，append 时再挂 */
     const pendingDialoguePortraitRef = useRef<any>(null);
     // 功能注释：本地 Vite 也开 raw 按句上屏（localhost 不算 Aliyun hostname）
@@ -254,7 +260,15 @@ export const useGalgameStep = ({
         if (stepQueue.length === 0) return;
         if (isProcessingStepRef.current) return;
 
-        const nextStep = stepQueue[0];
+        // 功能注释：队首空旁白/对白先剥掉，避免上屏后底栏只剩空白壳
+        const peeled = peelLeadingBlankTextSteps(stepQueue);
+        const nextStep = peeled.next as any;
+        if (!nextStep) {
+            if (peeled.skipped > 0) {
+                setStepQueue([]);
+            }
+            return;
+        }
         if (shouldDeferChoiceUntilStreamReady({
             stepType: nextStep?.type,
             streamLoading: loading,
@@ -281,7 +295,7 @@ export const useGalgameStep = ({
         }
 
         isProcessingStepRef.current = true;
-        setStepQueue((prev) => prev.slice(1));
+        setStepQueue(peeled.rest as any[]);
         // 功能注释：正式步（含 choice）上屏时清掉 raw 分页，避免下一步误吃 pending
         if (!nextStep?._fromRawText) {
             resetRawTextBridgePage();
@@ -292,6 +306,13 @@ export const useGalgameStep = ({
             isProcessingStepRef.current = false;
         })();
     }, [stepQueue, currentStep, isWaitingForData, loading, showStep, rawTextBridgeEnabled, resetRawTextBridgePage]);
+
+    // 功能注释：若当前步已是空文案，立刻下一步，避免固定高度底栏出现断档空白
+    useEffect(() => {
+        if (!shouldAutoSkipBlankTextStep(currentStep)) return;
+        if (isProcessingStepRef.current) return;
+        handleNextStepRef.current?.();
+    }, [currentStep]);
 
     // Handle stream request (galgame endpoint)
     const handleStreamAction = useCallback(
@@ -570,7 +591,17 @@ export const useGalgameStep = ({
                 return prev;
             }
 
-            const [nextStep, ...rest] = prev;
+            const peeled = peelLeadingBlankTextSteps(prev);
+            const nextStep = peeled.next as any;
+            if (!nextStep) {
+                // 功能注释：队列只剩空文案时等同耗尽，清掉当前空壳
+                setCurrentStep(null);
+                setShowNextButton(false);
+                if (!loadingRef.current) {
+                    setIsWaitingForData(false);
+                }
+                return [];
+            }
             // 点「下一步」也不能提前露出 choice，否则会绕过 loading 门闩抢锁
             if (shouldDeferChoiceUntilStreamReady({
                 stepType: nextStep?.type,
@@ -592,9 +623,11 @@ export const useGalgameStep = ({
                 await showStep(nextStep);
                 isProcessingStepRef.current = false;
             })();
-            return rest;
+            return peeled.rest as any[];
         });
     }, [showStep, isReplay, onExhausted, rawTextBridgeEnabled, resetRawTextBridgePage, syncAliyunRawNextButton]);
+
+    handleNextStepRef.current = handleNextStep;
 
     // Handle selecting a choice option
     const handleChoiceOption = useCallback(

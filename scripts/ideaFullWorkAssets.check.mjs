@@ -23,17 +23,21 @@ test('estimateFullWorkPoints_仅文本为10', async () => {
   );
 });
 
-test('estimateFullWorkPoints_完整默认勾选立绘场景', async () => {
+test('estimateFullWorkPoints_完整默认勾选立绘场景封面', async () => {
   const {
     estimateFullWorkPoints,
     DEFAULT_FULL_ASSET_FLAGS,
     EST_PORTRAIT_COUNT,
     EST_SCENE_COUNT,
+    EST_COVER_COUNT,
   } = await loadEstimate();
-  // 10 + 4*6 + 6*6 = 10 + 24 + 36 = 70
+  assert.equal(DEFAULT_FULL_ASSET_FLAGS.portraits, true);
+  assert.equal(DEFAULT_FULL_ASSET_FLAGS.scenes, true);
+  assert.equal(DEFAULT_FULL_ASSET_FLAGS.cover, true);
+  // 10 + 4*6 + 6*6 + 2*6 = 10 + 24 + 36 + 12 = 82
   assert.equal(
     estimateFullWorkPoints({ mode: 'full', assets: DEFAULT_FULL_ASSET_FLAGS }),
-    10 + EST_PORTRAIT_COUNT * 6 + EST_SCENE_COUNT * 6,
+    10 + EST_PORTRAIT_COUNT * 6 + EST_SCENE_COUNT * 6 + EST_COVER_COUNT * 6,
   );
 });
 
@@ -64,12 +68,17 @@ test('estimateIdeaAssetCounts_短创意落在后端区间并随内容变化', as
 });
 
 test('estimateFullWorkPoints_可按创意描述重算积分', async () => {
-  const { estimateFullWorkPoints, estimateIdeaAssetCounts, DEFAULT_FULL_ASSET_FLAGS } = await loadEstimate();
+  const {
+    estimateFullWorkPoints,
+    estimateIdeaAssetCounts,
+    DEFAULT_FULL_ASSET_FLAGS,
+    EST_COVER_COUNT,
+  } = await loadEstimate();
   const idea = '保姆给我洗澡，让我有了生理反应';
   const counts = estimateIdeaAssetCounts(idea);
   assert.equal(
     estimateFullWorkPoints({ mode: 'full', assets: DEFAULT_FULL_ASSET_FLAGS, idea }),
-    10 + counts.portraitCount * 6 + counts.sceneCount * 6,
+    10 + counts.portraitCount * 6 + counts.sceneCount * 6 + EST_COVER_COUNT * 6,
   );
 });
 

@@ -93,6 +93,15 @@ export const dimValue = (s: SimState, src: GradeDim["src"]): number =>
 
 /* 未配置评级维度时：用本作品建角属性自动生成默认维度（最多 GRADE_DIM_MAX 条；满分取属性 max，缺省 100） */
 const DEFAULT_DIM_ICONS: GradeDimIcon[] = ["heart", "star", "leaf", "book"];
+export function validGradeDims(dims?: GradeDim[]): GradeDim[] {
+  if (!Array.isArray(dims)) return [];
+  return dims.filter((d) =>
+    d && typeof d.id === "string" && typeof d.label === "string" &&
+    (d.src?.kind === "stat" || d.src?.kind === "metric") &&
+    typeof d.src.key === "string" && d.src.key.trim(),
+  );
+}
+
 export function defaultGradeDims(defs?: AttrDef[] | null): GradeDim[] {
   if (!Array.isArray(defs)) return [];
   return defs
@@ -109,7 +118,8 @@ export function defaultGradeDims(defs?: AttrDef[] | null): GradeDim[] {
 
 /* 存档实际生效的评级维度：手配优先，否则按本局属性自动生成 */
 export function effectiveGradeDims(g: { gradeDims?: GradeDim[]; attrDefs?: AttrDef[] }): GradeDim[] {
-  return g.gradeDims?.length ? g.gradeDims : defaultGradeDims(g.attrDefs);
+  const dims = validGradeDims(g.gradeDims);
+  return dims.length ? dims : defaultGradeDims(g.attrDefs);
 }
 
 /* 无任何维度时的中性总评：不打分、不回落任何内置维度 */
@@ -127,8 +137,7 @@ export function endingPillars(
   dims?: GradeDim[],
   _journalCount = 0,
 ): SubGradeCard[] {
-  if (!dims?.length) return [];
-  return dims.slice(0, GRADE_DIM_MAX).map((d) => {
+  return validGradeDims(dims).slice(0, GRADE_DIM_MAX).map((d) => {
     const v = dimValue(s, d.src);
     const full = d.full > 0 ? d.full : 100;
     const raw = pct(v, full);
@@ -150,8 +159,9 @@ export function endingPillars(
 /* 自定义维度下的总评：各维度均分，与卡片口径一致 */
 export function dimsGrade(s: SimState, dims: GradeDim[]): LifeGrade {
   const cards = endingPillars(s, dims);
+  if (!cards.length) return NEUTRAL_GRADE;
   const score = Math.round(
-    cards.reduce((a, c) => a + c.score, 0) / Math.max(1, cards.length),
+    cards.reduce((a, c) => a + c.score, 0) / cards.length,
   );
   return {
     grade: scoreToLetter(score),

@@ -15,6 +15,17 @@ import { kkmodPackageFromPlayMod, stringifyCreatorKkmod } from "../lib/kkmodFrom
 import { readFunloomAuthToken, resolveFunloomApiBase } from "../lib/platformAvatarLibrary";
 import { PLAY_MOD_PANEL_LABEL, PLAY_MOD_SDK_VERSION, derivePlayModEditorPanels, forbiddenFieldLabels, forbiddenPlayFields, sanitizeConflictIds } from "../mods/playModGuard";
 
+/** 功能注释：从上传响应里抠组件 id，便于上传后直接提审 */
+function pickUploadedModId(data: unknown): string {
+  if (!data || typeof data !== "object") return "";
+  const o = data as Record<string, unknown>;
+  for (const k of ["modId", "id", "componentId"]) {
+    const v = o[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
+}
+
 const CREATOR_LOCKED_HINT =
   "需要过审作品解锁创作者身份即可使用。公开发布一部游戏世界并通过审核后解锁。";
 
@@ -61,7 +72,7 @@ async function uploadPreviewImage(file: File): Promise<string> {
   return String(url);
 }
 
-async function uploadPlayKkmod(mod: Mod, previewImages: string[]): Promise<{ ok: boolean; message: string }> {
+async function uploadPlayKkmod(mod: Mod, previewImages: string[], boundGameFileId: string): Promise<{ ok: boolean; message: string; modId?: string }> {
   const token = readFunloomAuthToken();
   if (!token) return { ok: false, message: "请先登录后再上传玩法包" };
   if (previewImages.length < PREVIEW_MIN) return { ok: false, message: `请先上传至少 ${PREVIEW_MIN} 张预览图` };
@@ -89,19 +100,46 @@ async function uploadPlayKkmod(mod: Mod, previewImages: string[]): Promise<{ ok:
         engineVersion: PLAY_MOD_SDK_VERSION,
         // 功能注释：作者上传的商店预览图，后端写入组件 previewImages
         previewImages,
+        boundGameFileId,
       }),
     });
     const json = await res.json().catch(() => null) as {
       success?: boolean;
       ok?: boolean;
       message?: string;
-      data?: { message?: string };
+      data?: { message?: string; modId?: string; id?: string; componentId?: string };
     } | null;
     const ok = res.ok && (json?.success === true || json?.ok === true || !!json?.data);
+    const modId = pickUploadedModId(json?.data) || pickUploadedModId(json);
     return {
       ok,
-      message: json?.data?.message || json?.message || (ok ? "已上传玩法包并进入私有测试草稿" : "上传失败"),
+      modId: modId || undefined,
+      message: json?.data?.message || json?.message || (ok ? "已上传玩法包并进入私有测试。可继续提交审核上架。" : "上传失败"),
     };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "网络错误" };
+  }
+}
+
+/** 功能注释：私有测试包提审；不扣织梦豆，只改审核状态 */
+async function submitPlayKkmod(modId: string): Promise<{ ok: boolean; message: string }> {
+  const token = readFunloomAuthToken();
+  if (!token) return { ok: false, message: "请先登录后再提交审核" };
+  if (!modId) return { ok: false, message: "缺少玩法包 id，请重新上传后再提审" };
+  try {
+    const base = resolveFunloomApiBase().replace(/\/$/, "");
+    const res = await fetch(`${base}/api/components/kkmod/${encodeURIComponent(modId)}/submit`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    const json = await res.json().catch(() => null) as { success?: boolean; message?: string; data?: { message?: string } } | null;
+    const ok = res.ok && (json?.success === true || !!json?.data);
+    return { ok, message: json?.data?.message || json?.message || (ok ? "已提交审核" : "提审失败") };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "网络错误" };
   }
@@ -136,7 +174,7 @@ async function fetchCreatorActivated(): Promise<boolean> {
 /** 功能注释：C2.3 继续编辑——只在「我的组件」(本人) 里按 id 找记录，取不到就不载入，避免读到他人草稿 */
 async function fetchMyPlayModForEdit(
   componentId: string,
-): Promise<{ ok: true; mod: Mod; previewImages: string[] } | { ok: false; message: string }> {
+): Promise<{ ok: true; mod: Mod; previewImages: string[]; boundGameFileId?: string } | { ok: false; message: string }> {
   const token = readFunloomAuthToken();
   if (!token) return { ok: false, message: "请先登录后再继续编辑" };
   try {
@@ -146,14 +184,14 @@ async function fetchMyPlayModForEdit(
     });
     const json = await res.json().catch(() => null) as {
       success?: boolean;
-      data?: { items?: Array<{ id?: string; slug?: string; payload?: unknown; previewImages?: string[] }> };
+      data?: { items?: Array<{ id?: string; slug?: string; payload?: unknown; previewImages?: string[]; boundGameFileId?: string }> };
     } | null;
     const items = json?.success && Array.isArray(json.data?.items) ? json.data!.items! : [];
     const hit = items.find((x) => x.id === componentId || x.slug === componentId);
     if (!hit) return { ok: false, message: "没有找到这个玩法记录，或它不属于你" };
     const mod = modFromComponentPayload(hit.payload);
     if (!mod) return { ok: false, message: "该记录没有可编辑的玩法内容" };
-    return { ok: true, mod: mod as unknown as Mod, previewImages: Array.isArray(hit.previewImages) ? hit.previewImages : [] };
+    return { ok: true, mod: mod as unknown as Mod, boundGameFileId: hit.boundGameFileId, previewImages: Array.isArray(hit.previewImages) ? hit.previewImages : [] };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "加载失败" };
   }
@@ -164,7 +202,12 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
   const [err, setErr] = useState("");
   const [lastMod, setLastMod] = useState<Mod | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 功能注释：最近一次上传成功的组件 id，供「提交审核」；继续编辑时用 editId */
+  const [uploadedModId, setUploadedModId] = useState<string | null>(null);
+  const [submitBusy, setSubmitBusy] = useState(false);
   /** 功能注释：作者上传的商店预览图 URL；继续编辑时带出已有图 */
+  const [scope, setScope] = useState<"universal" | "script">("universal");
+  const [boundGameFileId, setBoundGameFileId] = useState("");
   const [previews, setPreviews] = useState<string[]>([]);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [gate, setGate] = useState<"checking" | "allowed" | "blocked">("checking");
@@ -194,6 +237,9 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
         if (r.ok) {
           setEditTarget({ mod: r.mod, isNew: false });
           setPreviews(r.previewImages);
+          setScope(r.boundGameFileId ? "script" : "universal");
+          setBoundGameFileId(r.boundGameFileId ?? "");
+          setUploadedModId(editId);
         }
         else setErr(r.message);
         setEditLoading(false);
@@ -208,8 +254,26 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
     setBusy(true);
     setErr("");
     setNotice("");
-    const r = await uploadPlayKkmod(mod, previews);
+    const r = await uploadPlayKkmod(mod, previews, scope === "script" ? boundGameFileId.trim() : "");
     setBusy(false);
+    if (r.ok) {
+      if (r.modId) setUploadedModId(r.modId);
+      else if (editId) setUploadedModId(editId);
+      setNotice(r.message);
+    } else setErr(r.message);
+  };
+
+  const submitUploadedPackage = async () => {
+    const id = uploadedModId;
+    if (!id) {
+      setErr("请先上传玩法包，再提交审核");
+      return;
+    }
+    setSubmitBusy(true);
+    setErr("");
+    setNotice("");
+    const r = await submitPlayKkmod(id);
+    setSubmitBusy(false);
     if (r.ok) setNotice(r.message);
     else setErr(r.message);
   };
@@ -266,16 +330,12 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
   }
 
   return (
-    <div className="world-gen-shell world-gen-editor mx-auto min-h-screen max-w-6xl overflow-x-hidden px-3 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-5">
-      <header className="mb-4">
-        <button type="button" className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-ink-soft transition hover:text-ink" onClick={leave}>
+    <div className="world-gen-shell world-gen-editor wg-play-create mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden px-3 py-3 sm:px-5">
+      <header className="wg-play-head">
+        <button type="button" className="world-gen-back" onClick={leave}>
           ← 返回
         </button>
-        <p className="world-gen-kicker">创作游戏 · 玩法 Mod</p>
-        <h1 className="world-gen-title">对话生成玩法</h1>
-        <p className="world-gen-lead">
-          用自然语言生成玩法叠加包。只扩展玩法，不替换人物、地点和时代；可绑多个世界，也可分次安装。默认空白底叠加，也可挂到自己的世界草稿上。
-        </p>
+        <h1 className="world-gen-title" title="使用平台玩法 SDK 生成玩法，不会改人物和地点">对话生成玩法</h1>
       </header>
       {notice ? (
         <p className="mb-2 rounded-xl border border-jade/40 bg-jade/10 px-3 py-2 text-[12px] text-jade" role="status">
@@ -287,6 +347,23 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
           {err}
         </p>
       ) : null}
+      {lastMod && (
+        <section className="mb-3 space-y-2 rounded-xl border border-line bg-paper-2 p-3">
+          <label className="block text-[13px] font-bold text-ink">
+            适用范围
+            <select className="ml-2 rounded-lg border border-line bg-paper px-2 py-1" value={scope} disabled={busy}
+              onChange={(e) => { setScope(e.target.value === "script" ? "script" : "universal"); setUploadedModId(null); }}>
+              <option value="universal">通用 · 所有剧本可添加</option>
+              <option value="script">剧本专用 · 仅绑定剧本可添加</option>
+            </select>
+          </label>
+          {scope === "script" && (
+            <input aria-label="绑定剧本的作品 ID" placeholder="输入绑定剧本的作品 ID" maxLength={191} disabled={busy}
+              className="w-full rounded-lg border border-line bg-paper px-2 py-1.5 text-[13px]" value={boundGameFileId}
+              onChange={(e) => { setBoundGameFileId(e.target.value); setUploadedModId(null); }} />
+          )}
+        </section>
+      )}
       {lastMod ? (
         <section className="mb-3 rounded-xl border border-line bg-paper-2 p-3" aria-label="商店预览图">
           <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -346,11 +423,19 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
         <div className="mb-3 flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={busy || previewBusy || previews.length < PREVIEW_MIN || forbiddenPlayFields(lastMod.content).length > 0}
+            disabled={busy || previewBusy || submitBusy || (scope === "script" && !boundGameFileId.trim()) || previews.length < PREVIEW_MIN || forbiddenPlayFields(lastMod.content).length > 0}
             className="rounded-full bg-jade px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40"
             onClick={() => void pushPlayModPackage(lastMod)}
           >
             {busy ? "上传中…" : previews.length < PREVIEW_MIN ? "先添加预览图再上传" : "上传玩法包到组件商店"}
+          </button>
+          <button
+            type="button"
+            disabled={busy || submitBusy || !uploadedModId}
+            className="rounded-full border border-jade/50 bg-jade/10 px-3 py-1.5 text-[12px] font-bold text-jade-deep disabled:opacity-40"
+            onClick={() => void submitUploadedPackage()}
+          >
+            {submitBusy ? "提交中…" : "提交审核"}
           </button>
           <button
             type="button"
@@ -375,7 +460,7 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
           if (savedName && savedMod) {
             setLastMod(savedMod);
             // 功能注释：不再保存即自动上传——必须先由作者添加预览图
-            setNotice(`已保存「${savedName}」。添加至少 ${PREVIEW_MIN} 张预览图后，即可上传到组件商店（私有测试 → 审核上架）。`);
+            setNotice(`已保存「${savedName}」。添加至少 ${PREVIEW_MIN} 张预览图后上传（不扣织梦豆），再点「提交审核」。`);
             return;
           }
           leave();

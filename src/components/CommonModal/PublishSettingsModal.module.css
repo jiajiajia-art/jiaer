@@ -251,6 +251,155 @@
     padding: 0;
 }
 
+.activitySection {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 0 0;
+    background: transparent;
+}
+
+.activitySectionTitle {
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.activitySectionBody {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.activityBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.activityBlockLabel {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.activityJoinedList,
+.activitySelectableList {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.activityJoinedItem {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.activitySelectableItem {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    min-height: 48px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: var(--pub-input);
+    text-align: left;
+    cursor: pointer;
+    color: rgba(255, 255, 255, 0.92);
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.activitySelectableItem:hover:not(:disabled) {
+    color: #ffffff;
+    border-color: rgba(168, 40, 60, 0.75);
+    background: #242426;
+}
+
+.activitySelectableItem:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.activitySelectableItemActive {
+    border-color: var(--pub-accent);
+    background: var(--pub-accent);
+    color: #ffffff;
+}
+
+.activitySelectableItemActive:hover:not(:disabled) {
+    background: var(--pub-accent-hot);
+    border-color: var(--pub-accent-hot);
+}
+
+.activitySelectableItemActive .activitySelectableName {
+    font-weight: 600;
+}
+
+.activitySelectableName {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+
+.activityJoinedName {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.activityJoinedStatus {
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.activityDisableReason,
+.activityHint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.activityHint {
+    text-align: center;
+}
+
+.activityErrorRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: rgba(255, 180, 180, 0.9);
+}
+
+.activityRetryBtn {
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+
 .footerBar {
     flex-shrink: 0;
     display: flex;

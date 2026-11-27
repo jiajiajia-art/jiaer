@@ -35,9 +35,10 @@ export type ModManifest = {
   nativeDeps?: NativeDep[]; // 依赖的原生组件（关闭时阻断启用）
   origin?: ModOrigin; // 安装来源：用于增量更新判断「作者二次修改」
   /* —— 世界题材（由宿主 / 发布流程写入，可缺省）：安装玩法的题材提示与通讯 App 换皮读这里 —— */
-  themeTagId?: number | null; // 平台题材 id
-  themeLabel?: string; // 题材名，如「现代都市」「古代仙侠」
-  themeCode?: string; // 题材 code
+  themeTagIds?: number[]; // 平台题材 id，最多 2 个
+  themeTagId?: number | null; // 主题材 id（= themeTagIds[0]），兼容旧读法
+  themeLabel?: string; // 主题材名，如「现代都市」「古代仙侠」
+  themeCode?: string; // 主题材 code
   commsSkin?: string; // 创作者显式覆盖通讯皮肤：modern | letter
 };
 
@@ -89,7 +90,7 @@ export type ModExt = {
 
 /* AI 提示片段：引擎拼系统提示词时按需取用 */
 export type PromptFragments = {
-  /** 剧本基调（作者只改这一处，整段发给模型）。旧模组无此字段时由 gmIntro+worldIntro+narratorPersona 并入 */
+  /** 系统提示词（作者只改这一处，整段发给模型）。旧模组无此字段时由 gmIntro+worldIntro+narratorPersona 并入 */
   scriptTone?: string;
   /** @deprecated 已并入 scriptTone；读档仍兼容 */
   gmIntro?: string;
@@ -117,7 +118,7 @@ export type FeatureFlags = {
   pregnancy?: boolean;
   cars?: boolean;
   transport?: boolean; // 交通系统：出行方式 / 车费 / 耗时差异；关闭=点哪去哪，免费
-  /** 关系玩法（表白 / 婚礼 / 牵线 / 伴侣加成）；须添加 pack-relations，未声明=关 */
+  /** 旧稿残留。关系玩法已是游戏本体，运行时不再读取此开关。 */
   relationsPlay?: boolean;
   /** 阵营声望（声望数值 / 建角加入势力 / 按声望调价 / 好感外溢 / 声望条件与效果）；须添加 pack-faction-rep，未声明=关 */
   factionRep?: boolean;
@@ -203,10 +204,11 @@ export type WeeklyPaperCopy = { masthead?: string; tagline?: string };
  * 玩法内容类（encounters/sideQuests/contracts/projects/imageCrisis/industry/help/opening/weeklyPaper/map）
  *   未声明 = 该功能关闭，界面自动隐藏。 */
 /** 日程板分类：数组顺序即日程弹窗里的显示顺序 */
-export type ScheduleCatId = "work" | "lesson" | "job" | "rest" | "social";
+export type ScheduleCatId = "work" | "lesson" | "job" | "rest" | "social" | (string & {});
 export type ScheduleCatCfg = { id: ScheduleCatId; label?: string; hint?: string; color?: string; hidden?: boolean };
 export type ScheduleSlot = { cats?: ScheduleCatCfg[] };
 export type ContentSlots = {
+  datePrefix?: string;
   stats?: StatsSlot;
   trainings?: Training[];
   sideJobs?: SideJob[];
@@ -271,7 +273,7 @@ export type ContentSlots = {
   tuning?: import("../game/data").TuningSlot; // 引擎规则：评级概率 / 倍率、休息减压、课程与打工倍率、通用课程等级 // 父母生活费（家境档位 → 金额 / 协商率；未声明=关闭）
 };
 export const SLOT_KEYS = [
-  "stats", "customAttrs", "trainings", "sideJobs", "zodiacs", "startMoney", "moneyLabel", "startDate", "startTime", "dayStart", "dayEnd", "weather", "map",
+  "stats", "customAttrs", "trainings", "sideJobs", "zodiacs", "startMoney", "moneyLabel", "startDate", "datePrefix", "startTime", "dayStart", "dayEnd", "weather", "map",
   "encounters", "sideQuests", "sideQuestCast", "relations", "calendar", "travel", "contracts", "projects",
   "imageCrisis", "industry", "help", "opening", "cover", "weeklyPaper", "eventGroups",
   "styles", "identities", "backgrounds", "directions", "school", "parentJobs", "creation", "lore", "festivals",
@@ -308,6 +310,16 @@ export type ModContent = ContentSlots & {
   lookRules?: LookRule[]; // 剧情美化：满足条件时临时改变外观（压力爆表变灰、深夜转深色…）
   /** 本作品已安装的玩法 Mod（按游戏独立；开放配置项可调，底层规则只读引用目录版本） */
   playModInstalls?: import("./playModCatalog").PlayModInstallConfig[];
+  /**
+   * 功能注释：创意工坊。开启后：
+   * - 玩法 Mod 创作可绑定本作品为「用在哪个世界」
+   * - 玩家开局「游玩偏好」可勾选本作品已添加的玩法
+   */
+  workshop?: {
+    enabled?: boolean;
+    /** 玩家开局可否开关已添加玩法；默认 true（仅当 enabled） */
+    playerCanToggle?: boolean;
+  };
   theme?: ModTheme; // 界面风格：进入本世界时套用的默认皮肤 / 主题色 / 字体 / 深浅色
   worldRules?: WorldRuleDim[];
   prompt?: PromptFragments;
@@ -315,7 +327,7 @@ export type ModContent = ContentSlots & {
   terms?: Terminology;
   /** 底栏页签：顺序 / 改名 / 显隐（新局写入存档 navTabs；与 terms.tab* 同步） */
   navTabs?: { id: string; label?: string; on?: boolean }[];
-  /** 底栏格数（不含中央「日程」；2 的倍数，至少 4） */
+  /** 底栏格数（不含中央「日程」；可选 4 / 6 / 8，展示上限仍受可用牌位约束） */
   navSize?: 4 | 6 | 8;
   /** 手机各应用：名称 / 图标 / 顺序 / 开局预装（旧 locked/hidden/disabled 读取时归一为商店可下） */
   phoneAppsCfg?: PhoneAppDef[];
@@ -376,5 +388,12 @@ export type ResolvedWorld = {
     phoneCommSkin?: "lvxin" | "chuanxun";
     features: FeatureFlags;
     theme: ModTheme;
+    /** 功能注释：平台题材（安装提示 / 形象种子 / 工坊）；themeTagId 为主题材 */
+    themeTagIds?: number[];
+    themeTagId?: number | null;
+    themeLabel?: string;
+    themeCode?: string;
+    playModInstalls?: import("./playModCatalog").PlayModInstallConfig[];
+    workshop?: ModContent["workshop"];
   };
 };

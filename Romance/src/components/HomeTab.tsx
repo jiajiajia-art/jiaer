@@ -2,41 +2,43 @@ import { wallet } from "../game/wallet";
 import { THEATER_FORMATS, type TheaterFormatId } from "../lib/theaterFormats";
 import { THEATER_ICON } from "./theaterIcons";
 import TheaterStage from "./TheaterStage";
-import { useConfirm } from "./EditorKit";
+import { FrameOverlay } from "./FrameDiy";
 import { turnsInCurrentScene } from "../lib/sceneTurns";
 import IntelAsk from "./IntelAsk";
-import { npcFactionOf, shopPrice } from "../game/factions";
+import { shopPrice } from "../game/factions";
 import DiyIcon from "./DiyIcon";
 import { GLYPHS } from "../lib/iconGlyphs";
 import { saveGlobal } from "../lib/saveScope";
 import { relOf } from "../game/relations";
 import { romanticCapOf } from "../worlds/star2005/content";
-import { ageLabel, moodLine, ownField } from "@/lib/npcIdentity";
 import { STAT_LABELS } from "../game/data";
 import { limitDays } from "../lib/types";
 import { resolveStart, spotUnlocked } from "../game/mapStart";
 import { autoPos, roomPin } from "../game/mapPos";
-import { MAIN_SHEET, jumpOf, mapSheets, sheetOf } from "../game/mapSheets";
-import { homePlaceOf } from "../game/homeSpot";
-import { ProfileRelations, ProfileHero, RelTag, ProfileBasics, ProfileBio, ProfilePlaces, ProfileMemory, PLAYER_REF, relationRefsOf } from "./personFields";
+import { jumpOf, playableMapSheets, sheetOf } from "../game/mapSheets";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { isAuthorPreview } from "../lib/authorPreview";
 import { playPrefsOf } from "../lib/ai";
 import { useGame } from "../store/gameCtx";
 import TalkPanel from "./TalkPanel";
+import { isAncientComm, weddingTerm } from "../lib/commSkin";
 import { pregWeeks } from "../game/pregnancy";
 import { wxResolve } from "../game/phone";
-import { Segments, LiveNarration, Thoughts, ErrorBanner } from "./StoryTab";
-import NewcomerCards from "./NewcomerCards";
-import { newcomerSlots } from "../game/npcIntro";
+import { Segments, LiveNarration, Thoughts, ErrorBanner, sameTurnError, TurnActions, useStoryScroll } from "./StoryTab";
+import { introState, meetPerson } from "../game/npcIntro";
+import { findNpc } from "../lib/npcIdentity";
+import { shownAvatar } from "../game/avatarPools";
+import { departedNpcIdsFromTurn } from "../game/stageCast";
 import ProducerParley from "./ProducerParley";
 import GigBoard from "./GigBoard";
 import { HeartMeter, Modal, Chip, Avatar } from "./ui";
 import PersonProfile from "./PersonProfile";
-import { IconCalendar, IconCheck, IconChevronRight, IconExternal, IconEye, IconHeart, IconMessage, IconPin, IconScroll, IconSpark, IconSparkle, IconWand, IconDrama, IconForward, IconHourglass, IconFlag, StarRating } from "../lib/icons";
+import Wedding from "./Wedding";
+import NpcResumeModal from "./NpcResumeModal";
+import { IconCalendar, IconCheck, IconChevronRight, IconExternal, IconEye, IconHeart, IconMessage, IconPin, IconScroll, IconSpark, IconSparkle, IconWand, IconDrama, IconForward, IconHourglass, StarRating } from "../lib/icons";
 import {
-  roomDesc,
   directionHint,
+  mapNodeState,
   arcMomentHere,
   encountersHere,
   exitsOf,
@@ -46,6 +48,7 @@ import {
   mobsHere,
   roomStatus,
   travelPlan,
+  insideTree,
   fareFor,
   TRANSPORT,
   fareText,
@@ -62,16 +65,15 @@ import {
 } from "../game/mud";
 import { CARS, carById, resaleValue, attrLabelOf } from "../game/data";
 import { BRANCH_POINTS } from "../store/GameContext";
-import { tripPoints, apPerMove } from "../game/mud";
-import { customActsOf, customItemsOf, firedOf, spotBackground, spotDesc, spotEventsOf, spotName, activityApCost } from "../game/mapedits";
-import type { FamilyRef } from "../worlds/star2005/content";
+import { tripPoints, apPerMove, roomHiddenFrom } from "../game/mud";
+import { customActsOf, customItemsOf, firedOf, spotBackground, spotEventsOf, spotName, activityApCost } from "../game/mapedits";
 import { LIVE_PEOPLE as PEOPLE, LIVE_PERSON_BY_ID as PERSON_BY_ID, feature, getWorldMap, getWorldMaps, getWorldRooms, getWorldStartRoom, worldActivitiesOfRoom as activitiesOfRoom } from "../mods/registry";
 import { factsOf, isManager, knows, producerProjects } from "../game/producer";
 import { categoryLabel, roleLabel } from "../game/projects";
-import { dayDateLabel, dowOf, pendingTodos, startDateLabel, type GameState as SimState } from "../game/logic";
+import { dayDateLabel, pendingTodos, startDateLabel, type GameState as SimState } from "../game/logic";
 import { homeMainQuest } from "../lib/homeMainQuest";
 import { buildActionIdeas, eventOptionIndexes } from "../lib/actionIdeas";
-import { getWorldStorylines } from "../mods/registry";
+import { getWorldStorylines, getWorldEventDates } from "../mods/registry";
 import { liveTerm as T } from "../mods/live";
 
 
@@ -232,6 +234,7 @@ function MapNode({
   jump?: { name: string; go: () => void };
   mode: "panorama" | "single";
   mapEdits?: import("../lib/types").MapEdits;
+  autoPosition?: { x: number; y: number };
 }) {
   const loc = locOf(id);
   const edits = mapEdits?.[id];
@@ -259,15 +262,25 @@ function MapNode({
       aria-label={`${displayName}${current ? "（你在这里）" : ""}${alert ? "（有事件）" : ""}${jump ? `，进入「${jump.name}」` : ""}`}
       className={`group absolute z-10 flex -translate-x-1/2 -translate-y-full flex-col items-center rounded-xl px-1.5 pt-1 transition-transform duration-200 hover:-translate-y-[calc(100%+3px)] focus-visible:z-30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-jade ${current ? "z-20" : ""}`}
     >
-      <span className={`mb-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-bold leading-none shadow-lg ring-1 ring-black/10 backdrop-blur-md ${
-        current ? "border-coral bg-coral text-white" : "border-white/80 bg-paper/95 text-ink group-hover:border-jade group-hover:text-jade"
+      <span className={`mb-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-bold leading-none shadow-[0_6px_16px_-8px_rgba(20,10,20,0.55)] ring-1 backdrop-blur-md ${
+        current
+          ? "border-coral/80 bg-coral text-white ring-coral/30"
+          : "border-white/85 bg-paper/95 text-ink ring-black/8 group-hover:border-jade group-hover:text-jade"
       }`}>
         {current && <span className="mr-1 text-[10px] font-semibold opacity-90">你在</span>}
         {isHome && <span className={`mr-1 rounded-full px-1 text-[10px] font-black ${current ? "bg-white/25" : "bg-coral/15 text-coral"}`}>家</span>}
         {displayName}{jump && <span className="ml-1 inline-flex opacity-80"><IconExternal size={10} /></span>}
       </span>
       <span className="relative">
-        <svg width={current ? 26 : 21} height={current ? 33 : 27} viewBox="0 0 28 35" aria-hidden className="drop-shadow-[0_2px_3px_rgba(0,0,0,0.35)]">
+        {current && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-1/2 top-[92%] h-3 w-7 -translate-x-1/2 rounded-[100%] bg-coral/35 blur-[3px]"
+          />
+        )}
+        {edits?.icon ? (
+          <>
+        <svg width={current ? 28 : 22} height={current ? 36 : 28} viewBox="0 0 28 35" aria-hidden className="drop-shadow-[0_3px_5px_rgba(0,0,0,0.38)]">
           <path d="M14 1C6.8 1 1 6.6 1 13.6 1 23 14 34 14 34s13-11 13-20.4C27 6.6 21.2 1 14 1z"
             fill={current ? "var(--coral)" : "var(--jade)"} stroke="white" strokeWidth="1.6" />
           {!edits?.icon && <circle cx="14" cy="13.5" r="4.6" fill="white" />}
@@ -275,7 +288,14 @@ function MapNode({
         {edits?.icon && (/^(data:|https?:|\/)/.test(edits.icon)
           ? <img src={(edits.icon) || undefined} alt="" className="pointer-events-none absolute left-1/2 top-[38%] h-[13px] w-[13px] -translate-x-1/2 -translate-y-1/2 rounded-full object-cover" />
           : <span className="pointer-events-none absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 text-[10px] leading-none">{edits.icon}</span>)}
-        {current && <span className="pointer-events-none absolute left-1/2 top-[34%] h-7 w-7 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-coral/30" />}
+          </>
+        ) : (
+          <svg width={current ? 28 : 24} height={current ? 34 : 29} viewBox="0 0 28 34" aria-hidden className="drop-shadow-[0_3px_4px_rgba(0,0,0,0.25)]">
+            <path d="M14 32S2 21 2 14a12 12 0 0 1 24 0c0 7-12 18-12 18Z" fill={current ? "var(--coral)" : "var(--jade-deep)"} stroke="white" strokeWidth="1.6" />
+            {current ? <path d="m8 14 6-5 6 5m-10-1v6h8v-6" fill="none" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /> : <circle cx="14" cy="14" r="4" fill="white" />}
+          </svg>
+        )}
+        {current && edits?.icon && <span className="pointer-events-none absolute left-1/2 top-[34%] h-8 w-8 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-coral/30" />}
         {alert && <span className="pointer-events-none absolute -right-2 -top-1 h-[14px] w-[14px] animate-ping rounded-full bg-red-500/60" />}
         {alert && (
           <span className="absolute -right-2 -top-1 flex h-[14px] w-[14px] items-center justify-center rounded-full bg-red-600 text-[10px] font-black leading-none text-white shadow ring-2 ring-white">
@@ -303,6 +323,39 @@ function TransportIcon({ id }: { id: string }) {
   return <svg {...p}><path d="M3 16v-3l2-5h14l2 5v3H3z" /><circle cx="7" cy="16.5" r="1.8" /><circle cx="17" cy="16.5" r="1.8" /></svg>;
 }
 
+/** 功能注释：舆图底图层——有图用实景；无图用纸质舆图氛围（经纬网 + 雾气 + 暗角），避免一片灰紫空底 */
+function CityMapBackdrop({ mapBg, mapAlt }: { mapBg?: string; mapAlt: string }) {
+  return (
+    <>
+      {mapBg ? (
+        <img
+          src={mapBg}
+          alt={mapAlt}
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+      ) : (
+        <div className="city-map-atlas" aria-hidden>
+          <div className="city-map-atlas__grain" />
+          <div className="city-map-atlas__paths" />
+          <div className="city-map-atlas__mist" />
+          <div className="city-map-atlas__mist city-map-atlas__mist--b" />
+        </div>
+      )}
+      <div className="city-map-vignette" aria-hidden />
+      <svg className="city-map-compass" viewBox="0 0 64 64" aria-hidden>
+        <circle cx="32" cy="32" r="29" fill="var(--paper)" fillOpacity="0.78" stroke="currentColor" strokeWidth="1.4" />
+        <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" strokeWidth="0.8" opacity="0.45" />
+        <path d="M32 8 L36 32 L32 28 L28 32 Z" fill="var(--coral)" />
+        <path d="M32 56 L28 32 L32 36 L36 32 Z" fill="currentColor" opacity="0.55" />
+        <path d="M8 32 L32 28 L28 32 L32 36 Z" fill="currentColor" opacity="0.35" />
+        <path d="M56 32 L32 36 L36 32 L32 28 Z" fill="currentColor" opacity="0.35" />
+        <circle cx="32" cy="32" r="3.2" fill="var(--paper-2)" stroke="currentColor" strokeWidth="1" />
+        <text x="32" y="15.5" textAnchor="middle" fontSize="7" fontWeight="800" fill="var(--coral)">N</text>
+      </svg>
+    </>
+  );
+}
+
 function CityMap({ s, onPick }: { s: SimState; onPick: (id: string) => void; wide?: boolean }) {
   const { game } = useGame();
   const cur = s?.room ?? getWorldStartRoom();
@@ -317,26 +370,29 @@ function CityMap({ s, onPick }: { s: SimState; onPick: (id: string) => void; wid
 
   const worldMap = getWorldMap();
   // 多底图：箭头切换；开图时停在玩家所在地点的底图
-  const sheets = mapSheets(config);
-  const [sheetId, setSheetId] = useState(() => sheetOf(mapEdits, cur, sheets));
+  const contentMaps = getWorldMaps();
+  const rooms = getWorldRooms();
+  const sheets = playableMapSheets(contentMaps, config);
+  const roomMapId = (id: string) => rooms[id]?.mapId ?? rooms[roomParent(id) ?? ""]?.mapId;
+  const [sheetId, setSheetId] = useState(() => sheetOf(mapEdits, cur, sheets, roomMapId(cur)));
   const sheetIdx = Math.max(0, sheets.findIndex((x) => x.id === sheetId));
   const sheet = sheets[sheetIdx];
   const stepSheet = (d: number) => setSheetId(sheets[(sheetIdx + d + sheets.length) % sheets.length].id);
   // 功能注释：优先手绘底图 → 大地图层 worldMaps.bg（生图/上传）→ 旧 MapVisuals.background
-  const contentMaps = getWorldMaps();
-  const contentMapBg =
-    contentMaps.find((m) => m.id === sheet.id)?.bg
-    || (sheet.id === MAIN_SHEET ? contentMaps[0]?.bg : undefined);
-  const mapBg = sheet.bgUrl || contentMapBg || (sheet.id === MAIN_SHEET ? worldMap.background : undefined);
-  const mapAlt = worldMap.backgroundAlt ?? contentMaps.find((m) => m.id === sheet.id)?.name ?? contentMaps[0]?.name ?? "地图";
+  const mapBg = sheet.bgUrl || (sheetIdx === 0 ? worldMap.background : undefined);
+  const mapAlt = sheet.name;
   // 娱乐圈沿用手绘点位；其它世界观铺出全部房间（自动排布）
   // 点位跟随模组：当前世界的全部房间都上图；有手绘坐标的用手绘，没有的自动排布（叠加包新增地点也会出现）
   // 舆图只放顶层地点；子地点（正殿、禅房……）在所属地点里逐层进入
-  const roomIds = Object.keys(getWorldRooms()).filter((id) => !roomParent(id));
+  const roomIds = Object.keys(rooms).filter((id) => !roomParent(id));
   const hotspotIds = Object.keys(getWorldMap().hotspots?.panorama ?? {}).filter((id) => roomIds.includes(id));
-  const displayNodes = [...hotspotIds, ...roomIds.filter((id) => !hotspotIds.includes(id))].filter((id) => (sheets.length < 2 || sheetOf(mapEdits, id, sheets) === sheet.id) && (id === homeRoomOf(game) || spotUnlocked(mapEdits, id, s))); // 家永远在地图上
+  const displayNodes = [...hotspotIds, ...roomIds.filter((id) => !hotspotIds.includes(id))].filter((id) => {
+    if (sheetOf(mapEdits, id, sheets, roomMapId(id)) !== sheet.id) return false;
+    if (roomHiddenFrom(s, id)) return false;
+    return id === cur || id === homeRoomOf(game) || spotUnlocked(mapEdits, id, s);
+  });
   const jumpFor = (id: string) => {
-    const to = jumpOf(mapEdits, id, sheets);
+    const to = jumpOf(mapEdits, id, sheets, roomMapId(id));
     const t = to ? sheets.find((x) => x.id === to) : undefined;
     return t ? { name: t.name, go: () => { setSheetId(t.id); scrollRef.current?.scrollTo({ left: 0 }); } } : undefined;
   };
@@ -351,7 +407,7 @@ function CityMap({ s, onPick }: { s: SimState; onPick: (id: string) => void; wid
   };
 
   return (
-    <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden border-b border-line bg-paper-2">
+    <div className="city-map-stage relative flex min-h-0 w-full flex-1 flex-col overflow-hidden border-b border-line">
       {/* 多底图切换 */}
       {sheets.length > 1 && (
         <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-paper/95 p-1 shadow-lg backdrop-blur-md">
@@ -396,28 +452,16 @@ function CityMap({ s, onPick }: { s: SimState; onPick: (id: string) => void; wid
       {/* 地图内容画布 */}
       {mode === "panorama" ? (
         <div ref={scrollRef} className="relative min-h-0 w-full flex-1 overflow-x-auto overflow-y-hidden scrollbar-none">
-          <div className="relative h-full min-h-[240px] w-[1800px] select-none">
-            {mapBg ? <img
-              src={(mapBg) || undefined}
-              alt={mapAlt}
-              className="absolute inset-0 h-full w-full object-cover object-center opacity-100"
-            /> : <div className="absolute inset-0 bg-gradient-to-br from-paper via-line/40 to-paper" />}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/25" />
-
+          <div className="relative h-full min-h-[280px] w-[1800px] select-none">
+            <CityMapBackdrop mapBg={mapBg} mapAlt={mapAlt} />
             {displayNodes.map((id) => (
               <MapNode key={id} s={s} id={id} current={id === cur} onPick={onPick} mode="panorama" mapEdits={mapEdits} jump={jumpFor(id)} />
             ))}
           </div>
         </div>
       ) : (
-        <div className="relative min-h-[240px] w-full flex-1 overflow-hidden select-none">
-          {mapBg ? <img
-            src={(mapBg) || undefined}
-            alt={mapAlt}
-            className="absolute inset-0 h-full w-full object-cover object-center opacity-100"
-          /> : <div className="absolute inset-0 bg-gradient-to-br from-paper via-line/40 to-paper" />}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/25" />
-
+        <div className="relative min-h-[280px] w-full flex-1 overflow-hidden select-none">
+          <CityMapBackdrop mapBg={mapBg} mapAlt={mapAlt} />
           {displayNodes.map((id) => (
             <MapNode key={id} s={s} id={id} current={id === cur} onPick={onPick} mode="single" mapEdits={mapEdits} jump={jumpFor(id)} />
           ))}
@@ -493,46 +537,47 @@ export function SceneSpot({ spot, active, index }: { spot: Spot; active: boolean
   );
 }
 
-/* 角色卡牌：以名字哈希取一组梦幻渐变，头像用姓氏首字做花体字牌，供实景图左上角浮层使用。 */
-const CARD_GRADS = [
-  ["#a68bec", "#e2a6d6"], ["#7fb8ec", "#b39ff0"], ["#f0a8c8", "#f6c99a"],
-  ["#8ad6c4", "#7fb8ec"], ["#c79ae4", "#e79ac9"], ["#e4b062", "#e79ac9"],
-];
-function cardGrad(name: string): [string, string] {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return CARD_GRADS[h % CARD_GRADS.length] as [string, string];
-}
-function PersonCard({ name, known: met, named, active, onClick, avatar }: { name: string; role?: string; known: boolean; named?: boolean; active: boolean; onClick: () => void; avatar?: string }) {
-  // 头像式：已结识或已在剧情中登场（知道名字）显示头像+名字；完全没照过面才显示剪影
+/* 在场头像下显示玩家当前知道的称呼。 */
+function PersonCard({ name, known: met, named, encounterLabel, active, onClick, avatar, firstMeet }: { name: string; known: boolean; named?: boolean; encounterLabel?: string; active: boolean; onClick: () => void; avatar?: string; firstMeet?: boolean }) {
   const known = met || !!named;
-  const [c1, c2] = known ? cardGrad(name) : ["#9c93b8", "#c8bfe0"];
+  // 功能注释：已有档案真名时绝不挂「陌生人」；初遇可用外观称呼，未建档才回落陌生人
+  const enc = String(encounterLabel || "").trim();
+  const encOk = !!enc && enc !== "陌生人" && !/^陌生/.test(enc);
+  const label = met ? name : named ? (encOk ? enc : name) : (encOk ? enc : "陌生人");
   return (
-    <button onClick={onClick} aria-pressed={active} aria-label={known ? name : "陌生人"} className="flex w-14 shrink-0 flex-col items-center gap-1">
-      <span className={`grid h-11 w-11 place-items-center overflow-hidden rounded-[10px] font-serif text-[16px] font-black text-white shadow-md ring-2 transition ${active ? "ring-coral scale-105" : "ring-white/80"}`}
-        style={{ backgroundImage: `linear-gradient(150deg, ${c1}, ${c2})` }}>
-        {known && avatar ? <img src={(avatar) || undefined} alt="" className="h-full w-full object-cover" /> : known ? name.slice(0, 1) : (
-          // 未结识：人形剪影，比一个问号更像「有个人在这儿」
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" className="text-white/90" aria-hidden><circle cx="12" cy="8.2" r="4" /><path d="M4.5 20.5c.8-4 3.9-6.3 7.5-6.3s6.7 2.3 7.5 6.3z" /></svg>
+    <button onClick={onClick} aria-pressed={active} aria-label={firstMeet ? `初遇 ${label}` : label} className="relative flex min-w-10 max-w-24 shrink-0 flex-col items-center gap-1">
+      <span className={`grid h-10 w-10 place-items-center overflow-hidden rounded-[10px] border text-[14px] font-bold transition ${
+        active
+          ? "border-jade bg-jade text-paper-2 ring-2 ring-jade/30 scale-105"
+          : known
+            ? "border-line/70 bg-paper text-jade"
+            : "border-line/70 bg-paper-2 text-ink-soft"
+      }`}>
+        {known && avatar ? <img src={(avatar) || undefined} alt="" className="h-full w-full object-cover" /> : met ? name.slice(0, 1) : (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" className="text-ink-soft/80" aria-hidden><circle cx="12" cy="8.2" r="4" /><path d="M4.5 20.5c.8-4 3.9-6.3 7.5-6.3s6.7 2.3 7.5 6.3z" /></svg>
         )}
       </span>
-      <span className={`max-w-full truncate rounded-full px-1.5 py-px text-[10.5px] font-bold leading-tight backdrop-blur ${active ? "bg-coral text-white" : "bg-paper-2/90 text-ink ring-1 ring-line/60"}`}>{known ? name : "陌生人"}</span>
+      <span className="w-full break-words text-center text-[11px] leading-tight text-ink">{label}</span>
+      {firstMeet && (
+        <span className="absolute -right-0.5 -top-0.5 rounded-[5px] bg-jade px-1 py-px text-[9px] font-bold leading-none text-white">初</span>
+      )}
     </button>
   );
 }
 
 /* 线下见面弹窗：五颗心表示关系值（满 / 半 / 空） */
 /* 线下见面弹窗：互动选项卡片（图标 + 文案 + 右箭头） */
+/* 功能注释：highlight 跟皮肤主色 jade，避免紫皮里再冒一块 coral/平台红 */
 function MeetOption({ icon: Icon, label, onClick, disabled, active, highlight }: { icon?: (p: { width?: number; height?: number; className?: string }) => React.ReactNode; label: string; onClick: () => void; disabled?: boolean; active?: boolean; highlight?: boolean }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-expanded={active}
-      className={`flex min-w-0 items-center gap-3 rounded-[14px] border px-3 py-2.5 text-left transition hover:border-coral/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${active || highlight ? "border-coral bg-coral/10" : "border-line bg-paper"}`}>
+      className={`flex min-w-0 items-center gap-3 rounded-[14px] border px-3 py-2.5 text-left transition hover:border-jade/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${active || highlight ? "border-jade bg-jade/10" : "border-line bg-paper"}`}>
       {Icon && (
-        <span className={`flex size-7 shrink-0 items-center justify-center rounded-[8px] border ${highlight ? "border-coral/40 bg-coral/10 text-coral" : "border-line bg-paper-2 text-ink-soft"}`}>
+        <span className={`flex size-7 shrink-0 items-center justify-center rounded-[8px] border ${highlight ? "border-jade/40 bg-jade/10 text-jade" : "border-line bg-paper-2 text-ink-soft"}`}>
           <Icon width={14} height={14} />
         </span>
       )}
-      <span className={`min-w-px flex-1 truncate text-[13px] font-medium ${highlight ? "text-coral" : "text-ink"}`}>{label}</span>
+      <span className={`min-w-px flex-1 truncate text-[13px] font-medium ${highlight ? "text-jade" : "text-ink"}`}>{label}</span>
       <IconChevronRight width={14} height={14} aria-hidden className={`shrink-0 text-ink-soft transition-transform duration-200 ${active ? "rotate-90" : ""}`} />
     </button>
   );
@@ -540,58 +585,96 @@ function MeetOption({ icon: Icon, label, onClick, disabled, active, highlight }:
 
 /* 地点实景横幅：进入一处后展示该地实景照片 + 场景名 + 营业状态 + 可点位标记，右下角可切回星城舆图。 */
 /* 地点树导航：面包屑（任意一层可点回）+ 入口区（返回上层 · 直接子地点胶囊）。只在多级地点里出现 */
-function TreeNav({ s, onGo }: { s: SimState; onGo: (id: string) => void }) {
+/** mode: all=完整；actions=子地点/返回（塞进外出旁）；trail=面包屑 */
+function TreeNav({ s, onGo, tone = "overlay", mode = "all" }: {
+  s: SimState; onGo: (id: string) => void;
+  /** overlay=叠在场景图上；card=小说内容卡顶栏浅色 */
+  tone?: "overlay" | "card";
+  mode?: "all" | "actions" | "trail";
+}) {
   const [mapOpen, setMapOpen] = useState(false);
   const room = s.room ?? getWorldStartRoom();
   const path = roomPath(room);
   const kids = childEntries(s, room);
   const up = roomParent(room);
+  const showTrail = mode !== "actions";
+  const showActions = mode !== "trail";
+  if (showTrail && !showActions && path.length < 2) return null;
+  if (showActions && !showTrail && !kids.length && !up) return null;
   if (path.length < 2 && !kids.length) return null;
   const upName = up ? path[path.length - 2]?.name : "";
-  const pill = "flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-[12px] font-bold backdrop-blur-md transition active:scale-95";
+  const onCard = tone === "card";
+  const pill = onCard
+    ? "flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition active:scale-95"
+    : "flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-[12px] font-bold backdrop-blur-md transition active:scale-95";
   // 功能注释：此地有内部地图时可展开，子地点按作者点位上图点选进入
   const innerMap = getWorldRooms()[room]?.innerMap;
-  return (
-    <div className="mx-3 mt-2 shrink-0 space-y-1.5">
-      {path.length > 1 && (
-        <nav aria-label="所在位置" className="flex flex-wrap items-center gap-1 text-[11.5px]">
-          {path.map((p, i) => {
-            const last = i === path.length - 1;
-            return (
-              <span key={p.id} className="flex items-center gap-1">
-                {last ? (
-                  <span aria-current="page" className="rounded-full bg-white/90 px-2.5 py-0.5 font-bold text-ink shadow">{p.name}</span>
-                ) : (
-                  <button type="button" onClick={() => onGo(p.id)} className="rounded-full border border-white/25 bg-black/40 px-2.5 py-0.5 text-white/90 backdrop-blur-md transition hover:bg-black/60">{p.name}</button>
-                )}
-                {!last && <span className="text-white/60" aria-hidden>›</span>}
-              </span>
-            );
-          })}
-        </nav>
+  const trail = showTrail && path.length > 1 && (
+    <nav aria-label="所在位置" className="flex flex-wrap items-center gap-1 text-[11.5px]">
+      {path.map((p, i) => {
+        const last = i === path.length - 1;
+        return (
+          <span key={p.id} className="flex items-center gap-1">
+            {last ? (
+              <span aria-current="page" className={onCard
+                ? "rounded-full bg-jade/12 px-2 py-0.5 font-bold text-jade"
+                : "rounded-full bg-white/90 px-2.5 py-0.5 font-bold text-ink shadow"}>{p.name}</span>
+            ) : (
+              <button type="button" onClick={() => onGo(p.id)} className={onCard
+                ? "rounded-full border border-line bg-paper px-2 py-0.5 text-ink-soft transition hover:border-jade hover:text-jade"
+                : "rounded-full border border-white/25 bg-black/40 px-2.5 py-0.5 text-white/90 backdrop-blur-md transition hover:bg-black/60"}>{p.name}</button>
+            )}
+            {!last && <span className={onCard ? "text-ink-soft/50" : "text-white/60"} aria-hidden>›</span>}
+          </span>
+        );
+      })}
+    </nav>
+  );
+  const actions = showActions && (kids.length > 0 || up || (innerMap && kids.length > 0)) && (
+    <div className={`flex flex-wrap items-center gap-1.5 ${mode === "actions" ? "justify-end" : ""}`}>
+      {up && (
+        <button type="button" onClick={() => onGo(up)} className={onCard
+          ? `${pill} border-line bg-paper text-ink hover:border-jade hover:text-jade`
+          : `${pill} border-white/30 bg-black/50 text-white hover:bg-black/70`} title={`返回${upName}`}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 18-6-6 6-6" /></svg>
+          {roomUpLabel(room) || `返回${upName}`}
+        </button>
       )}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {up && (
-          <button type="button" onClick={() => onGo(up)} className={`${pill} border-white/30 bg-black/50 text-white hover:bg-black/70`} title={`返回${upName}`}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 18-6-6 6-6" /></svg>
-            {roomUpLabel(room) || `返回${upName}`}
-          </button>
+      {innerMap && kids.length > 0 && (
+        <button type="button" onClick={() => setMapOpen(true)} className={`${pill} border-jade/70 bg-jade text-paper-2 hover:brightness-110`} title={`展开${path[path.length - 1]?.name ?? ""}地图`}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z" /><path d="M9 4v13.5M15 6.5V20" /></svg>
+          地图
+        </button>
+      )}
+      {kids.map((k) => (
+        <button key={k.id} type="button" onClick={() => k.ok && onGo(k.id)} disabled={!k.ok} title={k.ok ? k.desc.slice(0, 60) : k.note}
+          className={`${pill} ${k.ok
+            ? (onCard ? "border-line bg-paper text-ink hover:border-jade" : "border-white/70 bg-white/85 text-ink hover:bg-white")
+            : (onCard ? "cursor-not-allowed border-line bg-paper-2 text-ink-soft/60" : "cursor-not-allowed border-white/20 bg-black/40 text-white/55")}`}>
+          {!k.ok && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>}
+          {k.name}
+          {k.ok && !k.visited && <span className="h-1.5 w-1.5 rounded-full bg-coral" aria-label="未去过" />}
+        </button>
+      ))}
+    </div>
+  );
+  if (mode === "actions") {
+    return (
+      <>
+        {actions}
+        {mapOpen && innerMap && (
+          <Modal title={path.map((p) => p.name).join(" / ")} onClose={() => setMapOpen(false)}>
+            <SubMapView map={innerMap} kids={kids} onGo={(id) => { setMapOpen(false); onGo(id); }} />
+          </Modal>
         )}
-        {innerMap && kids.length > 0 && (
-          <button type="button" onClick={() => setMapOpen(true)} className={`${pill} border-jade/70 bg-jade text-paper-2 hover:brightness-110`} title={`展开${path[path.length - 1]?.name ?? ""}地图`}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z" /><path d="M9 4v13.5M15 6.5V20" /></svg>
-            地图
-          </button>
-        )}
-        {kids.map((k) => (
-          <button key={k.id} type="button" onClick={() => k.ok && onGo(k.id)} disabled={!k.ok} title={k.ok ? k.desc.slice(0, 60) : k.note}
-            className={`${pill} ${k.ok ? "border-white/70 bg-white/85 text-ink hover:bg-white" : "cursor-not-allowed border-white/20 bg-black/40 text-white/55"}`}>
-            {!k.ok && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>}
-            {k.name}
-            {k.ok && !k.visited && <span className="h-1.5 w-1.5 rounded-full bg-coral" aria-label="未去过" />}
-          </button>
-        ))}
-      </div>
+      </>
+    );
+  }
+  if (mode === "trail") return trail;
+  return (
+    <div className={onCard ? "shrink-0 space-y-1.5" : "mx-3 mt-2 shrink-0 space-y-1.5"}>
+      {trail}
+      {actions}
       {mapOpen && innerMap && (
         <Modal title={path.map((p) => p.name).join(" / ")} onClose={() => setMapOpen(false)}>
           <SubMapView map={innerMap} kids={kids} onGo={(id) => { setMapOpen(false); onGo(id); }} />
@@ -620,9 +703,7 @@ function SubMapView({ map, kids, onGo }: { map: string; kids: ChildEntry[]; onGo
             <button key={k.id} type="button" disabled={!k.ok} onClick={() => k.ok && onGo(k.id)} title={k.ok ? k.desc.slice(0, 60) : k.note}
               className="group absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 disabled:cursor-not-allowed"
               style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-              <span className={`grid h-4 w-4 place-items-center rounded-full border-2 border-white shadow ${k.ok ? (k.visited ? "bg-gold" : "bg-jade") : "bg-ink-soft/70"}`}>
-                <span className="h-1.5 w-1.5 rounded-full bg-white" />
-              </span>
+              <span className="glow-pin" data-tone={k.ok ? (k.visited ? "visited" : undefined) : "off"} />
               <span className={`whitespace-nowrap rounded-md px-1.5 py-px text-[11px] font-bold shadow ${k.ok ? "bg-white/90 text-ink group-hover:bg-white" : "bg-black/55 text-white/70"}`}>{k.name}</span>
             </button>
           );
@@ -649,7 +730,7 @@ function SubMapView({ map, kids, onGo }: { map: string; kids: ChildEntry[]; onGo
  * - Studio 作者预览竖屏 fill：仍铺满，正文叠图（无内容卡），与正式小说排版区分。
  * 不改任何模拟结算。
  */
-function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, bg: bgProp, name, prose, proseRef, footer, belowCard }: {
+function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, bg: bgProp, name, prose, proseRef, onProseScroll, footer }: {
   onGo?: (id: string) => void; s: SimState; spots: Spot[]; activeKey: string | null; onOpenMap: () => void;
   fill?: boolean;
   /** 功能注释：小说模式内容卡（叠在场景图上） */
@@ -658,16 +739,15 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
   /** 功能注释：叠在背景图 / 内容卡里的 AI 正文 / 地点说明 */
   prose?: ReactNode;
   proseRef?: RefObject<HTMLDivElement | null>;
+  onProseScroll?: React.UIEventHandler<HTMLDivElement>;
   /** 功能注释：小说内容卡底部输入区 */
   footer?: ReactNode;
-  /** 功能注释：内容卡下方附加（在场人物条等） */
-  belowCard?: ReactNode;
 }) {
   const { game, look: theme } = useGame();
   const room = s.room ?? getWorldStartRoom();
   const bg = bgProp || roomBgOf(room) || theme.sceneBg || undefined;
   const src = bg || roomImage(room) || undefined;
-  const title = name ?? locOf(room)?.name;
+  const title = name || locOf(room)?.name || game?.world?.location;
   // 功能注释：天气在局内 world 上，不在 sim；内容卡顶栏左侧展示
   const weather = game?.world?.weather?.trim() || "";
   const mapBtn = (
@@ -685,20 +765,21 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
         <path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z" />
         <path d="M9 4v13.5M15 6.5V20" />
       </svg>
-      <span>外出</span>
+      <span className="scene-story-font">外出</span>
     </button>
   );
   const bgLayer = (
     <>
-      {src ? (
+      <div className="absolute inset-0 bg-gradient-to-b from-jade-deep/40 to-ink/30" aria-hidden />
+      {src && (
         <img
+          key={src}
           src={src}
-          alt={title ?? "所在地"}
+          alt=""
+          onError={(event) => { event.currentTarget.hidden = true; }}
           loading="lazy"
           className="scene-img absolute inset-0 h-full w-full object-cover object-center"
         />
-      ) : (
-        <div className="absolute inset-0 bg-gradient-to-b from-jade-deep/40 to-ink/30" aria-hidden />
       )}
       <div className="pointer-events-none absolute inset-0 scene-dim bg-gradient-to-t from-black/75 via-black/25 to-black/5" aria-hidden />
     </>
@@ -717,54 +798,74 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
   );
   // 功能注释：小说模式 → 场景铺满 + 内容卡；游戏 fill（作者预览）→ 正文仍直接叠图
   if (fill && novelCard) {
+    // 功能注释：画面边框（含藤蔓）挂在阅读卡外圈；卡内 overflow 剪裁正文，外层留白让卷须探出
+    const cardFrame = theme.gameFrame;
+    const vinePad = cardFrame?.style === "vine" ? "px-3 pb-3 pt-4" : "px-4 pb-2 pt-3";
     return (
       <div data-scene-layout="fill" data-novel-card="1" className="relative h-full min-h-0 w-full overflow-hidden bg-ink/20">
         <div className="absolute inset-0 overflow-hidden">{bgLayer}</div>
-        {/* 功能注释：阅读卡高度 = 场景区 85%，垂直居中；左右 20px 露出场景，勿贴边；勿改卡高/圆角/底栏 */}
-        <div className="absolute inset-0 z-[15] flex min-h-0 flex-col items-stretch justify-center px-5 py-2">
-          <div
-            data-tour="story"
-            data-dstyle={theme.dialogStyle ?? "soft"}
-            className="novel-read-card relative flex min-h-0 h-[85%] max-h-[85%] w-full flex-col overflow-hidden rounded-[var(--radius-ui-lg)] border border-line text-ink shadow-[var(--shadow-ui-lift)] backdrop-blur-[2px]"
-          >
-            <div className="flex shrink-0 items-start justify-between gap-2 border-b border-line/70 px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="flex items-center gap-1 truncate text-[13.5px] font-bold text-ink">
-                  <IconPin width={13} height={13} className="shrink-0 text-jade" aria-hidden />
-                  <span className="truncate">{title || "所在地"}</span>
-                </p>
-                {weather && (
-                  <p className="mt-0.5 flex items-center gap-1 truncate pl-[18px] text-[11.5px] text-ink-soft">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-gold" aria-hidden>
-                      <circle cx="12" cy="12" r="4" />
-                      <path d="M12 2v2.5M12 19.5V22M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8l1.8-1.8M18 6l1.8-1.8" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-                    </svg>
-                    <span className="truncate">{weather}</span>
-                  </p>
-                )}
+        {/* 功能注释：阅读卡铺满场景区；顶边多留一点露出场景，底边留给下方输入坞 */}
+        <div className={`absolute inset-0 z-[15] flex min-h-0 flex-col items-stretch gap-1 ${vinePad}`}>
+          <div className="relative flex min-h-0 w-full flex-1 flex-col">
+            <div
+              data-circ="story"
+              data-dstyle={theme.dialogStyle ?? "soft"}
+              className="novel-read-card relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-[var(--radius-ui-lg)] border border-line text-ink shadow-[var(--shadow-ui-lift)] backdrop-blur-[2px]"
+            >
+              <div className="scene-story-font flex shrink-0 flex-col gap-1.5 border-b border-line/70 px-3 py-2.5">
+                {/* 功能注释：子地点标签与外出同一行，塞进标题与外出之间的空位 */}
+                <div className="flex items-center gap-2">
+                  {/* 功能注释：地点/天气用同一 14px 图标列网格左对齐，文案起笔在同一竖线 */}
+                  <div className="grid min-w-0 shrink grid-cols-[14px_minmax(0,1fr)] items-center gap-x-1.5 gap-y-0.5">
+                    <IconPin width={14} height={14} className="shrink-0 text-jade" aria-hidden />
+                    <p className="truncate text-[13.5px] font-bold text-ink">{title || "所在地"}</p>
+                    {weather ? (
+                      <>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-gold" aria-hidden>
+                          <circle cx="12" cy="12" r="4" />
+                          <path d="M12 2v2.5M12 19.5V22M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2 12h2.5M19.5 12H22M4.2 19.8l1.8-1.8M18 6l1.8-1.8" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+                        </svg>
+                        <p className="truncate text-[11.5px] text-ink-soft">{weather}</p>
+                      </>
+                    ) : null}
+                  </div>
+                  {onGo && (
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5">
+                      <TreeNav s={s} onGo={onGo} tone="card" mode="actions" />
+                    </div>
+                  )}
+                  {mapBtn}
+                </div>
+                {onGo && <TreeNav s={s} onGo={onGo} tone="card" mode="trail" />}
               </div>
-              {mapBtn}
+              {prose != null && (
+                <div
+                  ref={proseRef}
+                  onScroll={onProseScroll}
+                  data-circ="scene-prose"
+                  className="scene-prose-scroll min-h-0 flex-1 overflow-y-auto py-3 [scrollbar-width:thin]"
+                >
+                  <div className="scene-prose-inner space-y-2.5">{prose}</div>
+                </div>
+              )}
+              {footer != null && (
+                <div className="shrink-0 border-t border-line/70 px-2.5 py-2">{footer}</div>
+              )}
             </div>
-            {prose != null && (
-              <div
-                ref={proseRef}
-                data-tour="scene-prose"
-                className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3 [scrollbar-width:thin]"
-              >
-                {prose}
-              </div>
-            )}
-            {footer != null && (
-              <div className="shrink-0 border-t border-line/70 px-2.5 py-2">{footer}</div>
+            {/* 功能注释：美化·画面边框围住阅读卡（藤蔓等款式沿卡边生长） */}
+            {cardFrame && (
+              <FrameOverlay
+                f={{
+                  ...cardFrame,
+                  // 功能注释：藤蔓默认贴卡边（gap=0）；其它框略内缩
+                  gap: cardFrame.style === "vine" ? (cardFrame.gap ?? 0) : (cardFrame.gap ?? 6),
+                  radius: cardFrame.radius ?? 16,
+                  width: cardFrame.style === "vine" ? (cardFrame.width ?? 2.5) : cardFrame.width,
+                  cornerSize: cardFrame.style === "vine" ? (cardFrame.cornerSize ?? 56) : cardFrame.cornerSize,
+                }}
+              />
             )}
           </div>
-          {/* 功能注释：在场人物与子地点分两行排在卡片下方（不再叠在一起）；卡片用剩余高度，底部内容不会被挤出、互相覆盖 */}
-          {belowCard}
-          {onGo && (
-            <div className="shrink-0 pt-1">
-              <TreeNav s={s} onGo={onGo} />
-            </div>
-          )}
         </div>
       </div>
     );
@@ -777,6 +878,7 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
       {prose != null && (
         <div
           ref={proseRef}
+          onScroll={onProseScroll}
           data-tour="scene-prose"
           className={`absolute inset-x-0 bottom-0 z-[15] space-y-2.5 overflow-y-auto px-3.5 pt-10 text-white [scrollbar-width:thin] ${fill ? "max-h-[78%] pb-16" : "max-h-[68%] pb-3.5"}`}
         >
@@ -808,50 +910,17 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
   );
 }
 
-/* 人物档案卡：闲聊之外，可展开确定性生平——哪年哪月做了什么、现任/前任是谁（取自内容池与当前存档，不调用 AI；未结识也直接可见）。 */
-function PersonDossier({ pid, onClose, onJump }: { pid: string; onClose: () => void; onJump?: (id: string) => void }) {
-  const { game } = useGame();
-  const p = PERSON_BY_ID[pid];
-  const npc = game?.npcs.find((n) => n.id === pid);
-  const rels = relationRefsOf(game, pid);
-  const name = npc?.name ?? p?.name ?? pid;
-  // 基础资料：编辑器里改过的存档值优先，其次内容池原设定；自定义人物没有原设定，直接用存档值
-  const age = ageLabel(ownField(npc, "age", p?.age ? String(p.age) : undefined));
-  const home = game ? homePlaceOf(game, npc, p) : undefined;
-  const refNode = (refs?: FamilyRef[] | FamilyRef | null) => {
-    const arr = Array.isArray(refs) ? refs : refs ? [refs] : [];
-    if (!arr.length) return undefined;
-    return (
-      <span className="flex flex-wrap gap-1.5">
-        {arr.map((r, i) => {
-          const text = r.note ? `${r.name}（${r.note}）` : r.name;
-          return r.id && r.id !== PLAYER_REF && onJump ? (
-            <button key={i} onClick={() => onJump(r.id!)} className="inline-flex items-center gap-0.5 rounded-sm border border-dashed border-jade/50 px-1.5 text-jade transition hover:bg-jade/10">{text} <IconExternal size={10} /></button>
-          ) : <span key={i} className="text-ink">{text}</span>;
-        })}
-      </span>
-    );
-  };
-  return (
-    <Modal panelClassName="ui-dialog-game" title={`${name} · 人物资料`} onClose={onClose}>
-      <ProfileHero name={name} avatarSrc={npc?.avatar || undefined} facts={{ 性别: npc?.persona?.gender ?? p?.gender, 年龄: age, 所属势力: npcFactionOf(pid, p?.factionId)?.name }} /* 功能注释：只显示作者设置的所属势力，不再从身份文字拆「所属」冒充 */ />
-      <ProfileBio bio={ownField(npc, "bio", p?.bio)} />
-      {home && <ProfilePlaces places={[home]} />}
-      {(npc?.id ?? p?.id) && <ProfileMemory pid={(npc?.id ?? p?.id) as string} />}
-      <ProfileRelations values={{ 现任: refNode(rels.现任), 前任: refNode(rels.前任), 父母: refNode(rels.父母), 子女: refNode(rels.子女), 其他: refNode(rels.其他) }} noParents={rels.noParents} />
-    </Modal>
-  );
-}
-
 /* 世界 Tab：图形化房间制 MUD 主入口。
  * 星城舆图（战争迷雾）→ 点击节点看详情/确认前往 → 当前场景（在场人物·物品·行动）→ 故事线。 */
 // 功能注释：无剧情选项时的行动灵感改由 lib/actionIdeas.buildActionIdeas 按当前地点 / 在场人物 / 主线生成，禁止写死他作品人名
 
-export default function HomeTab() {
-  const { game, busy, look: theme, commitGame, submit, directTurn, theaterTurn, endManually, simMove, simVisit, simEvent, simChooseArc, simConfirmDating, simPickup, simActivity, simBuy, simAskIntel, playSpotEvent, playEventNotice } = useGame();
+export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
+  const { game, busy, popup, look: theme, commitGame, patchGame, submit, directTurn, theaterTurn, simMove, simVisit, simEvent, simChooseArc, simConfirmDating, simPickup, simActivity, simBuy, simConfess, simIntimate, simWedding, simAskIntel, playSpotEvent, playEventNotice, meetNewcomer } = useGame();
   const landscape = theme.orient === "landscape";
   const [input, setInput] = useState("");
   const [ideasOpen, setIdeasOpen] = useState(false);
+  // 选择剧情选项后关闭面板，等待玩家主动打开下一组选项。
+  const suppressIdeasAutoOpen = useRef(false);
   // 功能注释：魔法棒——推进 / 切换视角推进 / 完结 / 后日谈
   const [wandOpen, setWandOpen] = useState(false);
   const [povPick, setPovPick] = useState(false);
@@ -859,7 +928,6 @@ export default function HomeTab() {
   const [theaterTopic, setTheaterTopic] = useState("");
   const [theaterFormat, setTheaterFormat] = useState<TheaterFormatId>("moments");
   const [theaterView, setTheaterView] = useState<string | null>(null); // 小剧场舞台：单场 id 或 "shelf" 合集
-  const [confirmWand, confirmWandEl] = useConfirm();
   const inputRef = useRef<HTMLInputElement>(null);
   const [custom, setCustom] = useState(false);
   // 选项面板展开时按 1~9 直接选择（输入框里打字时不拦截）
@@ -893,12 +961,11 @@ export default function HomeTab() {
   const [showMap, setShowMap] = useState(false);
   useEffect(() => { setShowMap(false); }, [game?.id]);
   const [carShopOpen, setCarShopOpen] = useState(false); // 星辉 4S 汽车城以弹窗呈现
-  const scrollRef = useRef<HTMLDivElement>(null);
-  // 功能注释：正文在场景图下累积；有新段落时滚到底，保证最新一段可见。
+  const { scrollRef, following, onScroll } = useStoryScroll(game?.id);
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [game?.story.length, busy]);
+    if (el && following.current) el.scrollTop = el.scrollHeight;
+  }, [game?.id, game?.story.length, busy, scrollRef, following]);
 
   const s = game?.sim;
   const plan = useMemo(() => (s && pending ? travelPlan(s, pending) : null), [s, pending]);
@@ -935,29 +1002,43 @@ export default function HomeTab() {
     if (prev === undefined || game.sim.day <= prev || !(game.phone?.pending ?? []).length) return;
     let g = game;
     const msgs: string[] = [];
+    const request = isAncientComm() ? "传讯请求" : "好友申请";
     for (const pid of game.phone!.pending!) {
       const r = (game.sim.rel?.[pid] ?? 0) / 100;
       const roll = Math.random();
       const nm = game.npcs.find((n) => n.id === pid)?.name ?? PERSON_BY_ID[pid]?.name ?? "对方";
-      if (roll < 0.15 + r * 0.5) { g = wxResolve(g, pid, "agree"); msgs.push(`${nm} 通过了你的微信好友申请`); }
-      else if (roll > 0.9 - r * 0.2) { g = wxResolve(g, pid, "reject"); msgs.push(`${nm} 没有通过你的好友申请`); }
+      if (roll < 0.15 + r * 0.5) { g = wxResolve(g, pid, "agree"); msgs.push(`${nm} 接受了你的${request}`); }
+      else if (roll > 0.9 - r * 0.2) { g = wxResolve(g, pid, "reject"); msgs.push(`${nm} 婉拒了你的${request}`); }
     }
     if (g !== game) { commitGame(g); flash(msgs.join("；")); }
   }, [game?.sim.day]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 新一轮选项可点时直接展开；场景页不再等逐句读完
   const optsReady = !!game && !busy && (game.options?.length ?? 0) > 0 && !custom;
-  useEffect(() => { setIdeasOpen(optsReady); }, [optsReady, game?.options]);
+  useEffect(() => {
+    if (!optsReady) { suppressIdeasAutoOpen.current = false; return; }
+    if (suppressIdeasAutoOpen.current) return;
+    setIdeasOpen(true);
+  }, [optsReady, game?.options]);
   if (!game || !s) return null;
   const room = s.room ?? getWorldStartRoom();
   const loc = locOf(room);
   // 玩家在地图编辑器里对本点位的覆写（名称/描述/背景图/自定义物件）
   const bgOverride = spotBackground(game, room);
   const nameOverride = spotName(game, room);
-  // 功能注释：地点说明取本地点真实描述；「新地点」「你来到了「新地点」」这类占位文案一律隐藏，不用错名兜底
-  const rawDescText = spotDesc(game, room) ?? roomDesc(room) ?? loc?.func;
-  const descText = rawDescText && !/新地点/.test(rawDescText) ? rawDescText : undefined;
-  const people = mobsHere(s, room, game.npcs).filter((p) => p.present); // 含设了常驻地点的自定义 / 剧情新增人物
+  // 地图同房；优先最近一回合 AI scene_cast.left，缺省再扫正文离场句
+  const lastAi = [...(game.story ?? [])].reverse().find((t) => t.role === "ai" && !t.error);
+  const hereNow = mobsHere(s, room, game.npcs).filter((p) => p.present);
+  const leftIds = new Set<string>();
+  if (lastAi?.scene_cast && Array.isArray(lastAi.scene_cast.left)) {
+    for (const name of lastAi.scene_cast.left) {
+      const hit = findNpc(game.npcs, undefined, name);
+      if (hit) leftIds.add(hit.id);
+    }
+  } else if (lastAi) {
+    for (const id of departedNpcIdsFromTurn(lastAi.segments, game.npcs, hereNow.map((p) => p.id))) leftIds.add(id);
+  }
+  const people = hereNow.filter((p) => !leftIds.has(p.id));
   const encounters = encountersHere(s, room, game.npcs); // 同处一地方可触发的条件邂逅
   // 内容池物件 + 玩家自定义物件，统一带上是否已入行囊
   const items = [
@@ -995,21 +1076,35 @@ export default function HomeTab() {
   const spotEvents = spotEventsOf(game, room, firedOf(game, "spot"));
   // 当前被点选的人物（点石牌弹出行动条：交谈/洽谈/打听/端详）
   // 前缀须覆盖行动条里所有子面板（含接洽通告 gigs / 档案 dossier / 情感线 arc），否则点开即被当成关闭
-  const activePid = openId && /^(menu|bio|intel|parley|gigs|dossier|arc):/.test(openId) ? openId.slice(openId.indexOf(":") + 1) : null;
-  /* 在场人物卡片：onImage=浮于实景图（横屏）；否则作为实景下方的独立卡片行（竖屏）。无人时不显示 */
-  const peopleStrip = (onImage: boolean) => people.length > 0 ? (
-    <div className={onImage ? "pointer-events-auto" : "mt-3 px-1"}>
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1.5 pb-1.5 pt-1.5 [scrollbar-width:none]">
-        {people.map((p) => {
-          const active = activePid === p.id;
-          return (
-            <PersonCard key={`p:${p.id}`} name={p.name} role="" known={(s.metPeople ?? []).includes(p.id)}
-              named={!!game?.npcs.some((n) => n.id === p.id)}
-              avatar={game?.npcs.find((n) => n.id === p.id)?.avatar || undefined}
-              active={active} onClick={() => setOpenId(active ? null : `menu:${p.id}`)} />
-          );
-        })}
-      </div>
+  const activePid = openId && /^(menu|bio|intel|parley|gigs|dossier|wedding|arc):/.test(openId) ? openId.slice(openId.indexOf(":") + 1) : null;
+  /* 在场人物：在剧情下方展示头像和当前称呼。 */
+  const peopleUnderStory = people.length > 0 ? (
+    <div className="mt-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none]" aria-label="在场人物">
+      {people.map((p) => {
+        const active = activePid === p.id;
+        const met = (s.metPeople ?? []).includes(p.id);
+        const npc = game.npcs.find((n) => n.id === p.id);
+        return (
+          <PersonCard
+            key={`p:${p.id}`}
+            name={p.name}
+            known={met}
+            named={!!npc}
+            encounterLabel={npc?.encounterLabel}
+            avatar={shownAvatar({ id: p.id, name: p.name, avatar: npc?.avatar, avatarVariant: npc?.avatarVariant, age: npc?.age, gender: npc?.persona?.gender }, { peers: game.npcs })}
+            firstMeet={!met && introState(game, p.id) === "pending"}
+            active={active}
+            onClick={() => {
+              if (active) { setOpenId(null); return; }
+              // 功能注释：点开初遇在场人物即结识，不必再点一次「结识」
+              if (!met && introState(game, p.id) === "pending") {
+                patchGame((g) => meetPerson(g, p.id));
+              }
+              setOpenId(`menu:${p.id}`);
+            }}
+          />
+        );
+      })}
     </div>
   ) : null;
 
@@ -1063,7 +1158,6 @@ export default function HomeTab() {
   ];
 
   // 功能注释：正文固定在场景图下累积留屏，不再进可消失对话框；底部只留输入与行动选项。
-  const introSlots = newcomerSlots(game.story); // 初遇名片挂在该人物最近一次登场的回合底部
   // 功能注释：换场景即翻篇——正文区只显示到达当前地点之后的剧情（记录完整保留，剧情志 / AI 上下文不受影响）
   const sceneStory = turnsInCurrentScene(game.story, room);
   const hasOpts = !busy && (game.options?.length ?? 0) > 0 && !custom;
@@ -1071,7 +1165,7 @@ export default function HomeTab() {
   const ideaTexts = buildActionIdeas({
     locationName: nameOverride ?? loc?.name,
     presentNames: people.map((p) => p.name),
-    mainQuestLabel: homeMainQuest(s, getWorldStorylines(), dayDateLabel(s.day ?? 0))?.stepName,
+    mainQuestLabel: homeMainQuest(s, getWorldStorylines(), dayDateLabel(s.day ?? 0), getWorldEventDates())?.stepName,
   });
   // 功能注释：进行中事件 → 提示回复里对应项标色（3.6）；无事件时集合为空，不乱标
   const shownOpts = (game.options ?? []).slice(0, 3);
@@ -1122,7 +1216,7 @@ export default function HomeTab() {
     isNovel ||
     (isAuthorPreview() && (playPrefs.orient ?? "portrait") !== "landscape");
 
-  // 功能注释：行动输入区；小说模式塞进内容卡底栏，游戏模式仍挂在场景下方
+  // 功能注释：行动输入区；小说/游戏都挂在场景下方，贴着底栏一起，不进内容卡
   const actionInput = (
         <div className="relative pt-0.5">
           {ideasOpen && (
@@ -1143,18 +1237,18 @@ export default function HomeTab() {
                     key={i}
                     type="button"
                     data-event-option={eventIdx.has(i) ? "1" : undefined}
-                    onClick={() => { setIdeasOpen(false); if (hasOpts) send(o.value); else { setInput(o.value); inputRef.current?.focus(); } }}
+                    onClick={() => { setIdeasOpen(false); if (hasOpts) suppressIdeasAutoOpen.current = true; if (hasOpts) send(o.value); else { setInput(o.value); inputRef.current?.focus(); } }}
                     className={`option-btn group flex items-center gap-2.5 rounded-[var(--radius-ui)] border py-2 pl-2 pr-3 text-left text-[13px] leading-snug text-ink shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all duration-200 active:scale-[0.99] ${
                       eventIdx.has(i)
                         ? "option-btn-event border-coral/60 bg-coral/10 hover:border-coral hover:bg-coral/15"
                         : "border-jade/12 bg-paper/70 hover:border-jade/35 hover:bg-paper"
                     }`}
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-ui-sm)] bg-jade/10 text-[11px] font-semibold tabular-nums text-jade transition group-hover:bg-jade group-hover:text-paper">
-                      {/* 功能注释：序号也跟游戏字体，避免 option 正文宋体、数字黑体两套字 */}
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-ui-sm)] bg-jade/10 text-[11px] tabular-nums text-jade transition group-hover:bg-jade group-hover:text-paper">
+                      {/* 功能注释：序号也跟游戏字体，避免 option 正文宋体、数字黑体两套字；字重与选项正文统一 */}
                       {hasOpts ? <kbd>{i + 1}</kbd> : <IconSparkle width={11} height={11} />}
                     </span>
-                    <span className="min-w-0 flex-1 leading-snug">{o.label}</span>
+                    <span className={`min-w-0 flex-1 font-normal leading-snug${hasOpts ? " text-[0.875em]" : ""}`}>{o.label}</span>
                     {eventIdx.has(i) && <span className="shrink-0 rounded-full bg-coral px-1.5 py-px text-[10px] font-bold leading-snug text-white">事件</span>}
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="shrink-0 -translate-x-1 text-jade opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" aria-hidden>
                       <path d="m9 18 6-6-6-6" />
@@ -1164,7 +1258,6 @@ export default function HomeTab() {
               </div>
             </div>
           )}
-          {confirmWandEl}
           {wandOpen && (
             <div id="action-wand" className="mb-2 animate-pop overflow-hidden rounded-[var(--radius-ui-lg)] border border-coral/25 bg-paper/90 p-2.5 shadow-[var(--shadow-ui-lift)] backdrop-blur-md"
               style={{ backgroundImage: "radial-gradient(110% 80% at 0% 0%, color-mix(in srgb, var(--coral) 12%, transparent), transparent 60%), radial-gradient(90% 70% at 100% 100%, color-mix(in srgb, var(--jade) 10%, transparent), transparent 60%)" }}>
@@ -1178,17 +1271,15 @@ export default function HomeTab() {
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-4 gap-1.5">
                 {([
                   { k: "advance", label: "推进", sub: "让剧情走一段", Icon: IconForward },
                   { k: "pov", label: "换视角", sub: "从 TA 眼中看", Icon: IconEye },
                   { k: "after", label: "后日谈", sub: "之后的日子", Icon: IconHourglass },
                   { k: "theater", label: "小剧场", sub: "番外短剧", Icon: IconDrama },
-                  { k: "end", label: "完结", sub: "进入结局", Icon: IconFlag },
                 ] as const).map((b) => {
                   const off = busy || (b.k === "pov" && people.length === 0);
                   const on = (b.k === "pov" && povPick) || (b.k === "theater" && theaterPick);
-                  const end = b.k === "end";
                   return (
                     <button
                       key={b.k}
@@ -1196,25 +1287,21 @@ export default function HomeTab() {
                       disabled={off}
                       aria-pressed={b.k === "pov" || b.k === "theater" ? on : undefined}
                       title={b.k === "pov" && people.length === 0 ? "此地没有其他人物，无法切换视角" : b.sub}
-                      onClick={async () => {
+                      onClick={() => {
                         if (b.k === "pov") { setPovPick((v) => !v); setTheaterPick(false); return; }
                         if (b.k === "theater") { setTheaterPick((v) => !v); setPovPick(false); return; }
-                        if (b.k === "end") {
-                          if (await confirmWand("现在就让故事完结，进入结局与后记？完结后不能继续游玩。")) { setWandOpen(false); void endManually("manual"); }
-                          return;
-                        }
                         setWandOpen(false); setPovPick(false); directTurn(b.k);
                       }}
                       className={`group flex min-w-0 flex-col items-center gap-1 rounded-[var(--radius-ui)] border px-1 py-2 text-center transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
-                        on ? "border-coral bg-coral/12" : end ? "border-ink/15 bg-ink/[0.04] hover:border-ink/30" : "border-transparent hover:border-coral/30 hover:bg-coral/[0.06]"
+                        on ? "border-coral bg-coral/12" : "border-transparent hover:border-coral/30 hover:bg-coral/[0.06]"
                       }`}
                     >
                       <span className={`grid h-9 w-9 place-items-center rounded-full transition ${
-                        end ? "bg-ink/75 text-paper" : on ? "bg-coral text-white shadow-[0_6px_14px_-6px_var(--coral)]" : "bg-gradient-to-br from-coral/18 to-jade/15 text-coral group-hover:from-coral/28"
+                        on ? "bg-coral text-white shadow-[0_6px_14px_-6px_var(--coral)]" : "bg-gradient-to-br from-coral/18 to-jade/15 text-coral group-hover:from-coral/28"
                       }`}>
                         <b.Icon width={17} height={17} aria-hidden />
                       </span>
-                      <span className={`text-[12px] font-bold leading-tight ${end ? "text-ink" : "text-ink"}`}>{b.label}</span>
+                      <span className="text-[12px] font-bold leading-tight text-ink">{b.label}</span>
                       <span className="w-full truncate text-[9.5px] leading-tight text-ink-soft/80">{b.sub}</span>
                     </button>
                   );
@@ -1286,8 +1373,8 @@ export default function HomeTab() {
               onEncore={async (topic, format) => { setTheaterView(null); const id = await theaterTurn(topic, format); if (id) setTheaterView(id); }}
             />
           )}
-          <div className="action-capsule flex items-center gap-2 rounded-[var(--radius-ui)] border border-line bg-paper p-1.5 shadow-[var(--shadow-ui)] transition-all duration-300">
-            <div className="flex flex-1 items-center gap-2 pl-0.5">
+          <div className="action-capsule flex items-center gap-1.5 rounded-[12px] border border-line/80 bg-paper px-1.5 py-1.5 transition-all duration-300">
+            <div className="flex flex-1 items-center gap-1.5 pl-0.5">
               <div className="relative shrink-0">
                 <button
                   type="button"
@@ -1295,7 +1382,7 @@ export default function HomeTab() {
                   aria-label={hasOpts ? `展开剧情选项（${Math.min(game.options?.length ?? 0, 3)} 个）` : "灵感提示"}
                   aria-expanded={ideasOpen}
                   aria-controls="action-ideas"
-                  className={`flex h-8 items-center justify-center gap-1 rounded-[var(--radius-ui-sm)] transition ${
+                  className={`flex h-8 items-center justify-center gap-1 rounded-[8px] transition ${
                     ideasOpen
                       ? "bg-jade/15 px-2.5 text-jade-deep ring-1 ring-jade/30"
                       : hasOpts
@@ -1311,7 +1398,7 @@ export default function HomeTab() {
                     </svg>
                   </DiyIcon>
                   {hasOpts && (
-                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold leading-none text-white shadow-xs">
+                    <span className="flex h-4 min-w-4 items-center justify-center rounded-[5px] bg-coral px-1 text-[10px] font-bold leading-none text-white shadow-xs">
                       {Math.min(game.options?.length ?? 0, 3)}
                     </span>
                   )}
@@ -1323,7 +1410,7 @@ export default function HomeTab() {
                 aria-label="魔法棒：推进 / 切换视角 / 完结 / 后日谈 / 小剧场"
                 aria-expanded={wandOpen}
                 aria-controls="action-wand"
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-ui-sm)] transition ${wandOpen ? "bg-coral/15 text-coral ring-1 ring-coral/30" : "bg-coral/[0.08] text-coral/85 hover:bg-coral/15"}`}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition ${wandOpen ? "bg-coral/15 text-coral ring-1 ring-coral/30" : "bg-coral/[0.08] text-coral/85 hover:bg-coral/15"}`}
               >
                 <IconWand width={15} height={15} />
               </button>
@@ -1345,7 +1432,7 @@ export default function HomeTab() {
               onClick={() => send(input)}
               disabled={busy || !input.trim()}
               aria-label="发送"
-              className="send-btn diy-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-ui-sm)] bg-jade text-paper-2 transition-all hover:brightness-110 active:scale-[0.94] disabled:bg-jade/12 disabled:text-jade/40 disabled:shadow-none"
+              className="send-btn diy-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-jade text-paper-2 transition-all hover:brightness-110 active:scale-[0.94] disabled:bg-jade/12 disabled:text-jade/40 disabled:shadow-none"
             >
               <DiyIcon slot="input.send" size={15}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
@@ -1358,7 +1445,7 @@ export default function HomeTab() {
   );
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" data-novel-play={isNovel ? "1" : undefined}>
       {/* 上半：场景 + 星城舆图（占据剩余空间，独立滚动） */}
       {/* 看场景时上半只占内容高度，余下空间留给对话框；看地图时地图占满 */}
       <div className={`story-scene-scroll flex min-h-0 flex-1 flex-col ${novelFill && !showMap ? "overflow-hidden" : "overflow-y-auto"}`}>
@@ -1373,7 +1460,7 @@ export default function HomeTab() {
             <div className={novelFill && !showMap ? "pointer-events-none absolute inset-x-0 top-0 z-30 px-3 pt-2" : undefined}>
             {/* 功能注释：小说模式主线已进顶栏可展开行，这里不再重复 */}
             {!showMap && !isNovel && !isAuthorPreview() && (() => {
-              const q = homeMainQuest(s, getWorldStorylines(), dayDateLabel(s.day ?? 0));
+              const q = homeMainQuest(s, getWorldStorylines(), dayDateLabel(s.day ?? 0), getWorldEventDates());
               if (!q) return null;
               return (
                 <button
@@ -1421,29 +1508,25 @@ export default function HomeTab() {
             </div>
             <div className={novelFill && !showMap ? "relative min-h-0 flex-1" : landscape && !showMap ? "flex min-h-0 flex-1 flex-col" : showMap ? "-mx-4 -mt-3 -mb-3 flex min-h-0 flex-1 flex-col sm:-mx-6" : "flex min-h-0 flex-col"}>
               {showMap ? (
-                <div data-tour="map" className="relative flex min-h-0 w-full flex-1 flex-col">
-                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-paper-2 px-4 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-serif text-[16px] font-black leading-tight text-ink">{T("city")}舆图</p>
-                      <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">点地点即可前往 · 换地点会扣行动点</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowMap(false)}
-                      className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 text-[13.5px] font-bold text-paper-2 shadow-md transition hover:brightness-125 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jade"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d="m15 18-6-6 6-6" />
-                      </svg>
-                      <span>返回此地</span>
-                    </button>
-                    {homeRoomOf(game) !== room && (
-                      <button type="button" disabled={busy} onClick={() => setPending(homeRoomOf(game))}
-                        className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-coral/40 bg-paper px-4 text-[13.5px] font-bold text-coral shadow-md transition hover:bg-coral/10 active:scale-95 disabled:opacity-50">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /><path d="M10 20v-5h4v5" /></svg>
-                        <span>回家</span>
+                <div data-tour="map" className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-t-[18px] shadow-[0_-8px_28px_-18px_rgba(40,20,30,0.35)]">
+                  <div className="pointer-events-none absolute inset-x-3 top-2 z-30 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        aria-label="返回此地"
+                        onClick={() => setShowMap(false)}
+                        className="pointer-events-auto flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-br from-[var(--jade)] to-[var(--jade-deep)] px-4 text-[13.5px] font-bold text-paper-2 shadow-[0_8px_18px_-10px_color-mix(in_srgb,var(--jade)_70%,transparent)] transition hover:brightness-110 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jade"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                        <span>返回</span>
                       </button>
-                    )}
+                      {homeRoomOf(game) !== room && (
+                        <button type="button" disabled={busy} onClick={() => setPending(homeRoomOf(game))}
+                          className="pointer-events-auto ml-auto flex min-h-10 shrink-0 items-center rounded-full border border-coral/40 bg-paper px-3 text-[13px] font-bold text-coral transition hover:bg-coral/10 active:scale-95 disabled:opacity-50">
+                          回家
+                        </button>
+                      )}
                   </div>
                   <CityMap s={s} wide={landscape} onPick={(id) => (id === room ? setShowMap(false) : setPending(id))} />
                 </div>
@@ -1462,57 +1545,49 @@ export default function HomeTab() {
                       bg={bgOverride}
                       name={nameOverride}
                       proseRef={scrollRef}
-                      footer={isNovel ? actionInput : undefined}
-                      belowCard={isNovel ? <div className="shrink-0 pt-1">{peopleStrip(true)}</div> : undefined}
+                      onProseScroll={onScroll}
                       prose={
                         <>
-                          {descText && (
-                            isNovel ? (
-                              <p className="story-prose whitespace-pre-line leading-[1.8] tracking-[0.02em] text-[color:var(--story-ink)]">
-                                {descText}
-                              </p>
-                            ) : (
-                              <p className="story-prose story-narration-panel whitespace-pre-line rounded-xl px-3 py-2 leading-[1.85] tracking-[0.015em]">
-                                {descText}
-                              </p>
-                            )
-                          )}
-                          {game.story.map((t) => {
-                            if (!sceneStory.some((row) => row.id === t.id)) return null;
-                            return t.role === "player" ? (
-                              <div key={t.id} className="flex justify-end">
-                                <div className="dlg-bubble-me max-w-[85%] rounded-[var(--radius-ui)] rounded-tr-sm bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-3.5 py-2 text-[13.5px] font-medium text-white shadow-sm">
-                                  {t.segments.map((seg) => (seg.kind === "narration" ? seg.text : "")).join("")}
+                          {(() => {
+                            // 功能注释：本场景回合按出现序；连续相同错误只留最后一张，避免叠三张「织梦豆不足」
+                            const sceneTurns = game.story.filter((t) => sceneStory.some((row) => row.id === t.id));
+                            return sceneTurns.map((t, i) => {
+                              if (t.role === "player") {
+                                return (
+                                  <div key={t.id} className="flex justify-end">
+                                    <div className="dlg-bubble-me max-w-[85%] rounded-[var(--radius-ui)] rounded-tr-sm bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-3.5 py-2 text-[13.5px] text-white shadow-sm">
+                                      {t.segments.map((seg) => (seg.kind === "narration" ? seg.text : "")).join("")}
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              if (t.error) {
+                                if (sameTurnError(t.error, sceneTurns[i + 1]?.error)) return null;
+                                return <ErrorBanner key={t.id} error={t.error} />;
+                              }
+                              return (
+                                <div key={t.id} className={isNovel
+                                  ? "story-prose whitespace-pre-line leading-[1.8] tracking-[0.02em] text-[color:var(--story-ink)]"
+                                  : "story-prose story-narration-panel whitespace-pre-line rounded-xl px-3 py-2 leading-[1.85] tracking-[0.015em]"}>
+                                  {/* 功能注释：小说内容卡=普通段落+皮肤气泡；游戏模式叠图旁白用可调浅色底+黑字 */}
+                                  <Segments segments={t.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} overlay={!isNovel} plain={isNovel} />
+                                  {/* 功能注释：小说内容卡不展示「心事」块，避免打断正文；游戏模式仍保留 */}
+                                  {!isNovel && <Thoughts thoughts={t.thoughts} npcs={game.npcs} />}
+                                  <TurnActions turnId={t.id} latest={t.id === [...game.story].reverse().find((x) => x.role === "ai" && !x.error)?.id} />
                                 </div>
-                              </div>
-                            ) : t.error ? (
-                              <ErrorBanner key={t.id} error={t.error} />
-                            ) : (
-                              <div key={t.id} className="text-[13px] leading-relaxed text-[color:var(--story-ink)]">
-                                {/* 功能注释：小说内容卡=普通段落+皮肤气泡；游戏模式叠图旁白用可调浅色底+黑字 */}
-                                <Segments segments={t.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} overlay={!isNovel} plain={isNovel} />
-                                <Thoughts thoughts={t.thoughts} npcs={game.npcs} />
-                                <NewcomerCards ids={introSlots.get(t.id)} />
-                              </div>
-                            );
-                          })}
-                          {busy && <LiveNarration scrollRef={scrollRef} overlay={!isNovel} plain={isNovel} />}
+                              );
+                            });
+                          })()}
+                          {busy && !popup?.streaming && <LiveNarration scrollRef={scrollRef} following={following} overlay={!isNovel} plain={isNovel} />}
+                          {/* 功能注释：初遇并入「在场」一条；点头像即结识并打开互动，不必再点「结识」 */}
+                          {peopleUnderStory}
                         </>
                       }
                     />
                   </div>
-                  {/* 在场人物：游戏模式在图下；作者预览 fill 叠图底；小说模式已放进内容卡下方 */}
-                  {!isNovel && (novelFill ? (
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[19] px-1 pb-1">
-                      <div className="pointer-events-auto">{peopleStrip(true)}</div>
-                    </div>
-                  ) : peopleStrip(false))}
                 </>
               )}
             </div>
-
-            {/* 竖屏：实景下方是「在场人物」卡片 */}
-            {/* 竖屏的在场人物也叠在实景图底部，不再另占一行 */}
 
             {/* 居家活动 / 物件的详情与操作已改到下半部分「对话框」里展开（见下方场景点位卡片） */}
 
@@ -1543,9 +1618,11 @@ export default function HomeTab() {
         </div>
       </div>
 
-      {/* ═══ 底部：游戏模式放输入；小说模式输入已进内容卡，这里只挂弹层 ═══ */}
-      <div data-tour={isNovel ? undefined : "story"} data-dstyle={theme.dialogStyle ?? "soft"}
-        className={`relative flex shrink-0 flex-col text-ink ${isNovel ? "mx-0 mb-0 mt-0" : "mx-4 mb-3 mt-2 sm:mx-auto sm:w-[calc(100%-2rem)] sm:max-w-2xl"}`}>
+      {/* ═══ 底部输入坞：与 MudChrome 同底贴合；小说模式去掉第二层玻璃阴影，避免底栏看起来「怪」 ═══ */}
+      <div data-tour="story" data-dstyle={theme.dialogStyle ?? "soft"}
+        className={`relative z-10 flex shrink-0 flex-col text-ink ${isNovel
+          ? "border-t border-line/50 bg-paper-2/92 px-3 pb-1.5 pt-2 backdrop-blur-xl"
+          : "mx-4 mb-3 mt-2 sm:mx-auto sm:w-[calc(100%-2rem)] sm:max-w-2xl"}`}>
 
         {/* 点位操作信息（若有） */}
         {(() => {
@@ -1608,20 +1685,53 @@ export default function HomeTab() {
 
         {/* 人物互动：点人物后行动条直接出现；结果写入场景图下正文流 */}
             {people.map((p) => {
-              if (activePid !== p.id) return null;
+              if (talkWith || activePid !== p.id) return null;
               const known = (s.metPeople ?? []).includes(p.id);
               const intel = known ? intelOf(s, p.id) : [];
               // 情感线这一段：只在与 TA 当面、时机到了且今天还没经历过一段时出现
               const arcNow = arcMomentHere(s, room, p.id, game.npcs);
               return (
-                <Modal panelClassName="ui-dialog-game" key={p.id} title="线下见面" onClose={() => setOpenId(null)}>
+                <Modal panelClassName="ui-dialog-game" key={p.id} title={isAncientComm() ? "当面相见" : "线下见面"} onClose={() => setOpenId(null)}>
                 <div className="relative">
-                  <PersonProfile pid={p.id} name={p.name} known={known} />
+                  <PersonProfile
+                    pid={p.id}
+                    name={p.name}
+                    known={known}
+                    showEncounterAvatar
+                    encounterLabel={game.npcs.find((npc) => npc.id === p.id)?.encounterLabel || undefined}
+                  >
                   {/* 互动区 */}
-                  <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
-                    <p className="font-serif text-[14px] font-semibold text-ink">互动</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <MeetOption icon={IconMessage} label="对话" disabled={busy} onClick={() => setTalkWith({ pid: p.id, name: p.name, role: p.role })} />
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="互动">
+                      {!known && (
+                        <MeetOption
+                          icon={IconSpark}
+                          label="结识"
+                          highlight
+                          disabled={busy}
+                          onClick={() => {
+                            if (busy) return;
+                            setOpenId(null);
+                            meetNewcomer(p.id);
+                          }}
+                        />
+                      )}
+                      <MeetOption icon={IconMessage} label={isAncientComm() ? "交谈" : "对话"} disabled={busy} onClick={() => setTalkWith({ pid: p.id, name: p.name, role: p.role })} />
+                      {known && (
+                        <>
+                          <MeetOption icon={IconScroll} label="履历" active={openId === `dossier:${p.id}`}
+                            onClick={() => setOpenId(openId === `dossier:${p.id}` ? `menu:${p.id}` : `dossier:${p.id}`)} />
+                          {feature("relationsPlay") && (
+                            <MeetOption icon={IconHeart} label="表白" disabled={busy}
+                              onClick={() => { setOpenId(null); simConfess(p.id, p.name); }} />
+                          )}
+                          <MeetOption icon={IconHeart} label="亲密" disabled={busy}
+                            onClick={() => { setOpenId(null); simIntimate(p.id, p.name); }} />
+                          {feature("relationsPlay") && (
+                            <MeetOption icon={IconHeart} label={weddingTerm()} disabled={busy}
+                              onClick={() => { setOpenId(null); simWedding(p.id); }} />
+                          )}
+                        </>
+                      )}
                       {/* 查看 / 接洽通告属于「事业经营包」：未启用时不出现，避免关掉扩展包仍能接单 */}
                       {known && feature("career") && isManager(p.id) && (
                         <MeetOption icon={IconScroll} label={`查看${T("gig")}`} active={openId === `parley:${p.id}`}
@@ -1646,11 +1756,16 @@ export default function HomeTab() {
                           onClick={() => setOpenId(openId === `arc:${p.id}` ? `menu:${p.id}` : `arc:${p.id}`)} />
                       )}
                     </div>
-                  </div>
+                  </PersonProfile>
 
                   {/* 展开的子面板在按钮网格下方，自动滚入视野，免得点了「打听 / 通告」以为没反应 */}
-                  {openId && openId !== `menu:${p.id}` && <span key={openId} aria-hidden ref={(el) => { el?.nextElementSibling?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }} />}
-                  {openId === `dossier:${p.id}` && <PersonDossier pid={p.id} onClose={() => setOpenId(`menu:${p.id}`)} />}
+                  {openId && openId !== `menu:${p.id}` && openId !== `dossier:${p.id}` && openId !== `wedding:${p.id}` && <span key={openId} aria-hidden ref={(el) => { el?.nextElementSibling?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }} />}
+                  {openId === `dossier:${p.id}` && <NpcResumeModal pid={p.id} name={p.name} onClose={() => setOpenId(`menu:${p.id}`)} />}
+                  {openId === `wedding:${p.id}` && (
+                    <Modal panelClassName="ui-dialog-game" title={weddingTerm()} onClose={() => setOpenId(`menu:${p.id}`)}>
+                      <Wedding pid={p.id} name={p.name} onWedding={() => setOpenId(null)} />
+                    </Modal>
+                  )}
                   {/* 情感线：固定分支、确定性结算（不交给 AI 自由发挥），选完关掉行动条，结果由「情感线推进」弹窗呈现 */}
                   {openId === `arc:${p.id}` && arcNow && (
                     <div className="mt-2.5 border-l border-coral/40 pl-3">
@@ -1686,7 +1801,8 @@ export default function HomeTab() {
               );
             })}
 
-        {!isNovel && actionInput}
+        {/* 功能注释：大地图打开时只看地图选地点，不显示自定义输入与剧情选项 */}
+        {!showMap && actionInput}
       </div>
 
       {/* ═══ 移动确认 ═══ */}
@@ -1695,8 +1811,10 @@ export default function HomeTab() {
         const myCar = feature("cars") ? carById(s.activeCar) : undefined;
         const picked = TRANSPORT.find((m) => m.id === modeId) ?? TRANSPORT[0];
         const mode = picked.ownCar && !myCar ? defaultTransport() : picked;
-        const trip = fareFor(plan, mode);
-        const legsOk = tripPoints(s) >= apPerMove(); // 换地点扣固定行动点
+        const local = insideTree(s.room ?? "", pending);
+        const trip = local ? { fee: 0 } : fareFor(plan, mode);
+        const apCost = local ? 0 : apPerMove();
+        const legsOk = tripPoints(s) >= apCost;
         const cashOk = wallet.can(s, trip.fee); // 免费出行（步行）不看余额，欠款时也能走
         const afford = cashOk && legsOk;
         const rowCls = "flex justify-between gap-3 text-[13px]";
@@ -1706,12 +1824,19 @@ export default function HomeTab() {
           <Modal panelClassName="ui-dialog-game" title={plan.explore ? "前往探索" : blocked ? "暂时无法前往" : "确认前往"} onClose={() => { setPending(null); setCompanion(null); }}>
             <div className="space-y-3">
               <p className="font-serif text-[19px] font-black text-ink">
-                {plan.explore ? `未知地点 · ${directionHint(s, pending)}` : dest?.name}
+                {(() => {
+                  // 功能注释：首访不再写「未知地点」——已发现（frontier）直接用地点名；灰雾才只露方向
+                  if (!plan.explore) return dest?.name;
+                  if (mapNodeState(s, pending) !== "unknown" && dest?.name) return dest.name;
+                  return directionHint(s, pending);
+                })()}
               </p>
               {!plan.explore && <p className="text-[12.5px] text-ink-soft">{dest?.func}</p>}
               {!blocked && companions.length > 0 && (
                 <div className="rounded-xl border border-dashed border-jade/40 bg-jade/[0.04] px-3.5 py-3">
-                  <p className="mb-2 text-[11px] font-bold tracking-widest text-jade/80">邀人同行（关系升温 · 舒缓压力）</p>
+                  {/* 功能注释：门槛由列表过滤（已结识·同地·关系≥20），结算写死关系+2/压力-4；界面不堆规则解析文案 */}
+                  <p className="mb-2 text-[11px] font-bold tracking-widest text-jade/80">邀人同行</p>
+                  <p className="mb-2 text-[11px] leading-relaxed text-ink-soft">可邀在场熟人结伴，路上关系升温、压力舒缓。</p>
                   <div className="flex flex-wrap gap-2">
                     {companions.map((c) => (
                       <button
@@ -1761,7 +1886,6 @@ export default function HomeTab() {
                     </>)}
                     {/* 合并摘要：方式说明 · 耗时 · 费用 · 营业/探索状态，一行看完 */}
                     {(() => {
-                      const roamingNow = (s.schedule ?? [])[dowOf(s.day ?? 0)] === "freeroam";
                       const open = previewRStatus ? /开放|营业/.test(previewRStatus.label) : true;
                       const sub = previewRStatus?.label.match(/[（(]([^）)]*)[）)]/)?.[1] ?? previewRStatus?.label.replace(/^[^·]*·\s*/, "");
                       return (
@@ -1770,9 +1894,9 @@ export default function HomeTab() {
                           <span className="text-line">|</span></>}
                           {transportOn() && <><span className={`font-bold tabular-nums ${cashOk ? "text-ink" : "text-danger"}`}>{fareText(trip.fee)}{!cashOk && " · 现金不足"}</span>
                           <span className="text-line">|</span></>}
-                          <span className={`font-bold tabular-nums ${legsOk ? "text-ink" : "text-danger"}`}>{legsOk ? `行动点 -${apPerMove()}` : `行动点不足：需 ${apPerMove()}，现有 ${tripPoints(s)}`}</span>
+                          <span className={`font-bold tabular-nums ${legsOk ? "text-ink" : "text-danger"}`}>{local ? "同一地点内移动" : legsOk ? `行动点 -${apCost}` : `行动点不足：需 ${apCost}，现有 ${tripPoints(s)}`}</span>
                           {plan.explore ? (
-                            <><span className="text-line">|</span><span className={`font-semibold ${roamingNow ? "text-jade" : "text-danger"}`}>{roamingNow ? "新地点 · 将点亮地图" : "当天日程需为「自由活动」"}</span></>
+                            <><span className="text-line">|</span><span className="font-semibold text-jade">新地点 · 将点亮地图</span></>
                           ) : previewRStatus ? (
                             <><span className="text-line">|</span>
                               <span className="flex items-center gap-1 font-semibold text-ink">

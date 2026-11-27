@@ -1,5 +1,5 @@
 /**
- * 游戏封面页不得再放「装扮封面」入口；作品展示封面只在模组编辑器①基础·基本信息（名称上方）
+ * 游戏封面页不得再放「装扮封面」入口；作品展示封面只在模组编辑器①基础·基本信息（名称/题材下方）
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ test('Cover_开局菜单不套用作品content.cover', () => {
   assert.match(cover, /const cv: CoverCopy = \{\}/);
 });
 
-test('ModEditorPanel_作品封面在基本信息名称上方', () => {
+test('ModEditorPanel_作品封面在基本信息名称题材下方', () => {
   assert.doesNotMatch(panel, /title="开局封面"/);
   assert.doesNotMatch(panel, /g="look"[\s\S]{0,80}title="开局封面"/);
   const basic = panel.slice(panel.indexOf('title="基本信息"'), panel.indexOf('title="时间与推进"'));
@@ -34,8 +34,13 @@ test('ModEditorPanel_作品封面在基本信息名称上方', () => {
   assert.match(basic, /data-author-field="author-field-cover"/);
   assert.match(basic, /<ModCoverEditor\b/);
   assert.ok(
-    basic.indexOf('data-author-field="author-field-cover"') < basic.indexOf('data-author-field="author-field-name"'),
-    '封面须在名称字段之前',
+    basic.indexOf('data-author-field="author-field-name"') < basic.indexOf('data-author-field="author-field-cover"'),
+    '名称须在封面字段之前',
+  );
+  assert.ok(
+    basic.indexOf('data-author-field="author-field-theme"') < basic.indexOf('data-author-field="author-field-cover"')
+      || basic.indexOf('<WorldThemeFields') < basic.indexOf('data-author-field="author-field-cover"'),
+    '题材须在封面字段之前',
   );
   const mounts = [...panel.matchAll(/<ModCoverEditor\b/g)];
   assert.equal(mounts.length, 1, 'ModCoverEditor 只能挂一处 JSX');
@@ -55,7 +60,9 @@ test('ModCoverEditor_只留背景_无自定义HTML与多余页签入口', () => 
   assert.match(diy, /只留背景/);
   assert.match(diy, /BG_ONLY_TABS = \["背景"\]/);
   assert.match(diy, /if \(props\.bgOnly\) return <CoverDiyBody \{\.\.\.props\} mode="live" \/>/);
-  assert.match(diy, /\{!bgOnly && \(/);
+  // 功能注释：作品展示封面走独立排版，不再和全部分组共用左右栏+页签
+  assert.match(diy, /if \(bgOnly\)/);
+  assert.match(diy, /cover-bg-only/);
   assert.match(diy, /displayOnly=\{!!bgOnly\}/);
   assert.match(cover, /displayOnly/);
   // 功能注释：展示封面 displayOnly 时 showUI=false，整段标题+三按钮都不渲染

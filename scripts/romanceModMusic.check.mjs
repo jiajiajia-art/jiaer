@@ -12,6 +12,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const romance = join(root, 'Romance/src');
 const panel = readFileSync(join(romance, 'components/ModEditorPanel.tsx'), 'utf8');
 const editor = readFileSync(join(romance, 'components/ModBgmEditor.tsx'), 'utf8');
+const dialog = readFileSync(join(romance, 'components/MusicUploadDialog.tsx'), 'utf8');
 const lib = await import(pathToFileURL(join(romance, 'lib/modMusic.ts')).href);
 const plat = await import(pathToFileURL(join(romance, 'game/platformAudio.ts')).href);
 const sanitize = await import(pathToFileURL(join(romance, 'lib/sanitizeModStrings.ts')).href);
@@ -23,17 +24,17 @@ const look = {
 };
 
 test('基础里只有一块音乐_不再挂美化也不叠两个折叠区', () => {
-  // 功能注释：C1.2 音乐进①基础，⑤美化不得再有音乐区块
-  assert.match(panel, /g="base" title="音乐"/);
+  // 功能注释：C1.2 音乐并进①基础「基本信息」，⑤美化不得再有音乐区块
   assert.doesNotMatch(panel, /g="look" title="音乐"/);
-  assert.match(panel, /hint: "作品封面、名称与简介、剧本基调、时间与推进、头像、建角、人物线路、地点、音乐、已添加的玩法"/);
-  // ⑤ 美化分组说明已去掉「剧情美化」；关键是美化里不得再出现音乐
-  const lookHint = panel.match(/k: "look", label: "⑤ 美化", hint: "([^"]*)"/)?.[1] ?? '';
+  assert.match(panel, /title="基本信息"[\s\S]*?ModBgmEditor/);
+  assert.match(panel, /hint: "作品封面、名称与简介、系统提示词、时间与推进、头像、建角、地点、音乐、已添加的玩法、底栏 DIY"/);
+  // 功能注释：美化页签已与 IA 对齐为「④ 美化」（旧稿「⑤」作废）
+  const lookHint = panel.match(/k: "look", label: "④ 美化", hint: "([^"]*)"/)?.[1] ?? '';
   assert.match(lookHint, /手机外观、皮肤美化、开场页外观/);
   assert.doesNotMatch(lookHint, /音乐/);
   assert.equal(panel.includes('title="内置音乐"'), false);
   assert.equal(panel.includes('title="引用音频库"'), false);
-  assert.match(editor, /作品音频库还是空的/);
+  assert.match(dialog, /作品音频库还是空的/);
   assert.match(editor, /PLATFORM_AUDIO/);
   assert.doesNotMatch(editor, /alert\(/);
 });
@@ -41,12 +42,12 @@ test('基础里只有一块音乐_不再挂美化也不叠两个折叠区', () =
 test('上传音乐走弹窗三tab_禁止独立平台曲库按钮', () => {
   assert.match(editor, /＋ 上传音乐/);
   assert.match(editor, /setPickerOpen\(true\)/);
-  assert.match(editor, /Modal title="添加音乐"/);
-  assert.match(editor, /本地上传/);
-  assert.match(editor, /平台音乐素材库/);
-  assert.match(editor, /作品音频库/);
-  assert.match(editor, /role="tablist"/);
-  assert.match(editor, /aria-label="添加音乐来源"/);
+  assert.match(dialog, /Modal title="添加音乐"/);
+  assert.match(dialog, /本地上传/);
+  assert.match(dialog, /平台音乐素材库/);
+  assert.match(dialog, /作品音频库/);
+  assert.match(dialog, /role="tablist"/);
+  assert.match(dialog, /aria-label="添加音乐来源"/);
   assert.doesNotMatch(editor, /aria-label="从平台曲库选"/);
   assert.doesNotMatch(editor, /从平台曲库选…/);
   assert.doesNotMatch(editor, /从本机音乐库选…/);
@@ -127,17 +128,29 @@ test('自动播放全列表只一首_引用不能勾_失效平台不能勾上', 
   assert.equal(gone.platformAutoplay, undefined);
 });
 
-test('地点下拉直接含平台曲_引用名后带引用_未加入列表也能选', () => {
-  const opts = lib.locationBgmOptions({
+test('地点下拉列本作品曲目_引用名后带引用_已挂平台曲或地点已选才含平台', () => {
+  const base = {
     bgm: [{ id: 't1', name: '雨', src: 'https://a.mp3' }],
     audio: [{ id: 'pack', name: '包内', kind: 'bgm' }],
     audioRefs: ['missing'],
-  }, look);
+  };
+  const opts = lib.locationBgmOptions(base, look);
   assert.ok(opts.some((o) => o.id === 't1' && o.name === '雨'));
   assert.ok(opts.some((o) => o.id === 'pack'));
   assert.ok(opts.some((o) => o.id === 'missing' && o.name.endsWith('（引用）')));
-  assert.ok(opts.some((o) => o.id === 'platform:cc0-bed' && o.name.endsWith('（平台）')));
-  assert.ok(opts.some((o) => o.id === 'platform:cc0-roar' && o.name.endsWith('（平台）')));
+  assert.equal(opts.some((o) => o.id === 'platform:cc0-bed'), false);
+
+  const withPlat = lib.locationBgmOptions(
+    { ...base, platformAudioRefs: ['platform:cc0-bed'] },
+    look,
+  );
+  assert.ok(withPlat.some((o) => o.id === 'platform:cc0-bed' && o.name.endsWith('（平台）')));
+
+  const viaRoom = lib.locationBgmOptions(
+    { ...base, rooms: { inn: { bgm: 'platform:cc0-roar' } } },
+    look,
+  );
+  assert.ok(viaRoom.some((o) => o.id === 'platform:cc0-roar' && o.name.endsWith('（平台）')));
 });
 
 test('缺失与下架只警告_脏数据不抛', () => {

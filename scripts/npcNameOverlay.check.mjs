@@ -118,7 +118,8 @@ test('Galgame_文本模式应隐藏任务追踪并使用可滚动布局', () => 
   assert.match(galgame, /mainContentTextMode/);
   assert.match(galgame, /key="galgame-text-mode-display"/);
   assert.match(css, /\.gameContentWrapperTextMode[\s\S]*top:\s*3\.5rem/);
-  assert.match(css, /\.gameContentWrapperTextMode[\s\S]*bottom:\s*5\.75rem/);
+  // 功能注释：底边上移含安全区，避免与菱形导航重叠
+  assert.match(css, /\.gameContentWrapperTextMode[\s\S]*bottom:\s*calc\([^;]*safe-area-inset-bottom/);
   assert.match(textCss, /touch-action:\s*pan-y/);
   assert.match(textCss, /min-height:\s*0/);
   assert.match(textCss, /\.textModeComposer\b/);

@@ -1,10 +1,20 @@
 /**
  * 功能注释：养成页按「总开关 + 子项」勾选。
- * 总开关关 = 编辑器整块锁定、局内不走养成（底栏「日程」改「推进」、不打开日程板）。
+ * 养成是可选玩法包 pack-grow：未添加不显示配置区；添加后才可设定。
+ * 总开关关 = 局内不走养成（底栏「日程」改「推进」、不打开日程板）；本体推进仍走周结算流式日记。
  * 子项：课程/打工/账单/玩法规则 + 引擎常用项（每日表现评级、休息减压）；
  * 没勾的编辑器不显示，开局也不读娱乐圈默认表。
  * 名气分档已并入建角数值属性；头衔改为玩法 Mod（pack-titles），不再占养成模块。
  */
+
+/** @deprecated 养成配置改由玩法包 pack-grow / showPlay("grow") 门控；保留常量避免旧引用崩 */
+export const GROW_EDITOR_VISIBLE = false;
+
+/**
+ * 功能注释：养成包临时总开关兼容导出。
+ * false = 正常开放；曾用于临时下架，撤回后仍保留导出，避免热更新/旧模块图还在 import 时整页崩掉。
+ */
+export const PACK_GROW_TEMP_OFF = false;
 
 export type GrowModuleId = "courses" | "jobs" | "bills" | "gameRules";
 
@@ -41,6 +51,8 @@ export type GrowContentLike = {
   bills?: unknown;
   income?: unknown[];
   gameRules?: unknown[];
+  /** 功能注释：日程分类与养成子项联动；勾选课程/打工/休息时自动挂上对应分类 */
+  schedule?: { cats?: { id: string; label?: string; hint?: string; color?: string; hidden?: boolean }[] };
   tuning?: {
     modules?: Partial<Record<GrowTuningSubId, boolean>>;
     gradeOdds?: Record<string, number>;
@@ -103,17 +115,39 @@ export function isGrowEnabled(c: GrowContentLike | null | undefined): boolean {
 
 /** 功能注释：打开/关闭总养成开关；关时保留子项数据，只记 enabled=false，方便再打开。 */
 export function setGrowEnabled<T extends GrowContentLike>(c: T, on: boolean): T {
-  return {
+  const next = {
     ...c,
-    growModules: { ...(c.growModules ?? {}), enabled: on },
+    growModules: { ...(c.growModules ?? {}), enabled: on, ...(on ? { courses: true, jobs: true, bills: true, gameRules: true } : {}) },
   };
+  return on ? ensureGrowScheduleCats(next) : next;
 }
 
 /** 功能注释：显式勾选优先；总开关关闭时一律视为未开，避免局内仍读养成。 */
 export function isGrowModuleOn(c: GrowContentLike | null | undefined, id: GrowModuleId): boolean {
   if (!isGrowEnabled(c)) return false;
-  return moduleFlagOn(c, id);
+  return c?.growModules?.enabled === true || moduleFlagOn(c, id);
 }
+
+/** 功能注释：按已开养成子项，把局内会用到的日程分类写进作品（缺则补，不覆盖作者改名） */
+export function ensureGrowScheduleCats<T extends GrowContentLike>(c: T): T {
+  const need: string[] = [];
+  if (isGrowModuleOn(c, "courses")) need.push("lesson");
+  if (isGrowModuleOn(c, "jobs")) need.push("job", "social");
+  const restOn = c.tuning?.modules?.rest === true || (typeof c.tuning?.restStress === "number");
+  if (restOn) need.push("rest");
+  if (!need.length) return c;
+  const cats = [...(Array.isArray(c.schedule?.cats) ? c.schedule!.cats! : [])];
+  let dirty = false;
+  for (const id of need) {
+    if (!cats.some((x) => x?.id === id)) {
+      cats.push({ id });
+      dirty = true;
+    }
+  }
+  if (!dirty) return c;
+  return { ...c, schedule: { ...(c.schedule ?? {}), cats } };
+}
+
 
 /** 功能注释：取消勾选清掉字段并记 false，避免开局仍读到现代打工项。 */
 export function clearGrowModule<T extends GrowContentLike>(c: T, id: GrowModuleId): T {
@@ -140,10 +174,10 @@ export function clearGrowModule<T extends GrowContentLike>(c: T, id: GrowModuleI
   return next as T;
 }
 
-/** 功能注释：勾选只打开空表单，不预填某一剧本数值；同时确保总开关为开。 */
+/** 功能注释：勾选打开对应配置区并挂上局内日程分类；不预填娱乐圈课程/打工数值。 */
 export function enableGrowModule<T extends GrowContentLike>(c: T, id: GrowModuleId): T {
-  return {
+  return ensureGrowScheduleCats({
     ...c,
     growModules: { ...(c.growModules ?? {}), enabled: true, [id]: true },
-  };
+  });
 }

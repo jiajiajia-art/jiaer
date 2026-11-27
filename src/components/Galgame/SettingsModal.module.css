@@ -5,8 +5,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* 功能注释：安全区 + 外边距按游戏画布算，避免 70vh 撑破手机框 */
+    padding:
+      max(0.65rem, env(safe-area-inset-top, 0px))
+      max(0.65rem, env(safe-area-inset-right, 0px))
+      max(0.65rem, env(safe-area-inset-bottom, 0px))
+      max(0.65rem, env(safe-area-inset-left, 0px));
+    box-sizing: border-box;
     background: color-mix(in srgb, var(--color-shadow) 50%, transparent);
     backdrop-filter: blur(0.5rem);
+    -webkit-backdrop-filter: blur(0.5rem);
     animation: fadeIn 0.2s ease;
     border-radius: inherit;
   }
@@ -17,16 +25,20 @@
   }
   
   .modal {
-    width: min(22rem, calc(100% - 1.5rem));
-    max-width: calc(25.875rem - 2rem);
-    max-height: calc(100% - 3rem);
+    width: min(22rem, 100%);
+    max-width: 100%;
+    /* 功能注释：相对游戏画布高度封顶 85%，列表在 body 内滚动，避免贴满底栏 */
+    max-height: 85%;
+    height: auto;
+    display: flex;
+    flex-direction: column;
     border-radius: 1rem;
-    background: color-mix(in srgb, var(--color-text) 15%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-text) 25%, transparent);
-    backdrop-filter: blur(1rem);
+    /* 功能注释：不透明纸面底 + 墨字，避免透底叠场景发糊 */
+    background: color-mix(in srgb, var(--color-surface) 96%, var(--color-bg));
+    border: 1px solid color-mix(in srgb, var(--color-text) 16%, transparent);
     box-shadow: 0 0.5rem 2rem color-mix(in srgb, var(--color-shadow) 30%, transparent);
     overflow: hidden;
-    color: color-mix(in srgb, var(--color-text) 95%, transparent);
+    color: var(--color-text);
     animation: slideUp 0.25s ease;
   }
   
@@ -42,7 +54,8 @@
   }
   
   .header {
-    padding: 1rem 1.25rem;
+    flex-shrink: 0;
+    padding: 0.9rem 1.15rem;
     background: linear-gradient(to bottom, color-mix(in srgb, var(--color-shadow) 60%, transparent), transparent);
     border-bottom: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent);
   }
@@ -66,12 +79,78 @@
   }
   
   .body {
-    padding: 1.25rem 1.5rem 1.5rem;
+    padding: 0.95rem 1.05rem 0.35rem;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    max-height: min(70vh, 28rem);
+    gap: 0.65rem;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .footer {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    /* 功能注释：安全区已由 .overlay padding 承担 */
+    padding: 0.65rem 1.05rem 0.75rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-text) 10%, transparent);
+    background: color-mix(in srgb, var(--color-surface) 98%, var(--color-bg));
+  }
+
+  @media (max-height: 40rem) {
+    .header {
+      padding: 0.7rem 0.9rem;
+    }
+
+    .body {
+      padding: 0.7rem 0.85rem 0.25rem;
+      gap: 0.5rem;
+    }
+
+    .footer {
+      padding: 0.55rem 0.85rem 0.65rem;
+    }
+
+    .row,
+    .actionRow {
+      padding: 0.65rem 0.8rem;
+    }
+
+    .meterRow {
+      padding: 0.7rem 0.8rem 0.75rem;
+      gap: 0.55rem;
+    }
+
+    .meterValue {
+      font-size: clamp(1rem, 4.2vw, 1.15rem);
+    }
+  }
+
+  @media (max-width: 24rem) {
+    .modal {
+      width: 100%;
+    }
+
+    .body,
+    .footer {
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
+    }
+
+    .row,
+    .actionRow {
+      gap: 0.5rem;
+      padding-left: 0.7rem;
+      padding-right: 0.7rem;
+    }
+
+    .skinOption {
+      min-width: 2.85rem;
+      padding: 0.3rem 0.55rem;
+    }
   }
   
   .row {
@@ -81,10 +160,39 @@
     gap: 0.75rem;
     padding: 0.875rem 1.25rem;
     border-radius: 0.75rem;
-    background: color-mix(in srgb, var(--color-text) 8%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+    background: color-mix(in srgb, var(--color-bg, var(--color-surface-2)) 72%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-text) 12%, transparent);
     backdrop-filter: blur(0.5rem);
     transition: all 0.2s ease;
+  }
+
+  /* 功能注释：局内皮肤两档切换，样式克制，不跟 Romance 皮肤体系 */
+  .skinSwitch {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-shadow) 28%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-text) 18%, transparent);
+  }
+
+  .skinOption {
+    min-width: 3.25rem;
+    padding: 0.35rem 0.7rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: color-mix(in srgb, var(--color-text) 78%, transparent);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+
+  .skinOptionActive {
+    background: color-mix(in srgb, var(--color-primary) 82%, transparent);
+    color: var(--color-on-media);
   }
   
   .row:hover {
@@ -102,7 +210,7 @@
   .rowTitle {
     font-size: 0.875rem;
     font-weight: 600;
-    color: color-mix(in srgb, var(--color-text) 95%, transparent);
+    color: var(--color-text);
   }
   
   .rowDesc {
@@ -240,16 +348,16 @@
     display: inline-flex;
     align-items: baseline;
     gap: 0.12rem;
-    min-width: 3.4rem;
+    min-width: 3.2rem;
     justify-content: flex-end;
     font-variant-numeric: tabular-nums;
     font-feature-settings: 'tnum';
-    font-size: 1.35rem;
+    /* 功能注释：相对画布缩放；墨色字保证米色皮肤可读（勿用 on-media 近白） */
+    font-size: clamp(1.05rem, 4.6vw, 1.25rem);
     font-weight: 750;
     letter-spacing: -0.02em;
     line-height: 1;
-    color: var(--color-on-media);
-    text-shadow: 0 1px 8px color-mix(in srgb, var(--color-shadow) 35%, transparent);
+    color: var(--color-text);
   }
 
   .meterUnit {
@@ -397,11 +505,11 @@
   
   .buttonContainer {
     display: flex;
-    gap: 0.65rem;
+    gap: 0.55rem;
     width: 100%;
-    margin-top: 0.35rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid color-mix(in srgb, var(--color-primary-light) 16%, transparent);
+    margin: 0;
+    padding: 0;
+    border-top: none;
   }
 
   .btnIcon {
@@ -524,8 +632,8 @@
   .exitGameLink {
     display: block;
     width: 100%;
-    margin-top: 0.15rem;
-    padding: 0.35rem 0.5rem;
+    margin-top: 0;
+    padding: 0.3rem 0.5rem;
     border: none;
     background: transparent;
     color: var(--color-text-secondary);

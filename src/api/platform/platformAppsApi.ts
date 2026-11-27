@@ -10,6 +10,8 @@ export type PlatformApp = {
   appId: string;
   authorId: string;
   authorName: string;
+  /** 功能注释：作者头像 URL；商店详情「获取」下展示 */
+  authorAvatar?: string;
   name: string;
   icon: string;
   previews: string[];

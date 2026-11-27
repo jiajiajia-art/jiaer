@@ -630,16 +630,46 @@
     flex-shrink: 0;
 }
 
+/* 功能注释：AI CTA 文案前导 icon，与顶栏测试/发布按钮共用布局约定 */
+.btnLabel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.btnIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 1em;
+    height: 1em;
+    font-size: 1.05em;
+    line-height: 1;
+}
+
+.btnIcon svg {
+    width: 1em;
+    height: 1em;
+}
+
 .generateFromIdeaSecondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: 1 1 0;
     min-width: 0;
-    padding: 10px 14px;
+    min-height: 42px;
+    padding: 10px 16px;
     background: var(--color-surface);
     color: var(--primary);
     border: 1.5px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
     border-radius: 999px;
     font-size: 0.9rem;
     font-weight: 600;
+    letter-spacing: 0.01em;
     cursor: pointer;
     transition: all 0.2s ease;
     white-space: nowrap;
@@ -648,6 +678,13 @@
 
 .generateFromIdeaSecondary:hover:not(:disabled) {
     background: color-mix(in srgb, var(--color-primary) 15%, transparent);
+    border-color: var(--primary);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+
+.generateFromIdeaSecondary:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+    outline-offset: 2px;
 }
 
 .generateFromIdeaSecondary:disabled {
@@ -656,29 +693,39 @@
 }
 
 .generateFromIdeaButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: 1 1 0;
     min-width: 0;
-    padding: 10px 14px;
+    min-height: 42px;
+    padding: 10px 16px;
     background: linear-gradient(135deg, var(--primary) 0%, var(--color-primary-bold) 100%);
     color: var(--color-on-primary);
     border: none;
     border-radius: 999px;
     font-size: 0.9rem;
     font-weight: 600;
+    letter-spacing: 0.01em;
     cursor: pointer;
     transition: all 0.3s ease;
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--color-primary) 35%, transparent);
+    box-shadow: 0 3px 12px color-mix(in srgb, var(--color-primary) 35%, transparent);
     white-space: nowrap;
     text-align: center;
 }
 
 .generateFromIdeaButton:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--color-primary) 45%, transparent);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--color-primary) 45%, transparent);
 }
 
 .generateFromIdeaButton:active:not(:disabled) {
     transform: translateY(0);
+}
+
+.generateFromIdeaButton:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 70%, transparent);
+    outline-offset: 2px;
 }
 
 .generateFromIdeaButton:disabled {

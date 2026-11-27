@@ -7,9 +7,12 @@ interface CreatorBenefitRulesModalProps {
     open: boolean;
     currentLevel?: number | null;
     isSpecialAuthor?: boolean;
+    /** 功能注释：未签约只看 KK 结算说明，不强调人民币分成数字 */
+    cashShareEnabled?: boolean;
     onClose: () => void;
 }
 
+/** 功能注释：表内是各等级分成比例；未签约结算方式单独提示，不把 1～3 级写成「仅 KK 10%」。 */
 const CREATOR_BENEFIT_LEVELS = [
     { levelKey: 'guideLevel1', threshold: 0, conditionKey: null, editorRatio: '10%', customRatio: '55%', level: 1 },
     { levelKey: 'guideLevel2', threshold: 5000, conditionKey: null, editorRatio: '12%', customRatio: '60%', level: 2 },
@@ -25,6 +28,7 @@ const CreatorBenefitRulesModal: React.FC<CreatorBenefitRulesModalProps> = ({
     open,
     currentLevel = null,
     isSpecialAuthor = false,
+    cashShareEnabled = false,
     onClose,
 }) => {
     const { t } = useTranslation();
@@ -47,6 +51,9 @@ const CreatorBenefitRulesModal: React.FC<CreatorBenefitRulesModalProps> = ({
 
     const isCurrent = (level: number | null) => (
         level === null ? isSpecialAuthor : !isSpecialAuthor && currentLevel === level
+    );
+    const ratioLabel = (item: (typeof CREATOR_BENEFIT_LEVELS)[number], kind: 'editor' | 'custom') => (
+        kind === 'editor' ? item.editorRatio : item.customRatio
     );
 
     return (
@@ -73,43 +80,57 @@ const CreatorBenefitRulesModal: React.FC<CreatorBenefitRulesModalProps> = ({
                     </button>
                 </header>
 
-                <div className={styles.tableFrame}>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th scope="col">{t('creatorBenefits.guideLevel')}</th>
-                                {CREATOR_BENEFIT_LEVELS.map((item) => (
-                                    <th className={isCurrent(item.level) ? styles.current : undefined} key={item.levelKey} scope="col">
-                                        {t(`creatorBenefits.${item.levelKey}`)}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <th scope="row">{t('creatorBenefits.guideUpgradeCondition')}</th>
-                                {CREATOR_BENEFIT_LEVELS.map((item) => (
-                                    <td className={isCurrent(item.level) ? styles.current : undefined} key={item.levelKey}>
-                                        {item.conditionKey
-                                            ? t(`creatorBenefits.${item.conditionKey}`)
-                                            : item.threshold === 0
-                                            ? t('creatorBenefits.guideInitial')
-                                            : item.threshold === null
-                                                ? t('creatorBenefits.guideNotApplicable')
-                                                : t('creatorBenefits.guidePlayThreshold', { count: formatNumber(item.threshold) })}
-                                    </td>
-                                ))}
-                            </tr>
-                            <tr>
-                                <th scope="row">{t('creatorBenefits.guideEditorRatio')}</th>
-                                {CREATOR_BENEFIT_LEVELS.map((item) => <td className={isCurrent(item.level) ? styles.current : undefined} key={item.levelKey}>{item.editorRatio}</td>)}
-                            </tr>
-                            <tr>
-                                <th scope="row">{t('creatorBenefits.guideCustomRatio')}</th>
-                                {CREATOR_BENEFIT_LEVELS.map((item) => <td className={isCurrent(item.level) ? styles.current : undefined} key={item.levelKey}>{item.customRatio}</td>)}
-                            </tr>
-                        </tbody>
-                    </table>
+                {!cashShareEnabled ? (
+                    <p className={styles.unsignedBanner} role="note">{t('creatorBenefits.guideUnsignedBanner')}</p>
+                ) : null}
+
+                <div className={styles.tableScroll}>
+                    <div className={styles.tableFrame}>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">{t('creatorBenefits.guideLevel')}</th>
+                                    {CREATOR_BENEFIT_LEVELS.map((item) => (
+                                        <th className={isCurrent(item.level) ? styles.current : undefined} key={item.levelKey} scope="col">
+                                            {t(`creatorBenefits.${item.levelKey}`)}
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th scope="row">{t('creatorBenefits.guideUpgradeCondition')}</th>
+                                    {CREATOR_BENEFIT_LEVELS.map((item) => (
+                                        <td className={isCurrent(item.level) ? styles.current : undefined} key={item.levelKey}>
+                                            {item.conditionKey
+                                                ? t(`creatorBenefits.${item.conditionKey}`)
+                                                : item.threshold === 0
+                                                ? t('creatorBenefits.guideInitial')
+                                                : item.threshold === null
+                                                    ? t('creatorBenefits.guideNotApplicable')
+                                                    : t('creatorBenefits.guidePlayThreshold', { count: formatNumber(item.threshold) })}
+                                        </td>
+                                    ))}
+                                </tr>
+                                <tr>
+                                    <th scope="row">{t('creatorBenefits.guideEditorRatio')}</th>
+                                    {CREATOR_BENEFIT_LEVELS.map((item) => (
+                                        <td className={isCurrent(item.level) ? styles.current : undefined} key={item.levelKey}>
+                                            {ratioLabel(item, 'editor')}
+                                        </td>
+                                    ))}
+                                </tr>
+                                <tr>
+                                    <th scope="row">{t('creatorBenefits.guideCustomRatio')}</th>
+                                    {CREATOR_BENEFIT_LEVELS.map((item) => (
+                                        <td className={isCurrent(item.level) ? styles.current : undefined} key={item.levelKey}>
+                                            {ratioLabel(item, 'custom')}
+                                        </td>
+                                    ))}
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
         </div>

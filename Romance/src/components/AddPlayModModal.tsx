@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import {
   makeInstallFromCatalog,
   missingPlayModDepNames,
+  officialGameplayPacksNotOnShelf,
   resolvePlayModInstallChain,
   type LocalPlayModCatalogItem,
   type PlayModInstallConfig,
@@ -21,7 +22,7 @@ import {
 import { listPublishedPlayMods, reportPlayModInstall, type PlayModStoreItem } from "../lib/playModStore";
 import { playModInstallBlock } from "../mods/playModGuard";
 
-type ShelfTab = "推荐" | "最新" | "最热" | "免费" | "已购买" | "已安装";
+type ShelfTab = "通用" | "剧本专用" | "推荐" | "最新" | "最热" | "免费" | "已购买" | "已安装";
 
 type Props = {
   installs: PlayModInstallConfig[];
@@ -40,17 +41,45 @@ type Props = {
   enabledThemeTags?: WorldThemeContext["enabledThemeTags"];
 };
 
-/** 功能注释：预览图只用接口返回的 URL */
+/** 功能注释：预览图只用接口返回的 URL；点图放大看，加载失败给出提示而不是破图 */
 function PlayModPreview({ src, alt }: { src: string; alt: string }) {
-  return <img src={src} alt={alt} className="h-36 w-full rounded-xl object-cover border border-line" />;
+  const [big, setBig] = useState(false);
+  const [broken, setBroken] = useState(false);
+  if (broken) {
+    return <div className="grid h-36 w-full place-items-center rounded-xl border border-dashed border-line text-[11.5px] text-ink-soft">预览图加载失败</div>;
+  }
+  return (
+    <>
+      <button type="button" className="block w-full" onClick={() => setBig(true)} aria-label={`放大查看：${alt}`}>
+        <img src={src} alt={alt} onError={() => setBroken(true)} className="h-36 w-full cursor-zoom-in rounded-xl border border-line object-cover" />
+      </button>
+      {big && (
+        <div className="fixed inset-0 z-[2147483000] grid place-items-center bg-black/80 p-4" role="dialog" aria-modal="true" aria-label={alt} onClick={() => setBig(false)}>
+          <img src={src} alt={alt} className="max-h-full max-w-full rounded-xl object-contain" />
+        </div>
+      )}
+    </>
+  );
 }
 
-/** 功能注释：远程图标用 <img>；无图标时显示名称首字 */
-function PlayModIcon({ url, name, size }: { url: string | null; name: string; size: "md" | "lg" }) {
+
+/** 功能注释：远程图标用 <img>；官方切图用内联 SVG；都没有时显示名称首字 */
+function PlayModIcon({ url, svg, name, size }: { url: string | null; svg?: string; name: string; size: "md" | "lg" }) {
   const box = size === "lg" ? "h-14 w-14 text-[18px]" : "h-11 w-11 text-[15px]";
-  return url ? (
-    <img src={url} alt="" className={`${box} shrink-0 rounded-xl border border-line object-cover`} />
-  ) : (
+  const glyph = size === "lg" ? "[&>svg]:h-8 [&>svg]:w-8" : "[&>svg]:h-6 [&>svg]:w-6";
+  if (url) {
+    return <img src={url} alt="" className={`${box} shrink-0 rounded-xl border border-line object-cover`} />;
+  }
+  if (svg) {
+    return (
+      <div
+        className={`${box} ${glyph} grid shrink-0 place-items-center rounded-xl border border-line bg-paper text-jade`}
+        dangerouslySetInnerHTML={{ __html: svg }}
+        aria-hidden
+      />
+    );
+  }
+  return (
     <div className={`${box} grid shrink-0 place-items-center rounded-xl border border-line bg-paper font-bold text-jade`} aria-hidden>
       {name.slice(0, 1)}
     </div>
@@ -81,7 +110,18 @@ export default function AddPlayModModal({
     setLoading(true);
     setLoadError("");
     try {
-      setCatalog(await listPublishedPlayMods());
+      const shelf = await listPublishedPlayMods();
+      const known = new Set(shelf.flatMap((item) => [item.slug, item.id, item.romanceAddonId].filter((id): id is string => !!id)));
+      const missing = officialGameplayPacksNotOnShelf(known).map((item): PlayModStoreItem => ({
+        ...item,
+        // 功能注释：离线兜底禁止假下载量；真数只来自货架 stats.installGames
+        downloadCount: 0,
+        iconUrl: null,
+        publishedAt: "",
+        recommended: true,
+        purchased: false,
+      }));
+      setCatalog([...shelf, ...missing]);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "加载玩法商店失败");
     } finally {
@@ -144,7 +184,15 @@ export default function AddPlayModModal({
 
   const list = useMemo(() => {
     // 功能注释：只展示玩法；phone_app 归应用商店，不进本列表
-    let rows = catalog.filter((x) => x.componentKind === "gameplay");
+    // 功能注释：关系玩法、孕育已进游戏本体，商店里的同名包不再列出
+    let rows = catalog.filter((x) =>
+      x.componentKind === "gameplay"
+      && x.slug !== "pack-relations" && x.slug !== "pm-pack-relations" && x.name !== "关系玩法"
+      && x.slug !== "pack-pregnancy" && x.slug !== "pm-pack-pregnancy" && x.name !== "孕育包"
+    );
+    rows = rows.filter((x) => !x.boundGameFileId || x.boundGameFileId === gameFileId);
+    if (tab === "通用") rows = rows.filter((x) => !x.boundGameFileId);
+    if (tab === "剧本专用") rows = rows.filter((x) => !!x.boundGameFileId);
     if (tab === "免费") rows = rows.filter((x) => !x.priceKk);
     if (tab === "已安装") rows = rows.filter((x) => installed.has(x.slug));
     if (tab === "已购买") rows = rows.filter((x) => x.purchased);
@@ -158,12 +206,14 @@ export default function AddPlayModModal({
       rows = [...rows].sort((a, b) => Date.parse(b.publishedAt || "0") - Date.parse(a.publishedAt || "0"));
     }
     return rows;
-  }, [catalog, tab, installed, recommendInfo]);
+  }, [catalog, tab, installed, recommendInfo, gameFileId]);
 
   const detail = detailSlug ? catalogBySlug(detailSlug) : null;
   // 功能注释：互斥 / 平台版本不兼容 → 不可添加（置灰 + 原因）
+  const scopeBlock = (item: LocalPlayModCatalogItem) =>
+    item.boundGameFileId && item.boundGameFileId !== gameFileId ? "该玩法只适用于绑定的剧本" : null;
   const blockOf = (item: LocalPlayModCatalogItem) =>
-    installed.has(item.slug) ? null : playModInstallBlock(item, [...installed], catalogBySlug);
+    scopeBlock(item) ?? (installed.has(item.slug) ? null : playModInstallBlock(item, [...installed], catalogBySlug));
 
   const installLocal = async (slug: string) => {
     const item = catalogBySlug(slug);
@@ -186,7 +236,7 @@ export default function AddPlayModModal({
     {
       const slugs = installs.map((x) => x.slug);
       for (const row of chain) {
-        const why = playModInstallBlock(row, slugs, catalogBySlug);
+        const why = scopeBlock(row) ?? playModInstallBlock(row, slugs, catalogBySlug);
         if (why) { toast.error(row.slug === item.slug ? why : `依赖「${row.name}」无法添加：${why}`); return; }
         slugs.push(row.slug);
       }
@@ -250,11 +300,11 @@ export default function AddPlayModModal({
         {detail ? (
           <div className="ui-dialog-body space-y-3 px-4 py-3" data-testid="play-mod-detail">
             <div className="flex items-start gap-3">
-              <PlayModIcon url={detail.iconUrl} name={detail.name} size="lg" />
+              <PlayModIcon url={detail.iconUrl} svg={detail.iconSvg} name={detail.name} size="lg" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[15px] font-bold text-ink">{detail.name}</span>
-                  <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">玩法</span>
+                  <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">{detail.boundGameFileId ? "剧本专用" : "通用"}</span>
                   <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">
                     {detail.priceKk ? `${detail.priceKk} KK` : "免费"}
                   </span>
@@ -300,7 +350,7 @@ export default function AddPlayModModal({
             {/* 功能注释：保留货架筛选；去掉「全部/玩法/手机应用」与搜索框 */}
             <div className="border-b border-line px-4 py-2">
               <div className="flex flex-wrap gap-1.5">
-                {(["推荐", "最新", "最热", "免费", "已购买", "已安装"] as ShelfTab[]).map((t) => (
+                {(["推荐", "通用", "剧本专用", "最新", "最热", "免费", "已购买", "已安装"] as ShelfTab[]).map((t) => (
                   <button
                     key={t}
                     type="button"
@@ -314,7 +364,7 @@ export default function AddPlayModModal({
                 ))}
               </div>
             </div>
-            <ul className="ui-dialog-body space-y-2 px-4 py-3" aria-busy={loading}>
+            <ul key={tab} className="ui-dialog-body space-y-2 px-4 py-3" aria-busy={loading}>
               {loading && (
                 <li className="py-10 text-center text-[12px] text-ink-soft">正在加载玩法商店…</li>
               )}
@@ -351,11 +401,11 @@ export default function AddPlayModModal({
                     tabIndex={0}
                     aria-label={`查看「${item.name}」详情`}
                   >
-                    <PlayModIcon url={item.iconUrl} name={item.name} size="md" />
+                    <PlayModIcon url={item.iconUrl} svg={item.iconSvg} name={item.name} size="md" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[13px] font-bold text-ink">{item.name}</span>
-                        <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">玩法</span>
+                        <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">{item.boundGameFileId ? "剧本专用" : "通用"}</span>
                         <span className="rounded-full border border-line px-2 text-[10.5px] text-ink-soft">
                           {item.priceKk ? `${item.priceKk} KK` : "免费"}
                         </span>

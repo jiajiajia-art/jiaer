@@ -24,7 +24,7 @@
       "editAria": "Editing <ph id=\"ph_Placeholder_1\" equiv-text=\"|0\"/>",
       "edit": "Editor",
       "footNotePlay": "Click \"Edit\" to return to the Dialogue Workshop to make changes. Once you have finished, re-upload to submit the new version.",
-      "footNoteApp": "Click \"Edit\" to open the draft form of the app, make changes, save, and upload the draft app. You can also publish/unpublish the app there.",
+      "footNoteApp": "Upload drafts and publish or unpublish apps from the bookshelf. Select Edit to update an app.",
       "playModStatus": {
         "draft": "草稿",
         "private_test": "Private Test",

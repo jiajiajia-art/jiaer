@@ -67,7 +67,8 @@ test('worldbookPick_有依赖时用地点人物关键词OR触发', () => {
   assert.match(src, /worldBookDepsMatch/);
   assert.match(src, /worldBookDepHit/);
   assert.match(src, /worldBookHasDeps/);
-  assert.match(src, /depHit && !kwHit/);
+  assert.match(src, /hasDeps && !worldBookDepsMatch/);
+  assert.match(src, /if \(!kwHit\) continue/);
   assert.match(deps, /rooms\.includes\(opts\.room\)/);
   assert.doesNotMatch(src, /live = book\.filter\(\(e\) => e\.enabled && asTrimmedString\(e\.content\) && inScope/);
 });
@@ -93,12 +94,14 @@ test('ModEditorPanel_只留世界书栏目_禁止娱乐圈地点回退', () => {
 
 test('WorldBookDepsPicker_空地点提示先去地点添加_不写死娱乐圈名', () => {
   const rules = read('components/WorldBookRules.tsx');
-  assert.match(rules, /还没有地点。请先去「地点」添加/);
-  assert.match(rules, /还没有人物。请先去「人物」添加/);
-  // 功能注释：地点/人物可选，禁止再写「必须挂…否则不能保存」
+  assert.match(rules, /暂无地点，请先于「地点」中添加/);
+  assert.match(rules, /暂无人物，请先于「人物」中添加/);
+  // 功能注释：地点/人物可选，禁止再写「必须挂…否则不能保存」；文案用书面短句，避免白话长说明
   assert.doesNotMatch(rules, /必须挂至少一个地点或人物，否则不能保存/);
-  assert.match(rules, /所属地点 · 可选/);
-  assert.match(rules, /所属人物 · 可选/);
+  assert.doesNotMatch(rules, /什么时候才发给 AI|勾选后：|一个都不勾/);
+  assert.match(rules, /限定地点 · 选填/);
+  assert.match(rules, /限定在场人物 · 选填/);
+  assert.match(rules, /限定场合 · 选填/);
   assert.doesNotMatch(rules, entNames);
   assert.doesNotMatch(rules, /LIVE_LOCATIONS/);
   const panel = read('components/WorldBookPanel.tsx');

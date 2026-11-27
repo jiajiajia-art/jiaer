@@ -8,6 +8,7 @@ export type MessageFeedItemType =
   | 'announcement'
   | 'promotion'
   | 'promotion_submission_status'
+  | 'work_submission_status'
   | 'favorite_game_updated'
   | 'game_moderation'
   | 'game_publish_appeal'
@@ -15,7 +16,8 @@ export type MessageFeedItemType =
   | 'report_received'
   | 'report_resolved'
   | 'moderation'
-  | 'feedback_reply';
+  | 'feedback_reply'
+  | 'operator_direct';
 
 export type CreatorEarningWithdrawalMessageInput = {
   notificationType: 'approved' | 'paid' | 'rejected';
@@ -69,8 +71,8 @@ export function formatMessageDateTime(value?: string | null): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
 }
 
-/** 功能注释：预览一行截断，避免列表撑高 */
-export function truncateMessagePreview(text: string, maxLen = 36): string {
+/** 功能注释：列表预览软截断；过短会把句尾审核原因裁掉，交给 CSS 多行 clamp */
+export function truncateMessagePreview(text: string, maxLen = 96): string {
   const cleaned = String(text || '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -79,11 +81,12 @@ export function truncateMessagePreview(text: string, maxLen = 36): string {
   return `${cleaned.slice(0, maxLen).trim()}…`;
 }
 
-/** 功能注释：消息类型归区；安全/违规为独立分区 */
+/** 功能注释：消息类型归区；安全/违规为独立分区；作品投稿归活动区 */
 export function resolveMessageListSection(itemType: MessageFeedItemType): MessageListSectionKey {
   if (
     itemType === 'announcement'
     || itemType === 'feedback_reply'
+    || itemType === 'operator_direct'
     || itemType === 'game_moderation'
     || itemType === 'game_publish_appeal'
     || itemType === 'creator_earning_withdrawal'

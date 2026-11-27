@@ -453,10 +453,10 @@
   gap: 0.7rem;
   flex-shrink: 0;
   margin: 0;
-  padding: 0.9rem 0.85rem max(0.75rem, env(safe-area-inset-bottom));
+  padding: 0.9rem 0.85rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid color-mix(in srgb, var(--color-primary) 28%, transparent);
   background:
-    linear-gradient(180deg, var(--color-surface) 0%, var(--dossier-ink) 100%);
+    linear-gradient(180deg, var(--color-surface) 0%, var(--color-bg, var(--color-surface-2)) 100%);
   box-shadow: 0 -10px 24px color-mix(in srgb, var(--color-shadow) 35%, transparent);
   position: relative;
   z-index: 2;
