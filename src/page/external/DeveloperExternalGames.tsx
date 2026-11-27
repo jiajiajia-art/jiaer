@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Pagination as AntPagination } from 'antd';
 import { MdAdd, MdBarChart, MdDelete, MdEdit, MdRefresh, MdSwapHoriz } from 'react-icons/md';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
@@ -28,6 +29,8 @@ function statusLabel(status?: string) {
   return status === 'inactive' ? '停用' : '启用';
 }
 
+const EXTERNAL_APPS_PAGE_SIZE = 10;
+
 export default function DeveloperExternalGames() {
   const navigate = useNavigate();
   const currentUser = useAuthStore((state) => state.user?.user);
@@ -42,7 +45,14 @@ export default function DeveloperExternalGames() {
   const [transferAppId, setTransferAppId] = useState<string | null>(null);
   const [targetUserCode, setTargetUserCode] = useState('');
   const [transferringAppId, setTransferringAppId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const canTransferOwner = isAdminRole(currentUser?.role);
+  const totalPages = Math.max(1, Math.ceil(apps.length / EXTERNAL_APPS_PAGE_SIZE));
+  const visibleApps = apps.slice((page - 1) * EXTERNAL_APPS_PAGE_SIZE, page * EXTERNAL_APPS_PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(current => Math.min(current, totalPages));
+  }, [totalPages]);
 
   const loadApps = async () => {
     setLoading(true);
@@ -50,6 +60,7 @@ export default function DeveloperExternalGames() {
     try {
       const response = await externalSdkApi.listDeveloperApps();
       setApps(response.data.data?.apps ?? []);
+      setPage(1);
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, '外部游戏加载失败，请稍后重试。'));
     } finally {
@@ -90,6 +101,7 @@ export default function DeveloperExternalGames() {
       const result = response.data.data;
       setCreated(result);
       setApps((prev) => [result.app, ...prev.filter((item) => item.appId !== result.app.appId)]);
+      setPage(1);
       setName('');
       toast.success('外部游戏已创建');
     } catch (requestError) {
@@ -162,7 +174,7 @@ export default function DeveloperExternalGames() {
           <section className={`${styles.panel} ${styles.listPanel}`}>
             <div className={`${styles.panelHeader} ${styles.listPanelHeader}`}>
               <div>
-                <h2>{apps.length} 个外部游戏</h2>
+                <h2>{apps.length} 个外部自定义游戏</h2>
                 <p>外部游戏的功能配置和业务数据分别在独立页面管理。</p>
               </div>
               <button type="button" className={styles.refreshButton} onClick={() => void loadApps()} disabled={loading}>
@@ -189,7 +201,7 @@ export default function DeveloperExternalGames() {
                 <div className={styles.gameTableHeader}>
                   <span>外部游戏</span><span>当前状态</span><span>App ID</span><span>创建时间</span><span>操作</span>
                 </div>
-                {apps.map((app) => (
+                {visibleApps.map((app) => (
                   <div key={app.appId} className={styles.gameRow}>
                     <div className={styles.gameCell}><strong>{app.name}</strong><span>外部游戏 App</span></div>
                     <span className={styles.statusPill} data-status={app.status || 'active'}>{statusLabel(app.status)}</span>
@@ -212,6 +224,17 @@ export default function DeveloperExternalGames() {
                     ) : null}
                   </div>
                 ))}
+              </div>
+            ) : null}
+            {!loading && !error && apps.length > 0 ? (
+              <div className={styles.listPagination}>
+                <AntPagination
+                  current={page}
+                  pageSize={EXTERNAL_APPS_PAGE_SIZE}
+                  total={apps.length}
+                  showSizeChanger={false}
+                  onChange={setPage}
+                />
               </div>
             ) : null}
           </section>

@@ -23,6 +23,14 @@ test('creator work accounts merge with existing work titles by file id', () => {
   assert.equal(viewModule.mergeCreatorWorkEarnings(accounts, works)[0].isPublished, false);
   assert.equal(viewModule.mergeCreatorWorkEarnings(accounts, [])[0].title, '未命名作品');
   assert.equal(viewModule.mergeCreatorWorkEarnings(accounts, [])[0].isPublished, true);
+  assert.equal(
+    viewModule.mergeCreatorWorkEarnings(
+      [{ fileId: 'app-1', workType: 'SDK' }],
+      [],
+      [{ appId: 'app-1', name: 'Avalon' }],
+    )[0].title,
+    'Avalon',
+  );
 });
 
 test('creator work earnings paginate five items and clamp out-of-range pages', () => {

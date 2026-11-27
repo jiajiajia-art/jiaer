@@ -497,6 +497,10 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   border-bottom: 1px solid #303944;
 }
+
+.ordinaryWorkflowProgress {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .workflowStep {
   display: flex;
   align-items: center;
@@ -793,6 +797,7 @@
   .statusGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workflowStatusGrid { grid-template-columns: 1fr; }
   .workflowProgress { grid-template-columns: repeat(5, minmax(54px, 1fr)); overflow-x: auto; }
+  .ordinaryWorkflowProgress { grid-template-columns: repeat(4, minmax(54px, 1fr)); }
   .workflowStep { align-items: flex-start; flex-direction: column; gap: 4px; padding-right: 4px; padding-left: 4px; }
   .workflowStep strong { font-size: 11px; }
   .card { padding: 16px; }
@@ -1037,7 +1042,15 @@
 }
 
 .page .titleButton {
+  min-height: 0;
+  padding: 0;
   color: var(--color-primary-fg);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  justify-content: flex-start;
 }
 
 .page .ordinarySection :global(.ant-pagination .ant-pagination-item a),
@@ -1331,4 +1344,243 @@
 
 .page .saveBar > span {
   color: var(--developer-text);
+}
+
+/* Align hosted game list tables and controls with the external game list. */
+.page .actions :global(.ant-btn),
+.page .listToolbar :global(.ant-btn) {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-color: var(--color-border);
+  border-radius: 7px;
+  padding: 0 10px;
+  color: var(--color-text);
+  background: var(--color-surface-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.page .actions :global(.ant-btn svg),
+.page .listToolbar :global(.ant-btn svg) {
+  flex: 0 0 auto;
+  font-size: 15px;
+}
+
+.page .actions :global(.ant-btn:hover:not(:disabled)),
+.page .listToolbar :global(.ant-btn:hover:not(:disabled)) {
+  border-color: var(--color-primary);
+  color: var(--color-primary-fg);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-2));
+}
+
+.page .actions :global(.ant-btn-dangerous),
+.page .actions :global(.ant-btn-dangerous:hover:not(:disabled)) {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+  color: var(--color-primary-fg);
+  background: var(--color-surface-2);
+}
+
+.page .tableArea {
+  padding: 0 22px 22px;
+}
+
+.page .tableArea > .listPanelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.page .tableArea > .listPanelHeader > div {
+  min-width: 0;
+}
+
+.page .tableArea > .listPanelHeader h2 {
+  margin: 0;
+  color: var(--color-primary-fg);
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.page .tableArea > .listPanelHeader p {
+  margin: 7px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.page .refreshButton {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  border-color: var(--color-border);
+  border-radius: 8px;
+  padding: 0 16px;
+  color: var(--color-text);
+  background: var(--color-surface-2);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.page .refreshButton:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary-fg);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-2));
+}
+
+.page .tableArea > .listPanelHeader {
+  margin: -1px -22px 22px;
+  padding: 20px 22px 14px;
+}
+
+.page .listToolbar {
+  margin: 0;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.page .tableArea :global(.ant-table-wrapper),
+.page .ordinarySection :global(.ant-table-wrapper) {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-table),
+.page .ordinarySection :global(.ant-table-wrapper .ant-table),
+.page .tableArea :global(.ant-table-wrapper .ant-table-container),
+.page .ordinarySection :global(.ant-table-wrapper .ant-table-container) {
+  background: var(--color-surface);
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-table-thead > tr > th),
+.page .ordinarySection :global(.ant-table-wrapper .ant-table-thead > tr > th) {
+  height: 54px;
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+  padding: 0 22px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-table-tbody > tr > td),
+.page .ordinarySection :global(.ant-table-wrapper .ant-table-tbody > tr > td),
+.page .tableArea :global(.ant-table-wrapper .ant-table-placeholder > td),
+.page .ordinarySection :global(.ant-table-wrapper .ant-table-placeholder > td) {
+  height: 78px;
+  border-color: var(--color-border);
+  color: var(--color-text);
+  background: var(--color-surface) !important;
+  padding: 14px 22px;
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-table-tbody > tr:hover > td),
+.page .ordinarySection :global(.ant-table-wrapper .ant-table-tbody > tr:hover > td),
+.page .tableArea :global(.ant-table-wrapper .ant-table-cell-row-hover),
+.page .ordinarySection :global(.ant-table-wrapper .ant-table-cell-row-hover) {
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface)) !important;
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-table-thead > tr > th::before),
+.page .ordinarySection :global(.ant-table-wrapper .ant-table-thead > tr > th::before) {
+  background: var(--color-border) !important;
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-empty-description),
+.page .ordinarySection :global(.ant-table-wrapper .ant-empty-description) {
+  color: var(--color-text-secondary);
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-tag),
+.page .ordinarySection :global(.ant-table-wrapper .ant-tag) {
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-tag-green),
+.page .ordinarySection :global(.ant-table-wrapper .ant-tag-green) {
+  border-color: color-mix(in srgb, var(--color-success) 55%, var(--color-border));
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
+}
+
+.page .tableArea :global(.ant-table-wrapper .ant-tag) svg,
+.page .ordinarySection :global(.ant-table-wrapper .ant-tag) svg {
+  vertical-align: -2px;
+}
+
+.page .tableArea :global(.ant-table-pagination),
+.page .ordinarySection :global(.ant-table-pagination) {
+  margin: 0;
+  padding: 16px 22px 18px;
+  border-top: 1px solid var(--color-border);
+}
+
+.page .tableArea :global(.ant-pagination-item),
+.page .ordinarySection :global(.ant-pagination-item),
+.page .tableArea :global(.ant-pagination-prev .ant-pagination-item-link),
+.page .ordinarySection :global(.ant-pagination-prev .ant-pagination-item-link),
+.page .tableArea :global(.ant-pagination-next .ant-pagination-item-link),
+.page .ordinarySection :global(.ant-pagination-next .ant-pagination-item-link) {
+  border-color: var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+
+.page .tableArea :global(.ant-pagination-item a),
+.page .ordinarySection :global(.ant-pagination-item a) {
+  color: var(--color-text);
+}
+
+.page .tableArea :global(.ant-pagination-item-active),
+.page .ordinarySection :global(.ant-pagination-item-active) {
+  border-color: var(--color-primary);
+  background: var(--color-surface);
+}
+
+.page .tableArea :global(.ant-pagination-item-active a),
+.page .ordinarySection :global(.ant-pagination-item-active a) {
+  color: var(--color-primary-fg);
+}
+
+.page .tableArea :global(.ant-pagination-item:hover),
+.page .ordinarySection :global(.ant-pagination-item:hover),
+.page .tableArea :global(.ant-pagination-prev:hover .ant-pagination-item-link),
+.page .ordinarySection :global(.ant-pagination-prev:hover .ant-pagination-item-link),
+.page .tableArea :global(.ant-pagination-next:hover .ant-pagination-item-link),
+.page .ordinarySection :global(.ant-pagination-next:hover .ant-pagination-item-link) {
+  border-color: var(--color-primary);
+}
+
+@media (max-width: 768px) {
+  .page .tableArea {
+    padding: 0 14px 14px;
+  }
+
+  .page .tableArea > .listPanelHeader {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    margin: -1px -14px 14px;
+    padding: 18px 14px 14px;
+  }
+
+  .page .refreshButton {
+    align-self: flex-end;
+  }
 }

@@ -500,17 +500,6 @@ const Navbar: React.FC<NavbarProps> = ({
                                             </button>
                                         )}
                                         <button
-                                            className={styles.menuBtn}
-                                            onClick={() => {
-                                                runLeaveAction(() => {
-                                                    navigate('/developer/hosted-games');
-                                                    setShowUserMenu(false);
-                                                });
-                                            }}
-                                        >
-                                            {t('nav.developerMode')}
-                                        </button>
-                                        <button
                                             className={`${styles.menuBtn} ${styles.logoutBtn}`}
                                             onClick={() => {
                                                 runLeaveAction(() => {

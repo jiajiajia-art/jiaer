@@ -73,6 +73,21 @@ export interface HostedGameSettings extends HostedSettingsDraft {
   };
 }
 
+export interface OrdinaryWorkflowState {
+  appId: string;
+  title: string;
+  description: string;
+  audienceType: HostedAudience | null;
+  tagIds: number[];
+  isPublished: boolean;
+  reviewStatus: string;
+  publishedVersion: number;
+  activeVersion: string | null;
+  draftVersion: string | null;
+  packageUploaded: boolean;
+  testCompletion: { version: string; completedAt: string } | null;
+}
+
 export interface HostedApiEnvelope<T> {
   success: boolean;
   data: T;
@@ -92,6 +107,10 @@ const hostedGameApi = {
     api.get<HostedApiEnvelope<HostedGameSettings>>(`/hosted/games/${encodeURIComponent(appId)}/settings`, { signal, validateStatus: hostedResponseStatus }),
   completeTest: (appId: string, version: string) =>
     api.post<HostedApiEnvelope<NonNullable<HostedGameSettings['testCompletion']>>>(`/hosted/games/${encodeURIComponent(appId)}/test-completion`, { version }, { validateStatus: hostedResponseStatus }),
+  ordinaryWorkflow: (appId: string, signal?: AbortSignal) =>
+    api.get<HostedApiEnvelope<OrdinaryWorkflowState>>(`/hosted/games/${encodeURIComponent(appId)}/ordinary-workflow`, { signal, validateStatus: hostedResponseStatus }),
+  completeOrdinaryTest: (appId: string, version: string) =>
+    api.post<HostedApiEnvelope<NonNullable<OrdinaryWorkflowState['testCompletion']>>>(`/hosted/games/${encodeURIComponent(appId)}/ordinary-test-completion`, { version }, { validateStatus: hostedResponseStatus }),
   saveSettings: (appId: string, data: HostedSettingsDraft & { revision: string }) =>
     api.put<HostedApiEnvelope<HostedGameSettings>>(`/hosted/games/${encodeURIComponent(appId)}/settings`, data, { validateStatus: hostedResponseStatus }),
 };

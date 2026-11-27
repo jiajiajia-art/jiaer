@@ -25,6 +25,7 @@ import { getCreatorProfile, saveCreatorProfile } from '../api/incentive/creatorP
 import { auth } from '../api/account/authApi';
 import creatorBenefitsApi from '../api/creatorBenefits/creatorBenefitsApi';
 import type { CreatorBenefitSummary } from '../api/creatorBenefits/creatorBenefits.type';
+import { externalSdkApi, type ExternalDeveloperApp } from '../api/externalSdkApi';
 import { mergeCreatorWorkEarnings } from '../lib/creatorEarningsView';
 import { useAuthStore } from '../store/useAuthStore';
 import styles from './CreatorIncentive.module.css';
@@ -67,6 +68,7 @@ const CreatorIncentive: React.FC = () => {
     const [trendFileId, setTrendFileId] = useState('');
     const [earningAccounts, setEarningAccounts] = useState<CreatorWorkEarningAccount[]>([]);
     const [works, setWorks] = useState<UserGameData[]>([]);
+    const [externalApps, setExternalApps] = useState<ExternalDeveloperApp[]>([]);
     const [worksStatus, setWorksStatus] = useState<LoadStatus>('loading');
     const [profile, setProfile] = useState<CreatorProfileData>({});
     const [profileStatus, setProfileStatus] = useState<LoadStatus>('loading');
@@ -105,6 +107,15 @@ const CreatorIncentive: React.FC = () => {
             if (!workResponse.data.success) throw new Error('WORKS_LOAD_FAILED');
             setEarningAccounts(accounts);
             setWorks((workResponse.data.data || []).filter((work) => !work.needDeleted));
+            try {
+                const externalResponse = await externalSdkApi.listDeveloperApps();
+                if (externalResponse.data.success) {
+                    setExternalApps(externalResponse.data.data?.apps || []);
+                }
+            } catch (error) {
+                console.warn('Load external app names for creator earnings failed:', error);
+                setExternalApps([]);
+            }
             setWorksStatus('success');
         } catch (error) {
             console.error('Load creator earning works failed:', error);
@@ -178,7 +189,10 @@ const CreatorIncentive: React.FC = () => {
         profile.bankBranch,
     ].every((value) => Boolean(String(value || '').trim())), [profile, user?.user?.phoneNumber]);
 
-    const workViews = useMemo(() => mergeCreatorWorkEarnings(earningAccounts, works), [earningAccounts, works]);
+    const workViews = useMemo(
+        () => mergeCreatorWorkEarnings(earningAccounts, works, externalApps),
+        [earningAccounts, externalApps, works],
+    );
     const workTitles = useMemo(() => Object.fromEntries(workViews.map((work) => [work.fileId, work.title])), [workViews]);
     const trendWorks = useMemo(() => workViews.map((work) => ({ fileId: work.fileId, title: work.title })), [workViews]);
     const isWorkIncentive = ['incentive', 'game_incentive', 'all_incentive'].includes(promotion.incentiveType);

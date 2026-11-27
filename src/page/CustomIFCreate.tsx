@@ -22,10 +22,11 @@ import {
   normalizeDescriptionForSave,
   toEditorHtml,
 } from '../utils/gameDescriptionHtml';
+import OrdinaryCustomSettingsPage from './hosted/OrdinaryCustomSettingsPage';
 
 const DRAFT_KEY = 'customif_draft_appId';
 
-const CustomIFCreate: React.FC = () => {
+const LegacyCustomIFCreate: React.FC = () => {
   const { t } = useTranslation();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -264,6 +265,18 @@ const CustomIFCreate: React.FC = () => {
     </div>
   );
   return isDeveloperMode ? <DeveloperThemeProvider>{page}</DeveloperThemeProvider> : page;
+};
+
+const CustomIFCreate: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  if (searchParams.get('mode') !== 'hosted' && (
+    searchParams.get('developer') === '1'
+    || !!searchParams.get('appId')
+    || !!searchParams.get('step')
+  )) {
+    return <OrdinaryCustomSettingsPage />;
+  }
+  return <LegacyCustomIFCreate />;
 };
 
 export default CustomIFCreate;

@@ -30,9 +30,14 @@ export function maskBankAccount(value: string | null | undefined, bankName = '�
 }
 
 export function mergeCreatorWorkEarnings<
-    TAccount extends { fileId: string },
+    TAccount extends { fileId: string; workType?: string | null },
     TWork extends { file_id?: string | null; title?: string | null; is_public?: number | string | null },
->(accounts: TAccount[], works: TWork[]): Array<TAccount & { title: string; isPublished: boolean }> {
+    TExternalApp extends { appId: string; name?: string | null },
+>(
+    accounts: TAccount[],
+    works: TWork[],
+    externalApps: TExternalApp[] = [],
+): Array<TAccount & { title: string; isPublished: boolean }> {
     const titleById = new Map(
         works
             .filter((work) => work.file_id)
@@ -43,9 +48,18 @@ export function mergeCreatorWorkEarnings<
             .filter((work) => work.file_id)
             .map((work) => [String(work.file_id), work.is_public === undefined ? true : Number(work.is_public) === 1]),
     );
+    const externalNameById = new Map(
+        externalApps
+            .filter((app) => app.appId)
+            .map((app) => [String(app.appId), String(app.name || '').trim()]),
+    );
     return accounts.map((account) => ({
         ...account,
-        title: titleById.get(account.fileId) || '未命名作品',
+        title: (
+            String(account.workType || '').toUpperCase() === 'SDK'
+                ? externalNameById.get(account.fileId)
+                : titleById.get(account.fileId)
+        ) || titleById.get(account.fileId) || '未命名作品',
         isPublished: publishedById.get(account.fileId) ?? true,
     }));
 }
