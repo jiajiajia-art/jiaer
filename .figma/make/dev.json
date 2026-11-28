@@ -1,0 +1,6 @@
+{
+  // Reinstall when dependency metadata changes.
+  "installOn": ["package.json", "pnpm-lock.yaml"],
+  // Vite config is read at startup only.
+  "restartOn": ["vite.config.ts"]
+}

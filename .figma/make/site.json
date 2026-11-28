@@ -1,0 +1,10 @@
+{
+  "description": "Helps teams prepare and verify deployment and preview setups for newly imported Figma Make projects, flagging critical issues before launch.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

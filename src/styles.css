@@ -1,0 +1,32 @@
+/* 剧情正文字号（游戏设置）：启卷故事、闺阁、宅事对话、踩点墨书与叙话 */
+#storyBox > *,
+#guiBox > *,
+#mudLog > *,
+#tkBox > *,
+#dlgText {
+  zoom: var(--wy-story-zoom, 1);
+}
+/* 宅事对话框高度固定，放大字号时可滚动而不溢出 */
+#dlg {
+  display: flex;
+  flex-direction: column;
+}
+#dlgText {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+/* 底部幕次与线路进度合为一枚胶囊 */
+#wyPillRow { gap: 0 !important; align-items: center !important; border-radius: 9999px; background: rgba(31, 27, 22, 0.9); box-shadow: 0 2px 8px rgba(31, 27, 22, 0.25); }
+#wyPillRow > div > button { background: transparent !important; box-shadow: none !important; }
+#wyCampPill > button { border-left: 1px solid rgba(246, 239, 223, 0.25); border-radius: 0 9999px 9999px 0 !important; }
+html.embed #wyPillRow,
+html.popup-open #wyPillRow { display: none !important; }
+
+/* 进入场景：顶栏只留最右的菜单，标志（回主页）、属性与状态位隐藏 */
+html.in-scene header { background: transparent !important; border-color: transparent !important; pointer-events: none; }
+html.in-scene header > *:not(:last-child) { visibility: hidden; }
+html.in-scene header > *:last-child { pointer-events: auto; }
+html.in-scene header > *:last-child > button { background: rgba(31,27,22,0.6); color: #f3ead8; border-color: rgba(243,234,216,0.3); }

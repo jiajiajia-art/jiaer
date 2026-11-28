@@ -1,0 +1,35 @@
+<!doctype html>
+<html class="w-full h-full overflow-hidden" lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>乌衣深院</title>
+    <!-- 与原 HTML 版相同的 Tailwind 运行时与主题，保证颜色、字体与排版一致；
+         原版控制器以字符串生成的类名也由它即时生成。 -->
+    <script src="https://modao.cc/agent-py/static/source/js/tailwindcss.js"></script>
+    <script src="https://modao.cc/agent-py/static/source/js/iconify-icon.min.js"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              ink: { DEFAULT: '#1f1b16', 800: '#2b261f', 600: '#4a4236', 400: '#7a6f5e', 200: '#b9ad97' },
+              paper: { DEFAULT: '#efe5cf', light: '#f6efdf', dark: '#e2d4b6' },
+              zhu: { DEFAULT: '#a8322a', light: '#c4553f' },
+              dai: '#3f5a56',
+              jin: '#a8843f',
+            },
+            fontFamily: {
+              song: ['"Songti SC"', '"STSong"', '"Noto Serif SC"', '"SimSun"', 'serif'],
+              kai: ['"Kaiti SC"', '"STKaiti"', '"KaiTi"', '"Songti SC"', 'serif'],
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="w-full h-full m-0 overflow-hidden flex items-center justify-center bg-[#15120e] font-song">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
