@@ -49,3 +49,10 @@ test('OpeningStyleStudio_开场剧情下不再套卡片大框', () => {
   assert.ok(openingAt >= 0 && nextAt > openingAt);
   assert.match(panel.slice(openingAt, nextAt), /OpeningStyleStudio/);
 });
+
+test('OpeningStyleStudio_标题下有使用说明', () => {
+  const src = read('Romance/src/components/OpeningStyleStudio.tsx');
+  assert.match(src, /在「AI 对话」中描述你想要的开场页/);
+  assert.match(src, /点击「粘贴代码」导入/);
+  assert.match(src, /到「实时预览」查看效果/);
+});

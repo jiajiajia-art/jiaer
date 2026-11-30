@@ -388,16 +388,18 @@
 
 .commentHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
 }
 
+/* 功能注释：点赞与 ··· 同行并排、垂直居中，左侧 meta 可收缩避免窄屏重叠 */
 .headerActions {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.25rem;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
   flex-shrink: 0;
 }
 
@@ -420,6 +422,10 @@
   font-size: 0.9375rem;
   font-weight: 400;
   color: var(--color-text-secondary);
+  /* 功能注释：长昵称可换行/截断，避免挤占右侧点赞与更多按钮 */
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .ownerBadge {

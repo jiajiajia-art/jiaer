@@ -63,8 +63,14 @@ export default function NpcTab() {
   const [sel, setSel] = useState<string | null>(() => takePendingPerson());
   useEffect(() => {
     const on = (e: Event) => { setSel((e as CustomEvent<string>).detail); };
+    const onClose = () => setSel(null);
     window.addEventListener("star:openperson", on);
-    return () => window.removeEventListener("star:openperson", on);
+    // 功能注释：表白/亲密回主剧情时关掉人物档案弹窗
+    window.addEventListener("star:closeperson", onClose);
+    return () => {
+      window.removeEventListener("star:openperson", on);
+      window.removeEventListener("star:closeperson", onClose);
+    };
   }, []);
   const [addOpen, setAddOpen] = useState(false);
   if (!game) return null;

@@ -1,8 +1,15 @@
 import type { ReactNode } from "react";
-import { fmtRouteOptionLabel, fmtRoutePriceBadge, useAiRoutes, type AiCapability } from "../lib/platformAiRoutes";
+import {
+  fmtRouteOptionLabel,
+  fmtRoutePriceBadge,
+  fmtTextRouteBillingHint,
+  useAiRoutes,
+  type AiBillCurrency,
+  type AiCapability,
+} from "../lib/platformAiRoutes";
 
 /* AI 线路选择：列出运营后台配置的线路与计价，玩家点选后全局生效（同能力共用）。
- * 生图展示后台固定花费；文本仍展示倍率。
+ * 生图展示后台固定花费；文本展示计费单位（织梦豆/KK）+ 倍率，切换后同步更新。
  * compact = 一行下拉；embedded = 嵌进生成世界等卡片（不重复标题，跟 world-gen 皮肤）；
  * asCard = 自带「创作引擎」整卡（含空态：写明需联系平台配置）；
  * 默认 = 独立卡片列表。接口没有线路时：非 asCard/embedded 不渲染。 */
@@ -12,15 +19,20 @@ export default function AiRoutePicker({
   embedded = false,
   asCard = false,
   title,
+  /** 功能注释：创作默认织梦豆；游玩场景可传 kk */
+  billCurrency = "points",
 }: {
   capability: AiCapability;
   compact?: boolean;
   embedded?: boolean;
   asCard?: boolean;
   title?: string;
+  billCurrency?: AiBillCurrency;
 }) {
   const { routes, loading, current, select, reload } = useAiRoutes(capability);
   const label = title ?? (capability === "image" ? "生图线路" : capability === "tts" ? "语音线路" : "AI 线路");
+  // 功能注释：文本线路说明随所选引擎刷新，禁止写死「积分」或预估金额
+  const textBillingHint = capability === "text" ? fmtTextRouteBillingHint(current, { currency: billCurrency }) : "";
 
   const wrapCard = (body: ReactNode) => {
     if (!asCard) return body;
@@ -85,36 +97,43 @@ export default function AiRoutePicker({
         <p className="world-gen-route-hint">
           {capability === "image" || capability === "tts"
             ? "按次扣费，金额见线路右侧"
-            : "倍率由平台设定，按实际用量 × 倍率扣积分"}
+            : "倍率由平台设定；所选引擎下展示计费单位，不含预估金额"}
         </p>
         {routes.map((r) => {
           const on = current?.id === r.id;
           const off = r.available === false;
           const badge = fmtRoutePriceBadge(r, capability);
           return (
-            <button
-              key={r.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              disabled={off}
-              onClick={() => select(r.id)}
-              className={`world-gen-choice ${on ? "is-on" : ""}${off ? " is-disabled" : ""}`}
-            >
-              <span className="world-gen-choice-mark" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[13.5px] font-bold text-ink">{r.name}</span>
-                  {r.tag ? <span className="world-gen-chip !px-2 !py-0.5 text-[10.5px]">{r.tag}</span> : null}
-                  {r.isDefault ? <span className="world-gen-chip world-gen-chip-accent !px-2 !py-0.5 text-[10.5px]">推荐</span> : null}
-                  {off ? <span className="text-[10.5px] text-ink-soft">维护中</span> : null}
+            <div key={r.id} className={`world-gen-route-item${on ? " is-on" : ""}`}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={off}
+                onClick={() => select(r.id)}
+                className={`world-gen-choice ${on ? "is-on" : ""}${off ? " is-disabled" : ""}`}
+              >
+                <span className="world-gen-choice-mark" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[13.5px] font-bold text-ink">{r.name}</span>
+                    {r.tag ? <span className="world-gen-chip !px-2 !py-0.5 text-[10.5px]">{r.tag}</span> : null}
+                    {r.isDefault ? <span className="world-gen-chip world-gen-chip-accent !px-2 !py-0.5 text-[10.5px]">推荐</span> : null}
+                    {off ? <span className="text-[10.5px] text-ink-soft">维护中</span> : null}
+                  </span>
+                  {r.desc ? <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-soft">{r.desc}</span> : null}
                 </span>
-                {r.desc ? <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-soft">{r.desc}</span> : null}
-              </span>
-              <span className={`world-gen-route-rate${capability !== "image" && r.multiplier > 1 ? " is-up" : capability !== "image" && r.multiplier < 1 ? " is-down" : ""}`}>
-                {badge}
-              </span>
-            </button>
+                <span className={`world-gen-route-rate${capability !== "image" && r.multiplier > 1 ? " is-up" : capability !== "image" && r.multiplier < 1 ? " is-down" : ""}`}>
+                  {badge}
+                </span>
+              </button>
+              {/* 功能注释：仅在所选引擎下展示币种 + 倍率，切换后同步；禁止预估总金额 */}
+              {on && capability === "text" ? (
+                <p className="world-gen-route-billing" aria-live="polite">
+                  {textBillingHint}
+                </p>
+              ) : null}
+            </div>
           );
         })}
       </div>
@@ -127,7 +146,9 @@ export default function AiRoutePicker({
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <p className="text-[13px] font-bold text-ink">{label}</p>
         <p className="text-[11px] text-ink-soft">
-          {capability === "image" || capability === "tts" ? "按次扣费，见线路单价" : "倍率由平台设定，按实际用量 × 倍率扣积分"}
+          {capability === "image" || capability === "tts"
+            ? "按次扣费，见线路单价"
+            : textBillingHint || "按实际用量扣费"}
         </p>
       </div>
       <div role="radiogroup" aria-label={label} className="grid gap-2 sm:grid-cols-2">
@@ -158,6 +179,10 @@ export default function AiRoutePicker({
                   {off && <span className="text-[10px] text-ink-soft">维护中</span>}
                 </span>
                 {r.desc && <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-soft">{r.desc}</span>}
+                {/* 功能注释：卡片态也在所选线路下展示币种，避免只写「积分」 */}
+                {on && capability === "text" ? (
+                  <span className="mt-1 block text-[11px] leading-snug text-ink-soft">{textBillingHint}</span>
+                ) : null}
               </span>
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold tabular-nums ${up ? "bg-coral/10 text-coral" : down ? "bg-jade/10 text-jade" : "bg-paper-2 text-ink"}`}>
                 {badge}

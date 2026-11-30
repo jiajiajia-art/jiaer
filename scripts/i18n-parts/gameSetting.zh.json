@@ -1,3 +1,43 @@
 {
-  "gameSettingEditor": {}
+  "gameSettingEditor": {
+    "charactersPanel": {
+      "positioning": {
+        "title": "玩家目前定位",
+        "summary": "当前身份、立场与秘密",
+        "hint": "对应游玩页系统面板「玩家目前定位」。秘密仅创作者可见与填写，开局注入叙事 AI，玩家界面不展示。",
+        "identity": "当前身份",
+        "traits": "当前立场",
+        "secret": "秘密",
+        "identityPlaceholder": "如：冷宫嫔妃 / 江湖游侠",
+        "traitsPlaceholder": "对外可被察觉的立场，如：表面随和、站队某派",
+        "secretPlaceholder": "仅创作者可见，如：真实身世、隐瞒的契约、不可告人的目的"
+      },
+      "batch": {
+        "unknownStage": "处理中",
+        "routePriceUnavailable": "路线价格暂不可用，请稍后重试",
+        "stuckHint": " · 可能卡住",
+        "continueStuckTitle": "有任务疑似卡住，可继续失败项",
+        "continueFailedTitle": "有任务失败，可继续"
+      },
+      "utils": {
+        "defaultPlayerName": "玩家",
+        "growth": "成长经历",
+        "goalShort": "短期目标",
+        "goalLong": "长期目标",
+        "relationships": "人物关系"
+      },
+      "portraitLightbox": {
+        "untitled": "角色立绘"
+      },
+      "attributes": {
+        "clickToAdd": "可点击下方添加",
+        "goConfigFirst": "请先在属性设定中配置",
+        "formulaPlaceholder": "可选，如：基础值 + 等级 × 2",
+        "deleteTitle": "删除属性"
+      },
+      "apiHelpers": {
+        "requestFailed": "请求失败，请稍后重试"
+      }
+    }
+  }
 }

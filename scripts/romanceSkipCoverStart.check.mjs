@@ -31,13 +31,15 @@ test('App_PlayScreens不再挂载Cover开始菜单', () => {
   assert.match(app, /returnHref \? <PlayerPlayChrome returnHref=\{returnHref\} \/>/);
 });
 
-test('CharacterCreate_禁止返回封面文案_作者预览可退出_无读取存档', () => {
+test('CharacterCreate_禁止返回封面文案_作者预览可退出_正式游玩先选开局方式', () => {
   const create = src('components/CharacterCreate.tsx');
   assert.doesNotMatch(create, /返回封面/);
   assert.match(create, /requestAuthorPreviewEnd/);
   assert.match(create, /退出预览/);
-  // 功能注释：建角底栏不再挂「读取存档」，读档走局内菜单
-  assert.doesNotMatch(create, /读取存档/);
+  // 功能注释：正式 play 先进开局方式选择，再进人设或 ContinueSavePicker 读档
+  assert.match(create, /PlayEntryChoice/);
+  assert.match(create, /ContinueSavePicker/);
+  assert.match(create, /读取存档|onLoadSave/);
 });
 
 test('Ending_再来一局进建角不进封面', () => {

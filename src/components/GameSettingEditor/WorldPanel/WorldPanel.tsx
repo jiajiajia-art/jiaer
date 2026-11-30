@@ -320,13 +320,21 @@ const WorldPanel = React.forwardRef<WorldPanelRef, WorldPanelProps>(({
         setPlayerRole(playerRoleText);
         setOpening(ws.preamble || '');
         setOpeningPlot(ws.initialPlot || '');
-        // 功能注释：旧档无 openingSchemes 时用 preamble/initialPlot 生成默认方案
-        setOpeningSchemes(
-            normalizeOpeningSchemes(
-                (ws as { openingSchemes?: OpeningScheme[] }).openingSchemes,
-                { preamble: ws.preamble, initialPlot: ws.initialPlot },
-            ),
+        // 功能注释：旧档无 openingSchemes 时用 preamble/initialPlot 生成默认方案；同步进基线避免误标未保存
+        const normalizedSchemes = normalizeOpeningSchemes(
+            (ws as { openingSchemes?: OpeningScheme[] }).openingSchemes,
+            { preamble: ws.preamble, initialPlot: ws.initialPlot },
         );
+        setOpeningSchemes(normalizedSchemes);
+        const rawSchemes = (ws as { openingSchemes?: OpeningScheme[] }).openingSchemes;
+        if (!Array.isArray(rawSchemes) || rawSchemes.length === 0) {
+            if (originalDataRef.current && typeof originalDataRef.current === 'object') {
+                originalDataRef.current = {
+                    ...originalDataRef.current,
+                    openingSchemes: normalizedSchemes,
+                };
+            }
+        }
         setToneValue(ws.literary || '');
 
         const llmConfig = (ws as { llmConfig?: VisualWorldSetting['llmConfig'] }).llmConfig;

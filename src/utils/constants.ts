@@ -39,6 +39,8 @@ export const MEMBER_CREATION_DISCOUNT = 0.5;
 // ==================== 默认图片 ====================
 export const DEFAULT_SCENE_IMAGE = `${import.meta.env.BASE_URL}data/assets/创作界面切图/defaultScene.png`;
 export const DEFAULT_WORLD_MAP_IMAGE = `${import.meta.env.BASE_URL}data/assets/创作界面切图/defaultMap.png`;
+/** 功能注释：角色档案列表/详情无立绘时的默认占位图（与编辑器 defaultNpc 同源） */
+export const DEFAULT_NPC_IMAGE = `${import.meta.env.BASE_URL}data/assets/创作界面切图/defaultNpc.png`;
 
 // ==================== URL 处理函数 ====================
 export const getImageUrl = (imagePath: string | null | undefined): string => {

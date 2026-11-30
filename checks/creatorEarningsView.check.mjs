@@ -82,6 +82,81 @@ test('money bank and chart helpers keep display rules stable', () => {
   ]), ['custom']);
 });
 
+test('withdrawal records sort newest first and mobile cards expose amount status time', () => {
+  assert.equal(typeof viewModule.sortCreatorWithdrawalsNewestFirst, 'function');
+  assert.equal(typeof viewModule.buildCreatorWithdrawalMobileCard, 'function');
+  const sorted = viewModule.sortCreatorWithdrawalsNewestFirst([
+    { recordId: 'old', createdAt: '2026-01-01T00:00:00.000Z' },
+    { recordId: 'new', createdAt: '2026-03-01T00:00:00.000Z' },
+    { recordId: 'mid', createdAt: '2026-02-01T00:00:00.000Z' },
+  ]);
+  assert.deepEqual(sorted.map((item) => item.recordId), ['new', 'mid', 'old']);
+
+  const labels = {
+    recordType: '记录类型',
+    shareAmount: '分成金额/KK币',
+    tax: '扣税',
+    arrivalAmount: '到账金额',
+    statusTime: '状态时间 / 原因',
+    kkExchange: 'KK币提取',
+    cnyWithdraw: '人民币提现',
+    statusMap: { pending: '审核中', paid: '已打款', completed: '已到账', rejected: '已驳回' },
+  };
+  const cny = viewModule.buildCreatorWithdrawalMobileCard({
+    type: 'withdrawal',
+    recordId: 'w1',
+    status: 'pending',
+    createdAt: '2026-03-01T08:00:00.000Z',
+    grossYuan: '128.50',
+    incomeTaxYuan: '10.00',
+    payoutYuan: '118.50',
+  }, labels, 'zh-CN');
+  assert.equal(cny.amount, '¥128.50');
+  assert.equal(cny.status, '审核中');
+  assert.match(cny.time, /2026/);
+  assert.ok(cny.details.some((field) => field.key === 'recordType' && field.value === '人民币提现'));
+  assert.ok(cny.details.some((field) => field.key === 'tax' && field.value === '¥10.00'));
+  assert.ok(cny.details.some((field) => field.key === 'arrivalAmount' && field.value === '¥118.50'));
+  assert.equal(cny.details.some((field) => field.key === 'shareAmount'), false);
+
+  const kk = viewModule.buildCreatorWithdrawalMobileCard({
+    type: 'kk_exchange',
+    recordId: 'k1',
+    status: 'completed',
+    createdAt: '2026-03-02T08:00:00.000Z',
+    grossYuan: '50.00',
+    creditedKkMinor: 5000,
+  }, labels, 'zh-CN');
+  assert.equal(kk.amount, '50.00 KK');
+  assert.equal(kk.status, '已到账');
+  assert.ok(kk.details.some((field) => field.key === 'shareAmount' && field.value === '¥50.00'));
+  assert.ok(kk.details.some((field) => field.key === 'arrivalAmount' && field.value === '50.00 KK'));
+});
+
+test('withdrawal tab uses expandable mobile cards and keeps desktop table', () => {
+  const modal = fs.readFileSync('src/components/CreatorEarnings/CreatorEarningsRecordsModal.tsx', 'utf8');
+  const css = fs.readFileSync('src/components/CreatorEarnings/CreatorEarnings.module.css', 'utf8');
+  const zh = JSON.parse(fs.readFileSync('src/i18n/locales/zh.json', 'utf8'));
+  assert.match(modal, /sortCreatorWithdrawalsNewestFirst/);
+  assert.match(modal, /buildCreatorWithdrawalMobileCard/);
+  assert.match(modal, /withdrawalMobile/);
+  assert.match(modal, /withdrawalDesktop/);
+  assert.match(modal, /creatorCenter\.viewDetails/);
+  assert.match(modal, /creatorCenter\.collapse/);
+  assert.match(modal, /withdrawals\.length === 0/);
+  assert.match(modal, /creatorCenter\.withdrawalsEmpty/);
+  // 空状态不得再渲染空表头
+  assert.doesNotMatch(modal, /withdrawals\.length === 0 &&[\s\S]*tableWrap/);
+  assert.match(css, /\.withdrawalDesktop\s*\{[\s\S]*display:\s*block/);
+  assert.match(css, /\.withdrawalMobile\s*\{[\s\S]*display:\s*none/);
+  assert.match(css, /@media\s*\(max-width:\s*768px\)[\s\S]*\.withdrawalDesktop\s*\{[\s\S]*display:\s*none/);
+  assert.match(css, /@media\s*\(max-width:\s*768px\)[\s\S]*\.withdrawalMobile\s*\{[\s\S]*display:\s*flex/);
+  assert.match(css, /overflow-x:\s*hidden/);
+  assert.equal(zh.creatorCenter.withdrawalsEmpty, '暂无提现记录');
+  assert.equal(zh.creatorCenter.collapse, '收起');
+  assert.equal(zh.creatorCenter.viewDetails, '查看详情');
+});
+
 test('creator trend keeps daily points while adapting visible date labels', () => {
   assert.equal(typeof viewModule.buildCreatorTrendTicks, 'function');
   assert.equal(typeof viewModule.formatCreatorTrendAxisDate, 'function');

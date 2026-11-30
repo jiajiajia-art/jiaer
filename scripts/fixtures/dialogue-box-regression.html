@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=390, initial-scale=1" />
+  <title>对话框真实场景回归</title>
+  <style>
+    :root {
+      --color-on-media: #fff;
+      --color-primary-light: #c45a6a;
+      --color-shadow: #1a1014;
+      --color-surface: #f2e8dc;
+      --play-dialogue-fg: #fff;
+      --play-name-fg: #fff;
+      --play-name-accent: #c45a6a;
+      --play-name-chip-bg: color-mix(in srgb, #1a1014 55%, transparent);
+      --play-name-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+      --play-dialogue-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+      --play-dialogue-panel-bg: color-mix(in srgb, #1a1014 72%, transparent);
+      --play-side-btn-fg: #fff;
+      --play-nav-clearance: 3.5rem;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: end center;
+      background:
+        linear-gradient(180deg, transparent 40%, rgba(10, 8, 6, 0.72) 100%),
+        #3a2a22;
+      font-family: "PingFang SC", "Noto Sans SC", sans-serif;
+    }
+    .stage {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      overflow: hidden;
+      background:
+        linear-gradient(180deg, transparent 55%, rgba(8, 6, 5, 0.78) 100%),
+        radial-gradient(ellipse at 50% 20%, #5a4638, #241910 70%);
+    }
+    .gameContentWrapper {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: min(38dvh, 18rem);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: color-mix(in srgb, #1a1014 58%, transparent);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid color-mix(in srgb, #fff 12%, transparent);
+    }
+    .gameContentWrapper > * {
+      min-height: 0;
+      max-height: 100%;
+    }
+    /* —— 与 NormalModeDisplay.module.css 对齐的关键规则 —— */
+    .messageContainer {
+      flex: 1 1 0%;
+      width: 100%;
+      min-height: 0;
+      max-height: 100%;
+      height: 100%;
+      overflow: hidden;
+      padding: 1.125rem;
+      padding-right: 2.15rem;
+      padding-bottom: 1.5rem;
+      padding-top: 1.75rem;
+      display: flex;
+      flex-direction: column;
+    }
+    .messageScroll {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
+    .characterMessage {
+      color: var(--play-dialogue-fg);
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      flex: 1 1 0%;
+      min-height: 0;
+      max-height: 100%;
+      overflow: hidden;
+      text-shadow: var(--play-dialogue-shadow);
+      font-size: 1rem;
+      line-height: 1.7;
+    }
+    .characterNameBar {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      background: var(--play-dialogue-panel-bg);
+      padding-bottom: 0.1rem;
+      z-index: 2;
+      position: relative;
+    }
+    .characterName {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--play-name-fg);
+      border-left: 0.2rem solid var(--play-name-accent);
+      padding: 0.2rem 0.55rem 0.2rem 0.625rem;
+      width: fit-content;
+      max-width: 100%;
+      border-radius: 0 0.35rem 0.35rem 0;
+      background: var(--play-name-chip-bg);
+      text-shadow: var(--play-name-shadow);
+    }
+    .characterDivider {
+      width: 100%;
+      height: 0.0625rem;
+      background: linear-gradient(to right, transparent, var(--color-surface), transparent);
+      margin: 0.25rem 0;
+    }
+    .characterText, .narrationMessage {
+      white-space: pre-wrap;
+      word-break: break-word;
+      letter-spacing: 0.075rem;
+      line-height: 1.7;
+      color: var(--play-dialogue-fg);
+      text-shadow: var(--play-dialogue-shadow);
+      padding-bottom: 0.25rem;
+    }
+    .nextButtonContainer {
+      position: absolute;
+      bottom: calc(var(--play-nav-clearance) + 0.35rem);
+      right: calc(1.125rem - 5px);
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+      z-index: 10;
+    }
+    .nextButtonContainer button {
+      width: 2rem;
+      height: 2rem;
+      border: none;
+      border-radius: 999px;
+      background: color-mix(in srgb, #fff 16%, transparent);
+      color: var(--play-side-btn-fg);
+      cursor: pointer;
+    }
+    .toolbar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+    .toolbar button {
+      border: none;
+      border-radius: 999px;
+      padding: 0.4rem 0.75rem;
+      font-size: 12px;
+      background: rgba(255,255,255,0.18);
+      color: #fff;
+      cursor: pointer;
+    }
+    .choiceContainer {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.55rem;
+      width: min(100%, 22.5rem);
+      max-width: 100%;
+      max-height: 100%;
+      min-height: 0;
+      box-sizing: border-box;
+      margin: 0 auto 0.65rem;
+      padding-inline: 1rem;
+      overflow: hidden;
+      flex: 1 1 auto;
+      pointer-events: auto;
+    }
+    .choiceOptionsScroll {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.4rem;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding-bottom: 0.2rem;
+    }
+    .choiceOption {
+      flex-shrink: 0;
+      color: #fff;
+      padding: 0.55rem 0.9rem;
+      width: 100%;
+      min-height: 2.15rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 0.35rem;
+      background: color-mix(in srgb, #1a1014 58%, transparent);
+      cursor: pointer;
+      text-align: left;
+    }
+    .customInputText {
+      flex-shrink: 0;
+      padding: 0.55rem 0.9rem;
+      border-radius: 0.35rem;
+      background: color-mix(in srgb, #fff 12%, transparent);
+      color: #fff;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .loadingContainer {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      color: #fff;
+      min-height: 8rem;
+    }
+    .statusText { font-size: 0.9rem; opacity: 0.9; }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="toolbar">
+      <button type="button" id="btn-dialogue-cao">对白·曹操</button>
+      <button type="button" id="btn-dialogue-zhang">对白·张飞</button>
+      <button type="button" id="btn-narration">旁白</button>
+      <button type="button" id="btn-transition">转场</button>
+      <button type="button" id="btn-choice">选项</button>
+      <button type="button" id="btn-loading">加载</button>
+    </div>
+    <div class="gameContentWrapper" id="panel">
+      <div class="messageContainer" id="messageContainer"></div>
+    </div>
+  </div>
+  <script>
+    const LONG_CAO = Array.from({ length: 18 }, (_, i) =>
+      `第${i + 1}段——他忽然笑了，那笑意却未达眼底。帐外风声猎猎，火把将人影拉得很长。你倒听得仔细。`
+    ).join('\n\n');
+    const LONG_ZHANG = Array.from({ length: 16 }, (_, i) =>
+      `张飞语录${i + 1}：燕人张翼德在此！燕人张翼德在此！燕人张翼德在此！`
+    ).join('\n\n');
+    const LONG_NAR = Array.from({ length: 14 }, (_, i) =>
+      `旁白段落${i + 1}：夜色渐浓，虎牢关外尘土未定，诸侯大营灯火连成一片。`
+    ).join('\n\n');
+
+    const root = document.getElementById('messageContainer');
+
+    function renderDialogue(name, text) {
+      root.innerHTML = `
+        <div class="characterMessage" data-mode="dialogue">
+          <div class="characterNameBar" data-testid="name-bar">
+            <div class="characterName" data-testid="speaker-name">${name}</div>
+            <div class="characterDivider"></div>
+          </div>
+          <div class="messageScroll" data-testid="body-scroll">
+            <div class="characterText" data-testid="body-text">${text}</div>
+          </div>
+        </div>
+        <div class="nextButtonContainer">
+          <button type="button" aria-label="重新生成" data-testid="btn-regen">↻</button>
+          <button type="button" aria-label="下一步" data-testid="btn-next">↓</button>
+        </div>
+      `;
+    }
+
+    function renderNarration(text, mode) {
+      root.innerHTML = `
+        <div class="messageScroll" data-testid="body-scroll" data-mode="${mode || 'narration'}">
+          <div class="narrationMessage" data-testid="body-text">
+            <div class="characterDivider" style="margin-bottom:8px"></div>
+            ${text}
+          </div>
+        </div>
+        <div class="nextButtonContainer">
+          <button type="button" aria-label="下一步" data-testid="btn-next">↓</button>
+        </div>
+      `;
+    }
+
+    function renderChoice() {
+      const opts = Array.from({ length: 12 }, (_, i) =>
+        `<button type="button" class="choiceOption" data-testid="choice-opt-${i}">选项 ${i + 1}：深入调查营帐外的火把与马蹄印，并与斥候对质。</button>`
+      ).join('');
+      root.innerHTML = `
+        <div class="choiceContainer" data-mode="choice" data-testid="choice-box">
+          <div class="choiceOptionsScroll" data-testid="choice-scroll">${opts}</div>
+          <div class="customInputText" data-testid="custom-input">自定义输入</div>
+        </div>
+      `;
+    }
+
+    function renderLoading() {
+      root.innerHTML = `
+        <div class="loadingContainer" data-mode="loading" data-testid="loading-box">
+          <div class="statusText" data-testid="loading-text">AI 思考中...</div>
+        </div>
+      `;
+    }
+
+    document.getElementById('btn-dialogue-cao').onclick = () => renderDialogue('曹操', LONG_CAO);
+    document.getElementById('btn-dialogue-zhang').onclick = () => renderDialogue('张飞', LONG_ZHANG);
+    document.getElementById('btn-narration').onclick = () => renderNarration(LONG_NAR, 'narration');
+    document.getElementById('btn-transition').onclick = () => renderNarration(LONG_NAR, 'transition');
+    document.getElementById('btn-choice').onclick = () => renderChoice();
+    document.getElementById('btn-loading').onclick = () => renderLoading();
+    renderDialogue('曹操', LONG_CAO);
+  </script>
+</body>
+</html>

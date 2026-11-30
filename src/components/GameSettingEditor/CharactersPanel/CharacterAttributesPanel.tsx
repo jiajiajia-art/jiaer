@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useImperativeHandle, forwardRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './CharacterAttributesPanel.module.css';
+import { tOrFallback } from '../../../utils/i18nText';
 import type { AttributeSetting } from '../../../api/worldInteraction/worldInteractionApi.type';
 import { getCharacterAttributes, getAvailableAttributes } from './characterAttributeUtils';
 import worldEditor from '../../../api/worldInteraction/worldEditor';
@@ -621,7 +622,9 @@ const CharacterAttributesPanel = forwardRef<CharacterAttributesPanelRef, Charact
                         {/* 属性列表 */}
                         {displayAttributes.length === 0 ? (
                             <p className={styles.mutedSmall}>
-                                暂无属性。{availableAttributes.length > 0 ? t('gameSettingEditor.charactersPanel.characterAttributesPanel.s1708efa7df') : t('gameSettingEditor.charactersPanel.characterAttributesPanel.s089fb49214')}
+                                暂无属性。{availableAttributes.length > 0
+                                    ? tOrFallback(t, 'gameSettingEditor.charactersPanel.attributes.clickToAdd', '可点击下方添加')
+                                    : tOrFallback(t, 'gameSettingEditor.charactersPanel.attributes.goConfigFirst', '请先在属性设定中配置')}
                             </p>
                         ) : (
                             displayAttributes.map((attr) => {
@@ -672,7 +675,7 @@ const CharacterAttributesPanel = forwardRef<CharacterAttributesPanelRef, Charact
                                                         type="text"
                                                         value={attr.formula}
                                                         onChange={(e) => handleFormulaChange(attr.key, e.target.value)}
-                                                        placeholder={t('gameSettingEditor.charactersPanel.characterAttributesPanel.s35da5cc742')}
+                                                        placeholder={tOrFallback(t, 'gameSettingEditor.charactersPanel.attributes.formulaPlaceholder', '可选，如：基础值 + 等级 × 2')}
                                                     />
                                                 </label>
                                             </div>
@@ -690,7 +693,7 @@ const CharacterAttributesPanel = forwardRef<CharacterAttributesPanelRef, Charact
                 isOpen={deleteModalOpen}
                 onConfirm={handleConfirmDelete}
                 onCancel={handleCancelDelete}
-                title={t('gameSettingEditor.attributeGrowthPanel.attributeGrowthPanel.sf49294e6c8')}
+                title={tOrFallback(t, 'gameSettingEditor.charactersPanel.attributes.deleteTitle', '删除属性')}
                 message={`确定要删除属性「${displayAttributes.find(a => a.key === attributeToDelete)?.displayName}」吗？删除后不可恢复。`}
                 confirmButtonText={t('createGame.confirmDelete')}
                 cancelButtonText={t('warehouse.cards.cancel')}

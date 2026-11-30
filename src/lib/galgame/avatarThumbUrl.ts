@@ -54,6 +54,24 @@ export function firstUploadedPortraitFullUrl(
 }
 
 /**
+ * 功能注释：比路径时去掉协议主机，避免「相对路径原图 + 绝对路径 150」被误判不匹配而整表丢图。
+ */
+export function normalizeAvatarUrlPath(url: string | null | undefined): string {
+  const raw = trimStr(url);
+  if (!raw) return '';
+  const noHashQuery = raw.split('?')[0].split('#')[0];
+  try {
+    if (/^https?:\/\//i.test(noHashQuery)) {
+      return new URL(noHashQuery).pathname.replace(/\/+$/, '') || '';
+    }
+  } catch {
+    /* 非法绝对 URL 仍按字符串路径比 */
+  }
+  const path = noHashQuery.replace(/^https?:\/\/[^/]+/i, '');
+  return (path.startsWith('/') ? path : `/${path}`).replace(/\/+$/, '');
+}
+
+/**
  * 小图必须派生自当前原图。换立绘后旧 *_150.webp 不能再当列表头像。
  */
 export function isAvatarThumbForSource(
@@ -64,8 +82,8 @@ export function isAvatarThumbForSource(
   const source = trimStr(sourceUrl);
   if (!thumb || !source || !isAvatarThumbUrl(thumb)) return false;
   const derived = deriveAvatarThumbUrl(source);
-  const norm = (u: string) => u.split('?')[0].split('#')[0].replace(/\/+$/, '');
-  return Boolean(derived) && norm(thumb) === norm(derived);
+  if (!derived) return false;
+  return normalizeAvatarUrlPath(thumb) === normalizeAvatarUrlPath(derived);
 }
 
 /**
@@ -103,25 +121,24 @@ export function pickAvatarDisplayUrl(
 
 export type PickAvatarListDisplayOptions = {
   /**
-   * true：仍在拉取/ensure 150 → 无确认小图时返回空（占位），禁止先出原图再换小图。
-   * false：ensure 已结束仍无小图 → 允许回落原图（稳定一帧，不再切换）。
+   * @deprecated 保留兼容；列表已改为 ensure 中也可回落原图，避免整表灰色占位。
+   * 仍优先确认 150；无 150 时立即用原图（object-position:top 与头图接近）。
    */
   pendingThumbs?: boolean;
 };
 
 /**
- * 列表/详情头像坞：优先确认 150；pending 时不回落原图，避免「先大图后小图」闪烁。
- * 已有确认 150 时无论 pending 与否都立刻返回（不等 character-avatar-thumbs）。
+ * 列表/详情头像坞：优先确认 150，否则立刻回落原图。
+ * 功能注释：不再因 pendingThumbs 返回空——批量 ensure 慢/失败时否则整表灰色占位，立绘「不显示」。
  */
 export function pickAvatarListDisplayUrl(
   candidates: Array<string | null | undefined>,
-  options?: PickAvatarListDisplayOptions | null,
+  _options?: PickAvatarListDisplayOptions | null,
 ): string {
   const uploaded = firstUploadedPortraitFullUrl(candidates);
   if (uploaded) return uploaded;
   const thumb = pickDisplayAvatarThumbUrl(candidates);
   if (thumb) return thumb;
-  if (options?.pendingThumbs) return '';
   for (const c of candidates) {
     const u = trimStr(c);
     if (!u) continue;

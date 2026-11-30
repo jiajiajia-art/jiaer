@@ -13,6 +13,7 @@ import { streamChat, complete, isConfigured, mapSpotBlock } from "../lib/ai";
 import { affinityOf, kbBlock, kbOf, toNpcPov, recentStoryBlock, remember, romanceBlock, toneCue } from "../game/npcKnowledge";
 import { applyChatEffects, gameTimeLabel, ensurePhone, wxApply, wxRelation, wxResolve } from "../game/phone";
 import { grantTalkItems, notifyTalkLoot, type TalkLootItem } from "../game/talkLoot";
+import { liveTalkText, resolveTalkDisplay, talkBubbles } from "../game/talkDisplay";
 import { noteContactDay, relOf } from "../game/relations";
 import { meetPerson } from "../game/npcIntro";
 import { apPerTalk, tripPoints } from "../game/mud";
@@ -22,20 +23,11 @@ import { apPerTalk, tripPoints } from "../game/mud";
  * - non_friend / pending 底部有添加联系入口（pending 置灰）。
  * - 微信关系只认 AI 输出的 agree / reject / shelve 指令，口头表态不改变关系。
  * - 当面可递东西 / 一起做事（items_give · act），获物写入行囊。
- * - 玩家 room（location_id）一旦变化，强制结束本次交谈。 */
+ * - 玩家 room（location_id）一旦变化，强制结束本次交谈。
+ * - 显示层保留说话过程与旁白，不因 wx 结果摘要把流式台词冲掉。 */
 
 // hint：只给玩家看的系统提示（如爱慕变化），不回传给模型，避免它提起数值
 type Line = { who: "me" | "npc" | "sys"; text: string; hint?: boolean };
-type Reply = {
-  mode?: string;
-  reply?: string;
-  wx?: string;
-  memo?: string;
-  love?: number | string;
-  favor?: number | string;
-  act?: string;
-  items_give?: TalkLootItem[];
-};
 const GESTURES = ["微微一笑", "轻轻点头", "皱起眉头", "欲言又止", "压低声音", "移开视线"];
 const INTERACTS_MODERN = ["接过对方递来的东西", "请对方帮个小忙", "和对方一道做点眼前的事"];
 const INTERACTS_ANCIENT = ["接过对方递来的东西", "请对方帮个小忙", "和对方一道做点手头的事"];
@@ -72,36 +64,10 @@ friend状态：既可以当面【对话】，也可以随时用${contact}联系�
 · 动作神态用全角括号，只写一两个具体的小动作（拢了拢衣袖、把杯子推过来），别写成大段旁白，也别写心理独白。
 · 玩家消息括号里的神态和动作是你当面观察到的举止，可以据此回应；玩家若要接东西、请你帮忙、一起做事，优先用当面动作接住，必要时再配 items_give / act。
 · 回复长短随情绪变化：可以只有一个字，也可以多说几句；想连着说几句时，用换行分成 1~3 条，像当面一句接一句地讲。
+· reply 必须是你当面说出口的话或括号里的小动作；禁止只写第三人称「是否同意${contact}」的结果摘要来代替台词。是否同意/拒绝/搁置只写在 wx 字段，系统会另行提示玩家。
 · 严禁提到好感度、心情值等任何数值或游戏术语；严禁"作为……我""总之""希望你……"这类 AI 腔。
+· 只输出一行 JSON，JSON 前不要另写总结或旁白。
 ${ancient ? `${commPromptHint()} 言谈、称谓与举止须符合本世界的时代与人物身份。` : ""}`;
-
-function parse(raw: string): Reply | null {
-  const t = raw.replace(/```(?:json)?/gi, "").trim();
-  const a = t.indexOf("{"), b = t.lastIndexOf("}");
-  if (a >= 0 && b > a) {
-    try { return JSON.parse(t.slice(a, b + 1)) as Reply; } catch { /* 走下方兜底 */ }
-    const r = partialReply(t);
-    if (r) return { mode: "talk", reply: r };
-  }
-  if (/^\W*ignore\W*$/i.test(t)) return { mode: "ignore" };
-  // 模型没按 JSON 输出：把纯文本当作台词，而不是误判为无视
-  return t ? { mode: "talk", reply: t } : null;
-}
-
-/* 流式展示：JSON 时取 reply 字段；模型直接输出纯文本时原样显示 */
-function liveText(full: string): string {
-  const t = full.replace(/```(?:json)?/gi, "").trimStart();
-  if (!t || /^i(g(n(o(r(e)?)?)?)?)?\W*$/i.test(t)) return "";
-  if (t.startsWith("{") || /"reply"/.test(t)) return partialReply(t);
-  return t;
-}
-
-/* 流式过程中从半截 JSON 里取出 reply 字段，实现逐字显示 */
-function partialReply(full: string): string {
-  const m = full.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)/);
-  if (!m) return "";
-  return m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\(.)/g, "$1");
-}
 
 export default function TalkPanel({ pid, name, role, onClose }: { pid: string; name: string; role: string; onClose: (msg?: string) => void }) {
   const { game, cfg, commitGame, patchGame } = useGame();
@@ -168,26 +134,28 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
       let tThink = 0, tFirst = 0, chunks = 0;
       const sec = (t: number) => ((t - t0) / 1000).toFixed(1);
       const out = await streamChat(withPlaySampling(cfg, "dialogue"), [
-        { role: "system", content: `${talkSystem(contact, ancient, rank)}\n\n你现在扮演「${name}」（${persona}）。你与玩家${known ? "已经认识" : "还不认识"}，当前${contact}联系状态：${r}。${bondBlock}${romance ? `\n${romance}` : ""}${spotCtx ? `\n\n${spotCtx}` : ""}\n\n${kbBlock(g0, pid)}\n\n${recentStoryBlock(g0)}\n\n只输出 JSON：{"mode":"talk|perfunctory|ignore","reply":"你说的话或动作描写（ignore 时留空）","wx":"agree|reject|shelve 或省略","memo":"用你的第一人称，把这一轮交谈概括成一句记忆（≤30字，只记事实与约定，不写动作神态）","love":0,"favor":0,"act":"可选：本轮共同做的一件事","items_give":[{"name":"交到主角手里的物品","desc":"外观或来源"}] }。wx 只在你真正做出决定时输出；未收到申请（non_friend）时不要输出 wx。love 是爱慕变化（-2~3），favor 是好感小幅变化（-2~2），普通寒暄都省略；家人或不可攻略不写 love。没有递物就省略 items_give，没有共事就省略 act。` },
-        { role: "user", content: `【当前】${gameTimeLabel(g0)}，地点：${g0.world?.location || g0.sim.room || "此地"}\n主角：${g0.player.name}（${g0.player.identity}）\n【本次当面交谈】\n${history || "（刚开口）"}\n${applying ? `（玩家当面提出：${invitation} 你已收到${contact}请求，状态为 pending。）` : "（请回应玩家最后一句）"}` },
-      ], (_d, full) => { chunks++; if (!tFirst) tFirst = performance.now(); setThinking(false); setLive(liveText(full)); }, undefined, (full) => { if (!tThink) tThink = performance.now(); setThinking(true); setThinkText(full); });
+        { role: "system", content: `${talkSystem(contact, ancient, rank)}\n\n你现在扮演「${name}」（${persona}）。你与玩家${known ? "已经认识" : "还不认识"}，当前${contact}联系状态：${r}。${bondBlock}${romance ? `\n${romance}` : ""}${spotCtx ? `\n\n${spotCtx}` : ""}\n\n${kbBlock(g0, pid)}\n\n${recentStoryBlock(g0)}\n\n只输出 JSON：{"mode":"talk|perfunctory|ignore","reply":"你当面说出口的话或括号动作（须保留说话过程，禁止只用第三人称总结是否同意${contact}；ignore 时留空）","wx":"agree|reject|shelve 或省略","memo":"用你的第一人称，把这一轮交谈概括成一句记忆（≤30字，只记事实与约定，不写动作神态）","love":0,"favor":0,"act":"可选：本轮共同做的一件事","items_give":[{"name":"交到主角手里的物品","desc":"外观或来源"}] }。wx 只在你真正做出决定时输出；未收到申请（non_friend）时不要输出 wx。love 是爱慕变化（-2~3），favor 是好感小幅变化（-2~2），普通寒暄都省略；家人或不可攻略不写 love。没有递物就省略 items_give，没有共事就省略 act。` },
+        { role: "user", content: `【当前】${gameTimeLabel(g0)}，地点：${g0.world?.location || g0.sim.room || "此地"}\n主角：${g0.player.name}（${g0.player.identity}）\n【本次当面交谈】\n${history || "（刚开口）"}\n${applying ? `（玩家当面提出：${invitation} 你已收到${contact}请求，状态为 pending。reply 里先写出你当面说的话/反应，再在 wx 里写决定；不要让 reply 只剩「同意/拒绝/搁置」结果句。）` : "（请回应玩家最后一句）"}` },
+      ], (_d, full) => { chunks++; if (!tFirst) tFirst = performance.now(); setThinking(false); setLive(liveTalkText(full)); }, undefined, (full) => { if (!tThink) tThink = performance.now(); setThinking(true); setThinkText(full); });
       const tEnd = performance.now();
       setDiag(`${cfg.model || "未知模型"} · ${tThink ? `思考 ${sec(tThink)}s 起 · ` : ""}首字 ${tFirst ? sec(tFirst) : "-"}s · 共 ${sec(tEnd)}s · ${chunks} 段${cfg.stream && chunks <= 2 ? "（接口未真正流式）" : ""}`);
       setLive("");
-      const p = parse(out);
+      // 功能注释：最终气泡与流式同一套抽取——保留 JSON 前旁白/台词，不被 wx 结果摘要盖掉
+      const { parsed: p, display } = resolveTalkDisplay(out);
       let g = gRef.current!;
       const add: Line[] = [];
-      if (!p || p.mode === "ignore" || !p.reply?.trim()) add.push({ who: "sys", text: "对方并没有打算搭理你。" });
+      const ignored = !p || p.mode === "ignore" || !display;
+      if (ignored) add.push({ who: "sys", text: "对方并没有打算搭理你。" });
       else {
-        // 换行即分句：像真人一样一句接一句，最多 3 个气泡
-        p.reply.trim().slice(0, 300).split(/\n+/).map((t) => t.trim()).filter(Boolean).slice(0, 3).forEach((t) => add.push({ who: "npc", text: t }));
-        // 记忆只存一句摘要：优先用模型给的 memo；缺省时去掉动作描写、截短兜底
-        const memo = (p.memo?.trim() || `她说「${playerLine.trim().slice(0, 16)}」，我回「${p.reply.replace(/[（(][^）)]*[）)]/g, "").replace(/\s+/g, "").slice(0, 18)}」`).slice(0, 40);
+        // 换行即分句：像真人一样一句接一句；上限放宽，避免大段旁白被砍成结果句
+        talkBubbles(display).forEach((t) => add.push({ who: "npc", text: t }));
+        // 记忆只存一句摘要：优先用模型给的 memo；缺省时去掉动作描写、截短兜底（用完整 display，不丢说话过程）
+        const memo = (p?.memo?.trim() || `她说「${playerLine.trim().slice(0, 16)}」，我回「${display.replace(/[（(][^）)]*[）)]/g, "").replace(/\s+/g, "").slice(0, 18)}」`).slice(0, 40);
         if (playerLine.trim()) g = remember(g, pid, "player", `当面交谈：${memo}`, gameTimeLabel(g));
         if (!known) g = meetPerson(g, pid); // 当面聊上了就算结识（顺带收起剧情里还没处理的初遇名片）
         // 当面交谈同样会让人心动：爱慕变化与微信同一套落账（单次封顶、家人不计）
-        const love = Number(p.love) || 0;
-        const favor = Number(p.favor) || 0;
+        const love = Number(p?.love) || 0;
+        const favor = Number(p?.favor) || 0;
         if (love || favor) {
           const love0 = relOf(g.sim, pid).romantic;
           const aff0 = affinityOf(g, pid);
@@ -200,9 +168,9 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
           if (dLove) add.push({ who: "sys", text: `${name} 对你的爱慕 ${dLove > 0 ? "+" : ""}${dLove}`, hint: true });
           if (dAff) add.push({ who: "sys", text: `${name} 对你的好感 ${dAff > 0 ? "+" : ""}${dAff}`, hint: true });
         }
-        const act = typeof p.act === "string" ? p.act.trim().slice(0, 80) : "";
+        const act = typeof p?.act === "string" ? p.act.trim().slice(0, 80) : "";
         if (act) add.push({ who: "sys", text: act });
-        const loot = grantTalkItems(g, Array.isArray(p.items_give) ? p.items_give : undefined);
+        const loot = grantTalkItems(g, Array.isArray(p?.items_give) ? (p.items_give as TalkLootItem[]) : undefined);
         if (loot.gained.length) {
           g = loot.next;
           notifyTalkLoot(loot.gained);
@@ -210,7 +178,7 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
         }
       }
       // 对方回应了才扣行动点（没搭理 / 请求失败不扣），整段对话只扣一次
-      if (talkCost > 0 && p?.reply?.trim() && p.mode !== "ignore") {
+      if (talkCost > 0 && display && p?.mode !== "ignore") {
         paidRef.current = true;
         g = { ...g, sim: { ...g.sim, ap: Math.max(0, tripPoints(g.sim) - talkCost) } };
         add.push({ who: "sys", text: `行动点 -${talkCost}（当面交谈）`, hint: true });
@@ -221,7 +189,7 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
         add.push({ who: "sys", text: cmd === "agree" ? `${name} 接受了你的${contact}请求，日后可以用${contact}联系` : cmd === "reject" ? `${name} 婉拒了你的${contact}请求` : `${name} 把申请先搁置了` });
       }
       // 功能注释：当面交谈算真实联系，替代已下线的「私下联系」按钮，避免只剩冷落衰减
-      if (p?.reply?.trim() && p.mode !== "ignore") g = { ...g, sim: noteContactDay(g.sim, pid) };
+      if (display && p?.mode !== "ignore") g = { ...g, sim: noteContactDay(g.sim, pid) };
       if (g !== gRef.current) commitGame(g);
       setLines((l) => [...l, ...add]);
     } catch (e) {
@@ -258,6 +226,7 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
     if (!said || !npc) return;
     // 整段交谈压成一条摘要，同时写进主线记忆和人物互动记录，让后续主线剧情能接上当面聊过的内容。
     // 只写记忆、不动任何数值（爱慕等已在逐句回复时落账）。
+    // 功能注释：摘要用完整说话过程（含 NPC 台词），禁止只留「同意/拒绝微信」结果句
     const transcript = linesRef.current.filter((l) => !l.hint && l.who !== "sys").map((l) => `${l.who === "me" ? g.player.name : name}：${l.text}`).join("\n").slice(-3000);
     const where = g.world?.location || g.sim.room || "";
     const when = gameTimeLabel(g);
@@ -265,10 +234,13 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
       let sum = "";
       if (isConfigured(cfg)) {
         try {
-          sum = (await complete(withPlaySampling(cfg, "structured"), [{ role: "user", content: `把下面这段${g.player.name}与${name}的当面交谈压成一句不超过 80 字的客观记忆摘要，写清谈了什么、达成的约定/承诺/态度变化，不加评论、不写数值：\n${transcript}` }], 30000)).trim().replace(/\s+/g, " ").slice(0, 120);
+          sum = (await complete(withPlaySampling(cfg, "structured"), [{ role: "user", content: `把下面这段${g.player.name}与${name}的当面交谈压成一句不超过 80 字的客观记忆摘要：必须点出对方说过的关键原话或态度（勿只写「同意/拒绝了微信」这类结果），写清谈了什么、约定/承诺/态度变化，不加评论、不写数值：\n${transcript}` }], 30000)).trim().replace(/\s+/g, " ").slice(0, 120);
         } catch { /* 退回本地摘要 */ }
       }
-      if (!sum) sum = transcript.replace(/[（(][^）)]*[）)]/g, "").replace(/\s+/g, " ").slice(-100);
+      if (!sum) {
+        const npcSaid = linesRef.current.filter((l) => l.who === "npc").map((l) => l.text.replace(/[（(][^）)]*[）)]/g, "").trim()).filter(Boolean).join("；");
+        sum = (npcSaid || transcript.replace(/[（(][^）)]*[）)]/g, "").replace(/\s+/g, " ")).slice(0, 100);
+      }
       const text = `【当面交谈·${name}${where ? `·${where}` : ""}·${when}】${sum}`;
       patchGame((lg) => ({
         ...lg,

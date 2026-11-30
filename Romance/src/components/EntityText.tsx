@@ -1,5 +1,5 @@
 import PersonProfile from "./PersonProfile";
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useGame } from "../store/gameCtx";
 import { Modal, Chip } from "./ui";
 import { locOf, mobsHere, roomBgOf, roomStatus } from "../game/mud";
@@ -57,6 +57,12 @@ export function EntityProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- world.id 覆盖世界切换
     [game?.npcs, world.id],
   );
+  // 功能注释：表白/亲密回主剧情时关掉文本链点开的人物档案
+  useEffect(() => {
+    const onClose = () => setRef(null);
+    window.addEventListener("star:closeperson", onClose);
+    return () => window.removeEventListener("star:closeperson", onClose);
+  }, []);
 
   return (
     <EntityLexiconCtx.Provider value={lexicon}>

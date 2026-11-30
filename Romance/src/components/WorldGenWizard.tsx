@@ -37,6 +37,7 @@ import {
   reloadOnceForStaleChunk,
   runWorldGenModules,
   STALE_CHUNK_RELOAD_KEY,
+  summarizeWorldGenCharges,
   worldGenBatchProgressCounts,
   worldGenEtaDeadlineMs,
   worldGenEtaDisplaySeconds,
@@ -236,12 +237,13 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
   }>(null);
   const [err, setErr] = useState("");
   /**
-   * 功能注释：书架 resume=1 时先拉本机/平台存档；loading 挡空表单，missing 提示打不开并返回。
-   * 新建（无 resume）直接 idle，允许空第 1 步。
+   * 功能注释：书架 resume=1 或历史直链带 draftId 时先拉本机/平台存档；loading 挡空「创建世界」闪屏。
+   * 无 draftId 的纯新建直接 idle，允许空第 1 步。
    */
   const [resumeLoad, setResumeLoad] = useState<"idle" | "loading" | "missing">(() => {
-    if (!wantsResumeEditor()) return "idle";
-    return boot.resumeMod ? "idle" : "loading";
+    if (boot.resumeMod) return "idle";
+    if (wantsResumeEditor() || !!readRomancePlatformDraftId()) return "loading";
+    return "idle";
   });
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState<WorldGenProgress | null>(null);
@@ -320,7 +322,7 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
       const localOk = !!(full?.mod && full?.draft);
       const localAt = localOk ? Number(full?.updatedAt || 0) : 0;
 
-      // 功能注释：新建只有 draftId、内容未 PUT 时禁止 GET；续编/IDB 重载才拉（空壳现为 200 empty，不再红 404）
+      // 功能注释：URL 带 draftId 即探测平台正文（历史直链常无 resume）；空壳 200 empty → 创作表单
       let remoteLoad: Awaited<ReturnType<typeof loadRomancePlatformDraftContent>> | null = null;
       if (
         shouldFetchRomancePlatformDraftContent({
@@ -353,9 +355,10 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
         setS1(nextS1);
         setMod(clean);
         setDraft(d);
-        if (wantResume || full?.step === 2) setStep(2);
+        // 功能注释：已拿到可用正文 → 进编辑器（历史直链无 resume=1 也直达，禁止再停创建表单）
+        setStep(2);
         saveWorldGenSession({
-          step: wantResume || full?.step === 2 ? 2 : 1,
+          step: 2,
           s1: nextS1,
           draft: d,
           mod: clean,
@@ -404,19 +407,21 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
         applyBaseline(clean, d, nextS1, localAt || Date.now(), !!platformDraftId && localAt > remoteAt);
         return;
       }
-      // 功能注释：书架点到空壳草稿 → 打开创作第 1 步续写，禁止「打不开」死胡同
-      if (wantResume && remoteLoad?.status === "empty") {
+      // 功能注释：空壳草稿（书架/历史直链）→ 创作第 1 步续写，禁止「打不开」死胡同
+      if (platformDraftId && remoteLoad?.status === "empty") {
         modRef.current = null;
         draftRef.current = null;
         setMod(null);
         setDraft(null);
         setStep(1);
         setResumeLoad("idle");
-        toast("这份草稿还没生成过内容，已打开创作页继续填写");
+        if (wantResume) {
+          toast("这份草稿还没生成过内容，已打开创作页继续填写");
+        }
         return;
       }
-      // 功能注释：草稿已删/无权/网络失败 → 明确打不开；无 platform 拉取结果时同处理
-      if (wantResume) {
+      // 功能注释：带 draftId 却已删/无权/网络失败 → 明确打不开；无 draftId 的新建保持空表单
+      if (platformDraftId || wantResume) {
         setResumeLoad("missing");
         return;
       }
@@ -971,7 +976,7 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
             >
               <p className="font-bold text-danger">已停止后续请求</p>
               <p className="mt-1 text-ink-soft">
-                生成世界使用平台 AI（登录账号 + KK 币），无需单独配置 API Key。请确认已登录且积分充足后，点「返回」再重新生成。
+                生成世界使用平台 AI（登录账号 + 织梦豆），无需单独配置 API Key。请确认已登录且织梦豆充足后，点「返回」再重新生成。
               </p>
             </div>
           ) : null}
@@ -992,11 +997,34 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
             {progress.stoppedByAuth ? " · 已提前停止" : ""}
           </p>
 
+          {/* 功能注释：生成结束后展示本任务实扣明细（织梦豆），与各次请求扣费记录对账；生成中不预估 */}
+          {!running ? (() => {
+            const charges = summarizeWorldGenCharges(progress.modules);
+            if (charges.total < 1) return null;
+            return (
+              <div className="world-gen-charge-card" aria-label="费用明细">
+                <p className="world-gen-charge-title">费用明细</p>
+                <p className="world-gen-charge-total">
+                  本次共扣 <strong>{charges.total}</strong> 织梦豆
+                </p>
+                <ul className="world-gen-charge-list">
+                  {charges.rows.map((row, i) => (
+                    <li key={row.batchId}>
+                      <span>第 {i + 1} 次请求 · {row.name}</span>
+                      <span className="tabular-nums">{row.points} 织梦豆</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })() : null}
+
           <ul ref={modListRef} className="world-gen-mod-list text-[12.5px]">
             {groupWorldGenProgressByBatch(progress.modules).flatMap((g, gi) => {
               const gDone = g.rows.filter((r) => r.status === "done").length;
               const gFailed = g.rows.filter((r) => r.status === "failed").length;
               const gRunning = g.rows.some((r) => r.status === "running");
+              const gCharge = Math.max(0, ...g.rows.map((r) => Math.floor(Number(r.pointsDeducted) || 0)));
               const gState = gRunning ? "生成中" : gFailed ? `失败 ${gFailed}` : gDone === g.rows.length ? "已完成" : "等待中";
               // 功能注释：组头说明「这几项是一次请求一起写的」，消除逐项分开生成的误解
               const head = (
@@ -1007,6 +1035,7 @@ export default function WorldGenWizard({ onBack, onReturnToBookshelf, onComplete
                   <span className="text-ink-soft">
                     {g.rows.length > 1 ? `${g.rows.length} 项一起生成 · ` : ""}
                     {gState}
+                    {!gRunning && gCharge > 0 ? ` · ${gCharge} 织梦豆` : ""}
                   </span>
                 </li>
               );

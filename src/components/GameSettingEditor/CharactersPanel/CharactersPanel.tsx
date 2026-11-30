@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useImperativeHandle } from 'react';
 import { useTranslation } from 'react-i18next';
+import { tOrFallback } from '../../../utils/i18nText';
 import styles from './CharactersPanel.module.css';
 import CharacterLayer from '../../Galgame/CharacterLayer';
 import { useImageBusinessPrice } from '../../../hooks/useImageBusinessPrice';
@@ -35,6 +36,8 @@ import GenerationActionBar from '../GenerationActionBar';
 import InlineFieldSave from '../InlineFieldSave';
 import CurrencyIcon from '../../CurrencyIcon';
 import {
+    computeBatchBoardLivePercent,
+    computeBatchItemLivePercent,
     listBatchNpcRetryTargetItems,
     resolveRetryCharacterIdsFromBoard,
     shouldShowBatchProgressOverlay,
@@ -865,7 +868,7 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
             if (stage === 'generate_fail') return '生图失败';
             if (stage === 'rembg_fail') return '抠图失败';
             if (stage === 'pending') return '排队中';
-            return t('gameSettingEditor.charactersPanel.charactersPanel.sbd3488d0a9');
+            return tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.unknownStage', '处理中');
         };
 
         const stageRank = (stage: string) => {
@@ -1007,12 +1010,28 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
             return false;
         });
 
+        // 功能注释：总条/分项条按阶段耗时爬升，避免只按完成张数从 0% 跳到 100%
+        const livePercent = computeBatchBoardLivePercent(items, {
+            mode: 'npc',
+            generateEtaSeconds: SINGLE_CHARACTER_ETA_SECONDS,
+            rembgEtaSeconds: 60,
+            total,
+        });
+
         return {
             total,
             items: items.map((item) => ({
                 ...item,
                 label: stageLabel(item.stage),
+                progressPercent: computeBatchItemLivePercent({
+                    stage: item.stage,
+                    stageElapsedSeconds: item.stageElapsedSeconds,
+                    generateEtaSeconds: SINGLE_CHARACTER_ETA_SECONDS,
+                    rembgEtaSeconds: 60,
+                    mode: 'npc',
+                }),
             })),
+            livePercent,
             stats: {
                 generateActive: Number(stats.generateActive) || 0,
                 generateDone: Number(stats.generateDone) || 0,
@@ -1855,7 +1874,7 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
     // 点击差分 AI 生成前，先弹出积分确认
     const handleRequestVariationGenerate = (variation: Variation) => {
         if (variantPrice == null) {
-            toast.error(t('gameSettingEditor.charactersPanel.charactersPanel.s4ec0acb9cf'));
+            toast.error(tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.routePriceUnavailable', '路线价格暂不可用，请稍后重试'));
             return;
         }
         // 新增模式下禁止生成图片
@@ -1899,7 +1918,7 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
 
     const openNpcCostModal = async () => {
         if (characterPrice == null) {
-            toast.error(t('gameSettingEditor.charactersPanel.charactersPanel.s4ec0acb9cf'));
+            toast.error(tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.routePriceUnavailable', '路线价格暂不可用，请稍后重试'));
             return;
         }
         if (!handlers) return;
@@ -1951,7 +1970,7 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
     // 点击单个 AI 生成前，先弹出积分确认
     const handleRequestSingleNpcGenerate = (character: Character) => {
         if (characterPrice == null) {
-            toast.error(t('gameSettingEditor.charactersPanel.charactersPanel.s4ec0acb9cf'));
+            toast.error(tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.routePriceUnavailable', '路线价格暂不可用，请稍后重试'));
             return;
         }
         if (!fileId) {
@@ -2711,20 +2730,24 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
                                         style={{ cursor: 'pointer' }}
                                         onClick={() => setIsPositioningExpanded(!isPositioningExpanded)}
                                     >
-                                        <strong>玩家目前定位</strong>
+                                        <strong>{tOrFallback(t, 'gameSettingEditor.charactersPanel.positioning.title', '玩家目前定位')}</strong>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                            <span className={styles.mutedSmall}>当前身份、立场与秘密</span>
+                                            <span className={styles.mutedSmall}>{tOrFallback(t, 'gameSettingEditor.charactersPanel.positioning.summary', '当前身份、立场与秘密')}</span>
                                             <MdArrowDropDown size={30} style={{ transform: isPositioningExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }} />
                                         </div>
                                     </div>
                                     {isPositioningExpanded && (
                                         <div className={styles.formGrid}>
                                             <p className={styles.mutedSmall} style={{ gridColumn: '1 / -1', margin: '0 0 8px' }}>
-                                                对应游玩页系统面板「玩家目前定位」。秘密仅创作者可见与填写，开局注入叙事 AI，玩家界面不展示。
+                                                {tOrFallback(
+                                                    t,
+                                                    'gameSettingEditor.charactersPanel.positioning.hint',
+                                                    '对应游玩页系统面板「玩家目前定位」。秘密仅创作者可见与填写，开局注入叙事 AI，玩家界面不展示。',
+                                                )}
                                             </p>
                                             <label className={styles.wide}>
                                                 <div className={styles.labelRowWithCounter}>
-                                                    <span>当前身份</span>
+                                                    <span>{tOrFallback(t, 'gameSettingEditor.charactersPanel.positioning.identity', '当前身份')}</span>
                                                     <span className={styles.wordCounter}>
                                                         {positioningIdentityWords}/{CHARACTER_WORD_LIMITS.positioningIdentity}
                                                     </span>
@@ -2737,14 +2760,18 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
                                                     <textarea
                                                         rows={3}
                                                         value={currentCharacter.positioningIdentity || ''}
-                                                        placeholder={t('gameSettingEditor.charactersPanel.charactersPanel.s372fc2b5f1')}
+                                                        placeholder={tOrFallback(
+                                                            t,
+                                                            'gameSettingEditor.charactersPanel.positioning.identityPlaceholder',
+                                                            '如：冷宫嫔妃 / 江湖游侠',
+                                                        )}
                                                         {...positioningIdentityLimit}
                                                     />
                                                 </InlineFieldSave>
                                             </label>
                                             <label className={styles.wide}>
                                                 <div className={styles.labelRowWithCounter}>
-                                                    <span>当前立场</span>
+                                                    <span>{tOrFallback(t, 'gameSettingEditor.charactersPanel.positioning.traits', '当前立场')}</span>
                                                     <span className={styles.wordCounter}>
                                                         {positioningTraitsWords}/{CHARACTER_WORD_LIMITS.positioningTraits}
                                                     </span>
@@ -2757,14 +2784,18 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
                                                     <textarea
                                                         rows={3}
                                                         value={currentCharacter.positioningTraits || ''}
-                                                        placeholder={t('gameSettingEditor.charactersPanel.charactersPanel.s196439dc9a')}
+                                                        placeholder={tOrFallback(
+                                                            t,
+                                                            'gameSettingEditor.charactersPanel.positioning.traitsPlaceholder',
+                                                            '对外可被察觉的立场，如：表面随和、站队某派',
+                                                        )}
                                                         {...positioningTraitsLimit}
                                                     />
                                                 </InlineFieldSave>
                                             </label>
                                             <label className={styles.wide}>
                                                 <div className={styles.labelRowWithCounter}>
-                                                    <span>秘密</span>
+                                                    <span>{tOrFallback(t, 'gameSettingEditor.charactersPanel.positioning.secret', '秘密')}</span>
                                                     <span className={styles.wordCounter}>
                                                         {positioningSecretWords}/{CHARACTER_WORD_LIMITS.positioningSecret}
                                                     </span>
@@ -2777,7 +2808,11 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
                                                     <textarea
                                                         rows={4}
                                                         value={currentCharacter.positioningSecret || ''}
-                                                        placeholder={t('gameSettingEditor.charactersPanel.charactersPanel.s7f57cdeeaf')}
+                                                        placeholder={tOrFallback(
+                                                            t,
+                                                            'gameSettingEditor.charactersPanel.positioning.secretPlaceholder',
+                                                            '仅创作者可见，如：真实身世、隐瞒的契约、不可告人的目的',
+                                                        )}
                                                         {...positioningSecretLimit}
                                                     />
                                                 </InlineFieldSave>
@@ -2817,7 +2852,11 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
                                             <textarea
                                                 rows={4}
                                                 value={currentCharacter.background}
-                                                placeholder={t('createGame.backgroundPlaceholder')}
+                                                placeholder={tOrFallback(
+                                                    t,
+                                                    'createGame.backgroundPlaceholder',
+                                                    '可填写：成长经历/目标/秘密/人物关系等，会统一作为背景在剧情中生效',
+                                                )}
                                                 {...backgroundLimit}
                                             />
                                             </InlineFieldSave>
@@ -2979,8 +3018,8 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
                             <div id="batch-npc-gen-title" className={styles.plusLoadingText}>
                                 {showContinueFailedTasks
                                     ? (batchStageBoard.stuckItems.length > 0
-                                        ? t('gameSettingEditor.charactersPanel.charactersPanel.saf9d78f601')
-                                        : t('gameSettingEditor.charactersPanel.charactersPanel.s1b7301d205'))
+                                        ? tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.continueStuckTitle', '有任务疑似卡住，可继续失败项')
+                                        : tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.continueFailedTitle', '有任务失败，可继续'))
                                     : t('createGame.generatingCharacterPortrait')}
                             </div>
                             {!showContinueFailedTasks && batchCharacterEtaText && (
@@ -3004,15 +3043,12 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
                                 <div className={styles.plusLoadingStatMeta}>
                                     进行中 {batchStageBoard.stats.generateActive}
                                     · 排队 {batchStageBoard.stats.pending}
+                                    · {batchStageBoard.livePercent}%
                                 </div>
                                 <div className={styles.plusLoadingStatTrack}>
                                     <div
                                         className={styles.plusLoadingStatTrackFill}
-                                        style={{
-                                            width: `${batchStageBoard.stats.total > 0
-                                                ? Math.round((batchStageBoard.stats.generateDone / batchStageBoard.stats.total) * 100)
-                                                : 0}%`,
-                                        }}
+                                        style={{ width: `${batchStageBoard.livePercent}%` }}
                                     />
                                 </div>
                             </div>
@@ -3066,12 +3102,20 @@ const CharactersPanel = React.forwardRef<CharactersPanelRef, CharactersPanelProp
                                         </div>
                                         {(item.stage === 'generate_start' || item.stage === 'rembg_start') && (
                                             <div className={styles.plusLoadingBoardElapsed}>
-                                                本阶段已 {item.stageElapsedSeconds}s
+                                                本阶段已 {item.stageElapsedSeconds}s · {item.progressPercent}%
                                                 {(item.stage === 'generate_start'
                                                     ? item.stageElapsedSeconds >= 90
                                                     : item.stageElapsedSeconds >= 90)
-                                                    ? t('gameSettingEditor.charactersPanel.charactersPanel.s2c7ab20eb6')
+                                                    ? tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.stuckHint', ' · 可能卡住')
                                                     : ''}
+                                            </div>
+                                        )}
+                                        {(item.stage === 'generate_start' || item.stage === 'rembg_start' || (item.progressPercent > 0 && item.progressPercent < 100)) && (
+                                            <div className={styles.plusLoadingBoardTrack} aria-hidden>
+                                                <div
+                                                    className={styles.plusLoadingBoardTrackFill}
+                                                    style={{ width: `${item.progressPercent}%` }}
+                                                />
                                             </div>
                                         )}
                                     </div>

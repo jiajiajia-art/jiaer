@@ -14,6 +14,12 @@ test('GameDetail_ROMANCE归一化并跳转play进局', () => {
   assert.match(src, /normalizedEngine === 'ROMANCE'/);
   assert.match(src, /normalizedTags === 'ROMANCE'/);
   assert.match(src, /normalized === 'ROMANCE'/);
-  assert.match(src, /\/romance\/\?play=1&fileId=/);
+  assert.match(src, /buildRomanceCreatorPlayPath/);
   assert.match(src, /normalizedGameMode === 'ROMANCE'/);
+});
+
+test('storage_listSaves须用getStorageGameFileId以便详情页探测', () => {
+  const src = readFileSync(join(root, 'Romance/src/lib/storage.ts'), 'utf8');
+  assert.match(src, /listSaves[\s\S]*?getStorageGameFileId\(\)/);
+  assert.match(src, /hasPendingAutosave/);
 });

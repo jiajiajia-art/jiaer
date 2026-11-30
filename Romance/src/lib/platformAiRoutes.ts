@@ -174,6 +174,26 @@ function fmtPriceNum(v: number): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 }
 
+/** 功能注释：账户币种文案；创作默认织梦豆，游玩默认 KK 币 */
+export type AiBillCurrency = "points" | "kk";
+
+export function fmtBillCurrencyLabel(currency: AiBillCurrency = "points"): string {
+  return currency === "kk" ? "KK 币" : "织梦豆";
+}
+
+/**
+ * 功能注释：创作引擎（文本）计费说明——写清扣哪种币 + 当前倍率。
+ * 禁止写预估金额；「按实际用量」口径与平台账本一致，金额以生成后明细为准。
+ */
+export function fmtTextRouteBillingHint(
+  r: PlatformAiRoute | undefined,
+  opts?: { currency?: AiBillCurrency },
+): string {
+  const label = fmtBillCurrencyLabel(opts?.currency ?? "points");
+  if (!r) return `计费单位：${label} · 按实际用量 × 倍率扣费`;
+  return `计费单位：${label} · 倍率 ${fmtMultiplier(r.multiplier)} · 按实际用量扣费`;
+}
+
 /** 功能注释：线路右侧 / 下拉里的计价短签；生图 / 语音优先固定单价，文本仍展示倍率 */
 export function fmtRoutePriceBadge(r: PlatformAiRoute, capability: AiCapability, prefer: "points" | "kk" = "points"): string {
   if (capability === "image" || capability === "tts") {

@@ -10,7 +10,6 @@ import type { Npc, NpcBaseField, NpcPersona } from "../lib/types";
 import TimelineEditor from "./TimelineEditor";
 import CharCardExtras from "./CharCardExtras";
 import { blockWordsOf, rulesFilled } from "../game/charCard";
-import PortraitUpload from "./PortraitUpload";
 import { timelineOf } from "../game/npcTimeline";
 import { dayDateLabel } from "../game/logic";
 import RelationEditor from "./RelationEditor";
@@ -162,7 +161,7 @@ function Editor({ npc, onSave }: { npc: Npc; onSave: (p: NpcPersona) => void }) 
   const [draft, setDraft] = useState<NpcPersona>(npc.persona ?? {});
   const [saved, setSaved] = useState(false);
   const [tts, setTts] = useState("");
-  const { game, setNpcPortrait } = useGame();
+  const { game } = useGame();
   const dirty = JSON.stringify(clean(draft)) !== JSON.stringify(clean(npc.persona ?? {}));
   // 切换人物 / 关闭弹窗时，未保存的修改自动保存
   const pending = useRef<NpcPersona | null>(null);
@@ -210,13 +209,7 @@ function Editor({ npc, onSave }: { npc: Npc; onSave: (p: NpcPersona) => void }) 
         </div>
       </div>
 
-      <section>
-        <p className={label}>TA 的立绘 <span className="text-[11px] font-normal text-ink-soft">立绘模式下说话时显示</span></p>
-        <div className="rounded-xl border border-line bg-paper px-3">
-          <PortraitUpload name={npc.name} src={npc.portrait} onChange={(u) => setNpcPortrait(npc.id, u)} />
-        </div>
-      </section>
-
+      {/* 功能注释：人脉编辑弹窗不再提供立绘上传/更换/移除入口；已有 portrait 仍可在对话立绘模式显示 */}
       <section>
         <p className={label}>TA 的性别 <span className="text-[11px] font-normal text-ink-soft">不选则由剧情自行判断</span></p>
         <div className="grid grid-cols-3 gap-2 sm:flex">

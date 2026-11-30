@@ -17,6 +17,8 @@ import { ScopeBanner, SearchBox, matches, useConfirm } from "./EditorKit";
 import { AuditBadge, AuditBar, AuditList, auditDomId } from "./EditorKit";
 import { auditGame, auditStory, issuesAt } from "../game/refAudit";
 import ImagePicker from "./ImagePicker";
+import ModuleAiCompleteControls, { type ModuleAiContentSnapshot } from "./ModuleAiCompleteControls";
+import type { ModuleAiWorldContext } from "../lib/moduleAiComplete";
 
 /* 结局编辑器（作品后台）。三个区域，自上而下：
  *   区域 1 结算时限设置：本局总天数 → 到期自动结算
@@ -109,6 +111,7 @@ function TriggerRow({ c, srcs, people, onChange, onDelete }: {
 export default function EndingsPanel({
   value, onChange, timeLimitValue, onTimeLimitChange, gradeDimsValue, onGradeDimsChange, eventsValue, startDateValue,
   statsValue, attrsValue, pathsValue, peopleValue, storylinesValue, sidelinesValue,
+  aiCtx, aiContent, onAiApply,
 }: {
   value?: CustomEnding[];
   onChange?: (v: CustomEnding[]) => void;
@@ -126,6 +129,10 @@ export default function EndingsPanel({
   storylinesValue?: Storyline[];
   /* 结局条件可主动勾「某支线已完成」；支线本身不是结局 */
   sidelinesValue?: Sideline[];
+  /** 功能注释：模组编辑器传入后显示结局「AI 补全」 */
+  aiCtx?: ModuleAiWorldContext;
+  aiContent?: ModuleAiContentSnapshot;
+  onAiApply?: (patch: Partial<ModuleAiContentSnapshot>) => void;
 } = {}) {
   const modMode = !!onChange;
   const { game, commitGame, endManually } = useGame();
@@ -297,9 +304,25 @@ export default function EndingsPanel({
       {/* 区域 2｜自定义结局规则列表 */}
       <Area n={2} title="自定义结局"
         desc="按顺序判断，命中第一条即生效"
-        right={!modMode && sim ? (
-          <button type="button" className={btn} onClick={async () => { if (await confirm("现在就结束游戏，进入结算？")) void endManually("manual"); }}>立即测试结算</button>
-        ) : undefined}>
+        right={
+          <span className="flex shrink-0 flex-wrap items-center gap-1">
+            {modMode && aiCtx && aiContent && onAiApply ? (
+              <ModuleAiCompleteControls
+                module="endings"
+                ctx={aiCtx}
+                content={aiContent}
+                label="AI 补全"
+                onApply={(patch) => {
+                  if (patch.endings) onChange?.(patch.endings);
+                  onAiApply(patch);
+                }}
+              />
+            ) : null}
+            {!modMode && sim ? (
+              <button type="button" className={btn} onClick={async () => { if (await confirm("现在就结束游戏，进入结算？")) void endManually("manual"); }}>立即测试结算</button>
+            ) : null}
+          </span>
+        }>
         {/* 功能注释：仅局内有存档时才显示结算预览，编辑器空态不占位 */}
         {sim ? (
           <p className="flex flex-wrap items-center gap-1.5 rounded-full bg-paper-2 px-3 py-1 text-[11.5px] text-ink-soft">
@@ -333,6 +356,20 @@ export default function EndingsPanel({
                 {met !== null && (
                   <span className="shrink-0 rounded-full border px-2 text-[10.5px] font-bold leading-5" style={{ color: met ? "var(--jade)" : "var(--coral)", borderColor: met ? "var(--jade)" : "var(--coral)" }}>{met ? "已满足" : "未满足"}</span>
                 )}
+                {modMode && aiCtx && aiContent && onAiApply ? (
+                  <ModuleAiCompleteControls
+                    module="endings"
+                    focusId={e.id}
+                    focusName={e.title}
+                    ctx={aiCtx}
+                    content={aiContent}
+                    label="AI 补全"
+                    onApply={(patch) => {
+                      if (patch.endings) onChange?.(patch.endings);
+                      onAiApply(patch);
+                    }}
+                  />
+                ) : null}
                 <button type="button" className={`${btn} !px-1.5`} onClick={() => move(i, -1)} disabled={i === 0 || !!q} aria-label="上移（更早判断）">↑</button>
                 <button type="button" className={`${btn} !px-1.5`} onClick={() => move(i, 1)} disabled={i === list.length - 1 || !!q} aria-label="下移（更晚判断）">↓</button>
               </div>

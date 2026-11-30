@@ -1065,6 +1065,11 @@ export type WorldGenModuleState = {
   detail?: string;
   /** 功能注释：完成后可点开的结果摘要 */
   summary?: string;
+  /**
+   * 功能注释：该细项所属大类请求实扣织梦豆（同批共享同一值）。
+   * 汇总时按 batchId 去重，禁止按细项相加。
+   */
+  pointsDeducted?: number;
 };
 
 export type WorldGenProgress = {
@@ -1083,7 +1088,41 @@ export type WorldGenProgress = {
   cancelled: boolean;
   /** 功能注释：遇密钥/鉴权错误提前停批，后续未再请求 */
   stoppedByAuth?: boolean;
+  /** 功能注释：本任务按大类去重后的实扣织梦豆合计（与扣费流水一致） */
+  pointsChargedTotal?: number;
 };
+
+/** 功能注释：按大类去重汇总实扣，供进度页「费用明细」与验收对账 */
+export type WorldGenChargeRow = {
+  batchId: string;
+  name: string;
+  points: number;
+};
+
+/**
+ * 功能注释：从进度行提取费用明细；同 batch 只计一次，合计与各次请求 pointsDeducted 对齐。
+ */
+export function summarizeWorldGenCharges(
+  modules: ReadonlyArray<Pick<WorldGenModuleState, "batchId" | "id" | "name" | "group" | "pointsDeducted" | "status">>,
+): { rows: WorldGenChargeRow[]; total: number } {
+  const seen = new Set<string>();
+  const rows: WorldGenChargeRow[] = [];
+  let total = 0;
+  for (const m of modules) {
+    const pts = Math.max(0, Math.floor(Number(m.pointsDeducted) || 0));
+    if (pts < 1) continue;
+    const batchId = String(m.batchId || m.id || "").trim();
+    if (!batchId || seen.has(batchId)) continue;
+    seen.add(batchId);
+    rows.push({
+      batchId,
+      name: String(m.group || m.name || batchId).trim() || batchId,
+      points: pts,
+    });
+    total += pts;
+  }
+  return { rows, total };
+}
 
 /**
  * 功能注释：按大类统计完成度，供预计耗时使用（细项进度条仍按勾选项计）。
@@ -1623,6 +1662,7 @@ function snapshotProgress(
   cancelled: boolean,
   stoppedByAuth = false,
 ): WorldGenProgress {
+  const charges = summarizeWorldGenCharges(modules);
   return {
     modules: modules.map((m) => ({ ...m })),
     currentIndex,
@@ -1632,6 +1672,7 @@ function snapshotProgress(
     label: progressLabel(modules, currentIndex, cancelled, stoppedByAuth),
     cancelled,
     stoppedByAuth: stoppedByAuth || undefined,
+    pointsChargedTotal: charges.total > 0 ? charges.total : undefined,
   };
 }
 
@@ -1665,7 +1706,9 @@ export type GenerateBatchOpts = {
 };
 
 /** 功能注释：真实调用一次 AI，生成单个模组补丁并合并；失败抛错，不写假数据 */
-export async function generateOneWorldGenModule(opts: GenerateOneOpts): Promise<{ mod: Mod; patch: Record<string, unknown> }> {
+export async function generateOneWorldGenModule(
+  opts: GenerateOneOpts,
+): Promise<{ mod: Mod; patch: Record<string, unknown>; points: number }> {
   return generateWorldGenBatch({
     batch: {
       id: opts.step.id,
@@ -1762,7 +1805,9 @@ function detailMapForPhase(
  * 功能注释：大类一次请求；两次串联核心大类只打一枪完整产出（禁止再拆骨架+补文变成多请求）；
  * 扩展小批仍可骨架→补文。请求/响应对产品调试打控制台日志。
  */
-export async function generateWorldGenBatch(opts: GenerateBatchOpts): Promise<{ mod: Mod; patch: Record<string, unknown> }> {
+export async function generateWorldGenBatch(
+  opts: GenerateBatchOpts,
+): Promise<{ mod: Mod; patch: Record<string, unknown>; points: number }> {
   const cfg = await resolveCfg(opts.cfg);
   if (opts.signal?.aborted) throw new DOMException("已取消", "AbortError");
 
@@ -1929,7 +1974,7 @@ export async function generateWorldGenBatch(opts: GenerateBatchOpts): Promise<{ 
     });
 
     if (!doEnrich) {
-      return { mod: skeleton.mod, patch: skeleton.patch };
+      return { mod: skeleton.mod, patch: skeleton.patch, points: chargedPoints };
     }
 
     opts.onBatchProgress?.({
@@ -1961,12 +2006,12 @@ export async function generateWorldGenBatch(opts: GenerateBatchOpts): Promise<{ 
         phase: "enrich",
         ...detailMapForPhase(stepIds, "enrich", patch),
       });
-      return { mod: enriched.mod, patch };
+      return { mod: enriched.mod, patch, points: chargedPoints };
     } catch (enrichErr) {
       // 功能注释：补文失败仍保留骨架，避免全选时长文拖垮已出结果
       if ((enrichErr as { name?: string })?.name === "AbortError" || opts.signal?.aborted) throw enrichErr;
       if (isFatalAuthGenError(enrichErr)) throw enrichErr;
-      return { mod: skeleton.mod, patch: skeleton.patch };
+      return { mod: skeleton.mod, patch: skeleton.patch, points: chargedPoints };
     }
   } catch (e) {
     if (usedPlatformComplete && chargedPoints > 0) {
@@ -2115,7 +2160,7 @@ export async function runWorldGenModules(opts: RunWorldGenOpts): Promise<WorldGe
 
     const snapshotMod = mod;
     type OneResult =
-      | { id: string; ok: true; patch: Record<string, unknown> }
+      | { id: string; ok: true; patch: Record<string, unknown>; points: number }
       | { id: string; ok: false; error: unknown; aborted?: boolean };
 
     const results = await mapPool(waveBatches, WORLD_GEN_PARALLEL_LIMIT, async (batch): Promise<OneResult> => {
@@ -2145,7 +2190,7 @@ export async function runWorldGenModules(opts: RunWorldGenOpts): Promise<WorldGe
             emit();
           },
         });
-        return { id: batch.id, ok: true, patch: r.patch };
+        return { id: batch.id, ok: true, patch: r.patch, points: r.points };
       } catch (e) {
         if ((e as { name?: string })?.name === "AbortError" || opts.signal?.aborted) {
           return { id: batch.id, ok: false, error: e, aborted: true };
@@ -2193,6 +2238,8 @@ export async function runWorldGenModules(opts: RunWorldGenOpts): Promise<WorldGe
         ...mod,
         content: mergeModContent(mod.content, r.patch),
       };
+      // 功能注释：同批细项写入同一实扣，汇总按 batchId 去重
+      const batchPoints = Math.max(0, Math.floor(Number(r.points) || 0));
       for (const sid of stepsOfBatch(r.id)) {
         const row = rowById.get(sid);
         if (!row) continue;
@@ -2200,6 +2247,7 @@ export async function runWorldGenModules(opts: RunWorldGenOpts): Promise<WorldGe
         row.error = undefined;
         row.detail = undefined;
         row.summary = worldGenStepResultSummary(sid, r.patch);
+        if (batchPoints > 0) row.pointsDeducted = batchPoints;
         done.add(sid);
       }
     }

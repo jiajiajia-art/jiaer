@@ -17,6 +17,7 @@ test('当面交谈_可获物与互动字段', () => {
   assert.match(talk, /talkRankOf/);
   assert.match(talk, /奴婢/);
   assert.match(talk, /行了行了/);
+  assert.match(talk, /resolveTalkDisplay/);
   assert.match(loot, /export function grantTalkItems/);
   assert.match(loot, /romance:item-acquired/);
 });

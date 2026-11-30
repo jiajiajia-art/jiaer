@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo, useImperativeHandle } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
+import { tOrFallback } from '../../../utils/i18nText';
 import styles from './ScenesPanel.module.css';
 import { getImageUrl, getMusicUrlWithHost, LEGACY_WORLD_SCENE_GENERATION_COST } from '../../../utils/constants';
 import { useImageBusinessPrice } from '../../../hooks/useImageBusinessPrice';
@@ -40,6 +41,8 @@ import PortraitLightbox from '../CharactersPanel/PortraitLightbox';
 import CurrencyIcon from '../../CurrencyIcon';
 import { authFetch } from '../../../api/base';
 import {
+    computeBatchBoardLivePercent,
+    computeBatchItemLivePercent,
     isBatchSceneBoardAllSuccess,
     listBatchNpcRetryTargetItems,
     resolveRetryCharacterIdsFromBoard,
@@ -466,9 +469,25 @@ const ScenesPanel = React.forwardRef<ScenesPanelRef, ScenesPanelProps>(({
         const pending = mapped.filter((i) => i.stage === 'pending' || !i.stage).length;
         const failed = mapped.filter((i) => i.stage.includes('fail')).length;
         const stuckItems = mapped.filter((i) => i.stage === 'generate_start' && i.stageElapsedSeconds >= 150);
+        // 功能注释：总条/分项条用耗时爬升进度，避免只按「已完成张数」从 0% 跳到 100%
+        const livePercent = computeBatchBoardLivePercent(mapped, {
+            mode: 'scene',
+            generateEtaSeconds: SINGLE_SCENE_ETA_SECONDS,
+            total,
+        });
+        const itemsWithProgress = mapped.map((item) => ({
+            ...item,
+            progressPercent: computeBatchItemLivePercent({
+                stage: item.stage,
+                stageElapsedSeconds: item.stageElapsedSeconds,
+                generateEtaSeconds: SINGLE_SCENE_ETA_SECONDS,
+                mode: 'scene',
+            }),
+        }));
         return {
-            items: mapped,
+            items: itemsWithProgress,
             stuckItems,
+            livePercent,
             stats: {
                 total,
                 generateDone: Math.min(total, generateDone),
@@ -478,7 +497,7 @@ const ScenesPanel = React.forwardRef<ScenesPanelRef, ScenesPanelProps>(({
                 settled: mapped.filter((i) => i.stage === 'item_done' || i.stage.includes('fail')).length,
             },
         };
-    }, [batchSceneBoardNowMs, sceneBatchJobStatus]);
+    }, [batchSceneBoardNowMs, sceneBatchJobStatus, t]);
 
     const batchSceneRetryTargets = useMemo(
         () => listBatchNpcRetryTargetItems(batchSceneStageBoard.items),
@@ -1371,7 +1390,7 @@ const ScenesPanel = React.forwardRef<ScenesPanelRef, ScenesPanelProps>(({
 
     const handleOpenSceneCostModal = useCallback(() => {
         if (scenePrice == null) {
-            toast.error(t('gameSettingEditor.charactersPanel.charactersPanel.s4ec0acb9cf'));
+            toast.error(tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.routePriceUnavailable', '路线价格暂不可用，请稍后重试'));
             return;
         }
         handlers.openSceneCostModal();
@@ -1873,15 +1892,12 @@ const ScenesPanel = React.forwardRef<ScenesPanelRef, ScenesPanelProps>(({
                                     进行中 {batchSceneStageBoard.stats.generateActive}
                                     · 排队 {batchSceneStageBoard.stats.pending}
                                     · 失败 {batchSceneStageBoard.stats.failed}
+                                    · {batchSceneStageBoard.livePercent}%
                                 </div>
                                 <div className={styles.plusLoadingStatTrack}>
                                     <div
                                         className={styles.plusLoadingStatTrackFill}
-                                        style={{
-                                            width: `${batchSceneStageBoard.stats.total > 0
-                                                ? Math.round((batchSceneStageBoard.stats.generateDone / batchSceneStageBoard.stats.total) * 100)
-                                                : 0}%`,
-                                        }}
+                                        style={{ width: `${batchSceneStageBoard.livePercent}%` }}
                                     />
                                 </div>
                             </div>
@@ -1915,8 +1931,16 @@ const ScenesPanel = React.forwardRef<ScenesPanelRef, ScenesPanelProps>(({
                                         </div>
                                         {item.stage === 'generate_start' && (
                                             <div className={styles.plusLoadingBoardElapsed}>
-                                                本阶段已 {item.stageElapsedSeconds}s
-                                                {item.stageElapsedSeconds >= 150 ? t('gameSettingEditor.charactersPanel.charactersPanel.s2c7ab20eb6') : ''}
+                                                本阶段已 {item.stageElapsedSeconds}s · {item.progressPercent}%
+                                                {item.stageElapsedSeconds >= 150 ? tOrFallback(t, 'gameSettingEditor.charactersPanel.batch.stuckHint', ' · 可能卡住') : ''}
+                                            </div>
+                                        )}
+                                        {(item.stage === 'generate_start' || item.progressPercent > 0) && item.progressPercent < 100 && (
+                                            <div className={styles.plusLoadingBoardTrack} aria-hidden>
+                                                <div
+                                                    className={styles.plusLoadingBoardTrackFill}
+                                                    style={{ width: `${item.progressPercent}%` }}
+                                                />
                                             </div>
                                         )}
                                     </div>

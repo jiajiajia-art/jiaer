@@ -92,8 +92,10 @@ try {
   const registered = ai.applyStep(g, firstAppearance);
   const newcomer = registered.next.npcs.find((n) => n.name === "陈洛");
   assert.ok(newcomer);
-  assert.deepEqual(intro.withNewcomers(g, registered.next, ai.proseToSegments("陈洛站在门口。"), firstAppearance).ids, [newcomer.id]);
-  ok("完整登记的旁白新人仍触发初遇", true);
+  const introHit = intro.withNewcomers(g, registered.next, ai.proseToSegments("陈洛站在门口。"), firstAppearance);
+  assert.deepEqual(introHit.ids, [newcomer.id]);
+  assert.ok((introHit.g.sim?.metPeople ?? []).includes(newcomer.id));
+  ok("完整登记的旁白新人仍触发初遇并自动入册", true);
 
   const legacyId = "legacy-artifact";
   const legacy = {

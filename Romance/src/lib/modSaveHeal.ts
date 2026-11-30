@@ -8,7 +8,7 @@ import { ensureWorldGenStartMoney, healCustomAttrsUnnamed } from "./worldGenCrea
 import { normalizeRuleBranches } from "./gameRuleShape.ts";
 import { asTrimmedString } from "./asTrimmedString.ts";
 import { ENGINE_STAT_KEYS, isDirtyAttrRef, resolveAttrRef } from "../game/attrRef.ts";
-import { foldPlayerAffToIntoInit } from "./npcTowardPlayer.ts";
+import { collectProtagonistAffTargetIds, foldPlayerAffToIntoInit } from "./npcTowardPlayer.ts";
 import { ensureRoomSceneDescs, healRoomExits, unwrapRoomRow } from "./sanitizeModStrings.ts";
 
 /** @deprecated 使用 sanitizeModStrings.healRoomExits；保留别名以免旧单测/调用方断裂 */
@@ -305,16 +305,20 @@ export function healRoomsBeforeSave(content: ModContent): string[] {
 }
 
 /**
- * 功能注释：把人物 affTo 里对 player / __player__ 的行折进 init / initRomantic，
- * 正式开局与人物档案都读这两项，避免「对 player」只在编辑器可见、游玩仍为 0。
+ * 功能注释：把人物 affTo 里对主角的行（player 别名 / 线路 hero / 孤儿 id）折进 init / initRomantic，
+ * 正式开局与人物档案都读这两项，避免列表仍显示 claire-eld、游玩仍为 0。
  */
 export function healNpcTowardPlayer(content: ModContent): string[] {
   if (!Array.isArray(content.npcs) || !content.npcs.length) return [];
+  const targetIds = collectProtagonistAffTargetIds({
+    paths: content.creation?.paths,
+    npcs: content.npcs,
+  });
   let folded = 0;
   content.npcs = content.npcs.map((raw) => {
     if (!raw || typeof raw !== "object") return raw;
     const before = Array.isArray(raw.affTo) ? raw.affTo.length : 0;
-    const next = foldPlayerAffToIntoInit(raw);
+    const next = foldPlayerAffToIntoInit(raw, targetIds);
     const after = Array.isArray(next.affTo) ? next.affTo.length : 0;
     if (after < before || (raw.init !== next.init && next.init !== undefined) || (raw.initRomantic !== next.initRomantic && next.initRomantic !== undefined)) {
       folded += 1;

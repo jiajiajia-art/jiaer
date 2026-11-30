@@ -21,15 +21,15 @@ test("platformRomanceDraft_标题与URL契约", () => {
   assert.match(mod.romanceDraftContentUrl("fid1", ""), /\/api\/auth\/games\/drafts\/romance\/fid1\/content$/);
 });
 
-test("platformRomanceDraft_新建入口不GET_content_续编才拉", () => {
-  // 功能注释：新建不误打；续编才拉（空壳现为 200 empty）
+test("platformRomanceDraft_有draftId即GET_content_历史直链无resume也拉", () => {
+  // 功能注释：历史直链常无 resume=1；空壳仍 200 empty → 创作表单，不重生成
   assert.equal(
     mod.shouldFetchRomancePlatformDraftContent({
       platformDraftId: "e2b9914d",
       wantResume: false,
       pendingHeavy: false,
     }),
-    false,
+    true,
   );
   assert.equal(
     mod.shouldFetchRomancePlatformDraftContent({
@@ -211,6 +211,11 @@ test("WorldGenWizard_保存走平台正文且空壳续写_已删才打不开", (
   assert.match(wiz, /已打开创作页继续填写/);
   assert.match(wiz, /打不开这份存档/);
   assert.match(wiz, /resumeLoad/);
+  // 功能注释：历史直链有 draftId 也先 loading 探测，禁止闪空创建表单
+  assert.match(wiz, /wantsResumeEditor\(\) \|\| !!readRomancePlatformDraftId\(\)/);
+  // 功能注释：拿到正文后强制 step 2（不依赖 resume=1）
+  assert.match(wiz, /已拿到可用正文/);
+  assert.match(wiz, /setStep\(2\)/);
   // 功能注释：顶栏发布始终挂 onPublish；缺 draftId 时用 ensure 兜底，禁止向导里直接写 createRomance
   assert.match(wiz, /onPublish=\{async/);
   assert.match(wiz, /ensureRomancePlatformDraftId/);

@@ -57,7 +57,7 @@ import { CALENDAR, NEGOTIATION, RELATIONS, TRAVEL, COMPANIES, MOVIE_TITLES, indu
 import { applyIncome, applyGameRules, applySidelines, applyStorylines } from "./fixedEvents";
 import { getWorldSlot, LIVE_GIGS, LIVE_PEOPLE, getWorldIncome, getWorldGameRules, getWorldStorylines, getWorldSidelines, getWorldId, feature, entertainmentPlayOn, getWorldStartMet, getWorldStartRoom, worldActivitiesOfRoom as activitiesOfRoom, worldItemsOfRoom as itemsOfRoom, worldLocOf } from "../mods/registry";
 import { asModArray } from "../lib/asModArray";
-import { resolveNpcTowardPlayer } from "../lib/npcTowardPlayer";
+import { collectProtagonistAffTargetIds, resolveNpcTowardPlayer } from "../lib/npcTowardPlayer";
 import type { AttrDef } from "../lib/types";
 import type { ProjectInstance, WorkPiece } from "./projects";
 import type { RelExt } from "./relations";
@@ -1776,14 +1776,12 @@ export function pendingTodos(s: GameState): PendingTodo[] {
 
 /* 好感名册：娱乐圈沿用 data.PEOPLE；其它世界取模组 NPC，友好/爱慕均由 resolveNpcTowardPlayer 解析 */
 function relRoster(): { id: string; init: number; initRomantic: number }[] {
-  if (getWorldId() === "ent") {
-    return ROMANCE_PEOPLE.map((p) => {
-      const seed = resolveNpcTowardPlayer(p);
-      return { id: p.id, init: seed.friendship, initRomantic: seed.romantic };
-    });
-  }
-  return LIVE_PEOPLE.map((p) => {
-    const seed = resolveNpcTowardPlayer(p);
+  // 功能注释：开局解析须识别线路 hero / affTo 孤儿主角 id，避免未折叠旧稿仍读成 0
+  const people = getWorldId() === "ent" ? ROMANCE_PEOPLE : LIVE_PEOPLE;
+  const creation = getWorldSlot("creation");
+  const targetIds = collectProtagonistAffTargetIds({ paths: creation?.paths, npcs: people });
+  return people.map((p) => {
+    const seed = resolveNpcTowardPlayer(p, targetIds);
     return { id: p.id, init: seed.friendship, initRomantic: seed.romantic };
   });
 }

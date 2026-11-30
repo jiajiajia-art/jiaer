@@ -152,8 +152,11 @@ test("WorldGenWizard_resume先拉平台正文_空壳续写_已删missing", () =>
   assert.match(wiz, /resumeLoad === "loading"/);
   // 功能注释：按 updatedAt 取较新，禁止旧本机盖新平台
   assert.match(wiz, /remoteAt >= localAt/);
-  // 功能注释：新建只有 draftId 时不得因 !localOk 去 GET content
+  // 功能注释：历史直链无 resume 也须靠 draftId 拉正文；禁止只认 resume
+  assert.match(wiz, /wantsResumeEditor\(\) \|\| !!readRomancePlatformDraftId\(\)/);
   assert.doesNotMatch(wiz, /wantResume \|\| !localOk/);
+  // 功能注释：正文就绪强制进编辑器，不得再写 wantResume || full?.step === 2 才 setStep(2)
+  assert.doesNotMatch(wiz, /if \(wantResume \|\| full\?\.step === 2\) setStep\(2\)/);
 });
 
 test("App_有draftId离开向导不清本机会话", () => {

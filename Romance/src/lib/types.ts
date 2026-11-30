@@ -149,7 +149,7 @@ export type Turn = {
   ts: number;
   error?: { title: string; text: string; preview?: string }; // AI 请求失败的提示条（不入 prompt，可重新生成）；preview = 解析失败时已生成的正文，只供查看
   thoughts?: Thought[]; // 回合末尾：在场角色各自没说出口的心事
-  newcomers?: string[]; // 本回合剧情里初遇的人物 id：正文底部出名片，由玩家决定结识或暂不结识
+  newcomers?: string[]; // 本回合场景「初遇」人物 id：回合落地已写入 metPeople；可作变更条 / 旧名片回放
   /** 功能注释：本回合场景人物（AI scene_cast 原名）；在场条 / 落座以此为准 */
   scene_cast?: { present?: string[]; left?: string[] };
 };
@@ -312,7 +312,7 @@ export type GameState = {
   cgNew?: string[]; // 本存档尚未打开图鉴确认过的新解锁 CG
   cgDialogue?: Record<string, string>; // 当前存档解锁瞬间对应的剧情文字
   relNet?: RelNet; // 人物关系网（人与人之间明确设定的关系；缺省 = 只用内容池里写明对方 id 的默认关系）
-  npcIntro?: Record<string, "pending" | "skip">; // 剧情初遇：pending = 名片待决定；skip = 玩家选择暂不结识（结识后移除）
+  npcIntro?: Record<string, "pending" | "skip">; // 遗留：pending = 旧档名片待点结识；skip = 暂不结识。新回合初遇由 withNewcomers 直接入册
 };
 
 /* 剧情事件：绑定在地图点位上的一段可触发桥段。

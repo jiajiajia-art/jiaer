@@ -159,6 +159,35 @@ test('npcLikeToEditableProfile_与sort_出场优先', () => {
   assert.equal(sorted[0].id, 'n1');
 });
 
+test('npcLikeToEditableProfile_应读取portrait等立绘键', () => {
+  const withPortrait = npcLikeToEditableProfile({
+    id: 'zf',
+    name: '张飞',
+    images: { portrait: '/api/visual/images/x/npcs/zf/portrait.png', base: '' },
+  });
+  assert.equal(withPortrait?.avatarUrl, '/api/visual/images/x/npcs/zf/portrait.png');
+  const withFaceOnly = npcLikeToEditableProfile({
+    id: 'cc',
+    name: '曹操',
+    images: { face: '/faces/cc.png' },
+  });
+  assert.equal(withFaceOnly?.avatarUrl, '/faces/cc.png');
+  const topLevelPortrait = npcLikeToEditableProfile({
+    id: 'gy',
+    name: '关羽',
+    portrait: '/api/visual/images/x/npcs/gy/base.png',
+  });
+  assert.equal(topLevelPortrait?.avatarUrl, '/api/visual/images/x/npcs/gy/base.png');
+  const nestedUrl = npcLikeToEditableProfile({
+    id: 'dz',
+    name: '董卓',
+    images: { base: { url: '/api/visual/images/x/npcs/dz/base.png' } },
+  });
+  assert.equal(nestedUrl?.avatarUrl, '/api/visual/images/x/npcs/dz/base.png');
+  const empty = npcLikeToEditableProfile({ id: 'x', name: '无名', images: {} });
+  assert.equal(empty?.avatarUrl, undefined);
+});
+
 test('sortEditableNpcProfiles_自定义角色置顶且新建更靠前', () => {
   const preset = npcLikeToEditableProfile({ id: 'n1', name: '甲', job: '同学', description: 'd' });
   assert.ok(preset);

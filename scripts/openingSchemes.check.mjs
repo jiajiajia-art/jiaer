@@ -165,4 +165,21 @@ test('编辑器与游玩须接入开场方案', () => {
   assert.match(galgame, /GameStartWizard/);
   assert.match(galgame, /needsOpeningSchemePick/);
   assert.match(galgame, /openingPlot/);
+  // 功能注释：普通「开始游戏」不带 bootNewStart，选择页不得再绑该门闩
+  assert.match(galgame, /needsOpeningSchemePick && !openingRouteId/);
+  assert.doesNotMatch(
+    galgame,
+    /needsOpeningSchemePick && bootNewStart && !openingRouteId/,
+  );
+  assert.match(galgame, /schemePickOnly/);
+});
+
+test('GameStartWizard_schemePickOnly隐藏姓名性别', () => {
+  const wizard = readFileSync(
+    join(root, 'src/components/Galgame/GameStartWizard.tsx'),
+    'utf8',
+  );
+  assert.match(wizard, /schemePickOnly/);
+  assert.match(wizard, /开场方案 \*/);
+  assert.match(wizard, /!schemePickOnly/);
 });

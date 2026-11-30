@@ -1,6 +1,6 @@
 /* 剧情初遇：新人物一行（左：名字+身份，右：结识）。
  * 点行即结识并看详情；也可点「结识」直接记入人脉并触发结识剧情。主按钮跟皮肤主色 jade，禁止 tone-coral 撞色。 */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useGame } from "../store/gameCtx";
 import { introState, meetPerson } from "../game/npcIntro";
 import type { Npc } from "../lib/types";
@@ -87,6 +87,12 @@ export default function NewcomerCards({ ids }: { ids?: string[] }) {
   const { game, busy, meetNewcomer, patchGame } = useGame();
   const [decided, setDecided] = useState<string[]>([]);
   const [detailId, setDetailId] = useState<string | null>(null);
+  // 功能注释：表白/亲密回主剧情时关掉初遇详情档案
+  useEffect(() => {
+    const onClose = () => setDetailId(null);
+    window.addEventListener("star:closeperson", onClose);
+    return () => window.removeEventListener("star:closeperson", onClose);
+  }, []);
   if (!game || !ids?.length) return null;
   const people = ids
     .map((id) => game.npcs.find((n) => n.id === id))

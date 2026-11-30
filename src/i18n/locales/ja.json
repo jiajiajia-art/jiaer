@@ -318,7 +318,8 @@
       "world": "酒場カード",
       "novel": "ビジュアルノベル",
       "custom": "カスタム",
-      "interactiveVideo": "インタラクティブ動画"
+      "interactiveVideo": "インタラクティブ動画",
+      "script": "シナリオモード"
     },
     "modeOptions": "モード",
     "novelQuickFilter": "ビジュアルノベルで絞り込む",
@@ -387,7 +388,8 @@
       "world": "酒場カード",
       "novel": "ビジュアルノベル",
       "custom": "カスタム",
-      "interactiveVideo": "インタラクティブ動画"
+      "interactiveVideo": "インタラクティブ動画",
+      "script": "シナリオモード"
     },
     "sorts": {
       "hot": "人気",
@@ -1886,6 +1888,7 @@
     "selectStartMethod": "開始方法を選んでください",
     "newStart": "はじめから",
     "startGame": "ゲームを開始",
+    "startNewGame": "新しく始める",
     "autoSaveSlot": "オートセーブ",
     "autoSaveSlotHint": "クラウド · 前回の進行状況",
     "restartConfirmTitle": "新しく始めますか？",
@@ -5142,6 +5145,7 @@
         "traits": "現在の立場",
         "identityPlaceholder": "例：冷宮の妃 / 浪人",
         "traitsPlaceholder": "外から見える立場，例：穏やか、某派へ",
+        "secretPlaceholder": "制作者のみ閲覧。例：本当の出自、隠した契約、言えない目的",
         "secretHint": "「秘密」は創作台で設定しプレイヤーには表示しません。物語はそれに従います。NPC は原則として知りません。"
       },
       "positionField": {
@@ -5340,7 +5344,47 @@
       "editPersona": "設定を編集"
     }
   },
-  "gameSettingEditor": {},
+  "gameSettingEditor": {
+    "charactersPanel": {
+      "positioning": {
+        "title": "プレイヤーの現在の位置づけ",
+        "summary": "身分・立場・秘密",
+        "hint": "プレイ画面のシステムパネルに対応します。秘密は制作者のみが入力・閲覧でき、物語 AI に注入されますがプレイヤーには表示されません。",
+        "identity": "現在の身分",
+        "traits": "現在の立場",
+        "secret": "秘密",
+        "identityPlaceholder": "例：冷宮の妃 / 江湖の遊侠",
+        "traitsPlaceholder": "外から分かる立場。例：表向き温和、某派に味方",
+        "secretPlaceholder": "制作者のみ閲覧。例：本当の出自、隠した契約、言えない目的"
+      },
+      "batch": {
+        "unknownStage": "処理中",
+        "routePriceUnavailable": "ルート料金を取得できません。しばらくして再試行してください。",
+        "stuckHint": " · 停滞の可能性",
+        "continueStuckTitle": "一部タスクが停滞している可能性があります",
+        "continueFailedTitle": "失敗したタスクがあります。続行できます"
+      },
+      "utils": {
+        "defaultPlayerName": "プレイヤー",
+        "growth": "成長経歴",
+        "goalShort": "短期目標",
+        "goalLong": "長期目標",
+        "relationships": "人物関係"
+      },
+      "portraitLightbox": {
+        "untitled": "キャラクター立ち絵"
+      },
+      "attributes": {
+        "clickToAdd": "下から追加できます",
+        "goConfigFirst": "先に属性設定を構成してください",
+        "formulaPlaceholder": "任意。例：基礎値 + レベル × 2",
+        "deleteTitle": "属性を削除"
+      },
+      "apiHelpers": {
+        "requestFailed": "リクエストに失敗しました。しばらくして再試行してください。"
+      }
+    }
+  },
   "galgameLib": {
     "common": {
       "genericError": "エラーが発生しました。",
@@ -6378,6 +6422,7 @@
     "kkExchange": "KK交換",
     "cnyWithdraw": "人民元の出金",
     "withdrawalsEmpty": "出金記録はまだありません",
+    "collapse": "折りたたむ",
     "statusPending": "審査中",
     "statusApproved": "振込待ち",
     "statusPaid": "振込済み",

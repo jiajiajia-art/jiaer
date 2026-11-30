@@ -184,14 +184,16 @@ test('Ending_index_css_end-page跟随主题变量_不再锁死固定浅色', () 
 });
 
 test('App_作者预览stage对ending放开纵向滚动', () => {
-  // 功能注释：结局在舞台上滚；开场内容在预览壳内部滚，避免顶栏提示被舞台滚动一起卷走
+  // 功能注释：结局在舞台上滚；开场由 Opening 内部自滚（自定义 iframe / 内置正文），预览壳 overflow-hidden，避免外层套滚挡住「进入游戏」
   assert.match(
     app,
     /screen === "ending" \? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"/,
   );
   assert.match(app, /scrollOpening=\{screen === "opening"\}/);
   const preview = read('components/AuthorPreviewPlayShell.tsx');
-  assert.match(preview, /scrollOpening \? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"/);
+  assert.match(preview, /overflow-hidden overscroll-y-contain/);
+  assert.match(preview, /data-author-preview-scroll=\{scrollOpening \? "opening-inner" : "play"\}/);
+  assert.doesNotMatch(preview, /scrollOpening \? "overflow-y-auto overflow-x-hidden"/);
 });
 
 /* ───────── 3.2 / 3.3 暗色 + 字体 ───────── */

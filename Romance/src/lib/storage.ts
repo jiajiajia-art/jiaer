@@ -116,7 +116,8 @@ export async function listSaves(): Promise<SaveSlot[]> {
   return guard(
     "listSaves",
     async () => {
-      const gameId = currentSaveGameId();
+      // 功能注释：优先用 bootstrap 写入的 fileId（详情页探测时 URL 还不是 play），再回退 URL
+      const gameId = getStorageGameFileId();
       const mine = new Map<string, SaveSlot>();
       const legacy: SaveSlot[] = [];
       await gameSaveDB.iterate<SaveSlot, void>((v) => {
@@ -147,7 +148,7 @@ export async function writeSlot(slot: SaveSlot): Promise<boolean> {
   return guard(
     "writeSlot",
     async () => {
-      const gameId = slot.gameId ?? currentSaveGameId();
+      const gameId = slot.gameId ?? getStorageGameFileId();
       const row: SaveSlot = isPreviewSlotId(slot.id) ? slot : { ...slot, gameId };
       await gameSaveDB.setItem(slotKey(slot.id, gameId), row);
       // 功能注释：覆盖旧版同 id 槽后删掉旧 key，完成迁移
@@ -161,7 +162,7 @@ export async function writeSlot(slot: SaveSlot): Promise<boolean> {
 /* 本机写入成功后排队上传云端（未登录 / 无作品 / 预览 / 后端未开通时自动跳过） */
 async function writeAndSync(slot: SaveSlot): Promise<boolean> {
   const ok = await writeSlot(slot);
-  if (ok) queueCloudPush(currentSaveGameId(), slot, isAuthorPreview());
+  if (ok) queueCloudPush(getStorageGameFileId(), slot, isAuthorPreview());
   return ok;
 }
 
@@ -217,7 +218,7 @@ export async function deleteSlot(id: string): Promise<boolean> {
       const gone = (await getSlot(id))?.state?.id;
       await gameSaveDB.removeItem(slotKey(id));
       await gameSaveDB.removeItem(legacyKey(id));
-      const gameId = currentSaveGameId();
+      const gameId = getStorageGameFileId();
       if (!isPreviewSlotId(id) && !cloudOffReason(gameId, isAuthorPreview())) void cloudDelete(gameId, id).catch(() => undefined);
       // 该局已无任何存档位（含自动存档）且不在游玩中 → 清理它残留的私有数据，释放本地空间
       if (gone && gone !== getCurrentSaveId() && !(await listSaves()).some((x) => x.state?.id === gone)) purgeSaveData(gone);
@@ -233,7 +234,7 @@ export async function renameSlot(id: string, name: string): Promise<boolean> {
   if (!slot) return false;
   const next = { ...slot, name: name.trim() || slot.name };
   const ok = await writeSlot(next);
-  const gameId = currentSaveGameId();
+  const gameId = getStorageGameFileId();
   if (ok && !isPreviewSlotId(id) && !cloudOffReason(gameId, isAuthorPreview())) void cloudRename(gameId, id, next.name).catch(() => undefined);
   return ok;
 }
@@ -275,9 +276,14 @@ export async function flushAutosave(): Promise<boolean> {
   return ok;
 }
 
+/** 功能注释：是否还有未刷盘的防抖自动存档（退出前提示「先保存」用） */
+export function hasPendingAutosave(): boolean {
+  return pendingState != null || debounceTimer != null;
+}
+
 /** 功能注释：打开存档列表前调用——把云端比本机新的存档拉回本机（换设备继续玩） */
 export async function syncCloudSaves(): Promise<number> {
-  const gameId = currentSaveGameId();
+  const gameId = getStorageGameFileId();
   const local = new Map((await listSaves()).filter((s) => s.gameId === gameId).map((s) => [s.id, s.updatedAt] as const));
   return pullCloudSaves(gameId, isAuthorPreview(), local, (slot) =>
     writeSlot({ ...(slot as SaveSlot), gameId, auto: slot.id === AUTO_SLOT_ID || slot.auto }),

@@ -4,7 +4,7 @@ import { IconChevronDown, IconChevronUp } from "../lib/icons";
 
 /* 编辑器通用小部件：游戏内确认框 · 作用范围横幅 · 搜索框 · 空状态 · 字段说明 */
 
-type ConfirmOpts = { title?: string; ok?: string; danger?: boolean };
+type ConfirmOpts = { title?: string; ok?: string; cancel?: string; danger?: boolean };
 type Pending = ConfirmOpts & { message: string; resolve: (v: boolean) => void };
 
 /* 用法：const [confirm, confirmEl] = useConfirm(); … if (await confirm("确定？")) … ；并在 JSX 中渲染 {confirmEl} */
@@ -21,7 +21,7 @@ export function useConfirm(): [(message: string, opts?: ConfirmOpts) => Promise<
     <Modal panelClassName="ui-dialog-game" title={p.title ?? "请确认"} onClose={() => close(false)} heavyBackdrop>
       <p className="whitespace-pre-line text-[13.5px] leading-relaxed text-ink">{p.message}</p>
       <div className="mt-5 flex justify-end gap-2">
-        <button type="button" autoFocus onClick={() => close(false)} className="ui-btn ui-btn-sm">取消</button>
+        <button type="button" autoFocus onClick={() => close(false)} className="ui-btn ui-btn-sm">{p.cancel ?? "取消"}</button>
         <button
           type="button"
           onClick={() => close(true)}
@@ -33,6 +33,49 @@ export function useConfirm(): [(message: string, opts?: ConfirmOpts) => Promise<
     </Modal>
   ) : null;
   return [confirm, el];
+}
+
+export type TripleConfirmChoice = "save" | "discard" | "cancel";
+type TripleOpts = { title?: string; save?: string; discard?: string; cancel?: string };
+type TriplePending = TripleOpts & { message: string; resolve: (v: TripleConfirmChoice) => void };
+
+/**
+ * 功能注释：三选一确认（保存并退出 / 不保存退出 / 取消），用于返回作品详情。
+ * 用法：const [ask, el] = useTripleConfirm(); const c = await ask("是否要保存？");
+ */
+export function useTripleConfirm(): [
+  (message: string, opts?: TripleOpts) => Promise<TripleConfirmChoice>,
+  ReactNode,
+] {
+  const [p, setP] = useState<TriplePending | null>(null);
+  const ref = useRef<TriplePending | null>(null);
+  ref.current = p;
+  const ask = useCallback(
+    (message: string, opts: TripleOpts = {}) =>
+      new Promise<TripleConfirmChoice>((resolve) => setP({ ...opts, message, resolve })),
+    [],
+  );
+  const close = (v: TripleConfirmChoice) => {
+    ref.current?.resolve(v);
+    setP(null);
+  };
+  const el = p ? (
+    <Modal panelClassName="ui-dialog-game" title={p.title ?? "请确认"} onClose={() => close("cancel")} heavyBackdrop>
+      <p className="whitespace-pre-line text-[13.5px] leading-relaxed text-ink">{p.message}</p>
+      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button type="button" onClick={() => close("cancel")} className="ui-btn ui-btn-sm">
+          {p.cancel ?? "取消"}
+        </button>
+        <button type="button" onClick={() => close("discard")} className="ui-btn ui-btn-sm">
+          {p.discard ?? "不保存退出"}
+        </button>
+        <button type="button" autoFocus onClick={() => close("save")} className="ui-btn ui-btn-sm ui-btn-primary">
+          {p.save ?? "保存并退出"}
+        </button>
+      </div>
+    </Modal>
+  ) : null;
+  return [ask, el];
 }
 
 /* 作用范围：save=只改当前存档（即时生效）；newgame=模组，下次开新局生效 */

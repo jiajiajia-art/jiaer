@@ -170,7 +170,14 @@ function PlayScreens({ returnHref }: { returnHref?: string } = {}) {
           </button>
         </div>
       );
-    } else body = <Opening key={`opening-${saveEpoch}`} />;
+    } else {
+      // 功能注释：预览壳 flex 子项须显式 h-full，否则自定义开场 iframe 高度塌成黑屏
+      body = (
+        <div className="h-full min-h-0" data-opening-stage="1">
+          <Opening key={`opening-${saveEpoch}`} />
+        </div>
+      );
+    }
   } else if (screen === "game") {
     if (!game) {
       // 功能注释：GameShell 在 !game 时 return null 会变成静默空白；须可回到建角

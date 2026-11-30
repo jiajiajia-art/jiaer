@@ -8,6 +8,11 @@ import { useImageCropper } from '../../../hooks/useImageCropper';
 import { getImageUrl } from '../../../utils/constants';
 import { useImageBusinessPrice } from '../../../hooks/useImageBusinessPrice';
 import type { CoverOrientation } from '../../../utils/gameCovers.ts';
+import {
+    missingCoverOrientations,
+    orderCoverGenerateTargets,
+    sumCoverGenerateCost,
+} from '../../../utils/gameCovers.ts';
 import { addImageTimestamp, bumpCacheBust } from '../../../utils/imageCache';
 import { resolveCoverPreviewSrc } from '../../../utils/resolveCoverPreviewSrc';
 import { fileToDataUrl } from '../../../utils/uploadImageCrop';
@@ -55,28 +60,45 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
     const priceFor = (orientation: CoverOrientation) => (
         orientation === 'portrait' ? portraitPricing.estimatedPoints : landscapePricing.estimatedPoints
     );
+    const priceMap = {
+        landscape: landscapePricing.estimatedPoints,
+        portrait: portraitPricing.estimatedPoints,
+    } as const;
     const landscapeInputRef = useRef<HTMLInputElement>(null);
     const portraitInputRef = useRef<HTMLInputElement>(null);
     const [landscapePreview, setLandscapePreview] = useState<string | null>(coverUrl || null);
     const [portraitPreview, setPortraitPreview] = useState<string | null>(portraitCoverUrl || null);
-    const [busyOrientation, setBusyOrientation] = useState<CoverOrientation | null>(null);
-    const [coverGenerating, setCoverGenerating] = useState(false);
+    const [uploadBusyOrientation, setUploadBusyOrientation] = useState<CoverOrientation | null>(null);
+    const [generatingOrientations, setGeneratingOrientations] = useState<CoverOrientation[]>([]);
     const [promptModalOpen, setPromptModalOpen] = useState(false);
-    const [promptTarget, setPromptTarget] = useState<CoverOrientation>('landscape');
+    const [promptTargets, setPromptTargets] = useState<CoverOrientation[]>(['landscape']);
     const [promptDraft, setPromptDraft] = useState('');
+    const [promptMode, setPromptMode] = useState<'both' | 'fill' | 'single'>('single');
     const [coverError, setCoverError] = useState<string | null>(null);
     const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
     const resolvedWorkTitle = String(workTitle || '').trim();
-    const busy = disabled || Boolean(busyOrientation) || coverGenerating;
+    const coverGenerating = generatingOrientations.length > 0;
+    const busy = disabled || Boolean(uploadBusyOrientation) || coverGenerating;
+    const missingOrientations = missingCoverOrientations({
+        hasLandscape: Boolean(landscapePreview),
+        hasPortrait: Boolean(portraitPreview),
+    });
+    const bothMissing = missingOrientations.length === 2;
+    const fillOnly = missingOrientations.length === 1 ? missingOrientations[0] : null;
+    const bothCost = sumCoverGenerateCost(priceMap, ['landscape', 'portrait']);
     const busyChangeRef = useRef(onBusyChange);
     busyChangeRef.current = onBusyChange;
 
     useEffect(() => {
-        busyChangeRef.current?.(Boolean(busyOrientation) || coverGenerating);
-    }, [busyOrientation, coverGenerating]);
+        busyChangeRef.current?.(Boolean(uploadBusyOrientation) || coverGenerating);
+    }, [uploadBusyOrientation, coverGenerating]);
 
     useEffect(() => () => { busyChangeRef.current?.(false); }, []);
+
+    const isSlotGenerating = (orientation: CoverOrientation) => (
+        generatingOrientations.includes(orientation)
+    );
 
     const displaySrc = (preview: string | null) => {
         if (!preview) return '';
@@ -113,7 +135,7 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
         }
 
         try {
-            setBusyOrientation(orientation);
+            setUploadBusyOrientation(orientation);
             setCoverError(null);
             const response = await EditorApi.uploadGameCover(fileId, file, orientation);
             if (response.data.success) {
@@ -132,7 +154,7 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
             setCoverError(apiMessage);
             toast.error(apiMessage);
         } finally {
-            setBusyOrientation(null);
+            setUploadBusyOrientation(null);
         }
     }, [fileId, onCoverUploaded, t]);
 
@@ -203,19 +225,31 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
         inputRefFor(orientation).current?.click();
     };
 
-    const openPromptModal = async (orientation: CoverOrientation, event: React.MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation();
+    const orientationLabel = (orientation: CoverOrientation) => (
+        orientation === 'portrait'
+            ? t('common.coverUpload.orientationPortraitShort')
+            : t('common.coverUpload.orientationLandscapeShort')
+    );
+
+    const openPromptModal = async (
+        targets: CoverOrientation[],
+        mode: 'both' | 'fill' | 'single',
+        event?: React.MouseEvent<HTMLButtonElement>,
+    ) => {
+        event?.stopPropagation();
         if (!fileId || busy) return;
         if (!resolvedWorkTitle) {
             toast.error(t('common.coverUpload.titleRequired'));
             return;
         }
-        const latestPoints = await refreshAuthUserPoints();
-        const coverPrice = priceFor(orientation);
+        const ordered = orderCoverGenerateTargets(targets);
+        if (!ordered.length) return;
+        const coverPrice = sumCoverGenerateCost(priceMap, ordered);
         if (coverPrice == null) {
             toast.error('Price unavailable');
             return;
         }
+        const latestPoints = await refreshAuthUserPoints();
         if (typeof latestPoints === 'number' && latestPoints < coverPrice) {
             toast.error(
                 t('common.coverUpload.pointsInsufficient', {
@@ -225,7 +259,8 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
             );
             return;
         }
-        setPromptTarget(orientation);
+        setPromptTargets(ordered);
+        setPromptMode(mode);
         setPromptDraft('');
         setPromptModalOpen(true);
     };
@@ -235,87 +270,126 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
         setPromptModalOpen(false);
     };
 
+    /**
+     * 功能注释：单方向生图+可选叠字；成功后立刻写预览并回调，失败抛错留给批量流程决定是否继续。
+     */
+    const generateOneOrientation = async (
+        orientation: CoverOrientation,
+        creativePrompt: string,
+    ): Promise<{ coverUrl: string; pointsDeducted: number }> => {
+        const response = await EditorApi.generateGameCover(fileId!, {
+            prompt: creativePrompt,
+            title: resolvedWorkTitle,
+            orientation,
+            // 功能注释：模型画标题；无提示词+有参考图时保持参考字效只改尺寸
+            abArm: 'control',
+        });
+        if (!response.data?.success || !response.data?.data?.coverUrl) {
+            throw new Error(response.data?.message || t('common.coverUpload.aiGenerateFailed'));
+        }
+        let nextCoverUrl = response.data.data.coverUrl;
+        const { overlayTitle, shouldOverlay } = resolveCoverPosterOverlay({
+            workTitle: resolvedWorkTitle,
+            serverPosterTitle: response.data.data.posterTitle,
+            needsTitleOverlay: response.data.data.needsTitleOverlay,
+            titleMode: response.data.data.titleMode,
+            abArm: response.data.data.abArm,
+        });
+
+        if (shouldOverlay && overlayTitle) {
+            try {
+                const composited = await compositePosterTitleOntoCover(
+                    addImageTimestamp(getImageUrl(nextCoverUrl)),
+                    overlayTitle,
+                    {
+                        orientation,
+                        prompt: promptDraft,
+                    },
+                );
+                const uploadRes = await EditorApi.uploadGameCover(fileId!, composited, orientation);
+                if (uploadRes.data?.success && uploadRes.data?.data?.coverUrl) {
+                    nextCoverUrl = uploadRes.data.data.coverUrl;
+                }
+            } catch (overlayErr) {
+                console.error('composite poster title failed:', overlayErr);
+                toast.error(t('common.coverUpload.titleOverlayFailed'));
+            }
+        }
+
+        await applyCoverPreview(orientation, nextCoverUrl);
+        onCoverUploaded?.({ orientation, coverUrl: nextCoverUrl });
+        return {
+            coverUrl: nextCoverUrl,
+            pointsDeducted: response.data.data.pointsDeducted ?? priceFor(orientation) ?? 0,
+        };
+    };
+
     const runAiGenerate = async () => {
         if (!fileId || busy) return;
         if (!resolvedWorkTitle) {
             toast.error(t('common.coverUpload.titleRequired'));
             return;
         }
-        const orientation = promptTarget;
+        const targets = orderCoverGenerateTargets(promptTargets);
+        if (!targets.length) return;
         // 功能注释：仅用户输入进提示词；空则后端垫图时沿用参考图标题字效
         const creativePrompt = buildCoverAiCreativePrompt({ promptDraft });
 
         setPromptModalOpen(false);
-        try {
-            setCoverGenerating(true);
-            setBusyOrientation(orientation);
-            setCoverError(null);
-            const response = await EditorApi.generateGameCover(fileId, {
-                prompt: creativePrompt,
-                title: resolvedWorkTitle,
-                orientation,
-                // 功能注释：模型画标题；无提示词+有参考图时保持参考字效只改尺寸
-                abArm: 'control',
-            });
-            if (!response.data?.success || !response.data?.data?.coverUrl) {
-                toast.error(response.data?.message || t('common.coverUpload.aiGenerateFailed'));
-                return;
-            }
-            let nextCoverUrl = response.data.data.coverUrl;
-            const { overlayTitle, shouldOverlay } = resolveCoverPosterOverlay({
-                workTitle: resolvedWorkTitle,
-                serverPosterTitle: response.data.data.posterTitle,
-                needsTitleOverlay: response.data.data.needsTitleOverlay,
-                titleMode: response.data.data.titleMode,
-                abArm: response.data.data.abArm,
-            });
+        setCoverError(null);
 
-            if (shouldOverlay && overlayTitle) {
-                try {
-                    const composited = await compositePosterTitleOntoCover(
-                        addImageTimestamp(getImageUrl(nextCoverUrl)),
-                        overlayTitle,
-                        {
-                            orientation,
-                            prompt: promptDraft,
-                        },
-                    );
-                    const uploadRes = await EditorApi.uploadGameCover(fileId, composited, orientation);
-                    if (uploadRes.data?.success && uploadRes.data?.data?.coverUrl) {
-                        nextCoverUrl = uploadRes.data.data.coverUrl;
-                    }
-                } catch (overlayErr) {
-                    console.error('composite poster title failed:', overlayErr);
-                    toast.error(t('common.coverUpload.titleOverlayFailed'));
-                }
-            }
+        const succeeded: CoverOrientation[] = [];
+        const failed: CoverOrientation[] = [];
+        let totalDeducted = 0;
+        let lastErrorMessage = '';
 
-            await applyCoverPreview(orientation, nextCoverUrl);
-            const deducted = response.data.data.pointsDeducted ?? priceFor(orientation) ?? 0;
-            toast.success(
-                t('common.coverUpload.aiGenerateSuccess', { cost: deducted }),
-            );
-            await refreshAuthUserPoints();
-            onCoverUploaded?.({ orientation, coverUrl: nextCoverUrl });
-        } catch (error) {
-            console.error('AI generate game cover failed:', error);
-            const err = error as {
-                code?: string;
-                message?: string;
-                response?: { data?: { message?: string; error?: string } };
-            };
-            const timedOut = err?.code === 'ECONNABORTED'
-                || /timeout/i.test(String(err?.message || ''));
-            const apiMessage = err?.response?.data?.message || err?.response?.data?.error;
-            toast.error(
-                timedOut
+        // 功能注释：一开始就把待生成槽位都标上进度，完成一张消一张，失败槽位也可单独补齐重试
+        setGeneratingOrientations(targets);
+        for (const orientation of targets) {
+            try {
+                const result = await generateOneOrientation(orientation, creativePrompt);
+                succeeded.push(orientation);
+                totalDeducted += result.pointsDeducted;
+            } catch (error) {
+                console.error('AI generate game cover failed:', error);
+                failed.push(orientation);
+                const err = error as {
+                    code?: string;
+                    message?: string;
+                    response?: { data?: { message?: string; error?: string } };
+                };
+                const timedOut = err?.code === 'ECONNABORTED'
+                    || /timeout/i.test(String(err?.message || ''));
+                const apiMessage = err?.response?.data?.message || err?.response?.data?.error || err?.message;
+                lastErrorMessage = timedOut
                     ? t('common.coverUpload.aiGenerateTimeout')
-                    : (apiMessage || t('common.coverUpload.aiGenerateFailed')),
-            );
-        } finally {
-            setCoverGenerating(false);
-            setBusyOrientation(null);
+                    : (apiMessage || t('common.coverUpload.aiGenerateFailed'));
+            } finally {
+                setGeneratingOrientations((prev) => prev.filter((item) => item !== orientation));
+            }
         }
+
+        await refreshAuthUserPoints();
+
+        if (succeeded.length && !failed.length) {
+            toast.success(
+                targets.length > 1
+                    ? t('common.coverUpload.aiGenerateBothSuccess', { cost: totalDeducted })
+                    : t('common.coverUpload.aiGenerateSuccess', { cost: totalDeducted }),
+            );
+            return;
+        }
+        if (succeeded.length && failed.length) {
+            toast.error(
+                t('common.coverUpload.aiGeneratePartialSuccess', {
+                    ok: succeeded.map(orientationLabel).join('、'),
+                    fail: failed.map(orientationLabel).join('、'),
+                    cost: totalDeducted,
+                }),
+            );
+            return;
+        }
+        toast.error(lastErrorMessage || t('common.coverUpload.aiGenerateFailed'));
     };
 
     const slotMeta = (orientation: CoverOrientation) => {
@@ -323,7 +397,7 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
         return {
             preview,
             src: displaySrc(preview),
-            slotBusy: busyOrientation === orientation,
+            slotBusy: uploadBusyOrientation === orientation || isSlotGenerating(orientation),
             titleKey: orientation === 'portrait'
                 ? 'common.coverUpload.portraitTitle'
                 : 'common.coverUpload.landscapeTitle',
@@ -335,25 +409,43 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
 
     const renderSlotHeader = (orientation: CoverOrientation) => {
         const { slotBusy, titleKey, hintKey } = slotMeta(orientation);
+        // 功能注释：两张都空时改用顶部一键按钮；单缺时本槽显示「补齐」；都有时保留单张 AI 生成
+        const showSlotAiBtn = !bothMissing;
+        const isFillSlot = fillOnly === orientation;
+        const slotGenerating = isSlotGenerating(orientation);
+        const buttonLabel = slotGenerating
+            ? t('common.coverUpload.aiGenerating')
+            : isFillSlot
+                ? t(
+                    orientation === 'portrait'
+                        ? 'common.coverUpload.aiFillPortrait'
+                        : 'common.coverUpload.aiFillLandscape',
+                    { cost: priceFor(orientation) ?? '—' },
+                )
+                : t('common.coverUpload.aiGenerate', { cost: priceFor(orientation) ?? '—' });
         return (
             <div className={styles.coverHeaderRow} key={`${orientation}-head`}>
                 <div>
                     <h3 className={styles.coverSlotTitle}>{t(titleKey)}</h3>
                     <p className={styles.coverSlotHint}>{t(hintKey)}</p>
                 </div>
-                <button
-                    type="button"
-                    className={styles.coverAiBtn}
-                    onClick={(e) => void openPromptModal(orientation, e)}
-                    disabled={!fileId || busy}
-                >
-                    {slotBusy && coverGenerating ? (
-                        <span className={styles.coverGeneratingSpinner} aria-hidden="true" />
-                    ) : null}
-                    {slotBusy && coverGenerating
-                        ? t('common.coverUpload.aiGenerating')
-                        : t('common.coverUpload.aiGenerate', { cost: priceFor(orientation) ?? '—' })}
-                </button>
+                {showSlotAiBtn ? (
+                    <button
+                        type="button"
+                        className={styles.coverAiBtn}
+                        onClick={(e) => void openPromptModal(
+                            [orientation],
+                            isFillSlot ? 'fill' : 'single',
+                            e,
+                        )}
+                        disabled={!fileId || busy}
+                    >
+                        {slotBusy && slotGenerating ? (
+                            <span className={styles.coverGeneratingSpinner} aria-hidden="true" />
+                        ) : null}
+                        {buttonLabel}
+                    </button>
+                ) : null}
             </div>
         );
     };
@@ -408,7 +500,7 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
                                     img.src = addImageTimestamp(getImageUrl(preview));
                                 }}
                             />
-                            {!(slotBusy && coverGenerating) ? (
+                            {!(slotBusy && isSlotGenerating(orientation)) ? (
                                 <span className={styles.coverPreviewHint}>
                                     {t('common.coverUpload.clickToPreview')}
                                 </span>
@@ -428,7 +520,7 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
                                 {t('common.coverUpload.replace')}
                             </button>
                         </div>
-                        {slotBusy && coverGenerating ? (
+                        {slotBusy && isSlotGenerating(orientation) ? (
                             <div className={styles.coverGeneratingOverlay} role="status" aria-live="polite">
                                 <div className={styles.coverGeneratingSpinner} aria-hidden="true" />
                                 <span>{t('common.coverUpload.aiGenerating')}</span>
@@ -460,7 +552,7 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
                     <p className={styles.coverUploadText}>{t('common.coverUpload.clickToUpload')}</p>
                     <p className={styles.coverUploadHint}>{t('common.coverUpload.supportFormats')}</p>
                 </div>
-                {slotBusy && coverGenerating ? (
+                {slotBusy && isSlotGenerating(orientation) ? (
                     <div className={styles.coverGeneratingOverlay} role="status" aria-live="polite">
                         <div className={styles.coverGeneratingSpinner} aria-hidden="true" />
                         <span>{t('common.coverUpload.aiGenerating')}</span>
@@ -490,9 +582,15 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
                                 {t('common.coverUpload.promptModalEyebrow')}
                             </p>
                             <h2 id="cover-brief-title" className={styles.coverBriefHeading}>
-                                {promptTarget === 'portrait'
-                                    ? t('common.coverUpload.promptModalTitlePortrait')
-                                    : t('common.coverUpload.promptModalTitle')}
+                                {promptMode === 'both'
+                                    ? t('common.coverUpload.promptModalTitleBoth')
+                                    : promptMode === 'fill'
+                                        ? (promptTargets[0] === 'portrait'
+                                            ? t('common.coverUpload.promptModalTitleFillPortrait')
+                                            : t('common.coverUpload.promptModalTitleFillLandscape'))
+                                        : (promptTargets[0] === 'portrait'
+                                            ? t('common.coverUpload.promptModalTitlePortrait')
+                                            : t('common.coverUpload.promptModalTitle'))}
                             </h2>
                         </div>
                         <button
@@ -518,13 +616,17 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
 
                         <div className={styles.coverBriefMetaRow}>
                             <p className={styles.coverBriefHint}>
-                                {(promptTarget === 'portrait' && landscapePreview)
-                                    || (promptTarget === 'landscape' && portraitPreview)
-                                    ? t('common.coverUpload.promptModalHintWithRef')
-                                    : t('common.coverUpload.promptModalHint')}
+                                {promptMode === 'both'
+                                    ? t('common.coverUpload.promptModalHintBoth')
+                                    : ((promptTargets.includes('portrait') && landscapePreview)
+                                        || (promptTargets.includes('landscape') && portraitPreview)
+                                        ? t('common.coverUpload.promptModalHintWithRef')
+                                        : t('common.coverUpload.promptModalHint'))}
                             </p>
                             <span className={styles.coverBriefCost}>
-                                {t('common.coverUpload.promptCostBadge', { cost: priceFor(promptTarget) ?? '—' })}
+                                {t('common.coverUpload.promptCostBadge', {
+                                    cost: sumCoverGenerateCost(priceMap, promptTargets) ?? '—',
+                                })}
                             </span>
                         </div>
 
@@ -568,7 +670,11 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
                                 className={styles.coverBriefPrimary}
                                 onClick={() => void runAiGenerate()}
                             >
-                                {t('common.coverUpload.pointsConfirmOk')}
+                                {promptMode === 'both'
+                                    ? t('common.coverUpload.pointsConfirmOkBoth')
+                                    : promptMode === 'fill'
+                                        ? t('common.coverUpload.pointsConfirmOkFill')
+                                        : t('common.coverUpload.pointsConfirmOk')}
                             </button>
                         </div>
                     </div>
@@ -587,7 +693,24 @@ const CoverUpload: React.FC<CoverUploadProps> = ({
     return (
         <div className={`${styles.uploadCover} ${compact ? styles.uploadCoverCompact : ''}`}>
             {compact ? null : <h2>{t('common.coverUpload.title')}</h2>}
-            <p className={styles.coverDualHint}>{t('common.coverUpload.bothRequired')}</p>
+            <div className={styles.coverDualToolbar}>
+                <p className={styles.coverDualHint}>{t('common.coverUpload.bothRequired')}</p>
+                {bothMissing ? (
+                    <button
+                        type="button"
+                        className={styles.coverAiBtn}
+                        onClick={(e) => void openPromptModal(['landscape', 'portrait'], 'both', e)}
+                        disabled={!fileId || busy}
+                    >
+                        {coverGenerating ? (
+                            <span className={styles.coverGeneratingSpinner} aria-hidden="true" />
+                        ) : null}
+                        {coverGenerating
+                            ? t('common.coverUpload.aiGenerating')
+                            : t('common.coverUpload.aiGenerateBoth', { cost: bothCost ?? '—' })}
+                    </button>
+                ) : null}
+            </div>
             <div className={styles.coverSlots}>
                 {renderSlotHeader('landscape')}
                 {renderSlotHeader('portrait')}

@@ -47,7 +47,66 @@ export function parseBirthdayPreset(value?: string): { birthMonth: number; birth
   if (birthDay >= 1 && birthDay <= (days[birthMonth - 1] ?? 0)) return { birthMonth, birthDay };
 }
 
-type BuiltinCfg = { label?: string; hidden?: boolean; locked?: boolean; value?: string; options?: string[] };
+type BuiltinCfg = {
+  label?: string;
+  hidden?: boolean;
+  locked?: boolean;
+  value?: string;
+  options?: string[];
+  min?: number;
+  max?: number;
+};
+
+/** 功能注释：年龄上下界须为正整数；非法返回 undefined。 */
+export function parseAgeBound(raw: unknown): number | undefined {
+  if (raw == null || raw === "") return undefined;
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n < 1) return undefined;
+  return n;
+}
+
+/**
+ * 功能注释：解析创作者配置的年龄范围（两端包含）。
+ * 只配一端时另一端放宽；min>max 时对调；两端都未配返回 null（不限制）。
+ */
+export function resolveAgeRange(
+  cfg?: { min?: number; max?: number } | null,
+): { min: number; max: number } | null {
+  const min = parseAgeBound(cfg?.min);
+  const max = parseAgeBound(cfg?.max);
+  if (min == null && max == null) return null;
+  const lo = min ?? 1;
+  const hi = max ?? Math.max(lo, 120);
+  return lo <= hi ? { min: lo, max: hi } : { min: hi, max: lo };
+}
+
+/** 功能注释：验收文案「年龄须在 16–20 岁之间」。 */
+export function ageRangeErrorMessage(range: { min: number; max: number }): string {
+  return `年龄须在 ${range.min}–${range.max} 岁之间`;
+}
+
+/** 功能注释：在允许范围内随机年龄（含端点）；无范围时沿用旧默认 17–24。 */
+export function randomAgeInRange(range: { min: number; max: number } | null | undefined): string {
+  if (!range) return String(17 + Math.floor(Math.random() * 8));
+  const span = Math.max(1, range.max - range.min + 1);
+  return String(range.min + Math.floor(Math.random() * span));
+}
+
+/**
+ * 功能注释：建角提交校验年龄；有范围时越界返回固定提示，阻止开局。
+ */
+export function validatePlayerAge(
+  ageRaw: unknown,
+  range: { min: number; max: number } | null | undefined,
+): { ok: true; age: number } | { ok: false; message?: string } {
+  const age = Number(ageRaw);
+  if (!Number.isSafeInteger(age) || age < 1) return { ok: false };
+  if (!range) return { ok: true, age };
+  if (age < range.min || age > range.max) {
+    return { ok: false, message: ageRangeErrorMessage(range) };
+  }
+  return { ok: true, age };
+}
 
 /**
  * 功能注释：建角 builtin 保留系统四项预设与锁定。
@@ -83,11 +142,20 @@ export function sanitizeCreationBuiltin(
       if (value) next.value = value;
       if (value && raw.locked) next.locked = true;
     }
-    if (field.key === "age" && /^\d+$/.test(String(raw.value ?? "").trim())) {
-      const age = Number(raw.value);
-      if (Number.isSafeInteger(age) && age >= 1) {
-        next.value = String(age);
-        if (raw.locked) next.locked = true;
+    if (field.key === "age") {
+      const range = resolveAgeRange({ min: raw.min, max: raw.max });
+      if (range) {
+        next.min = range.min;
+        next.max = range.max;
+      }
+      if (/^\d+$/.test(String(raw.value ?? "").trim())) {
+        let age = Number(raw.value);
+        if (Number.isSafeInteger(age) && age >= 1) {
+          // 功能注释：预设年龄超出允许范围时夹进区间，避免锁死非法值
+          if (range) age = Math.min(range.max, Math.max(range.min, age));
+          next.value = String(age);
+          if (raw.locked) next.locked = true;
+        }
       }
     }
     if (field.key === "birthday") {

@@ -1,10 +1,12 @@
 /* 邮箱：角色来信、平台 / 机构通知；可回复与写信。
  * 主角发给角色的邮件会标记「等待回复」，线下剧情会在合适的时机让对方回信。
- * 右上角刷新：结合主角最近的手机操作与剧情，生成平台 / 机构邮件。 */
+ * 右上角刷新：结合主角最近的手机操作与剧情，生成平台 / 机构邮件。
+ * 收件人仅限已结识 NPC（与「选择认识的人」文案一致）。 */
 import { useMemo, useState } from "react";
 import { useGame } from "../../store/gameCtx";
 import { Avatar } from "../ui";
 import { ensurePhone, type Mail } from "../../game/phone";
+import { mailRecipientCandidates, mailRecipientError } from "../../game/mailRecipients";
 import { logAct, mailUnread, readMail, receiveMail, sendMail } from "../../game/phoneLink";
 import { useWorldSync, syncJson } from "./worldSync";
 import { Empty } from "./shared";
@@ -45,15 +47,52 @@ export default function MailApp({ onBack }: { onBack: () => void }) {
   const list = box === "in" ? inbox : sent;
   const unread = mailUnread(game!);
   const open = openId ? mails.find((m) => m.id === openId) : undefined;
-  const people = useMemo(() => game!.npcs.filter((n) => n.name && !n.id.startsWith("stranger")).slice(0, 60), [game]);
+  // 功能注释：仅已结识可作收件人；与提示「选择认识的人」对齐
+  const people = useMemo(() => mailRecipientCandidates(game!), [game]);
   const npcOf = (id: string) => game!.npcs.find((n) => n.id === id);
 
   if (compose) {
-    return <Composer init={compose} people={people} onCancel={() => setCompose(null)} onSend={(to, subject, body) => {
-      patchGame((g) => sendMail(g, to, subject, body, compose.replyTo));
-      setCompose(null); setOpenId(null); setBox("sent");
-      flash(`已发送。${npcOf(to)?.name ?? "对方"}会在之后的剧情里择机回信`);
-    }} />;
+    // 功能注释：预填 to 若不在已结识名单（过期选择），清空 to 但保留主题，避免静默发给陌生人
+    const safeInit = {
+      ...compose,
+      to: compose.to && people.some((p) => p.id === compose.to) ? compose.to : undefined,
+      subject: compose.subject,
+      replyTo: compose.replyTo,
+    };
+    return (
+      <div className="relative flex h-full flex-col">
+        <Composer
+          init={safeInit}
+          people={people}
+          onCancel={() => setCompose(null)}
+          onSend={(to, subject, body) => {
+            // 功能注释：发送时再校验；失败则不关撰写页，主题/正文留在 Composer state
+            const err = mailRecipientError(game!, to);
+            if (err) {
+              flash(err);
+              return false;
+            }
+            let sentOk = false;
+            patchGame((g) => {
+              const again = mailRecipientError(g, to);
+              if (again) return g;
+              sentOk = true;
+              return sendMail(g, to, subject, body, compose.replyTo);
+            });
+            if (!sentOk) {
+              flash("只能发给已结识的人，请重新选择收件人");
+              return false;
+            }
+            setCompose(null);
+            setOpenId(null);
+            setBox("sent");
+            flash(`已发送。${npcOf(to)?.name ?? "对方"}会在之后的剧情里择机回信`);
+            return true;
+          }}
+        />
+        {toast && <div className="pointer-events-none absolute inset-x-6 bottom-8 z-10 rounded-full bg-black/75 px-4 py-2 text-center text-[12.5px] text-white">{toast}</div>}
+      </div>
+    );
   }
 
   if (open) {
@@ -64,7 +103,8 @@ export default function MailApp({ onBack }: { onBack: () => void }) {
       <div className="flex h-full flex-col bg-white">
         <div className="flex items-center justify-between border-b border-black/5 px-3 py-2.5">
           <button onClick={() => setOpenId(null)} className="text-[15px]" style={{ color: BLUE }}>‹ {box === "in" ? "收件箱" : "已发送"}</button>
-          {!mine && open.kind === "person" && npc && (
+          {/* 功能注释：仅已结识可回复私人来信，与写邮件收件人规则一致 */}
+          {!mine && open.kind === "person" && npc && people.some((p) => p.id === npc.id) && (
             <button onClick={() => setCompose({ to: npc.id, subject: open.subject.startsWith("回复：") ? open.subject : `回复：${open.subject}`, replyTo: open.id })} className="rounded-full px-3 py-1 text-[13px] font-semibold text-white" style={{ background: BLUE }}>回复</button>
           )}
         </div>
@@ -149,7 +189,8 @@ function Composer({ init, people, onCancel, onSend }: {
   init: { to?: string; subject?: string; replyTo?: string };
   people: { id: string; name: string; avatar?: string }[];
   onCancel: () => void;
-  onSend: (to: string, subject: string, body: string) => void;
+  /** 返回 false 时保留主题/正文不关闭 */
+  onSend: (to: string, subject: string, body: string) => boolean;
 }) {
   const [to, setTo] = useState(init.to ?? "");
   const [subject, setSubject] = useState(init.subject ?? "");
@@ -161,7 +202,7 @@ function Composer({ init, people, onCancel, onSend }: {
       <div className="flex items-center justify-between border-b border-black/5 px-3 py-2.5">
         <button onClick={onCancel} className="text-[15px]" style={{ color: BLUE }}>取消</button>
         <span className="text-[15px] font-semibold text-[#1c1c1e]">{init.replyTo ? "回复邮件" : "新邮件"}</span>
-        <button disabled={!ok} onClick={() => onSend(to, subject, body)} className="rounded-full px-3 py-1 text-[13px] font-semibold text-white disabled:opacity-35" style={{ background: BLUE }}>发送</button>
+        <button disabled={!ok} onClick={() => { onSend(to, subject, body); }} className="rounded-full px-3 py-1 text-[13px] font-semibold text-white disabled:opacity-35" style={{ background: BLUE }}>发送</button>
       </div>
       <label className={row}>
         <span className="shrink-0 text-[#8a8a8e]">收件人</span>
@@ -175,6 +216,9 @@ function Composer({ init, people, onCancel, onSend }: {
         <input value={subject} onChange={(e) => setSubject(e.target.value.slice(0, 40))} className="min-w-0 flex-1 bg-transparent text-[#1c1c1e] outline-none" />
       </label>
       <textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, 1500))} placeholder="写点什么……对方读到后，会在之后的剧情里择机回信。" className="min-h-0 flex-1 resize-none px-4 py-3 text-[14.5px] leading-[1.7] text-[#1c1c1e] outline-none placeholder:text-[#b0b0b5]" />
+      {!people.length && (
+        <p className="border-t border-black/5 px-4 py-2 text-[12px] text-[#8a8a8e]">还没有已结识的人可发邮件。先去剧情里结识对方吧。</p>
+      )}
     </div>
   );
 }

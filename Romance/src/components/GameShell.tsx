@@ -26,6 +26,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactEle
 import { createPortal } from "react-dom";
 import { romancePortalRoot } from "../lib/romancePortalRoot";
 import { useGame } from "../store/gameCtx";
+import { resumeMainStory } from "../lib/openPerson";
 import { rulesOf } from "../game/engineRules";
 import HomeTab from "./HomeTab";
 import NpcTab from "./NpcTab";
@@ -66,7 +67,12 @@ import MudChrome, { menuItems, NavTabsEditor, type MudTab } from "./MudChrome";
 import ScheduleBoard from "./ScheduleBoard";
 import { Chip, Modal, toneColor } from "./ui";
 import NewSpotImagePrompt from "./NewSpotImagePrompt";
-import { useConfirm } from "./EditorKit";
+import { useConfirm, useTripleConfirm } from "./EditorKit";
+import {
+  discardRomanceProgressForExit,
+  prepareRomanceExit,
+  saveRomanceProgressForExit,
+} from "../lib/romanceExitSave";
 import { IconBook, IconCamera, IconChevronLeft, IconClose, IconFlag, IconMenu, IconMusic, IconPin, IconPlay, IconSave, IconScroll, IconSpark, IconSparkle, IconStar, IconUser, IconWallet, IconClock } from "../lib/icons";
 import { Segments, CastRow, StreamingBody } from "./StoryTab";
 import NewcomerCards from "./NewcomerCards";
@@ -728,6 +734,9 @@ function ItemAcquisitionNotice() {
 export default function GameShell({ returnHref }: { returnHref?: string } = {}) {
   useEffect(() => { hookWorldBgm(); }, []);
   const { game, theme, look, saveNow, loadState, endManually, popup, setPopup, retryPopup, busy, autosaveOn, setAutosaveOn, commitGame, apptAsk, confirmStoryAppt, declineStoryAppt } = useGame();
+  // 功能注释：菜单「返回作品详情」三选一确认；另保留二元 confirm 供保存失败兜底
+  const [confirm, confirmEl] = useConfirm();
+  const [askExit, exitConfirmEl] = useTripleConfirm();
   // 进入设了 BGM 的地点（含任意一层子地点）自动切歌；没设的地点不打断当前音乐
   const curRoom = game?.sim.room;
   // 音频库：作者音频同步给播放器（MOD 注入的随 MOD 启用自动合并）
@@ -830,6 +839,18 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
     window.addEventListener("phone:interrupt", h);
     return () => window.removeEventListener("phone:interrupt", h);
   }, [landscape]);
+  // 功能注释：表白/亲密等人脉关系事件结束后（或点选时）回主剧情，横屏收起侧栏
+  useEffect(() => {
+    const h = () => { setTab("home"); if (landscape) setPanelOpen(false); };
+    window.addEventListener("star:resumemain", h);
+    return () => window.removeEventListener("star:resumemain", h);
+  }, [landscape]);
+  // 功能注释：带 resumeMain 的事件弹窗点「继续」/关闭时，关档案并回主剧情（兜底点选时未切走的情况）
+  const dismissPopup = useCallback(() => {
+    const resume = !!popup?.resumeMain;
+    setPopup(null);
+    if (resume) resumeMainStory();
+  }, [popup?.resumeMain, setPopup]);
   const [saveMsg, setSaveMsg] = useState<"ok" | "fail" | null>(null);
   const [endOpen, setEndOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -937,6 +958,12 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
     setCloudQuota(getCloudQuota());
   };
   const openSaves = () => { void refreshSaves().then(() => refreshSaves(true)); setEditId(null); setQuotaGate(null); setSavesOpen(true); };
+  // 功能注释：兼容旧事件名，仍可打开本机/云存档管理（退出流已改为三选一直存）
+  useEffect(() => {
+    const onOpen = () => openSaves();
+    window.addEventListener("funloom:open-romance-saves", onOpen);
+    return () => window.removeEventListener("funloom:open-romance-saves", onOpen);
+  }, []);
   // 立即存档：把当前进度刷入自动存档槽（不占 10/20）
   const quickSave = async () => {
     const ok = await saveNow();
@@ -1006,6 +1033,8 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
 
   return (
     <EntityProvider>
+    {confirmEl}
+    {exitConfirmEl}
     {/* 功能注释：剧情出现新地点且素材库无图时，提示玩家生成场景图 */}
     <NewSpotImagePrompt />
     {landscape && (
@@ -1213,18 +1242,41 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
                   onClick={() => { setSetOpen(true); setMenuOpen(false); }}
                 />
                 {returnHref && (
-                  <a
-                    href={returnHref}
-                    onClick={(event) => {
-                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                      event.preventDefault();
-                      window.location.replace(returnHref);
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void (async () => {
+                        // 功能注释：与顶栏一致——保存并退出 / 不保存退出 / 取消
+                        const prompt = await prepareRomanceExit(game);
+                        const choice = await askExit(prompt.message, {
+                          title: prompt.title,
+                          save: "保存并退出",
+                          discard: "不保存退出",
+                          cancel: "取消",
+                        });
+                        if (choice === "cancel") return;
+                        if (choice === "save") {
+                          const ok = await saveRomanceProgressForExit(game);
+                          if (!ok) {
+                            const stillLeave = await confirm("保存失败，是否仍要离开？未保存的进度可能丢失。", {
+                              ok: "仍要离开",
+                              cancel: "留下",
+                              danger: true,
+                            });
+                            if (!stillLeave) return;
+                          }
+                          window.location.replace(returnHref);
+                          return;
+                        }
+                        discardRomanceProgressForExit();
+                        window.location.replace(returnHref);
+                      })();
                     }}
-                    className="flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper/60 px-3 text-[13px] font-semibold text-ink-soft no-underline hover:border-coral/40 hover:text-coral focus-visible:outline-2 focus-visible:outline-coral"
+                    className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-line bg-paper/60 px-3 text-left text-[13px] font-semibold text-ink-soft hover:border-coral/40 hover:text-coral focus-visible:outline-2 focus-visible:outline-coral"
                   >
                     <IconChevronLeft size={16} aria-hidden="true" />
                     返回作品详情
-                  </a>
+                  </button>
                 )}
               </div>
             </div>
@@ -1262,7 +1314,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
       {/* 通用行动结果弹窗 */}
       <ItemAcquisitionNotice />
       {popup && (
-        <Modal panelClassName="ui-dialog-game" title={popup.title} locked={!!popup.streaming} onClose={() => setPopup(null)}>
+        <Modal panelClassName="ui-dialog-game" title={popup.title} locked={!!popup.streaming} onClose={dismissPopup}>
           {popup.diary && !popup.report && <DiaryCard d={popup.diary} />}
           {popup.report ? (
             <WeekReportCard report={popup.report} changes={popup.changes} diary={popup.diary} bill={popup.report.span ? null : game?.sim.lastBill} earned={game?.sim.lastCheck?.amount} onNext={() => setPopup(null)} onOpenDiary={() => { setPopup(null); setDiaryOpen(true); }} />
@@ -1285,7 +1337,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
           ) : popup.diary ? null : (
             popup.streaming ? <StreamingBody /> : <Segments segments={popup.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} />
           )}
-          {!popup.report && <CastRow segments={popup.segments} changes={popup.changes} npcs={game.npcs} onOpen={() => setPopup(null)} />}
+          {!popup.report && <CastRow segments={popup.segments} changes={popup.changes} npcs={game.npcs} onOpen={dismissPopup} />}
           {!popup.report && <NewcomerCards ids={popup.newcomers} />}
           {popup.retry && (
             <button type="button" disabled={busy} onClick={retryPopup} className="mt-3 w-full rounded-full border border-[var(--danger)]/40 bg-[var(--danger)]/5 py-2 text-[13px] font-semibold text-[var(--danger)] transition hover:bg-[var(--danger)]/10 disabled:opacity-50">
@@ -1303,7 +1355,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
                 </div>
               )}
               {!popup.retry && !popup.streaming && (
-                <button type="button" onClick={() => setPopup(null)} className="ui-btn ui-btn-primary w-full rounded-full py-2.5 text-[13.5px] font-semibold">
+                <button type="button" onClick={dismissPopup} className="ui-btn ui-btn-primary w-full rounded-full py-2.5 text-[13.5px] font-semibold">
                   继续
                 </button>
               )}

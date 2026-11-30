@@ -2,12 +2,14 @@
  * 功能注释：AI 计费溯源字段——play/complete、world-gen/complete、images/generate 三个扣费接口统一附带，
  * 让后端把每一次上游调用记到「哪个场景 / 哪部作品 / 哪次前端请求」上，运营仪表盘可按用途拆账。
  * 判定只看当前页面地址（不猜）：
- *   ?play=1&fileId=…          → play_*（玩家游玩），fileId 取地址里的作品 id
- *   ?reviewPreview=1&fileId=… → review_*（审核预览）
+ *   ?play=1&fileId=…&testMode=creator → create_*（创作台测玩，已发布也扣织梦豆）
+ *   ?play=1&fileId=…（无 testMode）  → play_*（详情正式游玩，扣 KK）
+ *   ?reviewPreview=1&fileId=…        → review_*（审核预览）
  *   其余（创作页 / 编辑器 / 作者试玩）→ create_*，fileId 取 ?draftId=（未保存过的草稿为空）
  */
 import { resolveRomancePlayMode } from "./platformRomancePlay.ts";
 import { readRomancePlatformDraftId } from "./platformRomanceDraft.ts";
+import { isRomanceCreatorTestEntry } from "./romancePlayBillingEntry.ts";
 
 export type AiTraceKind = "text" | "image" | "tts";
 export type AiTraceScene =
@@ -46,7 +48,12 @@ export function aiTraceBody(kind: AiTraceKind, opts: { feature?: string; clientR
   let scene: AiTraceScene;
   let fileId = "";
   let fileIdSource: AiTraceFileIdSource = "none";
-  if (play.mode === "play") {
+  // 功能注释：创作台测玩也带 play=1 读发布包，但 testMode=creator 必须走 create_* 扣织梦豆
+  if (play.mode === "play" && isRomanceCreatorTestEntry(search)) {
+    scene = `create_${kind}` as AiTraceScene;
+    fileId = play.fileId;
+    fileIdSource = "url_play";
+  } else if (play.mode === "play") {
     scene = `play_${kind}` as AiTraceScene;
     fileId = play.fileId;
     fileIdSource = "url_play";

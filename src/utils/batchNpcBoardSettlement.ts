@@ -186,6 +186,77 @@ const IN_FLIGHT_NPC_STAGES = new Set([
 ]);
 
 /**
+ * 功能注释：单条看板实时进度（0–100）。
+ * 排队=0；进行中按本阶段已耗时/预估 ETA 爬升（封顶 96，避免假满格）；终态=100。
+ * 场景模式无抠图；角色模式生图约占前半、抠图占后半。
+ */
+export function computeBatchItemLivePercent(input: {
+    stage?: string | null;
+    stageElapsedSeconds?: number | null;
+    generateEtaSeconds?: number;
+    rembgEtaSeconds?: number;
+    mode?: 'scene' | 'npc';
+}): number {
+    const stage = String(input.stage || 'pending');
+    const elapsed = Math.max(0, Number(input.stageElapsedSeconds) || 0);
+    const genEta = Math.max(20, Number(input.generateEtaSeconds) || 100);
+    const rembgEta = Math.max(15, Number(input.rembgEtaSeconds) || 60);
+    const mode = input.mode === 'npc' ? 'npc' : 'scene';
+
+    if (
+        stage === 'item_done'
+        || stage === 'rembg_done'
+        || stage === 'generate_fail'
+        || stage === 'rembg_fail'
+    ) {
+        return 100;
+    }
+
+    if (mode === 'scene') {
+        if (stage === 'generate_done') return 100;
+        if (stage === 'generate_start') {
+            return Math.max(4, Math.min(96, Math.round((elapsed / genEta) * 96)));
+        }
+        return 0;
+    }
+
+    if (stage === 'generate_start') {
+        return Math.max(2, Math.min(48, Math.round((elapsed / genEta) * 48)));
+    }
+    if (stage === 'generate_done') return 50;
+    if (stage === 'rembg_start') {
+        return Math.max(52, Math.min(96, 50 + Math.round((elapsed / rembgEta) * 46)));
+    }
+    return 0;
+}
+
+/** 功能注释：整批总进度条——各项实时进度均值，随阶段推进连续变化，避免 0% 直接跳 100% */
+export function computeBatchBoardLivePercent(
+    items: BatchNpcBoardItemLike[] | null | undefined,
+    opts?: {
+        mode?: 'scene' | 'npc';
+        generateEtaSeconds?: number;
+        rembgEtaSeconds?: number;
+        total?: number;
+    },
+): number {
+    const list = Array.isArray(items) ? items : [];
+    const total = Math.max(0, Number(opts?.total) || list.length || 0);
+    if (total <= 0) return 0;
+    let sum = 0;
+    for (const item of list) {
+        sum += computeBatchItemLivePercent({
+            stage: item?.stage,
+            stageElapsedSeconds: item?.stageElapsedSeconds,
+            generateEtaSeconds: opts?.generateEtaSeconds,
+            rembgEtaSeconds: opts?.rembgEtaSeconds,
+            mode: opts?.mode,
+        });
+    }
+    return Math.max(0, Math.min(100, Math.round(sum / total)));
+}
+
+/**
  * 功能注释：status 长轮询（单张约 60s）返回前，把下一张 pending 乐观标为生图中，
  * 避免看板长时间停在「排队 N / 进行中 0」。
  */

@@ -151,3 +151,103 @@ export function ensureCreatorEarningIdempotencyKey(
 ): string {
     return current || factory();
 }
+
+/** 功能注释：提现记录按申请时间倒序，最新在上（移动端卡片与桌面表格共用） */
+export function sortCreatorWithdrawalsNewestFirst<T extends { createdAt?: string | null }>(
+    items: readonly T[],
+): T[] {
+    return [...items].sort((a, b) => {
+        const tb = Date.parse(String(b.createdAt || '')) || 0;
+        const ta = Date.parse(String(a.createdAt || '')) || 0;
+        return tb - ta;
+    });
+}
+
+export function formatCreatorKk(minor: number, locale = 'zh'): string {
+    const amount = Number(minor);
+    const safe = Number.isFinite(amount) ? amount : 0;
+    return `${(safe / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KK`;
+}
+
+export function formatCreatorWithdrawalTime(
+    value: string | null | undefined,
+    locale = 'zh',
+): string {
+    return value ? new Date(value).toLocaleString(locale, { hour12: false }) : '—';
+}
+
+export type CreatorWithdrawalCardLabels = {
+    recordType: string;
+    shareAmount: string;
+    tax: string;
+    arrivalAmount: string;
+    statusTime: string;
+    kkExchange: string;
+    cnyWithdraw: string;
+    statusMap: Record<string, string>;
+};
+
+export type CreatorWithdrawalCardField = { key: string; label: string; value: string };
+
+export type CreatorWithdrawalCardModel = {
+    recordId: string;
+    amount: string;
+    status: string;
+    time: string;
+    details: CreatorWithdrawalCardField[];
+};
+
+/**
+ * 功能注释：移动端提现卡片——默认金额（带币种）/ 状态 / 时间；
+ * 展开区放表格里其余字段，避免 390 宽下横滑。
+ */
+export function buildCreatorWithdrawalMobileCard(
+    item: {
+        type: string;
+        recordId: string;
+        status: string;
+        createdAt: string;
+        grossYuan: string;
+        incomeTaxYuan?: string;
+        payoutYuan?: string;
+        creditedKkMinor?: number;
+        rejectionReason?: string | null;
+        paidAt?: string | null;
+        approvedAt?: string | null;
+        updatedAt?: string;
+    },
+    labels: CreatorWithdrawalCardLabels,
+    locale = 'zh',
+): CreatorWithdrawalCardModel {
+    const isKk = item.type === 'kk_exchange';
+    const time = formatCreatorWithdrawalTime(item.createdAt, locale);
+    const status = labels.statusMap[item.status] || item.status;
+    // 提现金额带币种：KK 提取显示到账 KK；人民币提现显示分成金额 ¥
+    const amount = isKk
+        ? formatCreatorKk(Number(item.creditedKkMinor) || 0, locale)
+        : formatYuan(item.grossYuan);
+    const typeLabel = isKk ? labels.kkExchange : labels.cnyWithdraw;
+    const tax = isKk ? '—' : formatYuan(item.incomeTaxYuan);
+    const arrival = isKk
+        ? formatCreatorKk(Number(item.creditedKkMinor) || 0, locale)
+        : formatYuan(item.payoutYuan);
+    const statusTime = isKk
+        ? time
+        : (item.rejectionReason
+            || formatCreatorWithdrawalTime(item.paidAt || item.approvedAt || item.updatedAt, locale));
+
+    const details: CreatorWithdrawalCardField[] = [
+        { key: 'recordType', label: labels.recordType, value: typeLabel },
+    ];
+    // KK 摘要已是币种金额，展开补充分成金额 ¥；人民币摘要已是分成 ¥，不再重复
+    if (isKk) {
+        details.push({ key: 'shareAmount', label: labels.shareAmount, value: formatYuan(item.grossYuan) });
+    }
+    details.push(
+        { key: 'tax', label: labels.tax, value: tax },
+        { key: 'arrivalAmount', label: labels.arrivalAmount, value: arrival },
+        { key: 'statusTime', label: labels.statusTime, value: statusTime },
+    );
+
+    return { recordId: item.recordId, amount, status, time, details };
+}

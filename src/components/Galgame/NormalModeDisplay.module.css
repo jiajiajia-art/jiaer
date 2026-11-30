@@ -1,13 +1,11 @@
 .messageContainer {
-    /* 功能注释：填满固定高度的 gameContentWrapper，长文案内部滚动，不再随字数跳高度 */
-    flex: 1 1 auto;
+    /* 功能注释：必须吃满 gameContentWrapper 固定高度；min-height:0 防止被正文撑开后裁切姓名 */
+    flex: 1 1 0%;
     width: 100%;
     min-height: 0;
-    max-height: none;
-    height: auto;
-    overflow-x: hidden;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    max-height: 100%;
+    height: 100%;
+    overflow: hidden;
     padding: 1.125rem; /* 18px */
     box-sizing: border-box;
     /* 功能注释：右侧给上下排列图标留窄空，避免红框那种过大空白 */
@@ -16,6 +14,16 @@
     display: flex;
     flex-direction: column;
     padding-top: 2.25rem;
+}
+
+/* 功能注释：仅正文滚动；姓名栏在外固定，滚轮不会把发言人滚出对话框 */
+.messageScroll {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
 }
 
 .narrationMessage {
@@ -42,7 +50,23 @@
     display: flex;
     flex-direction: column;
     gap: 0.125rem; /* 2px */
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
     text-shadow: var(--play-dialogue-shadow, 0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+.characterNameBar {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    /* 功能注释：垫一层与对话框同系的底，正文上滚时不从姓名缝里透出来 */
+    background: var(--play-dialogue-panel-bg, color-mix(in srgb, var(--color-shadow) 72%, transparent));
+    padding-bottom: 0.1rem;
+    z-index: 2;
+    position: relative;
 }
 
 .characterName {

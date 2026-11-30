@@ -61,12 +61,38 @@ export function normalizeCreatorPlayMode(
   return '';
 }
 
+export type RomancePlayPathIntent = 'play' | 'continue' | 'new';
+
 /**
- * 功能注释：创作台 / 详情页 Romance 测玩路径，与 GameDetail play=1 约定一致（读已发布包）。
+ * 功能注释：作品详情正式游玩路径（无 testMode）→ 局内 AI 记 play_* → 扣 KK 币。
+ * 放在 src/utils，避免 GameDetail 直接 import Romance 包。
  */
-export function buildRomanceCreatorPlayPath(fileId: string): string {
+export function buildRomanceFormalPlayPath(
+  fileId: string,
+  intent: RomancePlayPathIntent = 'play',
+): string {
   const id = String(fileId || '').trim();
-  return `/romance/?play=1&fileId=${encodeURIComponent(id)}`;
+  let path = `/romance/?play=1&fileId=${encodeURIComponent(id)}`;
+  if (intent === 'continue') path += '&continue=1';
+  if (intent === 'new') path += '&new=1';
+  return path;
+}
+
+/**
+ * 功能注释：创作台 Romance 测玩路径——读已发布包，但带 testMode=creator，局内扣织梦豆。
+ * 正式详情页请用 buildRomanceFormalPlayPath（无 testMode → KK）。
+ * intent：play 普通进局；continue 打开读档；new 建角新开（保留旧档）。
+ */
+export function buildRomanceCreatorPlayPath(
+  fileId: string,
+  intent: RomancePlayPathIntent = 'play',
+): string {
+  const id = String(fileId || '').trim();
+  // 功能注释：fileId 用 encodeURIComponent，避免空格被编成 + 与历史链接不一致
+  let path = `/romance/?play=1&fileId=${encodeURIComponent(id)}&testMode=creator`;
+  if (intent === 'continue') path += '&continue=1';
+  if (intent === 'new') path += '&new=1';
+  return path;
 }
 
 /**

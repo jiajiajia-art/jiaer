@@ -112,7 +112,14 @@ test('Romance_App_应识别createWorld查询并挂载WorldGenWizard', () => {
   const picker = readFileSync(join(romance, 'components/AiRoutePicker.tsx'), 'utf8');
   assert.match(picker, /联系平台/);
   assert.match(picker, /配置 AI 线路/);
+  assert.match(picker, /fmtTextRouteBillingHint|world-gen-route-billing/);
+  assert.doesNotMatch(picker, /按实际用量[^"'\n]{0,24}扣积分|扣积分["'`]/);
   assert.doesNotMatch(picker, /hideWhenEmpty/);
+  // 功能注释：生成结束后须展示织梦豆费用明细，禁止生成前预估金额
+  assert.match(wiz, /费用明细|summarizeWorldGenCharges/);
+  assert.match(wiz, /本次共扣/);
+  assert.match(wiz, /织梦豆/);
+  assert.doesNotMatch(wiz, /预计消耗\s*\d|预估\s*\d+\s*织梦豆/);
   assert.doesNotMatch(wiz, /world-gen-card-index/);
   assert.match(wiz, /world-gen-mod-lead/);
   assert.doesNotMatch(wiz, /mb-1\.5 text-\[11px\] font-bold tracking-wide text-ink-soft/);

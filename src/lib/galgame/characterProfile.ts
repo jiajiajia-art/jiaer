@@ -3,6 +3,8 @@
  * 字段口径对齐《TXT模式自由度改版》§4.1 / §6.1。
  */
 
+import { pickNpcPortraitPathFromEntity } from './encounteredCharacters.ts';
+
 export const NPC_GENDERS = Object.freeze(['male', 'female', 'other', 'unknown'] as const);
 export type NpcGender = (typeof NPC_GENDERS)[number];
 
@@ -434,6 +436,8 @@ export function npcLikeToEditableProfile(
     relationship?: string;
     images?: { base?: string } | string | null;
     imagePath?: string;
+    image?: string;
+    portrait?: string;
     avatarUrl?: string;
   },
   opts: { encountered?: boolean } = {},
@@ -441,12 +445,8 @@ export function npcLikeToEditableProfile(
   const id = String(npc?.id || '').trim();
   if (!id) return null;
   const gender = normalizeNpcGender(npc?.gender, 'female');
-  let avatarUrl = trimStr(npc.avatarUrl);
-  if (!avatarUrl && typeof npc.images === 'string') avatarUrl = trimStr(npc.images);
-  if (!avatarUrl && npc.images && typeof npc.images === 'object') {
-    avatarUrl = trimStr(npc.images.base);
-  }
-  if (!avatarUrl) avatarUrl = trimStr(npc.imagePath);
+  // 功能注释：与 pickNpcPortraitPathFromEntity 对齐，覆盖 portrait/face/嵌套 url/顶层 image
+  const avatarUrl = pickNpcPortraitPathFromEntity(npc);
   const relationshipRaw = trimStr(npc.job) || trimStr(npc.relationship);
   const summaryRaw = composeNpcPersonaSummary(npc);
   const attitudeRaw = trimStr(npc.personality);

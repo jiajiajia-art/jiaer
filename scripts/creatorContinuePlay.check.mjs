@@ -40,16 +40,24 @@ test('normalizeCreatorPlayMode maps TXT / NOVEL / AVG / custom', () => {
   assert.equal(normalizeCreatorPlayMode('', ''), '');
 });
 
-test('buildRomanceCreatorPlayPath_与详情页play约定一致', () => {
+test('buildRomanceCreatorPlayPath_测玩带testMode_与正式路径分流', () => {
   assert.equal(
     buildRomanceCreatorPlayPath('abc123'),
-    '/romance/?play=1&fileId=abc123',
+    '/romance/?play=1&fileId=abc123&testMode=creator',
   );
   assert.equal(
     buildRomanceCreatorPlayPath('a b/c'),
-    `/romance/?play=1&fileId=${encodeURIComponent('a b/c')}`,
+    `/romance/?play=1&fileId=${encodeURIComponent('a b/c')}&testMode=creator`,
   );
-  assert.equal(buildRomanceCreatorPlayPath(''), '/romance/?play=1&fileId=');
+  assert.equal(buildRomanceCreatorPlayPath(''), '/romance/?play=1&fileId=&testMode=creator');
+  assert.equal(
+    buildRomanceCreatorPlayPath('abc123', 'continue'),
+    '/romance/?play=1&fileId=abc123&testMode=creator&continue=1',
+  );
+  assert.equal(
+    buildRomanceCreatorPlayPath('abc123', 'new'),
+    '/romance/?play=1&fileId=abc123&testMode=creator&new=1',
+  );
 });
 
 test('GameStatsView_须分发ROMANCE进romance玩法页', () => {

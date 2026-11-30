@@ -243,8 +243,9 @@ export async function syncRomancePlatformThemeTags(
 
 /**
  * 功能注释：是否该 GET 平台正文。
- * 新建入口只有 draftId、无 resume、无本机重载 → 禁止请求（无意义的空拉）。
- * 书架 resume=1，或 boot 仍在从 IDB 拉大体积稿时才拉；空壳现返回 200+empty。
+ * URL 已带 draftId 时一律探测——历史直链常无 resume=1，但仍须进已生成编辑器；
+ * 空壳返回 200+empty，继续创作表单，禁止当成「打不开」或触发重生成。
+ * wantResume / pendingHeavy 保留入参兼容旧调用方。
  */
 export function shouldFetchRomancePlatformDraftContent(input: {
   platformDraftId: string;
@@ -253,7 +254,9 @@ export function shouldFetchRomancePlatformDraftContent(input: {
 }): boolean {
   const id = String(input.platformDraftId || "").trim();
   if (!id) return false;
-  return !!(input.wantResume || input.pendingHeavy);
+  void input.wantResume;
+  void input.pendingHeavy;
+  return true;
 }
 
 /**

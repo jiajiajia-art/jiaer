@@ -1520,7 +1520,7 @@ export function applyStep(state: GameState, step: AIStep): { next: GameState; ch
         next.sim = { ...next.sim, mobs: { ...(next.sim.mobs ?? {}), [npc.id]: here } };
       }
       next.npcs.push(npc);
-      // 只是剧情里初次登场：是否结识由玩家在回合底部的人物名片上决定（见 game/npcIntro）
+      // 功能注释：变更条提示「初遇」；真正入册由 withNewcomers→meetPerson（scene_cast / 对白 / interaction）
       changes.push(`初遇 ${npc.name}`);
       if (Array.isArray(nc.links) && nc.links.length) newLinks.push({ id: npc.id, links: nc.links });
     } else if (ncName && !isPlaceholderName(ncName) && isProperPersonName(ncName) && normName(ncName) !== normName(npc.name) && !(npc.aliases ?? []).some((a) => normName(a) === normName(ncName))) {

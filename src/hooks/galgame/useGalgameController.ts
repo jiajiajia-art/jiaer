@@ -2008,6 +2008,8 @@ export const useGalgameController = (options?: {
         isAutoToCompression,
         convertStepsToTextModalFormat: messageUtilsWithTyping.convertStepsToTextModalFormat,
         history,
+        historyLoading,
+        historyBootstrapped,
         historyTotal,
         refreshHistory,
         loadMoreHistoryBefore: loadMoreBefore,

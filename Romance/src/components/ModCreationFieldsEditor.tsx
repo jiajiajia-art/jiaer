@@ -316,8 +316,47 @@ export default function ModCreationFieldsEditor({ creation, backgrounds, onChang
                 </select>
               )}
               {b.k === "age" && (
-                <input className={inp} type="number" min={1} step={1} value={c.value ?? ""} placeholder="预设年龄，留空随机" aria-label="预设年龄"
-                  onChange={(e) => setCfg("age", { value: e.target.value, locked: e.target.value.trim() ? c.locked : undefined })} />
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <input className={`${inp} !w-28`} type="number" min={1} step={1} value={c.value ?? ""} placeholder="预设年龄，留空随机" aria-label="预设年龄"
+                    onChange={(e) => setCfg("age", { value: e.target.value, locked: e.target.value.trim() ? c.locked : undefined })} />
+                  {/* 功能注释：年龄允许范围（含端点）；玩家随机/手填/开局均受此约束 */}
+                  <label className="flex items-center gap-1 text-[11px] text-ink-soft">
+                    <span className="shrink-0">最小</span>
+                    <input
+                      className={`${inp} !w-20`}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={c.min ?? ""}
+                      placeholder="不限"
+                      aria-label="年龄最小值"
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        setCfg("age", {
+                          min: e.target.value === "" || !Number.isFinite(n) ? undefined : Math.trunc(n),
+                        });
+                      }}
+                    />
+                  </label>
+                  <label className="flex items-center gap-1 text-[11px] text-ink-soft">
+                    <span className="shrink-0">最大</span>
+                    <input
+                      className={`${inp} !w-20`}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={c.max ?? ""}
+                      placeholder="不限"
+                      aria-label="年龄最大值"
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        setCfg("age", {
+                          max: e.target.value === "" || !Number.isFinite(n) ? undefined : Math.trunc(n),
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
               )}
               {b.k === "birthday" && (
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">

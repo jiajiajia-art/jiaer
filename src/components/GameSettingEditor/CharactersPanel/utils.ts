@@ -9,6 +9,7 @@ import type { Character, Variation } from './types';
 import { DEFAULT_NPC_PORTRAIT } from './types';
 import { getPlayerImageUrl } from '../../../utils/constants';
 import i18n from '../../../i18n';
+import { tOrFallback } from '../../../utils/i18nText';
 
 // 辅助函数：获取 npcs（兼容两种模式）
 export function getNpcs(data: AllGameData | WorldInteractionGameData) {
@@ -223,7 +224,7 @@ export const npcToCharacter = (npc: NPC | WorldNPC, indexFallback: number): Char
         background: mergedNpcBackground,
         relationships: npcRelationship ? [{
             id: 'r1',
-            name: i18n.t('gameSettingEditor.charactersPanel.utils.se7c31937db'),
+            name: tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.utils.defaultPlayerName', '玩家'),
             description: npcRelationship,
         }] : [],
         variations: imagesToVariations(images, variationDescriptions),
@@ -349,11 +350,11 @@ const mergeLegacyFieldsIntoBackground = (source: any, rawBackground: string): st
         sections.push(`${label}：${content}`);
     };
 
-    appendSection(i18n.t('gameSettingEditor.charactersPanel.utils.s56586d6fff'), source?.growth);
-    appendSection(i18n.t('gameSettingEditor.charactersPanel.utils.sdb50baf125'), source?.goalShort);
-    appendSection(i18n.t('gameSettingEditor.charactersPanel.utils.s89fd9aed59'), source?.goalLong);
+    appendSection(tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.utils.growth', '成长经历'), source?.growth);
+    appendSection(tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.utils.goalShort', '短期目标'), source?.goalShort);
+    appendSection(tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.utils.goalLong', '长期目标'), source?.goalLong);
     // 秘密改由「玩家目前定位」独立字段承载，不再并入背景（避免玩家从背景读到）
-    appendSection(i18n.t('gameSettingEditor.charactersPanel.utils.s190c4e046c'), extractRelationshipSummary(source));
+    appendSection(tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.utils.relationships', '人物关系'), extractRelationshipSummary(source));
 
     if (sections.length === 0) return baseBackground;
     return baseBackground ? `${baseBackground}\n\n${sections.join('\n')}` : sections.join('\n');
@@ -370,8 +371,8 @@ export const playerToCharacter = (player: any): Character => {
     return {
         ...baseCharacter(),
         id: 'player',
-        name: player?.name || i18n.t('gameSettingEditor.charactersPanel.utils.se7c31937db'),
-        callName: extractCallName(player, player?.name || i18n.t('gameSettingEditor.charactersPanel.utils.se7c31937db')),
+        name: player?.name || tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.utils.defaultPlayerName', '玩家'),
+        callName: extractCallName(player, player?.name || tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.utils.defaultPlayerName', '玩家')),
         gender: player?.gender || '',
         role: i18n.t('createGame.protagonist'),
         identity: playerIdentity,

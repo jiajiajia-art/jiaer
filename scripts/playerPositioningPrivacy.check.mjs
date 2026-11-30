@@ -34,9 +34,11 @@ test('CharactersPanel_创作台有玩家目前定位', () => {
     join(root, 'src/components/GameSettingEditor/CharactersPanel/CharactersPanel.tsx'),
     'utf8',
   );
-  assert.match(src, /玩家目前定位/);
+  // 功能注释：标题可走 i18n；禁止再裸露 hashed key；须保留定位三字段
+  assert.match(src, /positioning\.title|玩家目前定位/);
   assert.match(src, /positioningSecret/);
   assert.match(src, /positioningTraits/);
+  assert.doesNotMatch(src, /charactersPanel\.charactersPanel\.s[0-9a-f]/);
   const utils = readFileSync(
     join(root, 'src/components/GameSettingEditor/CharactersPanel/utils.ts'),
     'utf8',

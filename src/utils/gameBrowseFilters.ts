@@ -1,4 +1,4 @@
-export type HomeListMode = 'all' | 'role-playing' | 'world' | 'custom' | 'interactive-video' | 'novel';
+export type HomeListMode = 'all' | 'role-playing' | 'world' | 'custom' | 'interactive-video' | 'novel' | 'script';
 export type HomeListSort = 'hot' | 'recommended' | 'latest';
 
 export type HomeListOption<T extends string | number | null> = {
@@ -22,7 +22,7 @@ export const DEFAULT_HOME_LIST_FILTERS: HomeListFilters = {
     tagId: null,
 };
 
-/** 首页/分类模式下拉与分类页模式 chips（含视觉小说） */
+/** 首页/分类模式下拉与分类页模式 chips（含视觉小说、剧本模式） */
 export const HOME_LIST_MODE_OPTIONS: HomeListOption<HomeListMode>[] = [
     { value: 'all', label: '全部', labelKey: 'gameBrowse.modes.all' },
     { value: 'role-playing', label: 'AI文游', labelKey: 'gameBrowse.modes.rolePlaying' },
@@ -30,6 +30,7 @@ export const HOME_LIST_MODE_OPTIONS: HomeListOption<HomeListMode>[] = [
     { value: 'custom', label: '自定义', labelKey: 'gameBrowse.modes.custom' },
     { value: 'interactive-video', label: '互动影游', labelKey: 'gameBrowse.modes.interactiveVideo' },
     { value: 'novel', label: '视觉小说', labelKey: 'gameBrowse.modes.novel' },
+    { value: 'script', label: '剧本模式', labelKey: 'gameBrowse.modes.script' },
 ];
 
 export const HOME_NOVEL_QUICK_FILTER_MODE: HomeListMode = 'novel';
@@ -46,6 +47,7 @@ export const normalizeHomeListMode = (value: string | null): HomeListMode => {
     if (value === 'custom') return 'custom';
     if (value === 'interactive-video' || value === 'ivg') return 'interactive-video';
     if (value === 'novel') return 'novel';
+    if (value === 'script' || value === 'romance' || value === '剧本') return 'script';
     return DEFAULT_HOME_LIST_MODE;
 };
 

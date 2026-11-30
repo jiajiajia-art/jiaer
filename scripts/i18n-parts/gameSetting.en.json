@@ -1,3 +1,43 @@
 {
-  "gameSettingEditor": {}
+  "gameSettingEditor": {
+    "charactersPanel": {
+      "positioning": {
+        "title": "Player positioning",
+        "summary": "Identity, stance, and secret",
+        "hint": "Maps to the in-game Systems panel. Secrets are creator-only, injected into narrative AI, and never shown to the player.",
+        "identity": "Current identity",
+        "traits": "Current stance",
+        "secret": "Secret",
+        "identityPlaceholder": "e.g. banished consort / wandering swordsman",
+        "traitsPlaceholder": "Outward stance, e.g. mild on the surface, aligned with a faction",
+        "secretPlaceholder": "Creator-only, e.g. true origin, hidden pact, unspoken goal"
+      },
+      "batch": {
+        "unknownStage": "Processing",
+        "routePriceUnavailable": "Route price unavailable. Please try again later.",
+        "stuckHint": " · possibly stuck",
+        "continueStuckTitle": "Some tasks look stuck — you can retry failed ones",
+        "continueFailedTitle": "Some tasks failed — you can continue"
+      },
+      "utils": {
+        "defaultPlayerName": "Player",
+        "growth": "Growth",
+        "goalShort": "Short-term goal",
+        "goalLong": "Long-term goal",
+        "relationships": "Relationships"
+      },
+      "portraitLightbox": {
+        "untitled": "Character portrait"
+      },
+      "attributes": {
+        "clickToAdd": "Click below to add",
+        "goConfigFirst": "Configure attributes first",
+        "formulaPlaceholder": "Optional, e.g. base + level × 2",
+        "deleteTitle": "Delete attribute"
+      },
+      "apiHelpers": {
+        "requestFailed": "Request failed. Please try again later."
+      }
+    }
+  }
 }

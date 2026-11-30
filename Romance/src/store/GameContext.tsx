@@ -7,7 +7,7 @@ import { applyMemory } from "../lib/chronicle";
 import { presentNpcIds } from "../lib/ai";
 import type { WeekDiaryEntry } from "../lib/types";
 import { readScriptTone } from "../lib/scriptTone";
-import { buildWeekDiaryMessages, parseNpcWeekMemories, parseWeekDiary } from "../lib/weekReview";
+import { buildWeekDiaryMessages, looksLikeRawModelDump, parseNpcWeekMemories, parseWeekDiary } from "../lib/weekReview";
 import { makeEventNotice, noticeRoomOf, tickEventNotices, nextTurnCueBlock, type EventNotice } from "../lib/eventNotices";
 import { homeMainQuest } from "../lib/homeMainQuest";
 import { perkKeyLabel, perkKeyOptions } from "../game/perkKeys";
@@ -36,6 +36,7 @@ import {
 import { markAuthorPreviewReady, resetAuthorPreviewBoot } from "../lib/authorPreviewBoot.ts";
 import { PLATFORM_PLAY_START } from "../lib/platformPlay";
 import { clearAuthorPreviewSave } from "../lib/storage";
+import { markRomanceNewGameStarted, markRomanceSavePersisted } from "../lib/romanceActiveSave";
 import { buildOpeningPlotPrompt, DEFAULT_OPENING_DIRECTIVE, pickOpeningPromptEvents } from "../lib/openingPlotPrompt";
 import { resolveLook, type LookPatch } from "../lib/plotLook";
 import { pickArrival, resolveStart, startPreset } from "../game/mapStart";
@@ -124,6 +125,7 @@ import {
   type GameState as SimState,
   type GigCat,
 } from "../game/logic";
+import { fmtAdvanceDaySpan, gameDayOrdinal } from "../game/diarySpan";
 import { gossipTick, kbOf, remember } from "../game/npcKnowledge";
 import { findNpc } from "../lib/npcIdentity";
 import { cleanLegacyNpcArtifacts, meetPerson, withNewcomers } from "../game/npcIntro";
@@ -719,11 +721,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (!asPopup) setCanRetry(false);
       // 功能注释：弹窗行动一点就打开演绎窗，正文随模型吐字出现，避免见面弹窗关掉后像没点上
       if (asPopup) {
+        // 功能注释：表白/亲密结束后「继续」须回主剧情，streaming 与最终弹窗都带上标记
+        const resumeMain = !!(journalMeta?.srcId && /^(confess|intimate)-/.test(journalMeta.srcId));
         setPopup({
           title: popupTitle ?? journalMeta?.title ?? "行动结果",
           segments: [],
           changes: [],
           streaming: true,
+          ...(resumeMain ? { resumeMain: true } : {}),
           scene: journalMeta?.location || journalMeta?.when ? { location: journalMeta.location, time: journalMeta.when } : undefined,
         });
       }
@@ -990,13 +995,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
           });
         }
       }
-      // 剧情初遇：本回合第一次登场、还没结识的人物 → 正文底部出人物名片，由玩家决定是否结识
+      // 功能注释：场景初遇入册——withNewcomers 按 id 写入 metPeople，人脉列表与相识计数同步
       const intro = withNewcomers(working, next, segments, effectiveStep);
       next = intro.g;
       const newcomers = intro.ids.length ? { newcomers: intro.ids } : {};
 
       if (asPopup) {
-        setPopup({ title: journalMeta?.title ?? popupTitle ?? "行动结果", segments, changes, scene: { location: next.world.location, time: next.world.time }, ...newcomers });
+        const resumeMain = !!(journalMeta?.srcId && /^(confess|intimate)-/.test(journalMeta.srcId));
+        setPopup({
+          title: journalMeta?.title ?? popupTitle ?? "行动结果",
+          segments,
+          changes,
+          scene: { location: next.world.location, time: next.world.time },
+          ...(resumeMain ? { resumeMain: true } : {}),
+          ...newcomers,
+        });
         // 弹窗行动也同步数值，但不写入主剧情
         // 剧情事件：把这次演绎出的正文独立成篇，存进剧情志（可收藏/导出）
         let landed = next;
@@ -1426,6 +1439,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
           gameRef.current = g;
           setGame(g);
           setSaveEpoch((n) => n + 1);
+          // 功能注释：新开局绑定本机自动档通道，供「返回详情 → 保存并退出」使用
+          markRomanceNewGameStarted(g);
         },
       });
       if (autosaveOnRef.current) autosaveDebounced(g); // 新局立即覆盖自动存档，避免刷新后读回已结局的旧局
@@ -1774,7 +1789,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const g = gameRef.current;
     if (!g) return false;
     cancelAutosave();
-    return writeAutosave(g);
+    const ok = await writeAutosave(g);
+    // 功能注释：手动「立即存档」成功后刷新进度指纹，避免刚存完仍被当成有未保存进度
+    if (ok) markRomanceSavePersisted(g);
+    return ok;
   }, []);
 
   // 重新生成：AI 输出异常（乱码）时，从上一回合的前置状态用同样的输入重跑
@@ -1930,12 +1948,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (d.id === g?.walletAttr) continue;
       add(d.label || d.id, a.cattrs?.[d.id] ?? d.init ?? 0, b.cattrs?.[d.id] ?? d.init ?? 0, "");
     }
-    const n = Math.max(1, b.day - a.day);
     return {
       date: `${date} ${weekdayName(b.day)}`,
       week: b.week,
       season,
-      span: `第 ${a.day + 1} 天 → 第 ${b.day} 天，共 ${n} 天`,
+      // 功能注释：起止按游戏日历 0 基 day →「第 N 天」，避免终点误用 0 基写成「第 1 天 → 第 1 天」
+      span: fmtAdvanceDaySpan(a.day, b.day),
       toSettle: 7 - dowOf(b.day),
       left: lim > 0 ? Math.max(0, lim - b.day) : undefined,
       location: (g && (spotName(g, b.room) || locOf(b.room)?.name)) || undefined,
@@ -2312,7 +2330,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (fireDueStoryApptsRef.current?.()) return;
       const w = now.world;
       const directive = [
-        `【推进日程叙事】主角刚刚度过了${span ? `${span}（` : " "}${now.sim.day - g.sim.day} 天${span ? "）" : ""}（游戏第 ${g.sim.day + 1}～${now.sim.day} 天）。请写一段约 ${advanceWords()} 字的日程叙事，串起这段时间的生活。`,
+        `【推进日程叙事】主角刚刚度过了${span ? `${span}（` : " "}${now.sim.day - g.sim.day} 天${span ? "）" : ""}（游戏第 ${gameDayOrdinal(g.sim.day)}～${gameDayOrdinal(now.sim.day)} 天）。请写一段约 ${advanceWords()} 字的日程叙事，串起这段时间的生活。`,
         `· 时间：${w.time || `第 ${now.sim.week} 周`}；地点：${w.location || "住处"}；天气：${w.weather || "请按季节与时间自拟并写入 world.weather"}。`,
         `· 本次日程结算（数值已由系统结算完毕，只需演绎，不得改动或复述数字）：\n${texts.join("\n")}`,
         "· 必须结合【已知记忆（前情摘要）】与各人物近况记忆，让前情自然延续；时间流逝、天气与光线要写进画面。",
@@ -2476,8 +2494,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         const changes = simDiff(g.sim, next);
         commitSim(next);
         setLastChanges(changes);
-        if (msg) setPopup({ title: "表白心意", segments: [{ kind: "system", text: msg }], changes });
-      } else if (msg) setPopup({ title: "表白心意", segments: [{ kind: "system", text: msg }], changes: [] });
+        if (msg) setPopup({ title: "表白心意", segments: [{ kind: "system", text: msg }], changes, resumeMain: true });
+      } else if (msg) setPopup({ title: "表白心意", segments: [{ kind: "system", text: msg }], changes: [], resumeMain: true });
       return;
     }
     // 功能注释：没确认关系也要演这场告白，不能只弹一句系统判定
@@ -2502,7 +2520,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const g = gameRef.current;
     if (!g || busy) return;
     if (!canRomance(g.sim, pid)) {
-      setPopup({ title: "亲密", segments: [{ kind: "system", text: "对方不可攻略，不能进行亲密。" }], changes: [] });
+      setPopup({ title: "亲密", segments: [{ kind: "system", text: "对方不可攻略，不能进行亲密。" }], changes: [], resumeMain: true });
       return;
     }
     const who = name ?? g.npcs.find((n) => n.id === pid)?.name ?? pid;
@@ -2577,6 +2595,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
             : `${who}拒绝了亲密：${refuseReason}。${jealousSys}`,
         }],
         changes,
+        resumeMain: true,
       });
       return;
     }
@@ -2758,7 +2777,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const changes = appliedB.changes;
     const curB = gameRef.current; // 同主线：沿用生成期间最新的手机数据
     const synced = curB && curB.id === working.id && curB.phone ? { ...appliedB.next, phone: curB.phone } : appliedB.next;
-    const intro = withNewcomers(working, synced, segments, step); // 支线里初遇的人物同样出名片
+    const intro = withNewcomers(working, synced, segments, step); // 支线同样：初遇即入册
     const next = intro.g;
     const aiTurn: Turn = { id: uid(), role: "ai", segments, raw: full, ts: Date.now(), ...(intro.ids.length ? { newcomers: intro.ids } : {}) };
     // 支线内免体力：体力锁定在入口扣除后的数值；主线选项保持不变
@@ -3526,12 +3545,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const flush = () => { pending = null; last = Date.now(); setWeekDiaryLive((m) => ({ ...m, [id]: latest })); };
     try {
       const full = await streamChat(cfg, req, (_chunk, all) => {
-        latest = all;
+        // 功能注释：流式过程若像 JSON/代码围栏，不把原文刷进界面（保持骨架屏）
+        latest = looksLikeRawModelDump(all) ? "" : all;
         if (Date.now() - last >= 60) flush();
         else if (!pending) pending = setTimeout(flush, 60);
       });
       if (pending) clearTimeout(pending);
+      // 功能注释：落库前统一解析清洗；失败不存原文，写后台日志便于追查
       const out = parseWeekDiary(full);
+      if (!out) {
+        console.warn("[weekDiary] parse failed; raw model response retained in logs only", {
+          weekDiaryId: id,
+          rawPreview: String(full ?? "").slice(0, 4000),
+        });
+      }
       setEntry(out ? { status: "done", title: out.title, text: out.text, ts: Date.now() } : { status: "failed" });
       // 功能注释：周记末尾的人物周记忆 → 各人物私有记忆（一句话，带周次）；同一句重复写会被 remember 去重
       patchGame((g) => {

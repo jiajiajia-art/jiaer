@@ -913,7 +913,16 @@ export type PathCardPart = "about" | "choose" | "fixed" | "perks" | "npcs" | "so
 export type CreationOptCat = "identityOpts" | "backgroundOpts" | "klassOpts" | "parentJobs";
 export type BuiltinFieldKey = "name" | "gender" | "age" | "birthday" | "identity" | "description" | "klass" | "background" | "fatherJob" | "motherJob" | "extra"
   | "style" | "family" | "direction" | "zodiac"; // 后四项是选项池字段：只支持改名 / 隐藏（隐藏 = 不显示也不结算其开局加成）
-export type BuiltinFieldCfg = { label?: string; hidden?: boolean; locked?: boolean; value?: string; options?: string[] };
+export type BuiltinFieldCfg = {
+  label?: string;
+  hidden?: boolean;
+  locked?: boolean;
+  value?: string;
+  options?: string[];
+  /** 功能注释：系统「年龄」允许范围（含端点）；未配则不限制 */
+  min?: number;
+  max?: number;
+};
 /** 功能注释：建角字段类型；date 供自定义日期项；textarea/select/number 旧稿仍可读 */
 export type CreationFieldType = "text" | "textarea" | "select" | "radio" | "number" | "date";
 export type CreationField = {

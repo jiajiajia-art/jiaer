@@ -108,6 +108,37 @@ test("年龄和生日预设保留有效值", () => {
   }), undefined);
 });
 
+test("年龄min_max清洗与校验_含端点阻止越界", () => {
+  assert.deepEqual(
+    systemFields.sanitizeCreationBuiltin({ age: { min: 16, max: 20 } }),
+    { age: { min: 16, max: 20 } },
+  );
+  // 功能注释：预设超出范围时夹进区间
+  assert.deepEqual(
+    systemFields.sanitizeCreationBuiltin({ age: { value: "24", min: 16, max: 20, locked: true } }),
+    { age: { value: "20", min: 16, max: 20, locked: true } },
+  );
+  assert.deepEqual(systemFields.resolveAgeRange({ min: 16, max: 20 }), { min: 16, max: 20 });
+  assert.deepEqual(systemFields.resolveAgeRange({ min: 20, max: 16 }), { min: 16, max: 20 });
+  assert.equal(systemFields.resolveAgeRange({}), null);
+
+  assert.equal(systemFields.ageRangeErrorMessage({ min: 16, max: 20 }), "年龄须在 16–20 岁之间");
+  assert.equal(systemFields.validatePlayerAge(16, { min: 16, max: 20 }).ok, true);
+  assert.equal(systemFields.validatePlayerAge(20, { min: 16, max: 20 }).ok, true);
+  assert.equal(systemFields.validatePlayerAge(15, { min: 16, max: 20 }).ok, false);
+  assert.equal(systemFields.validatePlayerAge(21, { min: 16, max: 20 }).ok, false);
+  assert.equal(systemFields.validatePlayerAge(24, { min: 16, max: 20 }).ok, false);
+  assert.equal(
+    systemFields.validatePlayerAge(24, { min: 16, max: 20 }).message,
+    "年龄须在 16–20 岁之间",
+  );
+
+  for (let i = 0; i < 40; i += 1) {
+    const n = Number(systemFields.randomAgeInRange({ min: 16, max: 20 }));
+    assert.ok(n >= 16 && n <= 20, `random ${n} out of 16–20`);
+  }
+});
+
 test("系统四项均可锁定_年龄生日有预设时可保留locked", () => {
   assert.deepEqual(systemFields.sanitizeCreationBuiltin({
     age: { value: "18", locked: true },
@@ -132,4 +163,14 @@ test("字段编辑器_系统四项可锁定且预设生日仅月日", () => {
   assert.match(editor, /锁定为默认值/);
   assert.match(runtime, /ageFixed/);
   assert.match(runtime, /birthdayFixed/);
+});
+
+test("年龄字段编辑器与建角页接入min_max", () => {
+  assert.match(editor, /年龄最小值/);
+  assert.match(editor, /年龄最大值/);
+  assert.match(runtime, /resolveAgeRange/);
+  assert.match(runtime, /randomAgeInRange/);
+  assert.match(runtime, /validatePlayerAge/);
+  assert.match(runtime, /ageError/);
+  assert.match(runtime, /ageCheck\.ok/);
 });

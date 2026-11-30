@@ -288,8 +288,9 @@
 
 /* === batch board (aligned with CharactersPanel) === */
 .plusLoadingOverlay{
-    --atelier-ink: var(--color-on-media);
-    --atelier-mute: color-mix(in srgb, var(--color-surface) 55%, transparent);
+    /* 功能注释：弹窗底是浅色 surface，文字必须用正文色；禁止 --color-on-media（白字）导致日志/分项不可读 */
+    --atelier-ink: var(--color-text);
+    --atelier-mute: var(--color-text-secondary);
     --atelier-soft: var(--color-text-muted);
     --atelier-paper: var(--color-surface);
     --atelier-card: var(--color-surface);
@@ -578,6 +579,21 @@
     color: var(--atelier-mute);
 }
 
+.plusLoadingBoardTrack {
+    margin-top: 6px;
+    height: 3px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-text) 10%, transparent);
+    overflow: hidden;
+}
+
+.plusLoadingBoardTrackFill {
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--color-primary-light), var(--primary));
+    transition: width 0.4s ease;
+}
+
 .plusLoadingItemGen .plusLoadingBoardStage {
     background: color-mix(in srgb, var(--color-primary) 12%, transparent);
     color: var(--color-primary);
@@ -744,10 +760,12 @@
     line-height: 1.5;
     min-width: 0;
     word-break: break-word;
+    color: var(--color-text-secondary);
 }
 
 .plusLoadingLogRowActive .plusLoadingLogMessage {
     font-weight: 600;
+    color: var(--color-text);
 }
 
 .plusLoadingFoot {

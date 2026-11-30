@@ -3,14 +3,22 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
     isBatchNpcBoardSettled,
     isBatchSceneBoardAllSuccess,
     shouldShowRetryIncompleteBatchTasks,
     listBatchNpcRetryTargetItems,
     markNextPendingNpcAsGenerating,
+    computeBatchItemLivePercent,
+    computeBatchBoardLivePercent,
     BATCH_STUCK_GENERATE_SECONDS,
 } from '../src/utils/batchNpcBoardSettlement.ts';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
 test('全成功终态_settled但不显示重试', () => {
     const items = [
@@ -183,4 +191,58 @@ test('markNextPendingNpcAsGenerating_已有进行中则不改', () => {
         stageStats: { generateActive: 1, pending: 1, total: 2 },
     };
     assert.equal(markNextPendingNpcAsGenerating(prev), prev);
+});
+
+test('computeBatchItemLivePercent_场景生图中按耗时爬升_终态满格', () => {
+    assert.equal(computeBatchItemLivePercent({ stage: 'pending', mode: 'scene' }), 0);
+    const mid = computeBatchItemLivePercent({
+        stage: 'generate_start',
+        stageElapsedSeconds: 50,
+        generateEtaSeconds: 100,
+        mode: 'scene',
+    });
+    assert.ok(mid > 20 && mid < 60, `expected mid progress, got ${mid}`);
+    const late = computeBatchItemLivePercent({
+        stage: 'generate_start',
+        stageElapsedSeconds: 200,
+        generateEtaSeconds: 100,
+        mode: 'scene',
+    });
+    assert.equal(late, 96);
+    assert.equal(computeBatchItemLivePercent({ stage: 'item_done', mode: 'scene' }), 100);
+});
+
+test('computeBatchBoardLivePercent_多张时随阶段推进而非0跳100', () => {
+    const early = computeBatchBoardLivePercent([
+        { stage: 'generate_start', stageElapsedSeconds: 25 },
+        { stage: 'pending', stageElapsedSeconds: 0 },
+        { stage: 'pending', stageElapsedSeconds: 0 },
+        { stage: 'pending', stageElapsedSeconds: 0 },
+    ], { mode: 'scene', generateEtaSeconds: 100, total: 4 });
+    assert.ok(early > 0 && early < 30, `expected early live percent, got ${early}`);
+
+    const half = computeBatchBoardLivePercent([
+        { stage: 'item_done' },
+        { stage: 'item_done' },
+        { stage: 'generate_start', stageElapsedSeconds: 50 },
+        { stage: 'pending' },
+    ], { mode: 'scene', generateEtaSeconds: 100, total: 4 });
+    assert.ok(half > 40 && half < 80, `expected mid-batch live percent, got ${half}`);
+});
+
+test('生图进度弹窗_禁止白字on-media且接线实时进度', () => {
+    const sceneCss = read('src/components/GameSettingEditor/ScenesPanel/ScenesPanel.module.css');
+    const charCss = read('src/components/GameSettingEditor/CharactersPanel/CharactersPanel.module.css');
+    const scenePanel = read('src/components/GameSettingEditor/ScenesPanel/ScenesPanel.tsx');
+    const sceneHandlers = read('src/components/GameSettingEditor/ScenesPanel/handlers.ts');
+    for (const css of [sceneCss, charCss]) {
+        assert.match(css, /\.plusLoadingOverlay\s*\{[\s\S]*?--atelier-ink:\s*var\(--color-text\)/);
+        assert.doesNotMatch(css, /\.plusLoadingOverlay\s*\{[\s\S]*?--atelier-ink:\s*var\(--color-on-media\)/);
+        assert.match(css, /\.plusLoadingLogMessage\s*\{[\s\S]*?color:\s*var\(--color-text-secondary\)/);
+        assert.match(css, /\.plusLoadingBoardTrack\s*\{/);
+    }
+    assert.match(scenePanel, /computeBatchBoardLivePercent/);
+    assert.match(scenePanel, /livePercent/);
+    assert.match(scenePanel, /plusLoadingBoardTrackFill/);
+    assert.match(sceneHandlers, /markNextPendingNpcAsGenerating/);
 });

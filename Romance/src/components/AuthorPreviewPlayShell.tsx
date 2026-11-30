@@ -167,9 +167,12 @@ export default function AuthorPreviewPlayShell({ children, scrollOpening }: { ch
     <div className="author-preview-play flex h-full min-h-0 flex-col overflow-hidden" data-author-preview-play="1">
       <MissingBanner labels={[...new Set([...missing, ...warnList.map((w) => w.replace(/^缺少「|」$/g, ""))])]} />
       {boot.status === "ready" ? <LoadReportBanner /> : null}
+      {/* 功能注释：开场也 overflow-hidden，由 Opening 内部（自定义 iframe / 内置正文）自滚，
+          避免外层再套一层滚动导致手机端底部「进入游戏」被挡、触屏点不中。 */}
       <div
         key={scrollOpening ? "opening" : "play"}
-        className={`min-h-0 flex-1 overscroll-y-contain [-webkit-overflow-scrolling:touch] [&_.app-root]:h-full [&_.app-root]:max-h-full ${scrollOpening ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}${scrollOpening ? " [&_.app-root]:h-auto [&_.app-root]:max-h-none [&_.app-root]:overflow-visible" : ""}`}
+        className="min-h-0 flex-1 overflow-hidden overscroll-y-contain [-webkit-overflow-scrolling:touch] [&_.app-root]:h-full [&_.app-root]:max-h-full"
+        data-author-preview-scroll={scrollOpening ? "opening-inner" : "play"}
       >
         <PreviewErrorBoundary onRetry={retry} onBack={back}>
           <div className="h-full min-h-0">{body}</div>

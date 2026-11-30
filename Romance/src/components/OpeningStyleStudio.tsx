@@ -3,7 +3,7 @@ import type { OpeningCopy } from "../mods/types";
 import { friendlyAIError } from "../lib/aiError";
 import { loadGlobal, saveGlobal } from "../lib/saveScope";
 import { loadAssets, uploadImage } from "../lib/freeStyle";
-import { SAMPLE_OPENING, extractHtml, openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
+import { SAMPLE_OPENING, extractHtml, isOpeningRetryMessage, isOpeningStartMessage, openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
 import { readFunloomAuthToken } from "../lib/platformAvatarLibrary";
 import { completeViaPlatform, type PlatformWorldGenChatMsg } from "../lib/platformWorldGenAi";
 import { fmtRouteOptionLabel, fmtRoutePriceBadge, useAiRoutes } from "../lib/platformAiRoutes";
@@ -360,8 +360,9 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
     if (!page || view !== "preview") return;
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return;
-      if (event.data === "start") setStartedPage(page);
-      if (event.data === "retry") {
+      // 功能注释：与 Opening 进局信号同口径（字符串 / {type}）
+      if (isOpeningStartMessage(event.data)) setStartedPage(page);
+      if (isOpeningRetryMessage(event.data)) {
         setStartedPage(null);
         setReplay((n) => n + 1);
       }
@@ -374,10 +375,15 @@ export default function OpeningStyleStudio({ value, onPage, modId, modName }: {
     // 自定义页面初次加载和重播由 iframe 的 onLoad 处理。
   }, [value, page, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 功能注释：直接排在「开场剧情」下，不再套一层圆角卡片大框；右上角素材库入口已拿掉（「＋」可选图）；底栏保留缩小版线路胶囊
+  // 功能注释：直接排在「开场剧情」下，不再套一层圆角卡片大框；标题下引导用户先走 AI 对话或粘贴代码，再切实时预览看效果
   return (
     <div className="space-y-3">
-      <h4 className="text-[13.5px] font-black text-ink">自定义开场页样式</h4>
+      <div>
+        <h4 className="text-[13.5px] font-black text-ink">自定义开场页样式</h4>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">
+          在「AI 对话」中描述你想要的开场页，比如「用水墨卷轴展示序章，最后显示『入世』按钮」。已有开场页代码，也可以点击「粘贴代码」导入。制作完成后，到「实时预览」查看效果。
+        </p>
+      </div>
 
       <ViewSwitch value={view} onChange={setView} />
 

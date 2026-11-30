@@ -33,6 +33,7 @@ const MODE_LABEL_KEYS = {
     custom: 'categories.modes.custom',
     'interactive-video': 'categories.modes.interactiveVideo',
     novel: 'categories.modes.novel',
+    script: 'categories.modes.script',
 } as const satisfies Record<HomeListMode, string>;
 
 const SORT_LABEL_KEYS = {

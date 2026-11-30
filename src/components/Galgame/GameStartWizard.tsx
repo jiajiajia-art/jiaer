@@ -1,11 +1,12 @@
 /**
- * 开局向导骨架（已不再挂到新开局：产品要求直接进游戏、无弹窗）。
- * 故事线改在系统面板「目前选择路线」调整；本文件保留供后续完整 UE 向导复用。
+ * 开场方案选择页：多套 openingSchemes 时在自动开局前展示。
+ * schemePickOnly 模式下姓名/性别静默沿用创作台默认，只让玩家选路线。
  */
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   isStartAdventureEnabled,
+  normalizeGameStartGender,
   resolveOpeningRouteSelection,
   validateGameStartConfig,
   type GameStartConfig,
@@ -19,6 +20,9 @@ interface GameStartWizardProps {
   title: string;
   routes: OpeningRouteOption[];
   defaultPlayerName?: string;
+  defaultGender?: GameStartConfig['player']['gender'];
+  /** 仅选开场方案：隐藏姓名/性别表单，用默认值写入开局包 */
+  schemePickOnly?: boolean;
   isLoading?: boolean;
   onConfirm: (config: GameStartConfig) => void;
   onCancel?: () => void;
@@ -29,11 +33,15 @@ const GameStartWizard: React.FC<GameStartWizardProps> = ({
   title,
   routes,
   defaultPlayerName = '',
+  defaultGender = 'other',
+  schemePickOnly = false,
   isLoading = false,
   onConfirm,
 }) => {
   const [playerName, setPlayerName] = useState(defaultPlayerName || '旅人');
-  const [gender, setGender] = useState<GameStartConfig['player']['gender']>('other');
+  const [gender, setGender] = useState<GameStartConfig['player']['gender']>(
+    normalizeGameStartGender(defaultGender),
+  );
   const [routeId, setRouteId] = useState('');
 
   const routeOptions = useMemo(() => {
@@ -42,16 +50,29 @@ const GameStartWizard: React.FC<GameStartWizardProps> = ({
   }, [routes]);
 
   React.useEffect(() => {
+    if (!isOpen) return;
+    setPlayerName(defaultPlayerName || '旅人');
+    setGender(normalizeGameStartGender(defaultGender));
+  }, [isOpen, defaultPlayerName, defaultGender]);
+
+  React.useEffect(() => {
     if (routeOptions.length === 1) {
       setRouteId(routeOptions[0].id);
+      return;
     }
-  }, [routeOptions]);
+    // 功能注释：多方案时默认勾选第一条（通常为创作者默认方案），仍须玩家确认
+    if (!routeId && routeOptions[0]) {
+      setRouteId(routeOptions[0].id);
+    }
+  }, [routeOptions, routeId]);
 
   const draft: Partial<GameStartConfig> = {
     player: { name: playerName, gender },
     openingRouteId: routeId,
   };
-  const canStart = isStartAdventureEnabled(draft);
+  const canStart = schemePickOnly
+    ? Boolean(String(routeId || '').trim())
+    : isStartAdventureEnabled(draft);
   const selected = resolveOpeningRouteSelection(routeOptions, routeId);
 
   if (!isOpen) return null;
@@ -59,11 +80,14 @@ const GameStartWizard: React.FC<GameStartWizardProps> = ({
   const handleStart = () => {
     const resolved = resolveOpeningRouteSelection(routeOptions, routeId);
     if (!resolved.ok) {
-      toast.error(resolved.message || '请选择故事线');
+      toast.error(resolved.message || '请选择开场方案');
       return;
     }
     const checked = validateGameStartConfig({
-      player: { name: playerName, gender },
+      player: {
+        name: playerName || defaultPlayerName || '旅人',
+        gender: normalizeGameStartGender(gender || defaultGender),
+      },
       openingRouteId: resolved.openingRouteId,
       openingMonologue: resolved.openingMonologue,
       openingPlot: resolved.openingPlot,
@@ -82,23 +106,27 @@ const GameStartWizard: React.FC<GameStartWizardProps> = ({
         <h1 className={styles.title}>{title}</h1>
         <p className={styles.hint}>选择开场方案后开始冒险；不同方案对应不同开场白与剧情起点</p>
 
-        <label className={styles.field}>
-          <span>姓名 *</span>
-          <input value={playerName} onChange={(e) => setPlayerName(e.target.value)} maxLength={40} />
-        </label>
-        <label className={styles.field}>
-          <span>性别 *</span>
-          <PanelSelect
-            aria-label="性别"
-            value={gender}
-            onChange={(v) => setGender(v as GameStartConfig['player']['gender'])}
-            options={[
-              { value: 'male', label: '男' },
-              { value: 'female', label: '女' },
-              { value: 'other', label: '其他' },
-            ]}
-          />
-        </label>
+        {!schemePickOnly ? (
+          <>
+            <label className={styles.field}>
+              <span>姓名 *</span>
+              <input value={playerName} onChange={(e) => setPlayerName(e.target.value)} maxLength={40} />
+            </label>
+            <label className={styles.field}>
+              <span>性别 *</span>
+              <PanelSelect
+                aria-label="性别"
+                value={gender}
+                onChange={(v) => setGender(v as GameStartConfig['player']['gender'])}
+                options={[
+                  { value: 'male', label: '男' },
+                  { value: 'female', label: '女' },
+                  { value: 'other', label: '其他' },
+                ]}
+              />
+            </label>
+          </>
+        ) : null}
 
         <div className={styles.section}>开场方案 *（必选）</div>
         <div className={styles.routeList}>

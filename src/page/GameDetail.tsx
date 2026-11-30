@@ -52,6 +52,7 @@ import { getGameTypeLabelFromMeta } from '../utils/gameTypeLabel';
 import { translateThemeLabel } from '../utils/themeTags';
 import { buildNovelReadPath, buildSourceGameDetailPath } from '../utils/novelGame';
 import { prefetchGalgameDocument } from '../lib/galgame/galgameDocumentCache';
+import { writePlayBootEntryFlags } from '../lib/galgame/playBootLoading';
 
 import {
     DetailHeartIcon,
@@ -62,6 +63,8 @@ import {
 import accountSocialApi from '../api/account/accountSocialApi';
 import { getApiErrorMessage } from '../utils/error';
 import { resolvePublicListingState } from '../utils/gameListingAccess';
+import { buildRomanceFormalPlayPath } from '../utils/creatorContinuePlay';
+import { romanceHasPlayableSaves } from '../utils/romanceDetailSaves';
 
 
 /** 功能注释：详情页操作图标；返回改用分类页同款描边箭头，浅色封面上更清晰 */
@@ -292,6 +295,9 @@ const GameDetail: React.FC = () => {
     /** 功能注释：读档进行中；只做轻提示 + 防重复，不再用 isLoading 把整页换成转圈 */
     const [isSaveLoading, setIsSaveLoading] = useState(false);
     const [playStatus, setPlayStatus] = useState({ hasContinueState: false, hasSave: false });
+    /** 功能注释：剧本（ROMANCE）本机/云端是否有可读档；有则详情优先「继续游戏」 */
+    const [romanceHasSaves, setRomanceHasSaves] = useState(false);
+    const [romanceSavesProbing, setRomanceSavesProbing] = useState(false);
     // 功能注释：已有云端进度时，「开始游戏」先确认会覆盖自动存档
     const [isRestartConfirmOpen, setIsRestartConfirmOpen] = useState(false);
     const [derivedNovels, setDerivedNovels] = useState<DerivedNovelSummary[]>([]);
@@ -342,7 +348,6 @@ const GameDetail: React.FC = () => {
     /** 与首次渲染的 userId 对齐，避免已登录冷启动再补拉一次 */
     const prevDetailUserIdRef = useRef(userId);
     const fileId = useMemo(() => fileIdParam || game?.file_id || game?.id, [fileIdParam, game]);
-    const isStartButtonLoading = isLoading || isPlayStatusLoading || isInteractiveVideoAccessLoading || isInteractiveVideoBuyoutUnlocking;
     const normalizedGameMode = useMemo(
         () => normalizeGameMode(game?.engine, game?.game_tags),
         [game?.engine, game?.game_tags],
@@ -355,20 +360,20 @@ const GameDetail: React.FC = () => {
     const isGalgame = normalizedGameMode === 'TXT';
     const isNovel = normalizedGameMode === 'NOVEL';
     const isInteractiveVideo = normalizedGameMode === 'interactive-video';
+    const isRomance = normalizedGameMode === 'ROMANCE';
+    const isStartButtonLoading = isLoading || isPlayStatusLoading || isInteractiveVideoAccessLoading || isInteractiveVideoBuyoutUnlocking || (isRomance && romanceSavesProbing);
     /** 功能注释：支持存档的作品拆成「开始游戏 / 读取存档」两个入口，自动存档放进存档列表 */
     const useSaveSplitActions = isGalgame && !isNovel && !isInteractiveVideo;
+    /** 功能注释：剧本有档时详情双按钮：继续游戏 + 开始新游戏 */
+    const useRomanceContinueActions = isRomance && romanceHasSaves;
     const isInteractiveVideoOwner = useMemo(
         () => isInteractiveVideoOwnerUser(game?.creator_user_id, user?.user),
         [game?.creator_user_id, user?.user],
     );
     const startButtonText = useMemo(() => {
         if (isNovel) return t('gameDetail.startReading');
-        // 自定义、酒馆、恋爱只有一个入口，不走存档，按钮就写「开始游戏」
-        if (
-            normalizedGameMode === 'customif'
-            || normalizedGameMode === 'st'
-            || normalizedGameMode === 'ROMANCE'
-        ) {
+        // 功能注释：剧本有档时主按钮文案由 useRomanceContinueActions 分支单独渲染
+        if (normalizedGameMode === 'customif' || normalizedGameMode === 'st' || normalizedGameMode === 'ROMANCE') {
             return t('gameDetail.startGame');
         }
         const fallbackLabel = playStatus.hasContinueState
@@ -607,6 +612,30 @@ const GameDetail: React.FC = () => {
             setFollowBusy(false);
         }
     };
+
+    // 功能注释：剧本详情探测本机/云端是否有档，决定「继续游戏」还是「开始游戏」
+    useEffect(() => {
+        if (!isRomance || !fileId || !isAuthenticated) {
+            setRomanceHasSaves(false);
+            setRomanceSavesProbing(false);
+            return;
+        }
+        let cancelled = false;
+        setRomanceSavesProbing(true);
+        void romanceHasPlayableSaves(String(fileId), user?.token)
+            .then((has) => {
+                if (!cancelled) setRomanceHasSaves(has);
+            })
+            .catch(() => {
+                if (!cancelled) setRomanceHasSaves(false);
+            })
+            .finally(() => {
+                if (!cancelled) setRomanceSavesProbing(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isRomance, fileId, isAuthenticated, user?.token]);
 
     // 加载游戏详情：有首页/列表缓存则先出内容，再后台补点赞/收藏等
     useEffect(() => {
@@ -889,6 +918,11 @@ const GameDetail: React.FC = () => {
             useGameStore.getState().setIsPreset(game.is_preset == 1);
         }
         prefetchGalgameDocument(fileId);
+        // 功能注释：进局旗标同步落 sessionStorage，避免 Galgame StrictMode 清 state 后遮罩丢失
+        writePlayBootEntryFlags(fileId, {
+            bootPending: true,
+            bootNewStart: !!opts.restart,
+        });
         navigate('/galgame', {
             state: {
                 bootPending: true,
@@ -916,7 +950,20 @@ const GameDetail: React.FC = () => {
             } catch (error) {
                 console.error('[GameDetail] launchTxtGalgame failed:', error);
             }
-            navigate(`/game/${encodeURIComponent(fileId)}`, { replace: true });
+            // 功能注释：失败留在游玩页展示「正在加载」失败态 + 重试，禁止静默回详情造成空白
+            writePlayBootEntryFlags(fileId, {
+                bootPending: false,
+                bootNewStart: !!opts.restart,
+                bootError: t('gameDetail.createGameFailedRetry'),
+                bootRetryRestart: !!opts.restart,
+            });
+            navigate('/galgame', {
+                replace: true,
+                state: {
+                    bootError: t('gameDetail.createGameFailedRetry'),
+                    bootRetryRestart: !!opts.restart,
+                },
+            });
         })();
     }, [fileId, userId, game, navigate, t, createGalgameSession]);
 
@@ -1022,10 +1069,10 @@ const GameDetail: React.FC = () => {
             return;
         }
 
-        // 功能注释：Romance 进局读已发布包；参数约定 play=1&fileId
+        // 功能注释：Romance 进局读已发布包；参数约定 play=1&fileId（新局不删旧档）
         if (normalized === 'ROMANCE') {
             useGameStore.getState().clearAll();
-            navigate(`/romance/?play=1&fileId=${encodeURIComponent(fileId)}`);
+            navigate(buildRomanceFormalPlayPath(fileId, 'play'));
             return;
         }
 
@@ -1047,6 +1094,43 @@ const GameDetail: React.FC = () => {
         }
 
         await startGameInternal();
+    };
+
+    /** 功能注释：剧本进局（继续读档 / 开始新游戏 / 普通开始）；新局不删除本地与云端旧档 */
+    const launchRomancePlay = (intent: 'play' | 'continue' | 'new') => {
+        if (!fileId) {
+            toast.error(t('gameDetail.gameIdInvalid'));
+            return;
+        }
+        useGameStore.getState().clearAll();
+        // 功能注释：详情正式进局不带 testMode，对话扣 KK；创作台测玩另走 buildRomanceCreatorPlayPath
+        navigate(buildRomanceFormalPlayPath(String(fileId), intent));
+    };
+
+    const handleRomanceContinue = async () => {
+        if (!listingState.canEnter) {
+            toast.error(listingMessage);
+            return;
+        }
+        if (!checkAuth()) return;
+        if (game?.needDeleted) {
+            setIsUpdateWarningModalOpen(true);
+            return;
+        }
+        launchRomancePlay('continue');
+    };
+
+    const handleRomanceStartNew = async () => {
+        if (!listingState.canEnter) {
+            toast.error(listingMessage);
+            return;
+        }
+        if (!checkAuth()) return;
+        if (game?.needDeleted) {
+            setIsUpdateWarningModalOpen(true);
+            return;
+        }
+        launchRomancePlay('new');
     };
 
     const fetchPlayStatus = async () => {
@@ -1115,13 +1199,13 @@ const GameDetail: React.FC = () => {
             }
         }
 
-        // CUSTOM/ST/ROMANCE：直接开始（Romance 本地/发布包进局，不走 TXT 云存档弹窗）
-        if (
-            normalizedGameMode === 'customif' ||
-            normalizedGameMode === 'st' ||
-            normalizedGameMode === 'ROMANCE'
-        ) {
+        // CUSTOM/ST：直接开始；ROMANCE 有档时由底部双按钮处理，无档仍直接进局
+        if (normalizedGameMode === 'customif' || normalizedGameMode === 'st') {
             await startGameInternal();
+            return;
+        }
+        if (normalizedGameMode === 'ROMANCE') {
+            launchRomancePlay(useRomanceContinueActions ? 'new' : 'play');
             return;
         }
 
@@ -1947,7 +2031,13 @@ const GameDetail: React.FC = () => {
                     <div className={`${styles.bottomActionRow} ${styles.inlineActionRow}`}>
                         <button
                             className={styles.startButton}
-                            onClick={useSaveSplitActions ? handleStartFreshGame : handleOpenStartOptions}
+                            onClick={
+                                useRomanceContinueActions
+                                    ? () => { void handleRomanceContinue(); }
+                                    : useSaveSplitActions
+                                        ? handleStartFreshGame
+                                        : handleOpenStartOptions
+                            }
                             disabled={isStartButtonLoading}
                         >
                             {isStartButtonLoading ? (
@@ -1959,10 +2049,27 @@ const GameDetail: React.FC = () => {
                             ) : (
                                 <>
                                     <img src={ICON_GAMEPAD} alt="" className={styles.startButtonIcon} />
-                                    <span>{useSaveSplitActions ? t('gameDetail.startGame') : startButtonText}</span>
+                                    <span>
+                                        {useRomanceContinueActions
+                                            ? t('gameDetail.continueGame')
+                                            : useSaveSplitActions
+                                                ? t('gameDetail.startGame')
+                                                : startButtonText}
+                                    </span>
                                 </>
                             )}
                         </button>
+                        {useRomanceContinueActions ? (
+                            <button
+                                type="button"
+                                className={styles.replayButton}
+                                onClick={() => { void handleRomanceStartNew(); }}
+                                disabled={isStartButtonLoading}
+                            >
+                                <MdOutlineHistory className={styles.replayButtonIcon} aria-hidden="true" />
+                                <span>{t('gameDetail.startNewGame')}</span>
+                            </button>
+                        ) : null}
                         {useSaveSplitActions ? (
                             <button
                                 type="button"

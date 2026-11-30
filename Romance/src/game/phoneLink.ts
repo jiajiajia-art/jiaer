@@ -14,6 +14,7 @@ import { mobsHere } from "./mud";
 import { entertainmentPlayOn } from "../mods/registry";
 import { weekdayName } from "./logic";
 import { pendingApptsPrompt } from "./storyAppts";
+import { mailRecipientError } from "./mailRecipients";
 
 const ACTS_MAX = 40;
 const NET_MAX = 30;
@@ -117,6 +118,8 @@ export function logNpcNet(g: GameState, pid: string, app: string, text: string):
 /* ───────────── 邮件 ───────────── */
 
 export function sendMail(g: GameState, toPid: string, subject: string, body: string, replyTo?: string): GameState {
+  // 功能注释：与 UI「选择认识的人」一致——未结识不得落库（UI 应先拦并保留草稿）
+  if (mailRecipientError(g, toPid)) return g;
   const ph = ensurePhone(g).phone!;
   const toName = g.npcs.find((n) => n.id === toPid)?.name ?? toPid;
   const m: Mail = { id: msgId(), gt: gameMinutes(g), label: gameTimeLabel(g), ts: Date.now(), from: "me", fromName: g.player.name, to: toPid, toName, subject: subject.trim() || "（无主题）", body: body.trim(), read: true, awaiting: true, ...(replyTo ? { replyTo } : {}), kind: "person" };

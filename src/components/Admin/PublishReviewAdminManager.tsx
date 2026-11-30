@@ -12,7 +12,7 @@ import { getImageUrl } from '../../utils/constants';
 import { getAppBasePath } from '../../lib/appBasePath';
 import styles from './CommentAdminManager.module.css';
 import local from './ContentReportAdminManager.module.css';
-import previewStyles from './PublishReviewAdminManager.module.css';
+import RomancePendingFormPreview from './RomancePendingFormPreview';
 
 const PAGE_SIZE = 20;
 
@@ -54,55 +54,9 @@ type FormPreviewState = {
   title: string;
   loading: boolean;
   error: string | null;
-  summary: {
-    name?: string;
-    intro?: string;
-    setting?: string;
-    npcCount: number;
-    roomCount: number;
-    loreCount: number;
-    hasCover: boolean;
-    roomsWithBg: number;
-  } | null;
+  /** 功能注释：待审快照原文，供建角表单试填；试填不回写 */
+  content: unknown | null;
 };
-
-/** 功能注释：从待审 editor.json 抽只读摘要，改 UI 不回写 */
-function summarizeRomancePending(content: unknown): FormPreviewState['summary'] {
-  const root = (content && typeof content === 'object' ? content : {}) as Record<string, unknown>;
-  const mod = (root.mod && typeof root.mod === 'object' ? root.mod : root) as Record<string, unknown>;
-  const draft = (root.draft && typeof root.draft === 'object' ? root.draft : mod) as Record<string, unknown>;
-  const contentBag = (draft.content && typeof draft.content === 'object'
-    ? draft.content
-    : mod.content && typeof mod.content === 'object'
-      ? mod.content
-      : draft) as Record<string, unknown>;
-  const npcs = Array.isArray(contentBag.npcs) ? contentBag.npcs : [];
-  const rooms = Array.isArray(contentBag.rooms) ? contentBag.rooms : [];
-  const lore = Array.isArray(contentBag.worldBook)
-    ? contentBag.worldBook
-    : Array.isArray(contentBag.lore)
-      ? contentBag.lore
-      : [];
-  const roomsWithBg = rooms.filter((r) => {
-    if (!r || typeof r !== 'object') return false;
-    const bg = (r as { bg?: unknown }).bg;
-    return typeof bg === 'string' && bg.trim().length > 0;
-  }).length;
-  const name = String(draft.name || mod.name || contentBag.name || '').trim();
-  const intro = String(draft.blurb || draft.intro || mod.blurb || contentBag.blurb || '').trim();
-  const setting = String(draft.setting || contentBag.setting || '').trim();
-  const cover = String(draft.cover || draft.coverUrl || mod.cover || '').trim();
-  return {
-    name: name || undefined,
-    intro: intro || undefined,
-    setting: setting || undefined,
-    npcCount: npcs.length,
-    roomCount: rooms.length,
-    loreCount: lore.length,
-    hasCover: cover.length > 0,
-    roomsWithBg,
-  };
-}
 
 /** 功能注释：运营「发布审核」— 过/驳 + Romance 预览表单/游戏 + 审核标准 + 结构化驳回 */
 const PublishReviewAdminManager: React.FC = () => {
@@ -156,7 +110,7 @@ const PublishReviewAdminManager: React.FC = () => {
       title: item.title?.trim() || item.fileId,
       loading: true,
       error: null,
-      summary: null,
+      content: null,
     };
     setFormPreview(pending);
     try {
@@ -164,9 +118,9 @@ const PublishReviewAdminManager: React.FC = () => {
       if (!response.data.success) {
         throw new Error(response.data.message || '拉取待审正文失败');
       }
-      const summary = summarizeRomancePending(response.data.data?.content);
+      const content = response.data.data?.content ?? null;
       setFormPreview((current) =>
-        current === pending ? { ...pending, loading: false, summary } : current,
+        current === pending ? { ...pending, loading: false, content } : current,
       );
     } catch (error) {
       const message = getApiErrorMessage(error, '拉取待审正文失败');
@@ -529,23 +483,8 @@ const PublishReviewAdminManager: React.FC = () => {
             <p>加载待审快照…</p>
           ) : formPreview?.error ? (
             <p style={{ color: 'var(--color-primary)' }}>{formPreview.error}</p>
-          ) : formPreview?.summary ? (
-            <div className={previewStyles.preview}>
-              <p>只读 · 文件 ID <code>{formPreview.fileId}</code></p>
-              <p>
-                人物 {formPreview.summary.npcCount} · 地点 {formPreview.summary.roomCount}（有背景图{' '}
-                {formPreview.summary.roomsWithBg}）· 世界书 {formPreview.summary.loreCount} · 封面{' '}
-                {formPreview.summary.hasCover ? '有' : '缺'}
-              </p>
-              <dl className={previewStyles.fields}>
-                <dt>名称</dt>
-                <dd>{formPreview.summary.name || '（空）'}</dd>
-                <dt>介绍</dt>
-                <dd>{formPreview.summary.intro || '（空）'}</dd>
-                <dt>设定摘要</dt>
-                <dd>{formPreview.summary.setting || '（空）'}</dd>
-              </dl>
-            </div>
+          ) : formPreview?.content != null ? (
+            <RomancePendingFormPreview content={formPreview.content} fileId={formPreview.fileId} />
           ) : (
             <p>无内容</p>
           )

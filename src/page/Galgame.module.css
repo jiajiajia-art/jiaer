@@ -1296,6 +1296,9 @@
 
 .gameContentWrapper>* {
     pointer-events: auto;
+    /* 功能注释：允许子项在固定底栏高度内收缩，否则长对白会把姓名顶出可视区 */
+    min-height: 0;
+    max-height: 100%;
 }
 
 .mainContentTextMode {

@@ -271,24 +271,37 @@
       "replace": "Replace",
       "clickToPreview": "Click to enlarge",
       "aiGenerate": "AI Generate · {{cost}} pts",
+      "aiGenerateBoth": "Generate landscape & portrait · {{cost}} pts",
+      "aiFillLandscape": "Fill landscape cover · {{cost}} pts",
+      "aiFillPortrait": "Fill portrait cover · {{cost}} pts",
       "aiGenerating": "Generating…",
       "aiGenerateSuccess": "Cover generated (−{{cost}} pts)",
+      "aiGenerateBothSuccess": "Landscape & portrait covers generated (−{{cost}} pts)",
+      "aiGeneratePartialSuccess": "{{ok}} generated (−{{cost}} pts); {{fail}} failed — tap fill to retry",
       "aiGenerateFailed": "Failed to generate cover. Please try again.",
       "aiGenerateTimeout": "Cover generation timed out (slow network or model). Please try again.",
       "pointsInsufficient": "Not enough points (need {{cost}}, have {{current}})",
       "titleRequired": "Please fill in the work title before generating a poster cover",
       "promptModalTitle": "Generate poster cover",
       "promptModalTitlePortrait": "Generate portrait cover",
+      "promptModalTitleBoth": "Generate landscape & portrait covers",
+      "promptModalTitleFillLandscape": "Fill landscape cover",
+      "promptModalTitleFillPortrait": "Fill portrait cover",
       "promptModalEyebrow": "Poster Brief",
       "promptModalHint": "Prompt is optional. Empty: generate with the work title only. With a reference cover, keep its title lettering and only change size. Fill in to change scene/font.",
       "promptModalHintWithRef": "Another cover size is used as reference. Leave prompt empty to keep its title font/color and only reframe. Add a prompt only when you want changes.",
+      "promptModalHintBoth": "Generates landscape (16:9) then portrait (3:4). Prompt is optional; empty uses the work title, and portrait uses the new landscape as reference.",
       "promptLabel": "Scene & title prompt",
       "promptOptional": "Optional",
       "promptPlaceholder": "Scene style, palette, composition, or title font. Leave empty to keep the reference title style…",
       "posterTitlePreview": "Poster title",
       "promptCostBadge": "{{cost}} pts",
       "pointsConfirmOk": "Generate",
+      "pointsConfirmOkBoth": "Generate both",
+      "pointsConfirmOkFill": "Fill cover",
       "pointsConfirmCancel": "Cancel",
+      "orientationLandscapeShort": "Landscape cover",
+      "orientationPortraitShort": "Portrait cover",
       "titleOverlayFailed": "Title overlay failed; cover was generated but may lack a title. Please retry."
     },
     "imageCrop": {
@@ -348,7 +361,12 @@
     },
     "fullPageLoading": {
       "fetchingData": "Fetching data...",
-      "enteringGame": "Entering..."
+      "enteringGame": "Entering...",
+      "loadingPlayProgress": "Loading play progress…",
+      "loadingGame": "Loading game…",
+      "loadPlayProgressFailed": "Failed to load play progress",
+      "loadGameFailed": "Load failed",
+      "retryLoadPlayProgress": "Retry"
     },
     "paginationNav": "Pagination",
     "prevPage": "Previous",
@@ -487,7 +505,8 @@
       "world": "Tavern Card",
       "novel": "Visual Novel",
       "custom": "Custom",
-      "interactiveVideo": "Interactive Video"
+      "interactiveVideo": "Interactive Video",
+      "script": "Script Mode"
     },
     "modeOptions": "Mode Options",
     "novelQuickFilter": "Filter visual novels",
@@ -556,7 +575,8 @@
       "world": "Tavern Card",
       "novel": "Visual Novel",
       "custom": "Custom",
-      "interactiveVideo": "Interactive Video"
+      "interactiveVideo": "Interactive Video",
+      "script": "Script Mode"
     },
     "sorts": {
       "hot": "Hot",
@@ -2328,6 +2348,7 @@
     "selectStartMethod": "Please select start method",
     "newStart": "New Start",
     "startGame": "Start Game",
+    "startNewGame": "Start New Game",
     "autoSaveSlot": "Auto Save",
     "autoSaveSlotHint": "Cloud · Last session progress",
     "restartConfirmTitle": "Start a new game?",
@@ -5248,6 +5269,7 @@
         "traits": "Current stance",
         "identityPlaceholder": "e.g. exiled consort / wandering swordsman",
         "traitsPlaceholder": "Observable stance, e.g. easygoing, faction X",
+        "secretPlaceholder": "Creator-only, e.g. true origin, hidden pact, unspoken goal",
         "secretHint": "「Secret」 is set in the editor and hidden from players; the story still follows it. NPCs do not know it by default."
       },
       "positionField": {
@@ -5446,7 +5468,47 @@
       "editPersona": "Edit persona"
     }
   },
-  "gameSettingEditor": {},
+  "gameSettingEditor": {
+    "charactersPanel": {
+      "positioning": {
+        "title": "Player positioning",
+        "summary": "Identity, stance, and secret",
+        "hint": "Maps to the in-game Systems panel. Secrets are creator-only, injected into narrative AI, and never shown to the player.",
+        "identity": "Current identity",
+        "traits": "Current stance",
+        "secret": "Secret",
+        "identityPlaceholder": "e.g. banished consort / wandering swordsman",
+        "traitsPlaceholder": "Outward stance, e.g. mild on the surface, aligned with a faction",
+        "secretPlaceholder": "Creator-only, e.g. true origin, hidden pact, unspoken goal"
+      },
+      "batch": {
+        "unknownStage": "Processing",
+        "routePriceUnavailable": "Route price unavailable. Please try again later.",
+        "stuckHint": " · possibly stuck",
+        "continueStuckTitle": "Some tasks look stuck — you can retry failed ones",
+        "continueFailedTitle": "Some tasks failed — you can continue"
+      },
+      "utils": {
+        "defaultPlayerName": "Player",
+        "growth": "Growth",
+        "goalShort": "Short-term goal",
+        "goalLong": "Long-term goal",
+        "relationships": "Relationships"
+      },
+      "portraitLightbox": {
+        "untitled": "Character portrait"
+      },
+      "attributes": {
+        "clickToAdd": "Click below to add",
+        "goConfigFirst": "Configure attributes first",
+        "formulaPlaceholder": "Optional, e.g. base + level × 2",
+        "deleteTitle": "Delete attribute"
+      },
+      "apiHelpers": {
+        "requestFailed": "Request failed. Please try again later."
+      }
+    }
+  },
   "galgameLib": {
     "common": {
       "genericError": "An error occurred",
@@ -6485,6 +6547,7 @@
     "kkExchange": "KK exchange",
     "cnyWithdraw": "CNY withdrawal",
     "withdrawalsEmpty": "No withdrawals yet",
+    "collapse": "Collapse",
     "statusPending": "In review",
     "statusApproved": "Awaiting payout",
     "statusPaid": "Paid",

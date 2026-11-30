@@ -1,44 +1,99 @@
-/* 剧情初遇：新人物登场不再自动算作「结识」，而是在本回合正文底部出一张人物名片，由玩家决定结识或暂不结识。
- * 状态记在 game.npcIntro：pending = 名片待决定；skip = 暂不结识（之后再登场不打扰）；结识后移除并记入 sim.metPeople。 */
-import type { AIStep, GameState, Segment, Turn } from "../lib/types";
-import { findNpc } from "../lib/npcIdentity";
-import { FAMILY_NPC_IDS } from "./family";
+/* 剧情初遇：本回合「初遇」标记的人物在回合落地后自动记入人脉（sim.metPeople）。
+ * 仅在场漫游或正文点名、未构成初遇的不入册；同一 id 再次出现时 meetPerson 幂等，不重复计数。 */
+import type { AIStep, GameState, Npc, Segment, Turn } from "../lib/types";
+import { resolveSpeakerLabel } from "../lib/speakerLabel";
 
-export type IntroState = "pending" | "skip" | "met";
+export type IntroState = "pending" | "skip" | "met" | "none";
 
 const MAX_PER_TURN = 6;
 
-export const introState = (g: GameState, id: string): IntroState =>
-  (g.sim?.metPeople ?? []).includes(id) ? "met" : g.npcIntro?.[id] === "skip" ? "skip" : "pending";
+/** 功能注释：与 family.FAMILY_NPC_IDS 同步；本地常量避免导入 family→world yaml 拖垮单测。 */
+const FAMILY_NPC_IDS = ["family-father", "family-mother"] as const;
 
-/* 本回合的初遇人物：新建档的人物 + 第一次开口说话 / 与主角有互动、但还没结识的已有人物；暂不结识过的不再打扰 */
+/**
+ * 功能注释：结识态。未显式 pending/skip 且未入册 → none（禁止默认成 pending，否则全体未结识都挂「初遇」）。
+ */
+export const introState = (g: GameState, id: string): IntroState => {
+  if ((g.sim?.metPeople ?? []).includes(id)) return "met";
+  if (g.npcIntro?.[id] === "skip") return "skip";
+  if (g.npcIntro?.[id] === "pending") return "pending";
+  return "none";
+};
+
+/** 功能注释：按 id / 名字 / 别名在花名册定位（不依赖 npcIdentity，避免 registry 副作用）。 */
+function findInRoster(npcs: readonly Npc[], id?: string, name?: string): Npc | undefined {
+  if (id) {
+    const byId = npcs.find((x) => x.id === id);
+    if (byId) return byId;
+  }
+  const raw = String(name ?? "").trim();
+  if (!raw) return undefined;
+  const norm = (s: string) => s.replace(/[（(][^）)]*[）)]/g, "").replace(/[\s·・.,，。、"'“”‘’「」『』]/g, "").toLowerCase();
+  const nn = norm(raw);
+  return npcs.find((x) => norm(x.name) === nn || (x.aliases ?? []).some((a) => norm(a) === nn));
+}
+
+/** 功能注释：解析本回合 scene_cast / 说话人名字到花名册 id。 */
+function resolvePresentId(npcs: GameState["npcs"], raw: string | undefined): string | undefined {
+  const label = String(raw ?? "").trim();
+  if (!label) return undefined;
+  return resolveSpeakerLabel(label, npcs).npc?.id
+    ?? findInRoster(npcs, label, label)?.id
+    ?? findInRoster(npcs, undefined, label)?.id;
+}
+
+/**
+ * 本回合的初遇人物：
+ * - 新建档人物
+ * - 第一次开口 / 有 interaction 的未结识人物
+ * - scene_cast.present 中尚未结识的人物（场景当面初遇，如抵达走廊）
+ * 暂不结识（skip）与已入册者不入列；仅正文点名、无 interaction / 未进 present 的不入册。
+ */
 function newcomersOf(prev: GameState, next: GameState, segments: Segment[], step?: AIStep | null): string[] {
   const before = new Map(prev.npcs.map((n) => [n.id, n]));
   const out: string[] = [];
   const add = (id?: string) => {
-    if (!id || out.includes(id) || (FAMILY_NPC_IDS as readonly string[]).includes(id) || introState(next, id) !== "pending") return;
-    // 已在花名册里的人：名片还没处理的再次登场照常出；早就打过交道（有互动记录，如老存档）的不算初遇
-    const old = before.get(id);
-    if (old && next.npcIntro?.[id] !== "pending" && (old.interactions ?? []).length) return;
+    if (!id || out.includes(id) || (FAMILY_NPC_IDS as readonly string[]).includes(id)) return;
+    const st = introState(next, id);
+    // 功能注释：已入册 / 玩家跳过不再入列；未结识即使曾有互动记录也允许补登（修「初遇未入人脉」）
+    if (st === "met" || st === "skip") return;
     out.push(id);
   };
   for (const n of next.npcs) if (!before.has(n.id)) add(n.id);
-  for (const s of segments) if (s.kind === "dialogue") add(findNpc(next.npcs, undefined, s.speaker)?.id);
+  for (const s of segments) {
+    if (s.kind === "dialogue") add(resolvePresentId(next.npcs, s.speaker));
+  }
   // 只被提到、没有和主角打照面（无 interaction）的人不算初遇
   for (const nc of step?.npc_changes ?? []) {
     if (!nc || typeof nc !== "object" || typeof nc.interaction !== "string" || !nc.interaction.trim()) continue;
-    add(findNpc(next.npcs, typeof nc.id === "string" ? nc.id : undefined, typeof nc.name === "string" ? nc.name : "")?.id);
+    add(resolvePresentId(
+      next.npcs,
+      typeof nc.name === "string" ? nc.name : undefined,
+    ) ?? findInRoster(
+      next.npcs,
+      typeof nc.id === "string" ? nc.id : undefined,
+      typeof nc.name === "string" ? nc.name : "",
+    )?.id);
+  }
+  // 功能注释：场景 present = 当面初遇入册条件；已结识者 add 内幂等跳过
+  for (const raw of step?.scene_cast?.present ?? []) {
+    add(resolvePresentId(next.npcs, typeof raw === "string" ? raw : undefined));
   }
   return out.slice(0, MAX_PER_TURN);
 }
 
-/* 回合落地时调用：把本回合初遇的人物标成 pending，返回名片名单（写进该回合的 Turn.newcomers） */
+/**
+ * 功能注释：回合落地时调用——收集本回合初遇 id，立即 meetPerson 入册（按 id 去重），
+ * 并返回名单供 Turn.newcomers / 变更条展示。禁止只标 pending 却不进 sim.metPeople。
+ */
 export function withNewcomers(prev: GameState, next: GameState, segments: Segment[], step?: AIStep | null): { g: GameState; ids: string[] } {
   const ids = newcomersOf(prev, next, segments, step);
   if (!ids.length) return { g: next, ids };
-  const intro = { ...(next.npcIntro ?? {}) };
-  for (const id of ids) intro[id] = "pending";
-  return { g: { ...next, npcIntro: intro }, ids };
+  let g = next;
+  for (const id of ids) {
+    g = meetPerson(g, id);
+  }
+  return { g, ids };
 }
 
 /* 名片挂在哪一回合：同一个人没处理就再次登场时，只在最近一次登场的回合底部出名片（turn.id → 人物 id） */

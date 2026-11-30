@@ -42,7 +42,19 @@ export type Diary = {
   days: string[]; sources: string[];
   rows: { label: string; from: number; to: number; hint: string }[];
 };
-export type Popup = { title: string; segments: Segment[]; changes: string[]; scene?: { location?: string; time?: string }; retry?: PopupRetry; report?: WeekReport; diary?: Diary; newcomers?: string[]; streaming?: boolean } | null;
+export type Popup = {
+  title: string;
+  segments: Segment[];
+  changes: string[];
+  scene?: { location?: string; time?: string };
+  retry?: PopupRetry;
+  report?: WeekReport;
+  diary?: Diary;
+  newcomers?: string[];
+  streaming?: boolean;
+  /** 功能注释：表白/亲密等人脉关系事件结束后，「继续」应关档案并回主剧情 */
+  resumeMain?: boolean;
+} | null;
 
 export type Ctx = {
   cfg: AIConfig;

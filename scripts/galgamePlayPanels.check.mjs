@@ -16,6 +16,7 @@ import {
   matchNpcIdsBySpeakerNames,
   buildCharacterPanelItems,
   pickNpcAvatarPath,
+  pickNpcPortraitPathFromEntity,
   resolveEncounteredCharacterIds,
 } from '../src/lib/galgame/encounteredCharacters.ts';
 import {
@@ -211,12 +212,42 @@ test('pickNpcAvatarPath_优先portrait并支持resolveUrl', () => {
     '/p.png'
   );
   assert.equal(pickNpcAvatarPath({ base: '/b.png' }), '/b.png');
+  assert.equal(
+    pickNpcAvatarPath({ base: { url: '/nested.png' } }),
+    '/nested.png',
+    '嵌套 {url} 也要能解析',
+  );
   const resolved = buildCharacterPanelItems(
     ['n1'],
     [{ id: 'n1', name: 'A', images: { base: '/raw.png' } }],
     (path) => `https://cdn${path}`
   );
   assert.equal(resolved[0].avatarUrl, 'https://cdn/raw.png');
+});
+
+test('pickNpcPortraitPathFromEntity_顶层portrait与image', () => {
+  assert.equal(
+    pickNpcPortraitPathFromEntity({
+      id: 'zf',
+      portrait: '/api/visual/images/x/npcs/zf/base.png',
+    }),
+    '/api/visual/images/x/npcs/zf/base.png',
+  );
+  assert.equal(
+    pickNpcPortraitPathFromEntity({
+      id: 'cc',
+      image: '/faces/cc.png',
+      images: {},
+    }),
+    '/faces/cc.png',
+  );
+  assert.equal(
+    pickNpcPortraitPathFromEntity({
+      id: 'empty',
+      images: { base: '' },
+    }),
+    '',
+  );
 });
 
 test('normalizeQuests_丢弃无标题并映射进行中', () => {

@@ -3,8 +3,10 @@
  * 规则与后端 Interactive-fiction-backend/services/security/xssSanitize.js 对齐；改一端必须同步另一端与 check。
  */
 
+/** 成对危险块；void（meta/link/base）另表，避免未闭合规则吞掉整篇 HTML */
 const DANGEROUS_BLOCK_TAGS =
-  'script|style|iframe|frame|frameset|object|embed|applet|noscript|template|svg|math|textarea|title|xmp|plaintext|form|base|link|meta';
+  'script|style|iframe|frame|frameset|object|embed|applet|noscript|template|svg|math|textarea|title|xmp|plaintext|form';
+const DANGEROUS_VOID_TAGS = 'base|link|meta';
 
 const EVENT_HANDLER_NAMES =
   'abort|afterprint|animation\\w*|auxclick|beforeprint|beforeunload|blur|canplay\\w*|change|click|close|contextmenu|copy|cut|dblclick|drag\\w*|drop|durationchange|emptied|ended|error|focus\\w*|formdata|hashchange|input|invalid|keydown|keypress|keyup|load\\w*|message\\w*|mouse\\w*|offline|online|pagehide|pageshow|paste|pause|play\\w*|pointer\\w*|popstate|progress|ratechange|reset|resize|scroll\\w*|search|seek\\w*|select\\w*|show|stalled|storage|submit|suspend|timeupdate|toggle|touch\\w*|transition\\w*|unload|volumechange|waiting|wheel';
@@ -18,9 +20,10 @@ const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u
 const SCHEME_RE =
   /(?:j\s*a\s*v\s*a|v\s*b)\s*s\s*c\s*r\s*i\s*p\s*t\s*:|d\s*a\s*t\s*a\s*:\s*t\s*e\s*x\s*t\s*\/\s*h\s*t\s*m\s*l/gi;
 
+const VOID_DANGEROUS_RE = new RegExp(`<\\s*(?:${DANGEROUS_VOID_TAGS})\\b[^>]*>`, 'gi');
 const BLOCK_PAIR_RE = new RegExp(`<\\s*(${DANGEROUS_BLOCK_TAGS})\\b[^>]*>[\\s\\S]*?<\\s*/\\s*\\1\\s*>`, 'gi');
 const BLOCK_UNCLOSED_RE = new RegExp(`<\\s*(?:${DANGEROUS_BLOCK_TAGS})\\b[\\s\\S]*$`, 'gi');
-const BLOCK_STRAY_CLOSE_RE = new RegExp(`<\\s*/\\s*(?:${DANGEROUS_BLOCK_TAGS})\\s*>`, 'gi');
+const BLOCK_STRAY_CLOSE_RE = new RegExp(`<\\s*/\\s*(?:${DANGEROUS_BLOCK_TAGS}|${DANGEROUS_VOID_TAGS})\\s*>`, 'gi');
 const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<![a-zA-Z][^>]*>?|<\?[\s\S]*?(?:\?>|>|$)/g;
 const TAG_RE = /<\/?[a-zA-Z][^\s/>]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
 const TRAILING_OPEN_TAG_RE = /<\/?[a-zA-Z!?][^>]*$/;
@@ -72,6 +75,8 @@ function stripDangerousBlocks(text: string): string {
   for (let i = 0; i < 10; i += 1) {
     const next = out
       .replace(COMMENT_RE, '')
+      // 功能注释：先剔 void 危险标签，再处理成对/未闭合，避免 meta 把正文吞到文末
+      .replace(VOID_DANGEROUS_RE, '')
       .replace(BLOCK_PAIR_RE, '')
       .replace(BLOCK_UNCLOSED_RE, '')
       .replace(BLOCK_STRAY_CLOSE_RE, '');

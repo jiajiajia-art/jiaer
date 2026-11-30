@@ -8,6 +8,7 @@ import PrivateChatPanel from './PrivateChatPanel';
 import {
   buildCharacterPanelItems,
   pickNpcAvatarPath,
+  pickNpcPortraitPathFromEntity,
   type CharacterPanelItem,
   type NpcProfileLike,
   type PlayerProfileLike,
@@ -31,13 +32,14 @@ import {
   type PlayerCharacterCard,
   type SessionPlayerProfile,
 } from '../../../lib/galgame/playerCharacterCard';
-import { getImageUrl, getPlayerImageUrl } from '../../../utils/constants';
+import { DEFAULT_NPC_IMAGE, getImageUrl, getPlayerImageUrl } from '../../../utils/constants';
 import {
   collectConfirmedAvatarThumbs,
   hasConfirmedAvatarThumb,
   isAvatarThumbForSource,
   pickAvatarListDisplayUrl,
   pickDisplayAvatarFullUrl,
+  pickDisplayAvatarThumbUrl,
 } from '../../../lib/galgame/avatarThumbUrl';
 import { useGameStore } from '../../../store/gameStore';
 import { useAuthStore } from '../../../store/useAuthStore';
@@ -112,7 +114,7 @@ const ChatSealIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-/** 功能注释：150 ensure 中墨室余烬 loading；有 URL 出图，结束仍无则空槽 */
+/** 功能注释：150 ensure 中墨室余烬 loading；有 URL 出图；无立绘/裂图用默认占位图 */
 function AvatarThumbSlot({
   src,
   alt,
@@ -126,14 +128,22 @@ function AvatarThumbSlot({
   variant?: 'list' | 'detail';
   letterbox?: boolean;
 }) {
-  if (src) {
-    const base = variant === 'detail' ? shell.detailPortrait : shell.avatar;
-    const poster = variant === 'detail' ? shell.detailPortraitPoster : shell.avatarPoster;
+  const [failedSrc, setFailedSrc] = React.useState('');
+  React.useEffect(() => {
+    setFailedSrc('');
+  }, [src]);
+  const base = variant === 'detail' ? shell.detailPortrait : shell.avatar;
+  const poster = variant === 'detail' ? shell.detailPortraitPoster : shell.avatarPoster;
+  const broken = Boolean(src) && failedSrc === src;
+  const displaySrc = src && !broken ? src : '';
+
+  if (displaySrc) {
     return (
       <img
         className={letterbox ? `${base} ${poster}` : base}
-        src={src}
+        src={displaySrc}
         alt={alt}
+        onError={() => setFailedSrc(src)}
       />
     );
   }
@@ -148,10 +158,12 @@ function AvatarThumbSlot({
       </div>
     );
   }
+  // 功能注释：未配置立绘或原图裂图 → 默认占位图（验收：非灰空块）
   return (
-    <div
-      className={variant === 'detail' ? shell.detailPortraitEmpty : shell.avatar}
-      aria-hidden
+    <img
+      className={base}
+      src={DEFAULT_NPC_IMAGE}
+      alt={alt || '默认立绘占位'}
     />
   );
 }
@@ -185,8 +197,12 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
   const [importLoading, setImportLoading] = useState(false);
   const [previewProfile, setPreviewProfile] = useState<PlayerEditableNpc | null>(null);
   const [npcAvatarThumbs, setNpcAvatarThumbs] = useState<Record<string, string>>({});
-  /** 功能注释：150 ensure 未完成前列表不回落原图，避免先大图后小图闪烁 */
+  /** 功能注释：批量 ensure 进行中；有原图时列表已立刻回落，仅无图占位才转圈 */
   const [avatarThumbsPending, setAvatarThumbsPending] = useState(false);
+  const npcsRef = React.useRef(npcs);
+  npcsRef.current = npcs;
+  const localProfilesRef = React.useRef(localProfiles);
+  localProfilesRef.current = localProfiles;
 
   const rewriteDossierText = React.useCallback(
     (text: string) => applyDisplayNameRewrites(
@@ -271,17 +287,26 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
         setNpcAvatarThumbs((prev) => {
           const next = { ...prev };
           const sourceById = new Map<string, string>();
-          for (const p of localProfiles) {
+          // 功能注释：文档 NPC 立绘也要进 source，否则无局内 avatarUrl 时 150 会被 isAvatarThumbForSource 整批丢掉
+          for (const n of npcsRef.current || []) {
+            const id = String(n?.id || '').trim();
+            if (!id || sourceById.has(id)) continue;
+            const fromDoc = npcLikeToEditableProfile(n as Parameters<typeof npcLikeToEditableProfile>[0]);
+            if (fromDoc?.avatarUrl) sourceById.set(id, String(fromDoc.avatarUrl));
+          }
+          for (const p of localProfilesRef.current) {
             if (p?.id && p.avatarUrl) sourceById.set(p.id, String(p.avatarUrl));
           }
           for (const s of Array.isArray(data.playerEditableNpcs) ? data.playerEditableNpcs : []) {
             const row = s as { id?: string; avatarUrl?: string };
             const id = String(row?.id || '');
-            if (id && row?.avatarUrl && !sourceById.has(id)) sourceById.set(id, String(row.avatarUrl));
+            if (id && row?.avatarUrl) sourceById.set(id, String(row.avatarUrl));
           }
           for (const [id, thumb] of Object.entries(fromServerThumbs)) {
             const source = sourceById.get(id) || '';
-            if (!isAvatarThumbForSource(thumb, source)) continue;
+            if (source && !isAvatarThumbForSource(thumb, source)) continue;
+            // 无原图对照时仍接纳服务端已 ensure 的 150，避免列表只剩灰块
+            if (!source && !String(thumb || '').trim()) continue;
             const existing = next[id];
             if (
               existing
@@ -345,30 +370,39 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
     preset?: CharacterPanelItem | null,
   ) => {
     const cached = npcAvatarThumbs[profile.id];
-    const full = profile.avatarUrl;
-    const profileThumbOk = isAvatarThumbForSource(profile.avatarThumbUrl, full);
-    const cachedOk = Boolean(cached) && isAvatarThumbForSource(cached, full);
+    // 功能注释：未出场角色不在 presetItems 里，仍要从文档 npcs 取立绘，禁止灰块
+    const docNpc = (npcs || []).find((n) => String(n?.id || '') === String(profile.id));
+    const docPath = pickNpcPortraitPathFromEntity(docNpc || null);
+    const full = String(profile.avatarUrl || '').trim() || docPath;
+    // 功能注释：有原图时 150 必须同源；无原图时仍可用已 ensure 的 150，避免档案卡灰块
+    const profileThumbOk = full
+      ? isAvatarThumbForSource(profile.avatarThumbUrl, full)
+      : Boolean(pickDisplayAvatarThumbUrl([profile.avatarThumbUrl]));
+    const cachedOk = full
+      ? Boolean(cached) && isAvatarThumbForSource(cached, full)
+      : Boolean(pickDisplayAvatarThumbUrl([cached]));
     return [
       profileThumbOk ? profile.avatarThumbUrl : '',
       cachedOk ? cached : '',
       full,
-      isSessionGeneratedPortraitUrl(full) ? '' : (preset?.avatarUrl || ''),
+      isSessionGeneratedPortraitUrl(full) ? '' : (preset?.avatarUrl || docPath || ''),
     ];
   };
 
   const resolveListAvatarUrl = (profile: PlayerEditableNpc, preset?: CharacterPanelItem | null) => {
-    // 功能注释：有确认 150 立刻显示；仅缺小图且仍 pending 时不回落原图
+    // 功能注释：有 150 用 150；否则立刻回落原图（ensure 中也不再空置，避免灰块）
     const candidates = resolveListAvatarCandidates(profile, preset);
-    const path = pickAvatarListDisplayUrl(
-      candidates,
-      { pendingThumbs: avatarThumbsPending && !hasConfirmedAvatarThumb(candidates) },
-    );
+    const path = pickAvatarListDisplayUrl(candidates);
     return path ? getImageUrl(path) : '';
   };
 
-  const isAvatarSlotPending = (profile: PlayerEditableNpc, preset?: CharacterPanelItem | null) => (
-    avatarThumbsPending && !hasConfirmedAvatarThumb(resolveListAvatarCandidates(profile, preset))
-  );
+  // 功能注释：仅「有原图、缺 150、仍在 ensure」时转圈；已有可展示 URL 或未配置立绘都不转
+  const isAvatarSlotPending = (profile: PlayerEditableNpc, preset?: CharacterPanelItem | null) => {
+    const candidates = resolveListAvatarCandidates(profile, preset);
+    if (hasConfirmedAvatarThumb(candidates)) return false;
+    if (pickAvatarListDisplayUrl(candidates)) return false;
+    return avatarThumbsPending;
+  };
 
   const presetItems = useMemo(
     () => buildCharacterPanelItems(encounteredIds, npcs, getImageUrl, player),
@@ -517,6 +551,7 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
     const thumb = npcAvatarThumbs[live.id] || live.avatarThumbUrl || '';
     const fullAvatar =
       String(live.avatarUrl || '').trim()
+      || pickNpcPortraitPathFromEntity(presetNpc || null)
       || pickNpcAvatarPath(presetNpc?.images)
       || '';
     setEditing(withRewrittenDossierFields({
@@ -857,18 +892,10 @@ const CharactersPanel: React.FC<CharactersPanelProps> = ({
           const avatarUrl = profile
             ? resolveListAvatarUrl(profile, detail)
             : getImageUrl(
-              pickAvatarListDisplayUrl(
-                [
-                  detail.id ? npcAvatarThumbs[detail.id] : '',
-                  detail.avatarUrl,
-                ],
-                {
-                  pendingThumbs: avatarThumbsPending
-                    && !hasConfirmedAvatarThumb([
-                      detail.id ? npcAvatarThumbs[detail.id] : '',
-                    ]),
-                },
-              ),
+              pickAvatarListDisplayUrl([
+                detail.id ? npcAvatarThumbs[detail.id] : '',
+                detail.avatarUrl,
+              ]),
             );
 
           return (

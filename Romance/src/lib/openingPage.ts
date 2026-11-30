@@ -1,6 +1,6 @@
 /* 自定义开场页：作者（或样式工作室 AI）写的完整 HTML，在沙箱 iframe 里全屏运行。
  * 引擎把编辑器开场白数据经 postMessage 注入（writing=false、ready=true）；AI 开局剧情不在此页生成。
- * 模板按钮调用 parent.postMessage("start", "*") 进入游戏。 */
+ * 模板按钮调用 window.startGame()（或 parent.postMessage("start"|"retry"|{type}））进入游戏。 */
 export type OpeningPageData = {
   kicker: string; title: string; subtitle: string;
   name: string; location: string; time: string;
@@ -10,8 +10,30 @@ export type OpeningPageData = {
   waiting: string; cta: string; image: string; video: string;
 };
 
-/* 注入在模板最前面的桥：收消息 → window.OPENING + "opening" 事件；startGame()/retryOpening() 便捷调用 */
-const BRIDGE = `<script>(function(){window.OPENING=null;window.addEventListener("message",function(e){var m=e.data;if(!m||m.type!=="opening")return;window.OPENING=m.data;try{window.dispatchEvent(new CustomEvent("opening",{detail:m.data}))}catch(_){}});window.startGame=function(){parent.postMessage("start","*")};window.retryOpening=function(){parent.postMessage("retry","*")};})();</script>`;
+/**
+ * 功能注释：识别开场 iframe → 宿主的进局信号。
+ * 兼容字符串 "start" 与常见对象形态，避免作者页只 post {type:'start'} 时宿主无响应、一直停在开场。
+ */
+export function isOpeningStartMessage(data: unknown): boolean {
+  if (data === "start") return true;
+  if (!data || typeof data !== "object") return false;
+  const o = data as Record<string, unknown>;
+  const kind = o.type ?? o.action ?? o.cmd ?? o.event;
+  return kind === "start" || kind === "startGame" || kind === "enter";
+}
+
+/** 功能注释：识别重试序章信号（与 start 同口径） */
+export function isOpeningRetryMessage(data: unknown): boolean {
+  if (data === "retry") return true;
+  if (!data || typeof data !== "object") return false;
+  const o = data as Record<string, unknown>;
+  const kind = o.type ?? o.action ?? o.cmd ?? o.event;
+  return kind === "retry" || kind === "retryOpening";
+}
+
+/* 注入在模板最前面的桥：收消息 → window.OPENING + "opening" 事件；startGame()/retryOpening() 便捷调用。
+ * 功能注释：同时发字符串与 {type}，并尽量打到 parent；触屏用 click+touchend 都可调 startGame。 */
+const BRIDGE = `<script>(function(){window.OPENING=null;window.addEventListener("message",function(e){var m=e.data;if(!m||m.type!=="opening")return;window.OPENING=m.data;try{window.dispatchEvent(new CustomEvent("opening",{detail:m.data}))}catch(_){}});function ping(kind){try{parent.postMessage(kind,"*")}catch(_){}try{parent.postMessage({type:kind},"*")}catch(_){}}window.startGame=function(){ping("start")};window.retryOpening=function(){ping("retry")};})();</script>`;
 export function openingSrcDoc(page: string): string {
   const i = page.search(/<head[^>]*>/i);
   if (i >= 0) { const end = page.indexOf(">", i) + 1; return page.slice(0, end) + BRIDGE + page.slice(end); }

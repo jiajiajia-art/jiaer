@@ -564,6 +564,7 @@ test('worldGenGenerate_源码默认走平台LLM禁止个人Key门闸', () => {
   assert.match(src, /withWorldGenRetries/);
   assert.match(src, /shortGenError/);
   assert.match(src, /chargedPoints|module_failed_after_charge/);
+  assert.match(src, /summarizeWorldGenCharges|pointsChargedTotal|pointsDeducted/);
   assert.doesNotMatch(src, /setInterval/);
   assert.doesNotMatch(src, /fakeProgress|mockTemplateFill|本地模板灌/);
   assert.doesNotMatch(src, /isConfigured\(cfg\)/);
@@ -574,6 +575,7 @@ test('worldGenGenerate_源码默认走平台LLM禁止个人Key门闸', () => {
   assert.doesNotMatch(plat, /平台接口地址未配置/);
   assert.doesNotMatch(plat, /loadConfig\(|cfg\.apiKey/);
   assert.match(wiz, /readFunloomAuthToken/);
+  assert.match(wiz, /费用明细|summarizeWorldGenCharges/);
   assert.doesNotMatch(wiz, /isConfigured\(loadConfig/);
   // 功能注释：进度页去掉重试入口；底部仅「进入编辑器」与「返回」
   assert.doesNotMatch(wiz, /单独重试|单条重试/);
@@ -892,4 +894,24 @@ test('worldGenGenerate_人脉补丁须丢弃组织与自定义分组', async () 
   assert.equal(patch.contacts.groups, undefined);
   assert.equal(patch.contacts.orgs, undefined);
   assert.equal(patch.contacts.stages[0].groups, undefined);
+});
+
+test('summarizeWorldGenCharges_同批去重合计与扣费记录一致', async () => {
+  const gen = await import(pathToFileURL(join(romance, 'lib/worldGenGenerate.ts')).href);
+  const summary = gen.summarizeWorldGenCharges([
+    { id: 'a', name: '婚姻', group: '基础设定', batchId: 'b1', status: 'done', pointsDeducted: 3 },
+    { id: 'b', name: '姓氏', group: '基础设定', batchId: 'b1', status: 'done', pointsDeducted: 3 },
+    { id: 'c', name: '人物', group: '人物与地点', batchId: 'b2', status: 'done', pointsDeducted: 5 },
+    { id: 'd', name: '地点', group: '人物与地点', batchId: 'b2', status: 'done', pointsDeducted: 5 },
+    { id: 'e', name: '失败项', group: '其它', batchId: 'b3', status: 'failed' },
+  ]);
+  assert.equal(summary.rows.length, 2);
+  assert.equal(summary.total, 8);
+  assert.equal(summary.rows[0].points, 3);
+  assert.equal(summary.rows[1].points, 5);
+  // 功能注释：边界——无扣费或非法值不计
+  assert.deepEqual(gen.summarizeWorldGenCharges([{ id: 'x', name: 'x', status: 'done', pointsDeducted: 0 }]), {
+    rows: [],
+    total: 0,
+  });
 });

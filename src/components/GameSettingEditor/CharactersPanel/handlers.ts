@@ -5,6 +5,7 @@ import i18n from '../../../i18n';
  */
 import React from 'react';
 import { toast } from 'react-hot-toast';
+import { tOrFallback } from '../../../utils/i18nText';
 import type { Character, Variation, PendingImage } from './types';
 import type { NPC, GenerateImgeResponse, BatchImageJobStatus } from '../../../api/galgame/EditorData.type';
 import { npcToCharacter, playerToCharacter, bumpCacheBust, stringifyPersonalityTags } from './utils';
@@ -115,7 +116,9 @@ export const createHandlers = (ctx: HandlersContext) => {
     const replaceCharacter = (list: Character[], targetCharacterId: string, nextCharacter: Character): Character[] =>
         list.map((character) => character.id === targetCharacterId ? nextCharacter : character);
 
-    const tToast = (key: string, fallback: string) => t(key) || fallback;
+    // 功能注释：toast 文案禁止回显缺失的 i18n key；第二参应为可读中文 fallback
+    const tToast = (key: string, fallback: string) => tOrFallback(t, key, fallback);
+    const tCtx = (key: string, fallback: string) => tOrFallback((ctx.t ?? i18n.t.bind(i18n)), key, fallback);
 
     const bumpExistingCharacterImageCache = () => {
         characterData.forEach((character) => {
@@ -583,7 +586,7 @@ export const createHandlers = (ctx: HandlersContext) => {
                 : await api.updateNpc(fileId, npcData);
 
             if (!response.data?.success) {
-                toast.error(isAddingNew ? (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s2ba5e1b82c') : (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.scc88ade5c8'));
+                toast.error(isAddingNew ? tCtx('createGame.createCharacterFailedRetry', '添加角色失败，请重试') : tCtx('createGame.updateCharacterFailedRetry', '更新角色失败，请重试'));
                 return failResult;
             }
 
@@ -635,7 +638,7 @@ export const createHandlers = (ctx: HandlersContext) => {
                 clearAddState: true,
             };
         } catch (error) {
-            toast.error(isAddingNew ? (ctx.t ?? i18n.t)('createGame.createCharacterFailedRetry') : (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s1a94e22058'));
+            toast.error(isAddingNew ? tCtx('createGame.createCharacterFailedRetry', '添加角色失败，请重试') : tCtx('createGame.saveCharacterFailedRetry', '保存角色失败，请重试'));
             return failResult;
         }
     };
@@ -762,7 +765,7 @@ export const createHandlers = (ctx: HandlersContext) => {
         }
 
         if (!fileId) {
-            toast.error(tToast('createGame.missingFileIdCannotUpload', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s2c4b97c3e1')));
+            toast.error(tToast('createGame.missingFileIdCannotUpload', '缺少作品 ID，无法上传'));
             return false;
         }
 
@@ -889,7 +892,7 @@ export const createHandlers = (ctx: HandlersContext) => {
             return true;
         } catch (error) {
             console.error('上传图片失败:', error);
-            toast.error(tToast('createGame.uploadFailedRetry', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.sef0032e004')));
+            toast.error(tToast('createGame.uploadFailedRetry', '上传失败，请重试'));
             return false;
         } finally {
             if (inputRef && 'current' in inputRef && inputRef.current) {
@@ -956,7 +959,7 @@ export const createHandlers = (ctx: HandlersContext) => {
     // 重新生成差分图片（改为暂存模式）
     const regenerateVariationImage = async (variation: Variation, currentCharacter: Character | null) => {
         if (!fileId || !variation || !currentCharacter) {
-            toast.error(tToast('createGame.missingDataCannotGenerate', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.sfd6f703bc8')));
+            toast.error(tToast('createGame.missingDataCannotGenerate', '缺少数据，无法生成'));
             return;
         }
 
@@ -1052,7 +1055,7 @@ export const createHandlers = (ctx: HandlersContext) => {
         let lastJobStatus: BatchImageJobStatus | null = null;
         let activeJobId = '';
         if (!fileId) {
-            toast.error(tToast('createGame.missingDataCannotGenerate', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.sfd6f703bc8')));
+            toast.error(tToast('createGame.missingDataCannotGenerate', '缺少数据，无法生成'));
             return;
         }
         const usedOverride = Boolean(selectionOverride || pendingBatchSelection);
@@ -1062,13 +1065,13 @@ export const createHandlers = (ctx: HandlersContext) => {
         pendingBatchSelection = null;
         if (!usedOverride
             && (!selectedCharacterIdsRef.current || selectedCharacterIdsRef.current.size === 0)) {
-            toast.error(tToast('createGame.selectCharactersToGenerate', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s616ab08820')));
+            toast.error(tToast('createGame.selectCharactersToGenerate', '请先选择要生成的角色'));
             return;
         }
         if (selection.hasSelection
             && !selection.generatePlayer
             && (!selection.npcIds || selection.npcIds.length === 0)) {
-            toast.error(tToast('createGame.selectCharactersToGenerate', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s616ab08820')));
+            toast.error(tToast('createGame.selectCharactersToGenerate', '请先选择要生成的角色'));
             return;
         }
         const bootstrapTotal = Math.max(
@@ -1267,7 +1270,7 @@ export const createHandlers = (ctx: HandlersContext) => {
                 return;
             }
             console.error('生成所有角色立绘时出错:', error);
-            toast.error(tToast('createGame.generateAllNpcImageFailed', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s9784264d76')));
+            toast.error(tToast('createGame.generateAllNpcImageFailed', '批量生成立绘失败'));
         } finally {
             if (sessionId !== npcBatchGenerationSessionRef.current) {
                 return;
@@ -1315,7 +1318,7 @@ export const createHandlers = (ctx: HandlersContext) => {
             setIsGeneratingNpcImages(false);
             setNpcBatchJobStatus(null);
             pendingBatchSelection = null;
-            toast(tToast('createGame.batchCharacterGenerationCancelled', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.sb4546509c5')));
+            toast(tToast('createGame.batchCharacterGenerationCancelled', '已取消批量生成'));
         } else {
             setNpcBatchJobStatus(null);
             pendingBatchSelection = null;
@@ -1334,7 +1337,7 @@ export const createHandlers = (ctx: HandlersContext) => {
         selectionOverride?: ReturnType<typeof resolveCharacterBatchSelection> | null,
     ) => {
         if (!fileId) {
-            toast.error(tToast('createGame.missingDataCannotGenerate', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.sfd6f703bc8')));
+            toast.error(tToast('createGame.missingDataCannotGenerate', '缺少数据，无法生成'));
             return;
         }
         const selection = selectionOverride
@@ -1342,13 +1345,13 @@ export const createHandlers = (ctx: HandlersContext) => {
         if (selection.hasSelection
             && !selection.generatePlayer
             && (!selection.npcIds || selection.npcIds.length === 0)) {
-            toast.error(tToast('createGame.selectCharactersToGenerate', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s616ab08820')));
+            toast.error(tToast('createGame.selectCharactersToGenerate', '请先选择要生成的角色'));
             return;
         }
         if (!selection.hasSelection
             && (!selectedCharacterIdsRef.current || selectedCharacterIdsRef.current.size === 0)
             && !selectionOverride) {
-            toast.error(tToast('createGame.selectCharactersToGenerate', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s616ab08820')));
+            toast.error(tToast('createGame.selectCharactersToGenerate', '请先选择要生成的角色'));
             return;
         }
         try {
@@ -1379,7 +1382,7 @@ export const createHandlers = (ctx: HandlersContext) => {
     const continueFailedBatchNpcImages = async (characterIds: string[]) => {
         const ids = [...new Set((characterIds || []).map((id) => String(id || '').trim()).filter(Boolean))];
         if (ids.length === 0) {
-            toast.error(tToast('createGame.selectCharactersToGenerate', (ctx.t ?? i18n.t)('gameSettingEditor.charactersPanel.handlers.s616ab08820')));
+            toast.error(tToast('createGame.selectCharactersToGenerate', '请先选择要生成的角色'));
             return;
         }
         const selection = resolveCharacterBatchSelection(ids);

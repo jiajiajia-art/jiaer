@@ -13,6 +13,7 @@ import {
   pickFormAvatarDockUrl,
   firstUploadedPortraitFullUrl,
   isAvatarThumbForSource,
+  normalizeAvatarUrlPath,
   collectConfirmedAvatarThumbs,
   hasConfirmedAvatarThumb,
 } from '../src/lib/galgame/avatarThumbUrl.ts';
@@ -65,14 +66,14 @@ test('pickAvatarDisplayUrl_有150优先小图', () => {
   );
 });
 
-test('pickAvatarListDisplayUrl_pending时不回落原图', () => {
+test('pickAvatarListDisplayUrl_pending时仍回落原图避免灰块', () => {
   assert.equal(
     pickAvatarListDisplayUrl(
       ['', '/api/visual/images/x/npcs/a/base.png'],
       { pendingThumbs: true },
     ),
-    '',
-    '等待 ensure 时禁止先出大图',
+    '/api/visual/images/x/npcs/a/base.png',
+    'ensure 中也要立刻显示已配置立绘，禁止整表灰色占位',
   );
   assert.equal(
     pickAvatarListDisplayUrl(
@@ -83,7 +84,7 @@ test('pickAvatarListDisplayUrl_pending时不回落原图', () => {
       { pendingThumbs: true },
     ),
     '/api/visual/images/x/npcs/a/base_150.webp',
-    '已有确认 150 时 pending 也立刻显示',
+    '已有确认 150 时优先小图',
   );
   assert.equal(
     pickAvatarListDisplayUrl(
@@ -91,7 +92,29 @@ test('pickAvatarListDisplayUrl_pending时不回落原图', () => {
       { pendingThumbs: false },
     ),
     '/api/visual/images/x/npcs/a/base.png',
-    'ensure 结束后仍无小图才允许原图',
+    'ensure 结束后仍无小图则回落原图',
+  );
+});
+
+test('isAvatarThumbForSource_忽略主机差异', () => {
+  assert.equal(
+    normalizeAvatarUrlPath('https://cdn.example/api/visual/images/x/npcs/a/base_150.webp'),
+    '/api/visual/images/x/npcs/a/base_150.webp',
+  );
+  assert.equal(
+    isAvatarThumbForSource(
+      'https://cdn.example/api/visual/images/x/npcs/a/base_150.webp',
+      '/api/visual/images/x/npcs/a/base.png',
+    ),
+    true,
+    '相对原图 + 绝对 150 必须算同源',
+  );
+  assert.equal(
+    isAvatarThumbForSource(
+      '/api/visual/images/x/npcs/a/base_150.webp',
+      'https://cdn.example/api/visual/images/x/npcs/b/base.png',
+    ),
+    false,
   );
 });
 
@@ -243,21 +266,26 @@ test('CharacterProfileForm_编辑人设坞用展示选择器', async () => {
   );
 });
 
-test('CharactersPanel_列表pending不回落原图', async () => {
+test('CharactersPanel_列表ensure中也回落原图', async () => {
   const { readFileSync } = await import('node:fs');
   const { fileURLToPath } = await import('node:url');
   const { dirname, join } = await import('node:path');
   const dir = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(dir, '../src/components/Galgame/panels/CharactersPanel.tsx'), 'utf8');
-  assert.match(src, /pickAvatarListDisplayUrl/);
+  assert.match(src, /pickAvatarListDisplayUrl\(candidates\)/);
+  assert.doesNotMatch(src, /pendingThumbs:\s*avatarThumbsPending/);
   assert.match(src, /isAvatarThumbForSource/);
   assert.match(src, /pickPreferredNpcAvatarFields/);
   assert.match(src, /isSessionGeneratedPortraitUrl\(full\) \? '' : \(preset\?\.avatarUrl/);
+  assert.match(src, /pickNpcPortraitPathFromEntity/);
+  assert.match(src, /DEFAULT_NPC_IMAGE/);
+  assert.match(src, /未配置立绘或原图裂图/);
   assert.match(src, /collectConfirmedAvatarThumbs/);
   assert.match(src, /hasConfirmedAvatarThumb/);
   assert.match(src, /isAvatarSlotPending/);
   assert.match(src, /AvatarThumbSlot/);
   assert.match(src, /avatarLoading|detailPortraitLoading/);
+  assert.match(src, /npcsRef\.current/);
   assert.match(src, /已有确认小图先播种立即显示/);
 });
 

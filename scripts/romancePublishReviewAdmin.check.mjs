@@ -10,7 +10,7 @@ import test from 'node:test';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('PublishReviewAdminManager_展示fileId引擎并提供预览与标准入口', () => {
-  const src = readFileSync(join(root, 'src/components/admin/PublishReviewAdminManager.tsx'), 'utf8');
+  const src = readFileSync(join(root, 'src/components/Admin/PublishReviewAdminManager.tsx'), 'utf8');
   assert.match(src, /fileId \/ 引擎/);
   assert.match(src, /预览表单/);
   assert.match(src, /预览游戏/);
@@ -18,7 +18,11 @@ test('PublishReviewAdminManager_展示fileId引擎并提供预览与标准入口
   assert.match(src, /getRomancePendingReviewContent/);
   assert.match(src, /PUBLISH_REJECT_REASON_OPTIONS/);
   assert.match(src, /work-review-standards/);
-  assert.match(src, /只读/);
+  assert.match(src, /RomancePendingFormPreview/);
+  const formPreview = readFileSync(join(root, 'src/components/Admin/RomancePendingFormPreview.tsx'), 'utf8');
+  assert.match(formPreview, /待审快照试填/);
+  assert.match(formPreview, /不写回作品/);
+  assert.match(formPreview, /校验必填/);
 });
 
 test('adminReportApi_待审Romance正文与结构化驳回', () => {

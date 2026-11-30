@@ -72,10 +72,12 @@ import { useGalgameController } from "../hooks/galgame/useGalgameController";
 import type { Message } from "../hooks/galgame/useGalgameMessage";
 import toast from "react-hot-toast";
 import FullPageLoading from "../components/Skeleton/FullPageLoading";
+import PlayBootLoading from "../components/Galgame/PlayBootLoading";
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
 import { useTranslation } from 'react-i18next';
 import GameBackgroundRenderer from "../components/Galgame/GameBackgroundRenderer";
 import { useLocation, useNavigate } from "react-router-dom";
+import createGalgameSessionApi from "../api/galgame/createGalgameSession";
 import GameAction from "../api/rpgGame/gameAction";
 import replayModalStyles from "../components/Galgame/ShareReplayModal.module.css";
 import replayApi from "../api/galgame/replay";
@@ -83,6 +85,16 @@ import AttributesPanel from "../components/Galgame/panels/AttributesPanel";
 import SystemsPanel from "../components/Galgame/panels/SystemsPanel";
 import { getImageUrl, getPlayerImageUrl } from "../utils/constants";
 import { withCacheBust } from "../utils/imageCache";
+import {
+  clearPlayBootEntryFlags,
+  preferPortraitPlayBootCover,
+  readPlayBootEntryFlags,
+  resolvePlayBootCoverUrl,
+  resolvePlayBootProgress,
+  shouldKeepPlayBootPending,
+  shouldShowPlayBootOverlay,
+  writePlayBootEntryFlags,
+} from "../lib/galgame/playBootLoading";
 import CharactersPanel from "../components/Galgame/panels/CharactersPanel";
 import QuestsPanel from "../components/Galgame/panels/QuestsPanel";
 import SaveModal from "../components/Galgame/SaveModal";
@@ -137,7 +149,7 @@ const Galgame = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const { user, updateUser } = useAuthStore();
-    const { fileId, sessionId } = useGameStore();
+    const { fileId, sessionId, gameDetail } = useGameStore();
     const {
         data: sessionAvatarPricing,
         estimatedPoints: sessionAvatarPrice,
@@ -182,11 +194,33 @@ const Galgame = () => {
     const [isLoadSaveOpen, setIsLoadSaveOpen] = useState(false);
     const [previewItem, setPreviewItem] = useState<SaveSummaryItem | null>(null);
     const [bootPending, setBootPending] = useState(() => {
-        return (location.state as { bootPending?: boolean } | null)?.bootPending === true;
+        const fromState = (location.state as { bootPending?: boolean } | null)?.bootPending === true;
+        if (fromState) return true;
+        // 功能注释：StrictMode 可能先清掉 location.state，用 sessionStorage 扛住进局遮罩
+        return readPlayBootEntryFlags(fileId).bootPending === true;
     });
+    /** 功能注释：继续体验建会话失败时留在本页提示，可重试 */
+    const [bootError, setBootError] = useState<string | null>(() => {
+        const msg = (location.state as { bootError?: string } | null)?.bootError;
+        if (typeof msg === "string" && msg.trim()) return msg.trim();
+        const stored = readPlayBootEntryFlags(fileId).bootError;
+        return typeof stored === "string" && stored.trim() ? stored.trim() : null;
+    });
+    const [bootRetryRestart] = useState(() => {
+        if ((location.state as { bootRetryRestart?: boolean } | null)?.bootRetryRestart === true) {
+            return true;
+        }
+        return readPlayBootEntryFlags(fileId).bootRetryRestart === true;
+    });
+    const [bootRetrying, setBootRetrying] = useState(false);
+    /** 功能注释：首屏剧情/对白出过后闩上加载壳，避免后续推演再次盖住游玩区 */
+    const [bootShellDone, setBootShellDone] = useState(false);
     /** 新开局：进页不拉 history，直接自动开始游戏 */
     const [bootNewStart] = useState(() => {
-        return (location.state as { bootNewStart?: boolean } | null)?.bootNewStart === true;
+        if ((location.state as { bootNewStart?: boolean } | null)?.bootNewStart === true) {
+            return true;
+        }
+        return readPlayBootEntryFlags(fileId).bootNewStart === true;
     });
     const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
     const [isRechargeModalOpen, setIsRechargeModalOpen] = useState(false);
@@ -318,8 +352,9 @@ const Galgame = () => {
         if (!sessionId || !controller.presetData) return;
         if (autoStartInFlightRef.current) return;
 
-        // 功能注释：多开场方案时先出选择页，选完再开局；单套仍静默进入
-        if (needsOpeningSchemePick && bootNewStart && !openingRouteId) {
+        // 功能注释：多开场方案且尚未选定路线时，任意自动开局（含普通「开始游戏」）都先出选择页；单套仍静默进入
+        // 注意：勿再绑 bootNewStart——详情页首次开局只带 bootPending，不会设 bootNewStart
+        if (needsOpeningSchemePick && !openingRouteId) {
             controller.acknowledgeAutoStartGame();
             setShowOpeningSchemeWizard(true);
             return;
@@ -374,7 +409,6 @@ const Galgame = () => {
         openingRoutes,
         persistGameStartConfig,
         needsOpeningSchemePick,
-        bootNewStart,
         openingRouteId,
         commitGameStartAndBegin,
     ]);
@@ -558,50 +592,152 @@ const Galgame = () => {
         setDefaultSaveMode(saveEntry === 'load' ? undefined : 'create');
     }, [location.key, location.state]);
 
-    // 详情页先 navigate 再后台建 session：清掉 boot 标记，避免刷新重复开局
+    // 功能注释：进局旗标写入 sessionStorage，并推迟清 location.state 到首屏/失败后，避免 StrictMode 丢遮罩
     useEffect(() => {
         const state = location.state as {
             bootPending?: boolean;
             bootNewStart?: boolean;
+            bootError?: string;
+            bootRetryRestart?: boolean;
             saveEntry?: string;
         } | null;
-        if (state?.bootPending || state?.bootNewStart) {
+        if (state?.bootPending || state?.bootNewStart || state?.bootError) {
+            writePlayBootEntryFlags(fileId, {
+                bootPending: state.bootPending === true || bootPending,
+                bootNewStart: state.bootNewStart === true || bootNewStart,
+                bootError: typeof state.bootError === 'string' ? state.bootError : bootError,
+                bootRetryRestart: state.bootRetryRestart === true || bootRetryRestart,
+            });
+        }
+        if (!bootShellDone && !bootError) return;
+        if (state?.bootPending || state?.bootNewStart || state?.bootError) {
             navigate(location.pathname, {
                 replace: true,
                 state: state.saveEntry ? { saveEntry: state.saveEntry } : {},
             });
         }
-    }, [location.pathname, location.state, navigate]);
-
-    useEffect(() => {
-        if (!bootPending) return;
-        // session 就绪或剧情已开始请求/出字：立刻收起「正在进入」，避免与「剧情展开中」叠两层
-        if (
-            sessionId
-            || controller.isStartingGame
-            || controller.stepHandlers.isWaitingForData
-            || controller.stepHandlers.currentStep
-            || controller.currentMessage
-        ) {
-            setBootPending(false);
+        if (bootShellDone || bootError) {
+            clearPlayBootEntryFlags(fileId);
         }
     }, [
+        location.pathname,
+        location.state,
+        navigate,
+        fileId,
         bootPending,
+        bootNewStart,
+        bootError,
+        bootRetryRestart,
+        bootShellDone,
+    ]);
+
+    useEffect(() => {
+        if (!bootPending || bootError) return;
+        // 功能注释：有 bootPending 须等首屏剧情/对白；禁止仅凭 sessionId 收起导致顶栏已出、剧情空白
+        const keep = shouldKeepPlayBootPending({
+            bootPending,
+            bootError,
+            bootNewStart,
+            hasSessionId: Boolean(sessionId),
+            hasFirstContent: Boolean(
+                controller.stepHandlers.currentStep || controller.currentMessage,
+            ),
+            historyBootstrapped: controller.historyBootstrapped,
+            historyLoading: controller.historyLoading,
+            isStartingGame: controller.isStartingGame,
+            waitingForData: controller.stepHandlers.isWaitingForData,
+            historyLength: Array.isArray(controller.history) ? controller.history.length : 0,
+        });
+        if (!keep) setBootPending(false);
+    }, [
+        bootPending,
+        bootError,
+        bootNewStart,
         sessionId,
+        controller.historyBootstrapped,
+        controller.historyLoading,
+        controller.history,
         controller.isStartingGame,
         controller.stepHandlers.isWaitingForData,
         controller.stepHandlers.currentStep,
         controller.currentMessage,
     ]);
 
-    // 仅「还在等进页/建会话」时全屏提示；一旦开局 stream 或正文出现就不再盖遮罩
-    const showBootOverlay =
-        !controller.isReplay
-        && bootPending
-        && !controller.isStartingGame
-        && !controller.stepHandlers.isWaitingForData
-        && !controller.stepHandlers.currentStep
-        && !controller.currentMessage;
+    const retryBootSession = useCallback(async () => {
+        if (!fileId || bootRetrying) return;
+        setBootRetrying(true);
+        setBootError(null);
+        setBootPending(true);
+        try {
+            const resp = await createGalgameSessionApi.createGalgamePlaySession({
+                fileId,
+                source: 'game_detail',
+                restart: bootRetryRestart,
+            });
+            if (resp.data?.success) {
+                const nextSessionId = resp.data.data?.session?.session_id;
+                if (nextSessionId) {
+                    useGameStore.getState().setSessionId(nextSessionId);
+                    return;
+                }
+            }
+            setBootError(resp.data?.message || t('common.fullPageLoading.loadPlayProgressFailed'));
+            setBootPending(false);
+        } catch {
+            setBootError(t('common.fullPageLoading.loadPlayProgressFailed'));
+            setBootPending(false);
+        } finally {
+            setBootRetrying(false);
+        }
+    }, [fileId, bootRetrying, bootRetryRestart, t]);
+
+    const hasFirstPlayContent = Boolean(
+        controller.stepHandlers.currentStep || controller.currentMessage,
+    );
+    useEffect(() => {
+        if (hasFirstPlayContent) setBootShellDone(true);
+    }, [hasFirstPlayContent]);
+
+    // 功能注释：首屏未到一律封面遮罩（不依赖 bootPending，防 StrictMode/异步建 session 露出空白顶栏）
+    const showBootOverlay = shouldShowPlayBootOverlay({
+        isReplay: controller.isReplay,
+        bootError,
+        bootShellDone,
+        hasFirstContent: hasFirstPlayContent,
+        openingWizardOpen: showOpeningSchemeWizard,
+    });
+
+    const bootCoverSrc = useMemo(() => {
+        const path = resolvePlayBootCoverUrl(gameDetail, {
+            preferPortrait: preferPortraitPlayBootCover(),
+        });
+        return path ? getImageUrl(path) : '';
+    }, [gameDetail]);
+
+    const bootProgress = useMemo(
+        () => resolvePlayBootProgress({
+            failed: Boolean(bootError),
+            hasFirstContent: hasFirstPlayContent,
+            hasSessionId: Boolean(sessionId),
+            documentLoading: controller.isLoading,
+            historyLoading: controller.historyLoading,
+            historyBootstrapped: controller.historyBootstrapped,
+            isStartingGame: controller.isStartingGame,
+            waitingForData: controller.stepHandlers.isWaitingForData,
+            bootNewStart,
+        }),
+        [
+            bootError,
+            hasFirstPlayContent,
+            sessionId,
+            controller.isLoading,
+            controller.historyLoading,
+            controller.historyBootstrapped,
+            controller.isStartingGame,
+            controller.stepHandlers.isWaitingForData,
+            bootNewStart,
+        ],
+    );
 
     // 处理历史按钮点击（切换显示/隐藏）
     const handleHistoryClick = () => {
@@ -1693,6 +1829,22 @@ const Galgame = () => {
     // 功能注释：AI 线路悬浮球在加载中也挂上（回放不调用 AI 则不显示），避免进局后半天才出现或一直看不到
     const aiRouteFab = !controller.isReplay ? <AiRouteFab /> : null;
 
+    if (controller.isLoading && !bootShellDone && !controller.isReplay) {
+        return (
+            <>
+                {aiRouteFab}
+                <div className={styles.pageRoot}>
+                    <div className={styles.mainContent} style={{ position: 'relative' }}>
+                        <PlayBootLoading
+                            coverSrc={bootCoverSrc}
+                            progress={bootProgress}
+                        />
+                    </div>
+                </div>
+            </>
+        );
+    }
+
     if (controller.isLoading) {
         return (
             <>
@@ -1725,14 +1877,22 @@ const Galgame = () => {
                     {controller.isTextMode ? (
                         <div className={styles.textModeBgScrim} aria-hidden="true" />
                     ) : null}
-                    {showBootOverlay && (
-                        <div className={styles.bootOverlay} aria-busy="true">
-                            <div className="loadingSpinner" />
-                            <div className={styles.bootOverlayText}>
-                                {t('common.fullPageLoading.enteringGame')}
-                            </div>
-                        </div>
-                    )}
+                    {showBootOverlay ? (
+                        <PlayBootLoading
+                            coverSrc={bootCoverSrc}
+                            progress={bootProgress}
+                        />
+                    ) : null}
+                    {bootError ? (
+                        <PlayBootLoading
+                            coverSrc={bootCoverSrc}
+                            progress={bootProgress}
+                            failed
+                            failedMessage={bootError}
+                            retrying={bootRetrying}
+                            onRetry={() => { void retryBootSession(); }}
+                        />
+                    ) : null}
                     {characterAnimation === 'injury' && (
                         <div className={styles.injuryBloodSplatter}></div>
                     )}
@@ -2408,12 +2568,17 @@ const Galgame = () => {
                         isOpen={showOpeningSchemeWizard}
                         title={controller.presetData?.world?.title || '选择开场'}
                         routes={openingRoutes}
+                        schemePickOnly
                         defaultPlayerName={
                             resolvePlayerDisplayName([
                                 sessionPlayerProfile?.name,
                                 (controller.presetData?.world?.player as { name?: string } | undefined)?.name,
                             ]) || GAME_START_UE_COPY.fallbackPlayerName
                         }
+                        defaultGender={normalizeGameStartGender(
+                            sessionPlayerProfile?.gender
+                            || (controller.presetData?.world?.player as { gender?: string } | undefined)?.gender,
+                        )}
                         isLoading={controller.isStartingGame}
                         onConfirm={(config) => {
                             void commitGameStartAndBegin(config);

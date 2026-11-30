@@ -691,8 +691,17 @@
     color: var(--color-text);
 }
 
+.coverDualToolbar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
 .coverDualHint {
     margin: 0;
+    flex: 1 1 12rem;
     color: var(--color-text-secondary);
     font-size: 0.82rem;
 }

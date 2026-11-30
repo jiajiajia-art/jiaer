@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import styles from './CharactersPanel.module.css';
+import { tOrFallback } from '../../../utils/i18nText';
 
 interface PortraitLightboxProps {
   open: boolean;
@@ -54,7 +55,7 @@ const PortraitLightbox: React.FC<PortraitLightboxProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
-      aria-label={title ? undefined : t('gameSettingEditor.charactersPanel.portraitLightbox.s86f23a6fca')}
+      aria-label={title ? undefined : tOrFallback(t, 'gameSettingEditor.charactersPanel.portraitLightbox.untitled', '角色立绘')}
       onClick={onClose}
       data-testid="portrait-lightbox"
     >

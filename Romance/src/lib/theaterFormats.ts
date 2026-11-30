@@ -36,7 +36,8 @@ ${f.brief}
 - 只输出一个 \`\`\`html 代码块，内容是完整的 HTML（可含 <style>），宽度适配 360px 手机竖屏，内容高度自适应；
 - 只用内联 CSS / <style>，不要 <script>、不要外链图片与字体、不要表单；头像用带首字的圆形色块，配图用渐变色块或 emoji 代替；
 - 配色干净有质感，贴近真实 App 的样子，文字清晰可读；
-- 内容全部中文，人名写全名。
+- 内容全部中文，人名写全名；
+- 聊天气泡：同一条消息的文字与 emoji 必须写在同一个气泡元素内（不要把 emoji 放到气泡标签外面）；气泡 height:auto、可换行，emoji 单独成条时也要包在对应角色的气泡里。
 输出格式：第一行「【标题】」+ 6~12 字标题；然后是 \`\`\`html 代码块；最后一行「【梗概】」+ 一句话梗概（30 字内，说清发生了什么）。不要输出 JSON、选项或其他字段。`;
 }
 
@@ -57,9 +58,39 @@ export function parseTheaterOutput(raw: string): TheaterParsed {
   return { title, summary, prose, html };
 }
 
-/** 清洗：去脚本 / 事件属性 / javascript: / 外链资源与表单；展示时再放进无脚本沙盒，双保险 */
+/** 功能注释：一段「仅 emoji / 变体选择符 / ZWJ / 肤色」的连续字符，用于把跑出气泡的表情收回去 */
+const THEATER_EMOJI_RUN =
+  "(?:\\p{Extended_Pictographic}|[\\uFE0F\\uFE0E\\u200D\\u20E3\\u{1F3FB}-\\u{1F3FF}])+";
+
+/**
+ * 功能注释：把紧跟在气泡结束标签后的孤儿 emoji（含包在空 div/span 里的）收进前一个气泡，
+ * 避免群聊卡片里 🦆 落在绿色气泡外。
+ */
+export function healTheaterBubbleEmoji(html: string): string {
+  let out = String(html ?? "");
+  if (!out) return out;
+  // </div><div>🦆</div> / </span><span class="x">🔥</span>
+  const wrapped = new RegExp(
+    `(</(?:div|p|span|li|td)\\s*>)\\s*<(?:div|span|p)(?:\\s[^>]*)?>\\s*(${THEATER_EMOJI_RUN})\\s*</(?:div|span|p)\\s*>`,
+    "giu",
+  );
+  // </div>\n🦆 或 </div><br>🦆
+  const bare = new RegExp(
+    `(</(?:div|p|span|li|td)\\s*>)(?:\\s|<br\\s*/?>)*?(${THEATER_EMOJI_RUN})`,
+    "giu",
+  );
+  // 多跑几轮：连续两条 emoji 孤儿、或嵌套结构
+  for (let i = 0; i < 6; i += 1) {
+    const next = out.replace(wrapped, "$2$1").replace(bare, "$2$1");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/** 清洗：去脚本 / 事件属性 / javascript: / 外链资源与表单；并收回跑出气泡的 emoji */
 export function sanitizeTheaterHtml(html: string): string {
-  return html
+  const cleaned = html
     .replace(/<script[\s\S]*?<\/script\s*>/gi, "")
     .replace(/<script[^>]*>/gi, "")
     .replace(/<(iframe|object|embed|form|link|meta|base)\b[^>]*>(?:[\s\S]*?<\/\1\s*>)?/gi, "")
@@ -67,11 +98,36 @@ export function sanitizeTheaterHtml(html: string): string {
     .replace(/(href|src|xlink:href)\s*=\s*("|')\s*javascript:[^"']*\2/gi, "$1=$2#$2")
     .replace(/url\(\s*(['"]?)\s*(https?:|\/\/)[^)]*\)/gi, "none")
     .replace(/\s(src)\s*=\s*("|')\s*(https?:|\/\/)[^"']*\2/gi, "");
+  return healTheaterBubbleEmoji(cleaned);
 }
 
-/** 沙盒文档：统一字体与底色，宽度跟随容器 */
+/**
+ * 功能注释：沙盒基础样式——气泡随内容增高，文字与 emoji 同框换行，禁止固定高度把表情挤出背景。
+ */
+export const THEATER_SANDBOX_CSS = `html,body{margin:0;padding:0;background:transparent;font-family:"PingFang SC","Microsoft YaHei","Apple Color Emoji","Segoe UI Emoji",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden;line-height:1.55}
+*{box-sizing:border-box;max-width:100%}
+img,svg,video{max-width:100%;height:auto}
+/* 聊天气泡：包住末尾 emoji，允许气泡内换行增高 */
+:is([class*="bubble" i],[class*="Bubble"],[class*="msg" i],[class*="Msg"],[class*="chat" i] [style*="border-radius"],[style*="border-radius"][style*="padding"]){
+  line-height:1.55!important;
+  overflow-wrap:anywhere;
+  word-break:break-word;
+  white-space:pre-wrap;
+  height:auto!important;
+  max-height:none!important;
+  overflow:visible!important;
+  -webkit-box-decoration-break:clone;
+  box-decoration-break:clone;
+}
+/* emoji 与汉字同一行盒，避免字形高出把背景「看起来」裁掉 */
+:is([class*="bubble" i],[class*="msg" i]) { padding-block:max(0.45em,8px); }`;
+
+/** 沙盒文档：统一字体与底色，宽度跟随容器；注入气泡 emoji 防溢出样式 */
 export function theaterSrcDoc(html: string): string {
-  const body = /<html[\s>]/i.test(html) ? html : `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${html}</body></html>`;
-  const base = `<style>html,body{margin:0;padding:0;background:transparent;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}*{box-sizing:border-box;max-width:100%}</style>`;
+  const safe = healTheaterBubbleEmoji(html);
+  const body = /<html[\s>]/i.test(safe)
+    ? safe
+    : `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${safe}</body></html>`;
+  const base = `<style>${THEATER_SANDBOX_CSS}</style>`;
   return body.replace(/<head([^>]*)>/i, `<head$1>${base}`).replace(/^(?![\s\S]*<head)/, base);
 }

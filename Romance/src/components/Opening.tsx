@@ -9,7 +9,7 @@ import { wallet } from "../game/wallet";
 import { getWorldSlot } from "../mods/registry";
 import type { OpeningCopy } from "../mods/types";
 import { worldCoverImageUrl } from "./Cover";
-import { isUsableOpeningPage, openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
+import { isOpeningStartMessage, isUsableOpeningPage, openingSrcDoc, postOpening, type OpeningPageData } from "../lib/openingPage";
 import { asModArray } from "../lib/asModArray";
 import { isAuthorPreview } from "../lib/authorPreview";
 
@@ -93,9 +93,12 @@ export default function Opening() {
   }, [pageKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!usablePage) return;
+    // 功能注释：进局信号兼容字符串/对象；优先校验来自本 iframe，部分 WebView 上 source 对不上时仍放行 start，避免预览卡死
     const h = (e: MessageEvent) => {
-      if (e.source !== pageRef.current?.contentWindow) return;
-      if (e.data === "start") go("game");
+      if (!isOpeningStartMessage(e.data)) return;
+      const frameWin = pageRef.current?.contentWindow;
+      if (frameWin && e.source && e.source !== frameWin) return;
+      go("game");
     };
     window.addEventListener("message", h);
     return () => window.removeEventListener("message", h);
@@ -129,31 +132,54 @@ export default function Opening() {
 
   if (pageData && usablePage) {
     const previewing = isAuthorPreview();
+    const enterLabel = (copy.cta ?? "进入游戏").trim() || "进入游戏";
+    // 功能注释：外层吃满舞台高度；iframe 用绝对定位铺满「顶到底栏之上」，避免 flex-1 在审核预览里高度塌成黑屏；
+    // 底部宿主 CTA 始终在 DOM 流里可点（预览/正式、鼠标/触屏），不依赖 iframe 内按钮。
     return (
-      <main className={`relative bg-black ${previewing ? "h-full" : "h-dvh"}`} aria-label="开场剧情">
-        <iframe
-          ref={pageRef}
-          title="开场页"
-          sandbox="allow-scripts allow-popups"
-          srcDoc={openingSrcDoc(usablePage)}
-          onLoad={() => postOpening(pageRef.current?.contentWindow, pageData)}
-          className="absolute inset-0 h-full w-full border-0"
-        />
-        {!previewing && (
+      <main
+        className={`relative flex flex-col bg-black ${previewing ? "h-full min-h-[16rem]" : "h-dvh"}`}
+        aria-label="开场剧情"
+        data-opening-custom="1"
+      >
+        <div className="relative min-h-0 flex-1 bg-black">
+          <iframe
+            ref={pageRef}
+            title="开场页"
+            sandbox="allow-scripts allow-popups"
+            srcDoc={openingSrcDoc(usablePage)}
+            onLoad={() => postOpening(pageRef.current?.contentWindow, pageData)}
+            className="absolute inset-0 h-full w-full border-0 touch-manipulation [color-scheme:normal]"
+          />
+        </div>
+        <div
+          className="relative z-10 shrink-0 border-t border-white/15 bg-black/95 px-4 pt-3 backdrop-blur"
+          style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
+          data-opening-enter-bar="1"
+        >
           <button
             type="button"
             onClick={() => go("game")}
-            className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] rounded-full border border-white/25 bg-black/35 px-3.5 py-1.5 text-[12px] text-white/80 opacity-70 backdrop-blur transition hover:opacity-100"
+            className="inline-flex min-h-11 w-full touch-manipulation items-center justify-center rounded-full bg-jade-deep px-7 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-jade active:scale-[0.99]"
           >
-            {copy.cta ?? "开始"} ›
+            {enterLabel}
           </button>
-        )}
+        </div>
       </main>
     );
   }
 
-  return <BuiltInOpening copy={copy} paragraphs={paragraphs} html={html} shown={shown}
-    onReveal={() => setShown(paragraphs.length)} onStart={() => go("game")} />;
+  // 功能注释：审核/作者预览须传 preview，吃满预览舞台并水平居中，避免宽屏卡片贴左、底栏被裁
+  return (
+    <BuiltInOpening
+      copy={copy}
+      paragraphs={paragraphs}
+      html={html}
+      shown={shown}
+      preview={isAuthorPreview()}
+      onReveal={() => setShown(paragraphs.length)}
+      onStart={() => go("game")}
+    />
+  );
 }
 
 export function BuiltInOpening({ copy, paragraphs, html, shown, onReveal, onStart, preview = false }: {
@@ -171,11 +197,12 @@ export function BuiltInOpening({ copy, paragraphs, html, shown, onReveal, onStar
 
   return (
     <main
-      className={`flex items-center bg-paper px-4 sm:px-8 ${preview ? "min-h-full py-8" : "min-h-dvh pb-[max(32px,env(safe-area-inset-bottom))] pt-[max(32px,env(safe-area-inset-top))]"}`}
+      className={`flex flex-col items-center overflow-y-auto overscroll-y-contain bg-paper px-4 [-webkit-overflow-scrolling:touch] sm:px-8 ${preview ? "h-full min-h-0 py-6 sm:py-8" : "min-h-dvh pb-[max(32px,env(safe-area-inset-bottom))] pt-[max(32px,env(safe-area-inset-top))]"}`}
       aria-label="开场剧情"
       data-opening-editor-only="1"
+      data-opening-layout={preview ? "preview" : "play"}
     >
-      <article className="mx-auto w-full max-w-[600px] rounded-[var(--radius-ui-lg)] border border-line bg-paper-2 px-5 py-7 text-ink shadow-[var(--shadow-ui-lift)] sm:px-9 sm:py-9">
+      <article className="mx-auto w-full max-w-[600px] shrink-0 rounded-[var(--radius-ui-lg)] border border-line bg-paper-2 px-5 py-7 text-ink shadow-[var(--shadow-ui-lift)] sm:px-9 sm:py-9">
         <header className="pb-2 text-center">
 
         {copy.kicker ? (

@@ -7,7 +7,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { hasBothGameCovers } from '../src/utils/gameCovers.ts';
+import {
+  hasBothGameCovers,
+  missingCoverOrientations,
+  orderCoverGenerateTargets,
+  sumCoverGenerateCost,
+} from '../src/utils/gameCovers.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -19,6 +24,38 @@ test('hasBothGameCovers_横竖都有才算齐', () => {
   assert.equal(hasBothGameCovers({ coverUrl: '/a.webp', portraitCoverUrl: '/b.webp' }), true);
 });
 
+test('missingCoverOrientations_空缺尺寸列表', () => {
+  assert.deepEqual(
+    missingCoverOrientations({ hasLandscape: false, hasPortrait: false }),
+    ['landscape', 'portrait'],
+  );
+  assert.deepEqual(
+    missingCoverOrientations({ hasLandscape: true, hasPortrait: false }),
+    ['portrait'],
+  );
+  assert.deepEqual(
+    missingCoverOrientations({ hasLandscape: false, hasPortrait: true }),
+    ['landscape'],
+  );
+  assert.deepEqual(
+    missingCoverOrientations({ hasLandscape: true, hasPortrait: true }),
+    [],
+  );
+});
+
+test('orderCoverGenerateTargets_横版优先便于垫图', () => {
+  assert.deepEqual(orderCoverGenerateTargets(['portrait', 'landscape']), ['landscape', 'portrait']);
+  assert.deepEqual(orderCoverGenerateTargets(['portrait']), ['portrait']);
+  assert.deepEqual(orderCoverGenerateTargets(['landscape', 'landscape', 'portrait']), ['landscape', 'portrait']);
+});
+
+test('sumCoverGenerateCost_汇总或未知返回null', () => {
+  assert.equal(sumCoverGenerateCost({ landscape: 6, portrait: 6 }, ['landscape', 'portrait']), 12);
+  assert.equal(sumCoverGenerateCost({ landscape: 6, portrait: 6 }, ['portrait']), 6);
+  assert.equal(sumCoverGenerateCost({ landscape: 6, portrait: null }, ['landscape', 'portrait']), null);
+  assert.equal(sumCoverGenerateCost({ landscape: undefined, portrait: 6 }, ['landscape']), null);
+});
+
 test('CoverUpload_双槽位与orientation上传生图', () => {
   const tsx = read('src/components/GameSettingEditor/WorldPanel/CoverUpload.tsx');
   assert.match(tsx, /renderSlotHeader\('landscape'\)/);
@@ -26,8 +63,25 @@ test('CoverUpload_双槽位与orientation上传生图', () => {
   assert.match(tsx, /renderSlotFrame\('landscape'\)/);
   assert.match(tsx, /renderSlotFrame\('portrait'\)/);
   assert.match(tsx, /uploadGameCover\(fileId, file, orientation\)/);
-  assert.match(tsx, /generateGameCover\(fileId, \{[\s\S]*orientation/);
+  assert.match(tsx, /generateGameCover\(fileId!, \{[\s\S]*orientation/);
   assert.match(tsx, /gamePortraitCover/);
+});
+
+test('CoverUpload_一键横竖与补齐入口', () => {
+  const tsx = read('src/components/GameSettingEditor/WorldPanel/CoverUpload.tsx');
+  const zh = read('src/i18n/locales/zh.json');
+  assert.match(tsx, /aiGenerateBoth/);
+  assert.match(tsx, /aiFillLandscape|aiFillPortrait/);
+  assert.match(tsx, /missingCoverOrientations/);
+  assert.match(tsx, /orderCoverGenerateTargets/);
+  assert.match(tsx, /generatingOrientations/);
+  assert.match(tsx, /generateOneOrientation/);
+  assert.match(tsx, /aiGeneratePartialSuccess/);
+  assert.match(tsx, /openPromptModal\(\['landscape', 'portrait'\], 'both'/);
+  assert.doesNotMatch(tsx, /setBusyOrientation/);
+  assert.match(zh, /"aiGenerateBoth":\s*"生成横竖版封面/);
+  assert.match(zh, /"aiFillPortrait":\s*"补齐竖版封面/);
+  assert.match(zh, /"aiFillLandscape":\s*"补齐横版封面/);
 });
 
 test('CoverUpload_横竖同高配对64fr27fr', () => {

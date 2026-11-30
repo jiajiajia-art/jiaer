@@ -1,4 +1,11 @@
-import { parseBirthdayPreset, normalizeGenderOptions, sanitizeCreationBuiltin } from "../game/creationSystemFields";
+import {
+  parseBirthdayPreset,
+  normalizeGenderOptions,
+  sanitizeCreationBuiltin,
+  resolveAgeRange,
+  randomAgeInRange,
+  validatePlayerAge,
+} from "../game/creationSystemFields";
 import { feature } from "../mods/registry";
 import { wallet } from "../game/wallet";
 import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
@@ -24,6 +31,9 @@ import { asModArray } from "../lib/asModArray";
 import PathRouteMap from "./PathRouteMap";
 import { pathRouteNodes } from "../lib/pathRoute";
 import { WorldRuleCards } from "./WorldRulesPanel";
+import ContinueSavePicker from "./ContinueSavePicker";
+import PlayEntryChoice from "./PlayEntryChoice";
+import { resolveRomancePlayMode } from "../lib/platformRomancePlay";
 
 /** 功能注释：锁定图标统一走 Lucide；open=true 时略透明表示「未锁」。 */
 function LockGlyph({ open, className }: { open?: boolean; className?: string }) {
@@ -85,9 +95,14 @@ const TONE: Record<string, { text: string; ring: string; soft: string }> = {
 };
 
 export default function CharacterCreate() {
-  const { startNew } = useGame();
-  const { selection: modSel } = useMods();
+  const { startNew, loadState } = useGame();
+  // 功能注释：正式 play=1 先进开局方式选择；作者预览仍直接进人设
+  const playFileId = resolveRomancePlayMode().fileId;
   const previewing = isAuthorPreview();
+  const formalPlay = !!playFileId && !previewing;
+  const [entryPhase, setEntryPhase] = useState<"choice" | "create" | "load">(() => (formalPlay ? "choice" : "create"));
+  const [savePickerOpen, setSavePickerOpen] = useState(false);
+  const { selection: modSel } = useMods();
   // 建角页预览所选世界观：星座 / 八维叫法 / 开局合约等内容槽都按「所选」读取
   useEffect(() => { commitSelection(); }, [modSel.world, modSel.addons.join("|")]);
   const seed = randomPlayerSeed();
@@ -110,7 +125,7 @@ export default function CharacterCreate() {
   // 功能注释：开放路径 >1 才弹窗自选；仅 1 条直接用，不再看 pathPicker
   const PICKABLE = shouldShowPathPicker(PATHS);
   const [pathId, setPathId] = useState<string | null>(PATHS.find((p) => p.open)?.id ?? "free");
-  const [wizOpen, setWizOpen] = useState(true);
+  const [wizOpen, setWizOpen] = useState(() => !formalPlay);
   const [stepK, setStepK] = useState<string>(PICKABLE ? "path" : "who");
   const topRef = useRef<HTMLDivElement>(null);
   // 功能注释：创作者在「建角 · 内置字段」预设的值优先作开局默认（不锁定时玩家仍可改），没预设才随机——避免中世纪作品一进来就是中文名
@@ -126,9 +141,12 @@ export default function CharacterCreate() {
     const v = preset(c, "gender");
     return v && opts.includes(v) ? v : opts.includes(fb) ? fb : "女";
   };
+  // 功能注释：年龄允许范围（含端点）；未配则不限制，随机仍走旧默认
+  const ageRange = resolveAgeRange(bfOf(cc, "age"));
+  const defaultAge = () => preset(cc, "age") || cc.fixedAge || randomAgeInRange(ageRange);
   const [form, setForm] = useState({
     name: preset(cc, "name") || seed.name!,
-    age: preset(cc, "age") || cc.fixedAge || seed.age!,
+    age: defaultAge(),
     gender: presetGender(cc, seed.gender!),
     description: preset(cc, "description") || seed.description!,
     birthMonth: 1 + Math.floor(Math.random() * 12),
@@ -149,6 +167,8 @@ export default function CharacterCreate() {
   const ageFixed = !!(bf("age").locked && /^\d+$/.test(String(bf("age").value ?? "").trim()));
   const birthdayPreset = parseBirthdayPreset(preset(cc, "birthday"));
   const birthdayFixed = !!(bf("birthday").locked && birthdayPreset);
+  const ageCheck = validatePlayerAge(form.age, ageRange);
+  const ageError = ageCheck.ok ? "" : (ageCheck.message || "");
   // 功能注释：建角页预览隐藏项不展示；开局仍按完整 customAttrs 写入
   const creatorAttrDefs = selectedSlot("customAttrs");
   const creatorAttrs = visibleCreatorAttrs(creatorAttrDefs);
@@ -249,7 +269,7 @@ export default function CharacterCreate() {
     const s = randomPlayerSeed();
     switch (k) {
       case "name": setPlayerName(genName(form.gender)); break;
-      case "age": if (!cc.fixedAge) upd({ age: s.age! }); break;
+      case "age": if (!cc.fixedAge) upd({ age: randomAgeInRange(ageRange) }); break;
       case "gender": {
         const opts = normalizeGenderOptions(bf("gender").options);
         const g = opts.includes(s.gender!) ? s.gender! : (opts[0] ?? "女");
@@ -271,7 +291,7 @@ export default function CharacterCreate() {
     setForm({
       ...syncPlayerNameChange(form, name, { descLocked: locked.description, seedDescription: cc.seedDescription }),
       gender,
-      age: locked.age || ageFixed || cc.fixedAge ? form.age : seed.age!,
+      age: locked.age || ageFixed || cc.fixedAge ? form.age : randomAgeInRange(ageRange),
       ...(locked.birthday || birthdayFixed ? {} : {
         birthMonth: 1 + Math.floor(Math.random() * 12),
         birthDay: 1 + Math.floor(Math.random() * 28),
@@ -300,6 +320,8 @@ export default function CharacterCreate() {
 
 
   const begin = () => {
+    // 功能注释：越界年龄禁止入局，即使按钮态被绕过
+    if (!validatePlayerAge(form.age, ageRange).ok) return;
     const submittedAttrStarts = ({
       ...attrStarts,
       ...Object.fromEntries(creatorAttrs
@@ -403,7 +425,8 @@ export default function CharacterCreate() {
   // 功能注释：作者预览标题用草稿作品名，禁止解析落到娱乐圈时显示「本体」
   const previewMod = previewing ? getAuthorPreviewSession()?.mod : undefined;
   const selWorld = previewMod ?? getSelectedWorld().chain[0];
-  const systemFieldsComplete = !!form.name.trim() && Number(form.age) > 0 && !!form.gender && form.birthMonth > 0 && form.birthDay > 0;
+  // 功能注释：年龄须为正整数且落在创作者配置范围内（含端点），越界禁止下一步/开局
+  const systemFieldsComplete = !!form.name.trim() && ageCheck.ok && !!form.gender && form.birthMonth > 0 && form.birthDay > 0;
   const customFieldsComplete = CUSTOM.every((field) => {
     if (!field.required) return true;
     const value = cv(field).trim();
@@ -419,9 +442,10 @@ export default function CharacterCreate() {
     if (!presetName) autoNames.current.add(name);
     setCustomVals({});
     setLocked({});
+    const range = resolveAgeRange(bfOf(cc, "age"));
     setForm({
       name,
-      age: preset(cc, "age") || cc.fixedAge || fresh.age!,
+      age: preset(cc, "age") || cc.fixedAge || randomAgeInRange(range),
       gender,
       description: preset(cc, "description") || (presetName ? "" : fresh.description!),
       birthMonth: 1 + Math.floor(Math.random() * 12),
@@ -601,8 +625,18 @@ export default function CharacterCreate() {
         <div className="grid grid-cols-2 gap-2">
           <div className="min-w-0">
             <Head k="age" text={bl("age", "年龄")} />
-            <input type="number" min={1} className={control} value={form.age} readOnly={ageFixed} title={ageFixed ? "创作者已固定年龄" : undefined} onChange={(e) => upd({ age: e.target.value })} />
-            {fieldNote("age")}
+            <input
+              type="number"
+              min={ageRange?.min ?? 1}
+              max={ageRange?.max}
+              className={`${control}${ageError ? " !border-danger" : ""}`}
+              value={form.age}
+              readOnly={ageFixed}
+              title={ageFixed ? "创作者已固定年龄" : (ageRange ? ageError || `允许 ${ageRange.min}–${ageRange.max} 岁` : undefined)}
+              aria-invalid={!!ageError}
+              onChange={(e) => upd({ age: e.target.value })}
+            />
+            {ageError ? <p className="mt-0.5 text-[11px] text-danger" role="alert">{ageError}</p> : fieldNote("age")}
           </div>
           <fieldset className="min-w-0">
             <Head k="gender" text={bl("gender", "性别")} />
@@ -867,7 +901,7 @@ export default function CharacterCreate() {
   };
 
   // 功能注释：底栏走 Modal.footer；弹窗高度随内容（最高 85dvh），短表单不撑空白；溢出才在 body 内滚
-  // 第一步：作者预览可退出；读档改走局内菜单「存档管理」，建角页不再挂读档入口
+  // 第一步：作者预览可退出；正式游玩返回开局方式选择
   const wizardFoot = (
     <div className="ui-sheet-foot">
       <div className="flex items-center gap-2">
@@ -875,6 +909,14 @@ export default function CharacterCreate() {
           <button type="button" onClick={() => goStep(STEPS[si - 1].k)} className="ui-btn ui-btn-lg shrink-0">‹ 上一步</button>
         ) : previewing ? (
           <button type="button" onClick={() => requestAuthorPreviewEnd()} className="ui-btn ui-btn-lg shrink-0">退出预览</button>
+        ) : formalPlay ? (
+          <button
+            type="button"
+            onClick={() => { setWizOpen(false); setEntryPhase("choice"); }}
+            className="ui-btn ui-btn-lg shrink-0"
+          >
+            ‹ 开局方式
+          </button>
         ) : null}
         {last ? (
           <button type="button" onClick={begin} disabled={!okToFinish} className="ui-btn ui-btn-primary tone-coral ui-btn-lg min-w-0 flex-1 disabled:opacity-40">
@@ -889,11 +931,14 @@ export default function CharacterCreate() {
     </div>
   );
 
-  const wizard = wizOpen ? (
+  const wizard = wizOpen && entryPhase === "create" ? (
     <Modal
       /* 功能注释：弹窗顶栏显示作品名 + 当前步（人设 / 开局） */
       title={step.k === "path" ? (fillText(cc.pathTitle, tv) || "选择开局") : `${formTitle} · ${step.label}`}
-      onClose={() => setWizOpen(false)}
+      onClose={() => {
+        setWizOpen(false);
+        if (formalPlay) setEntryPhase("choice");
+      }}
       locked
       heavyBackdrop
       panelClassName="ui-dialog-create"
@@ -910,7 +955,35 @@ export default function CharacterCreate() {
   return (
     /* 功能注释：吃满舞台高度；背景跟创作编辑器壳，禁止空灰底；勿 min-h-screen 顶破底栏 */
     <div className="flex h-full min-h-0 items-center justify-center overflow-auto bg-[var(--paper)] px-5 py-10" data-create-stage="1">
+      {formalPlay && entryPhase === "choice" ? (
+        <PlayEntryChoice
+          fileId={playFileId}
+          onNewGame={() => {
+            setEntryPhase("create");
+            setWizOpen(true);
+            setSavePickerOpen(false);
+          }}
+          onLoadSave={() => {
+            setEntryPhase("load");
+            setWizOpen(false);
+            setSavePickerOpen(true);
+          }}
+        />
+      ) : null}
       {wizard}
+      <ContinueSavePicker
+        open={savePickerOpen}
+        fileId={playFileId}
+        onClose={() => {
+          setSavePickerOpen(false);
+          // 功能注释：关掉读档回到开局方式，禁止直接弹人人设
+          setEntryPhase(formalPlay ? "choice" : "create");
+          if (!formalPlay) setWizOpen(true);
+        }}
+        onLoad={(state) => {
+          loadState(state);
+        }}
+      />
     </div>
   );
 }

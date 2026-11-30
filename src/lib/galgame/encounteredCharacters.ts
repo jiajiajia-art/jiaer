@@ -2,6 +2,8 @@
  * 出场角色：从叙事 step / 场景 NPC 列表累计 id；再与 NPC 资料表拼详情字段。
  */
 
+import { isUsableImagePath, resolveUsableImageRef } from './assetCompleteness.ts';
+
 export interface NarrativeStepLike {
   type?: string;
   npcId?: string;
@@ -264,20 +266,59 @@ function asMemoryList(dialogue: NpcProfileLike['dialogue']): string[] {
   return text ? [text] : [];
 }
 
+const NPC_PORTRAIT_PREFERRED_KEYS = [
+  'portrait',
+  'face',
+  'bust',
+  'closeup',
+  'base',
+  'happy',
+  'serious',
+  'normal',
+  'default',
+] as const;
+
 /**
- * 功能注释：优先肖像/表情键，再退回 base；供列表头像正方形顶对齐裁切。
+ * 功能注释：优先肖像/表情键，再退回 base；兼容 `{url}` 嵌套与历史字符串。
+ * 供列表头像顶对齐裁切、档案卡与对话立绘共用。
  */
-export function pickNpcAvatarPath(images: NpcProfileLike['images'] | null | undefined): string {
+export function pickNpcAvatarPath(
+  images: NpcProfileLike['images'] | string | Record<string, unknown> | null | undefined,
+): string {
+  if (typeof images === 'string') {
+    return isUsableImagePath(images) ? images.trim() : '';
+  }
   if (!images || typeof images !== 'object') return '';
-  const preferredKeys = ['portrait', 'face', 'bust', 'closeup', 'base', 'happy', 'serious', 'normal'];
-  for (const key of preferredKeys) {
-    const value = images[key];
-    if (typeof value === 'string' && value.trim()) return value.trim();
+  const record = images as Record<string, unknown>;
+  for (const key of NPC_PORTRAIT_PREFERRED_KEYS) {
+    const resolved = resolveUsableImageRef(record[key]);
+    if (resolved) return resolved;
   }
-  for (const value of Object.values(images)) {
-    if (typeof value === 'string' && value.trim()) return value.trim();
+  return resolveUsableImageRef(images) || '';
+}
+
+/**
+ * 功能注释：从文档/局内 NPC 实体抽出可用立绘路径。
+ * 覆盖 images.*、顶层 portrait/image/imagePath/avatarUrl，避免档案卡因字段形状不同整表灰块。
+ */
+export function pickNpcPortraitPathFromEntity(
+  npc: {
+    avatarUrl?: unknown;
+    images?: NpcProfileLike['images'] | string | null;
+    portrait?: unknown;
+    image?: unknown;
+    imagePath?: unknown;
+  } | null | undefined,
+): string {
+  if (!npc || typeof npc !== 'object') return '';
+  const direct = [npc.avatarUrl, npc.portrait, npc.image, npc.imagePath];
+  for (const candidate of direct) {
+    if (isUsableImagePath(candidate)) return String(candidate).trim();
   }
-  return '';
+  if (typeof npc.images === 'string') {
+    return isUsableImagePath(npc.images) ? npc.images.trim() : '';
+  }
+  return pickNpcAvatarPath(npc.images);
 }
 
 function resolveAvatarUrl(

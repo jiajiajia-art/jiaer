@@ -1,4 +1,6 @@
 import type { StartFaction } from "../game/data";
+import ModuleAiCompleteControls, { type ModuleAiContentSnapshot } from "./ModuleAiCompleteControls";
+import type { ModuleAiWorldContext } from "../lib/moduleAiComplete";
 
 /**
  * 功能注释：作品势力表（creation.startFactions）。
@@ -9,7 +11,17 @@ const inp = "w-full min-w-0 rounded-xl border border-line bg-paper-2 px-3 py-1.5
 const btn = "inline-flex items-center gap-1 rounded-full border border-line bg-paper px-3 py-1.5 text-[12px] font-semibold text-ink transition hover:border-jade hover:text-jade disabled:opacity-40";
 const uid = () => `fac_${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 4)}`;
 
-export default function FactionsEditor({ value, memberCount, repOn, rooms = [], onChange }: {
+export default function FactionsEditor({
+  value,
+  memberCount,
+  repOn,
+  rooms = [],
+  onChange,
+  aiCtx,
+  aiContent,
+  onAiApply,
+  confirmDelete,
+}: {
   value: StartFaction[];
   /** 功能注释：作品地点（含上级 parent），用于勾选势力范围 */
   rooms?: { id: string; name: string; parent?: string }[];
@@ -18,9 +30,16 @@ export default function FactionsEditor({ value, memberCount, repOn, rooms = [], 
   /** 功能注释：每个势力当前有几位人物归属，删除前提示 */
   memberCount: (id: string) => number;
   onChange: (next: StartFaction[] | undefined) => void;
+  /** 功能注释：传入后显示模块/单条「AI 补全」，优先关联已有地点 */
+  aiCtx?: ModuleAiWorldContext;
+  aiContent?: ModuleAiContentSnapshot;
+  onAiApply?: (patch: Partial<ModuleAiContentSnapshot>) => void;
+  /** 功能注释：删除有成员的势力时走编辑器确认框，禁止 window.confirm */
+  confirmDelete?: (message: string) => Promise<boolean>;
 }) {
   const set = (i: number, p: Partial<StartFaction>) => onChange(value.map((f, j) => (j === i ? { ...f, ...p } : f)));
   const commit = (next: StartFaction[]) => onChange(next.length ? next : undefined);
+  const canAi = !!(aiCtx && aiContent && onAiApply);
   return (
     <div className="space-y-2">
       {!value.length && (
@@ -32,14 +51,33 @@ export default function FactionsEditor({ value, memberCount, repOn, rooms = [], 
         const n = memberCount(f.id);
         return (
           <div key={f.id} className="space-y-2 rounded-2xl border border-line bg-paper p-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input className={`${inp} font-semibold`} value={f.name} placeholder="势力名，如：如归宾馆 / 青云门 / 警局" maxLength={24} onChange={(e) => set(i, { name: e.target.value })} aria-label="势力名" />
               <span className="shrink-0 rounded-full bg-jade/10 px-2 py-0.5 text-[10.5px] font-semibold text-jade">{n} 人</span>
+              {canAi && (
+                <ModuleAiCompleteControls
+                  module="factions"
+                  focusId={f.id}
+                  focusName={f.name}
+                  ctx={aiCtx!}
+                  content={aiContent!}
+                  label="AI 补全"
+                  onApply={(patch) => {
+                    if (patch.factions) onChange(patch.factions.length ? patch.factions : undefined);
+                    onAiApply?.(patch);
+                  }}
+                />
+              )}
               <button
                 type="button"
                 className={btn}
-                onClick={() => {
-                  if (n && !window.confirm(`「${f.name || "这个势力"}」下还有 ${n} 位人物，删除后他们会变成无所属。确定删除？`)) return;
+                onClick={async () => {
+                  if (n) {
+                    const ok = confirmDelete
+                      ? await confirmDelete(`「${f.name || "这个势力"}」下还有 ${n} 位人物，删除后他们会变成无所属。确定删除？`)
+                      : true;
+                    if (!ok) return;
+                  }
                   commit(value.filter((_, j) => j !== i));
                 }}
                 aria-label="删除势力"
@@ -75,6 +113,18 @@ export default function FactionsEditor({ value, memberCount, repOn, rooms = [], 
       })}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={btn} onClick={() => commit([...value, { id: uid(), name: "" }])}>＋ 新建势力</button>
+        {canAi && (
+          <ModuleAiCompleteControls
+            module="factions"
+            ctx={aiCtx!}
+            content={aiContent!}
+            label="AI 补全本模块"
+            onApply={(patch) => {
+              if (patch.factions) onChange(patch.factions.length ? patch.factions : undefined);
+              onAiApply?.(patch);
+            }}
+          />
+        )}
         <span className="text-[11px] text-ink-soft">
           {repOn ? "已添加「阵营声望」：主角对每个势力有声望，建角可加入势力。" : "想让主角经营声望、加入势力、按声望调价？在「已添加的玩法」里加「阵营声望」。"}
         </span>

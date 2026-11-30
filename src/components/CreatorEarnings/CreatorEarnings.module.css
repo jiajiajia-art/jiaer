@@ -1052,6 +1052,102 @@
     color: var(--color-primary-fg);
 }
 
+/* 功能注释：提现记录桌面表 / 移动卡片切换；默认桌面可见 */
+.withdrawalDesktop {
+    display: block;
+}
+
+.withdrawalMobile {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    overflow-x: hidden;
+}
+
+.withdrawalCard {
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid color-mix(in srgb, var(--color-text) 8%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--color-surface-2) 55%, var(--color-surface));
+    box-sizing: border-box;
+}
+
+.withdrawalCardSummary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    align-items: start;
+}
+
+.withdrawalCardAmount {
+    min-width: 0;
+    color: var(--color-primary-fg);
+    font-size: 17px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.withdrawalCardTime {
+    grid-column: 1 / -1;
+    min-width: 0;
+    color: var(--color-text-muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.withdrawalCardToggle {
+    margin-top: 10px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--color-text) 6%, transparent);
+    color: var(--color-primary-fg);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.withdrawalCardDetails {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding-top: 10px;
+    border-top: 1px dashed color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+
+.withdrawalCardDetailRow {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);
+    gap: 8px 10px;
+    align-items: start;
+}
+
+.withdrawalCardDetailRow dt {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.withdrawalCardDetailRow dd {
+    margin: 0;
+    min-width: 0;
+    color: var(--color-text);
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
 .pagination {
     display: flex;
     align-items: center;
@@ -1321,6 +1417,19 @@
 
     .tableWrap {
         margin-inline: -4px;
+    }
+
+    /* 功能注释：≤768 隐藏宽表，改可展开卡片，弹窗内只纵向滚、无横溢 */
+    .withdrawalDesktop {
+        display: none;
+    }
+
+    .withdrawalMobile {
+        display: flex;
+    }
+
+    .modalBody {
+        overflow-x: hidden;
     }
 
     .ledgerSummary {

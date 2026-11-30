@@ -49,6 +49,7 @@ test('included works use the existing platform mode groups', () => {
     { fileId: 'sdk-custom', engine: 'CUSTOM' },
     { fileId: 'ivg', engine: 'IVG' },
     { fileId: 'novel', engine: 'NOVEL' },
+    { fileId: 'romance', engine: 'ROMANCE' },
   ];
 
   assert.deepEqual(
@@ -62,6 +63,10 @@ test('included works use the existing platform mode groups', () => {
   assert.deepEqual(
     viewModule.filterCreatorBenefitWorksByMode(works, 'custom').map((work) => work.fileId),
     ['sdk-custom'],
+  );
+  assert.deepEqual(
+    viewModule.filterCreatorBenefitWorksByMode(works, 'script').map((work) => work.fileId),
+    ['romance'],
   );
   assert.deepEqual(viewModule.filterCreatorBenefitWorksByMode(works, 'all'), works);
 });

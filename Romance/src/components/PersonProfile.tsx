@@ -12,7 +12,7 @@ import { speakOut, voiceOf } from "./phone/screenShare";
 import { bridgeEnabled, bridgeModes, bridgePerDay, type BridgeMode } from "../game/bridge";
 import Wedding from "./Wedding";
 import { NpcDiary, NpcCgStrip } from "./DiaryCg";
-import { openPerson } from "../lib/openPerson";
+import { openPerson, resumeMainStory } from "../lib/openPerson";
 import { NpcEditSheet } from "./FixedPersonPanel";
 import {
   ActionTile,
@@ -410,7 +410,11 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
                               tone="coral"
                               title="表白"
                               sub="与TA关系更进一步"
-                              onClick={() => simConfess(pid, nm)}
+                              onClick={() => {
+                                // 功能注释：先关档案并回主剧情，事件弹窗叠在正文上；点「继续」即可接着玩
+                                resumeMainStory();
+                                simConfess(pid, nm);
+                              }}
                               disabled={busy || !romanceOn}
                             />
                           )}
@@ -419,7 +423,10 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
                             tone="coral"
                             title={busy ? "生成中…" : "亲密"}
                             sub={canIntimate ? "共度亲密时光" : romanceOn ? "可能被拒绝" : "对方不可攻略"}
-                            onClick={() => simIntimate(pid, nm)}
+                            onClick={() => {
+                              resumeMainStory();
+                              simIntimate(pid, nm);
+                            }}
                             disabled={busy || !romanceOn}
                           />
                         </div>

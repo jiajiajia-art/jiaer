@@ -22,6 +22,7 @@ import {
     countBatchNpcBoardFailures,
     isBatchNpcBoardSettled,
     isBatchSceneBoardAllSuccess,
+    markNextPendingNpcAsGenerating,
 } from '../../../utils/batchNpcBoardSettlement';
 
 export interface LocalScene {
@@ -1521,6 +1522,9 @@ export const createSceneHandlers = (ctx: HandlersContext) => {
                 if (pollStep === 'timeout') {
                     break;
                 }
+
+                // 功能注释：长轮询返回前先乐观标「生图中」，避免分项长时间停在排队、总条 0%
+                setSceneBatchJobStatus((prev) => markNextPendingNpcAsGenerating(prev) || prev);
 
                 const statusResponse: any = await api.getSceneBatchJobStatus(jobId);
                 const statusPayload = statusResponse?.data || statusResponse;

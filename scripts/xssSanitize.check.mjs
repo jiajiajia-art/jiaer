@@ -26,6 +26,14 @@ test('sanitizeFreeText_去掉危险保留游戏标签', () => {
   assert.equal(mod.sanitizeFreeText('javascript:alert(1) 试').includes('javascript:'), false);
 });
 
+test('sanitizeFreeText_meta等void标签不得吞掉正文到文末', () => {
+  const page = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>序</title></head><body><p>${'故事'.repeat(20)}</p></body></html>`;
+  const out = mod.sanitizeFreeText(page);
+  assert.match(out, /<body/i);
+  assert.match(out, /故事/);
+  assert.doesNotMatch(out, /<meta/i);
+});
+
 test('invite_search_url', () => {
   assert.equal(mod.normalizeInviteCode('Ab12Cd3!!'), 'Ab12Cd3');
   assert.equal(mod.isValidInviteCode('Ab12Cd3'), true);

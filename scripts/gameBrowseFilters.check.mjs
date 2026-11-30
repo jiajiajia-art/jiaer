@@ -12,12 +12,14 @@ import {
   resolveCategoriesPageTitleKey,
 } from '../src/utils/gameBrowseFilters.ts';
 
-test('HOME_LIST_MODE_OPTIONS includes novel after interactive-video', () => {
+test('HOME_LIST_MODE_OPTIONS includes novel and script after interactive-video', () => {
   const values = HOME_LIST_MODE_OPTIONS.map((option) => option.value);
-  assert.deepEqual(values, ['all', 'role-playing', 'world', 'custom', 'interactive-video', 'novel']);
+  assert.deepEqual(values, ['all', 'role-playing', 'world', 'custom', 'interactive-video', 'novel', 'script']);
   assert.equal(HOME_NOVEL_QUICK_FILTER_MODE, 'novel');
   const novel = HOME_LIST_MODE_OPTIONS.find((option) => option.value === 'novel');
   assert.equal(novel?.label, '视觉小说');
+  const script = HOME_LIST_MODE_OPTIONS.find((option) => option.value === 'script');
+  assert.equal(script?.label, '剧本模式');
 });
 
 test('HOME_LIST_MODE_OPTIONS role-playing display label is AI文游', () => {
@@ -32,11 +34,13 @@ test('HOME_LIST_MODE_OPTIONS world display label is 酒馆卡', () => {
   assert.equal(world.label, '酒馆卡');
 });
 
-test('normalizeHomeListMode accepts novel alias', () => {
+test('normalizeHomeListMode accepts novel and script aliases', () => {
   assert.equal(normalizeHomeListMode('novel'), 'novel');
   assert.equal(normalizeHomeListMode('all'), 'all');
   assert.equal(normalizeHomeListMode('world'), 'world');
   assert.equal(normalizeHomeListMode('avg'), 'world');
+  assert.equal(normalizeHomeListMode('script'), 'script');
+  assert.equal(normalizeHomeListMode('romance'), 'script');
 });
 
 test('normalizeHomeListSort_应识别hot推荐最新', () => {
@@ -63,4 +67,6 @@ test('en_gameBrowse_modes_novel应为Visual Novel而非中文残留', async () =
   assert.equal(en.categories.modes.novel, 'Visual Novel');
   assert.equal(en.create.draftFilters.novel, 'Visual Novel');
   assert.doesNotMatch(en.gameBrowse.modes.novel, /视觉小说/);
+  assert.equal(en.gameBrowse.modes.script, 'Script Mode');
+  assert.equal(en.categories.modes.script, 'Script Mode');
 });

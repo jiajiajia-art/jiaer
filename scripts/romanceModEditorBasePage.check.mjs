@@ -112,8 +112,8 @@ test('开局日期_div模拟选择_禁止原生select与自由字符串', () => 
   assert.match(panel, /StartDateSelects/);
   assert.doesNotMatch(panel, /placeholder="2005\.01\.03"/);
   assert.doesNotMatch(panel, /author-field-start-date" className=\{`\$\{inp\} font-mono`\}/);
-  assert.match(selects, /aria-label=\{`开局\$\{label\}`\}|开局\$\{label\}/);
-  assert.match(selects, /label="年"|label:\s*"年"/);
+  assert.match(selects, /aria-label=\{`开局\$\{label\}`\}|开局\$\{label\}|aria-label="开局年"/);
+  assert.match(selects, /开局年|trigger-unit">年</);
   assert.match(selects, /label="月"|label:\s*"月"/);
   assert.match(selects, /label="日"|label:\s*"日"/);
   assert.match(selects, /start-date-trigger|start-date-panel/);
@@ -140,6 +140,37 @@ test('开局日期字段库_解析格式化与月末夹取', async () => {
     month: 2,
     day: 28,
   });
+});
+
+test('开局日期年份_允许1到9999并禁止非法输入', async () => {
+  const d = await import(pathToFileURL(join(romance, 'lib/startDateFields.ts')).href);
+  assert.equal(d.START_DATE_YEAR_MIN, 1);
+  assert.equal(d.START_DATE_YEAR_MAX, 9999);
+  for (const y of [1, 99, 100, 2200, 9999]) {
+    assert.equal(d.formatStartDate({ year: y, month: 1, day: 1 }), `${String(y).padStart(4, '0')}.01.01`);
+    assert.deepEqual(d.parseStartDateParts(`${y}.01.01`), { year: y, month: 1, day: 1 });
+    assert.equal(d.startDateYearInputError(String(y)), null);
+  }
+  assert.match(d.startDateYearInputError(''), /请输入/);
+  assert.match(d.startDateYearInputError('0'), /1–9999|1-9999/);
+  assert.match(d.startDateYearInputError('-1'), /数字|1–9999|1-9999/);
+  assert.match(d.startDateYearInputError('10000'), /最多 4 位|1–9999|1-9999/);
+  assert.match(d.startDateYearInputError('abcd'), /数字/);
+  assert.equal(d.startDateYearOptions().length, 0, '不再生成 100–2200 固定列表');
+  assert.deepEqual(d.startDateYearOptions(99), [99]);
+  // 功能注释：低年份公历二月天数不得误用 Date.UTC 的 19xx 规则
+  assert.equal(d.daysInMonth(4, 2), 29);
+  assert.equal(d.daysInMonth(100, 2), 28);
+  assert.match(d.startDateDayInputError(2025, 2, 31), /没有 31 日/);
+});
+
+test('开局日期UI_年份直接输入无固定下拉网格', () => {
+  const selects = read('Romance/src/components/StartDateSelects.tsx');
+  assert.match(selects, /YearInputPanel|输入年份/);
+  assert.match(selects, /startDateYearInputError/);
+  assert.match(selects, /maxLength=\{4\}/);
+  assert.doesNotMatch(selects, /startDateYearOptions/);
+  assert.doesNotMatch(selects, /100–2200|100-2200/);
 });
 
 test('时间与推进_删除换地点扣点与日程叙事字数配置', () => {

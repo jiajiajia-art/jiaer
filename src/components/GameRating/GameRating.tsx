@@ -222,9 +222,10 @@ const CommentCard: React.FC<{
           <div className={styles.commentHeader}>
             <div className={styles.commentMeta}>
               <div className={styles.commentUserInfo}>
+                {/* 功能注释：作者评论顺序为 昵称 → 作者标签 → 游玩时长；普通用户有时长时紧跟昵称 */}
                 <span className={styles.commentNickname}>{displayName}</span>
-                <CommentPlayDuration seconds={comment.play_duration_seconds} />
                 {comment.is_owner === 1 && <span className={styles.ownerBadge}>{t('gameRating.owner')}</span>}
+                <CommentPlayDuration seconds={comment.play_duration_seconds} />
                 {comment.review_status === 'pending' && (
                   <span className={styles.pendingBadge}>{t('gameRating.pendingReview')}</span>
                 )}
@@ -235,7 +236,17 @@ const CommentCard: React.FC<{
                 </div>
               )}
             </div>
+            {/* 功能注释：点赞与更多菜单同行并排，点赞在 ··· 左侧，垂直居中 */}
             <div className={styles.headerActions}>
+              <button
+                type="button"
+                className={`${styles.actionBtn} ${styles.headerActionBtn} ${comment.user_liked ? styles.liked : ''}`}
+                onClick={() => onLike(comment)}
+                disabled={isLiking}
+              >
+                {comment.user_liked ? <FaThumbsUp /> : <FaRegThumbsUp />}
+                <span>{comment.like_count_real > 0 ? comment.like_count_real : ''}</span>
+              </button>
               <div className={styles.menuWrapper} ref={menuRef}>
                 <button
                   type="button"
@@ -274,15 +285,6 @@ const CommentCard: React.FC<{
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                className={`${styles.actionBtn} ${styles.headerActionBtn} ${comment.user_liked ? styles.liked : ''}`}
-                onClick={() => onLike(comment)}
-                disabled={isLiking}
-              >
-                {comment.user_liked ? <FaThumbsUp /> : <FaRegThumbsUp />}
-                <span>{comment.like_count_real > 0 ? comment.like_count_real : ''}</span>
-              </button>
             </div>
           </div>
           {comment.comment_content?.trim() && (

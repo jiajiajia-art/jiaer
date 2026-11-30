@@ -1,6 +1,6 @@
 export type CreatorAuthorType = 'regular' | 'contracted' | 'special';
 export type CreatorLevelMetricType = 'play_round' | 'pv';
-export type CreatorBenefitMode = 'all' | 'role-playing' | 'world' | 'custom' | 'interactive-video' | 'novel';
+export type CreatorBenefitMode = 'all' | 'role-playing' | 'world' | 'custom' | 'interactive-video' | 'novel' | 'script';
 
 const CREATOR_BENEFIT_MODE_ENGINES: Record<Exclude<CreatorBenefitMode, 'all'>, Set<string>> = {
   'role-playing': new Set(['TXT', 'RPG', 'ROLE-PLAYING', '文字互动']),
@@ -8,6 +8,7 @@ const CREATOR_BENEFIT_MODE_ENGINES: Record<Exclude<CreatorBenefitMode, 'all'>, S
   custom: new Set(['CUSTOM', '自定义']),
   'interactive-video': new Set(['IVG']),
   novel: new Set(['NOVEL', '小说', '视觉小说']),
+  script: new Set(['ROMANCE', '剧本']),
 };
 
 export function metricLabel(work: { levelMetricType?: CreatorLevelMetricType | null }): string {

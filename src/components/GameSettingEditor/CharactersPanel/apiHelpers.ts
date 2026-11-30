@@ -1,4 +1,5 @@
 import i18n from '../../../i18n';
+import { tOrFallback } from '../../../utils/i18nText';
 /**
  * API调用辅助函数
  * 统一封装两种模式的API调用差异，消除mode判断
@@ -63,7 +64,7 @@ export const createApiHelpers = (mode: string) => {
                 // 功能注释：blob 响应下 500 JSON 需异步解析，禁止误报「人数过多」
                 let message = await getAxiosErrorMessageAsync(error, i18n.t('saveModal.generationFailed'));
                 if (/network error|connection_reset|econnreset|failed to fetch/i.test(message)) {
-                  message = i18n.t('gameSettingEditor.charactersPanel.apiHelpers.seb8d58e456');
+                  message = tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.apiHelpers.requestFailed', '请求失败，请稍后重试');
                 }
                 return { data: { success: false, message } };
             }
@@ -145,7 +146,7 @@ export const createApiHelpers = (mode: string) => {
             } catch (error: unknown) {
                 let message = await getAxiosErrorMessageAsync(error, i18n.t('saveModal.generationFailed'));
                 if (/network error|connection_reset|econnreset|failed to fetch/i.test(message)) {
-                  message = i18n.t('gameSettingEditor.charactersPanel.apiHelpers.seb8d58e456');
+                  message = tOrFallback(i18n.t.bind(i18n), 'gameSettingEditor.charactersPanel.apiHelpers.requestFailed', '请求失败，请稍后重试');
                 }
                 return { data: { success: false, message } };
             }

@@ -2,6 +2,7 @@
  * 功能注释：玩家 play=1 / 审核 reviewPreview=1 进局引导。
  * play=1：正式局（requestPlatformPlay，无 STUDIO 壳，用 fileId 正式存档）。
  * reviewPreview=1：仍走作者预览隔离运行时（不写公开档）。
+ * continue=1：加载文案用「正在加载游玩进度…」，失败提供重试。
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { requestAuthorPreview, reportAuthorPreviewFatal } from "../lib/authorPreview";
@@ -13,16 +14,28 @@ import {
   resolveRomancePlayMode,
   type RomancePlayMode,
 } from "../lib/platformRomancePlay";
+import { parseRomancePlayIntent } from "../lib/romanceDetailPlay";
 import { applyPlatformThemeToMod, readWorldThemeHint } from "../lib/worldTheme";
 import { fetchPlatformGameTheme } from "../lib/platformThemeTags";
 import { setStorageGameFileId } from "../lib/storage";
 
+/** 功能注释：待审快照可能是 {mod} / {draft} / 裸模组；统一收成可挂载的 Mod */
 function asMod(content: unknown): Mod | null {
   if (!content || typeof content !== "object") return null;
   const root = content as Record<string, unknown>;
-  const mod = (root.mod && typeof root.mod === "object" ? root.mod : root) as Mod;
+  const cand =
+    root.mod && typeof root.mod === "object"
+      ? root.mod
+      : root.draft && typeof root.draft === "object"
+        ? root.draft
+        : root;
+  const mod = cand as Mod;
   if (!mod || typeof mod !== "object") return null;
-  if (!(mod as { id?: string }).id && !(mod as { name?: string }).name) return null;
+  const id = String((mod as { id?: unknown }).id ?? "").trim();
+  const name = String((mod as { name?: unknown }).name ?? "").trim();
+  if (!id && !name) return null;
+  // 功能注释：缺 id 时用 name 兜底，避免 beginAuthorPreviewMod 因空 id 挂不上草稿
+  if (!id && name) return { ...mod, id: `review-${name}` };
   return mod;
 }
 
@@ -42,6 +55,10 @@ export default function PlayerPlayBootstrap({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  /** 功能注释：点重试时递增，强制 effect 重新拉包 */
+  const [retryKey, setRetryKey] = useState(0);
+  const playIntent = parseRomancePlayIntent();
+  const continueBoot = mode === "play" && playIntent === "continue";
 
   useEffect(() => {
     let cancelled = false;
@@ -96,23 +113,42 @@ export default function PlayerPlayBootstrap({
     return () => {
       cancelled = true;
     };
-  }, [mode, fileId]);
+  }, [mode, fileId, retryKey]);
 
   if (error) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 px-6 text-center" role="alert">
-        <h2 className="text-lg font-bold text-ink">{mode === "reviewPreview" ? "无法打开审核预览" : "无法开始体验"}</h2>
+        <h2 className="text-lg font-bold text-ink">
+          {mode === "reviewPreview"
+            ? "无法打开审核预览"
+            : continueBoot
+              ? "加载游玩进度失败"
+              : "无法开始体验"}
+        </h2>
         <p className="max-w-md text-sm text-ink-soft">{error}</p>
-        {mode === "reviewPreview" && (
-          <button type="button" className="ui-btn" onClick={returnToPublishQueue}>返回审核列表</button>
-        )}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            className="ui-btn ui-btn-primary"
+            onClick={() => setRetryKey((k) => k + 1)}
+          >
+            重试
+          </button>
+          {mode === "reviewPreview" && (
+            <button type="button" className="ui-btn" onClick={returnToPublishQueue}>返回审核列表</button>
+          )}
+        </div>
       </div>
     );
   }
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center text-sm text-ink-soft" role="status">
-        {mode === "reviewPreview" ? "正在加载待审快照…" : "正在加载已发布内容…"}
+        {mode === "reviewPreview"
+          ? "正在加载待审快照…"
+          : continueBoot
+            ? "正在加载游玩进度…"
+            : "正在加载已发布内容…"}
       </div>
     );
   }
