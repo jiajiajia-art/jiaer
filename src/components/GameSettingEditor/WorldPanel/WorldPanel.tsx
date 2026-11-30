@@ -71,8 +71,8 @@ const resolveInitialThemeTagIds = (
             : (data as { theme_tag_ids?: number[] } | undefined)?.theme_tag_ids,
     );
     if (detailTagIds.length > 0) {
-        // 功能注释：已停用题材仍回显（单选取第一个），便于标「已停用」
-        return detailTagIds.slice(0, 1);
+        // 功能注释：回显已绑定题材（含停用），最多 2 个，与发布校验 / tags API 上限一致
+        return detailTagIds.slice(0, 2);
     }
 
     const themeNames = Array.isArray((data?.worldSetting as { Theme?: string[] } | undefined)?.Theme)

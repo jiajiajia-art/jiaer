@@ -7,7 +7,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  blankWorldBookEntry,
   foldLoreFestivalsIntoWorldBook,
+  isWorldBookPlayerVisible,
+  listPlayerVisibleWorldBook,
   withWorldBookDeps,
   worldBookBindRooms,
   worldBookDepHit,
@@ -131,4 +134,42 @@ test('editorHubMenus_只有世界书没有详细设定节日', () => {
   const menus = read('lib/editorHubMenus.ts');
   assert.match(menus, /label: "世界书"/);
   assert.doesNotMatch(menus, /详细设定|节日/);
+});
+
+test('世界书游戏内可见性_缺省隐藏_显式true才进玩家列表', () => {
+  const blank = blankWorldBookEntry(10);
+  assert.equal(blank.showInGame, false);
+  assert.equal(isWorldBookPlayerVisible(blank), false);
+  assert.equal(isWorldBookPlayerVisible({ showInGame: undefined }), false);
+  assert.equal(isWorldBookPlayerVisible({ showInGame: false }), false);
+  assert.equal(isWorldBookPlayerVisible({ showInGame: true }), true);
+
+  const list = listPlayerVisibleWorldBook([
+    { id: 'a', title: '公开背景', keywords: [], content: '世界很大', enabled: true, showInGame: true, order: 20 },
+    { id: 'b', title: '剧透结局', keywords: [], content: '其实是反派', enabled: true, showInGame: false, order: 10 },
+    { id: 'c', title: '旧条目', keywords: [], content: '无字段', enabled: true, order: 5 },
+    { id: 'd', title: '', keywords: [], content: '', enabled: true, showInGame: true, order: 1 },
+  ]);
+  assert.deepEqual(list.map((e) => e.id), ['a']);
+  assert.equal(list[0].title, '公开背景');
+});
+
+test('作者与玩家UI_接线游戏内展示开关与菜单入口', () => {
+  const modWb = read('components/ModWorldBookEditor.tsx');
+  assert.match(modWb, /在游戏内展示/);
+  assert.match(modWb, /showInGame/);
+  const panel = read('components/WorldBookPanel.tsx');
+  assert.match(panel, /在游戏内展示/);
+  assert.match(panel, /showInGame/);
+  const shell = read('components/GameShell.tsx');
+  assert.match(shell, /PlayerWorldBookPanel/);
+  assert.match(shell, /listPlayerVisibleWorldBook/);
+  assert.match(shell, /label="世界书"/);
+  assert.match(shell, /romaji="LORE"/);
+  const player = read('components/PlayerWorldBookPanel.tsx');
+  assert.match(player, /listPlayerVisibleWorldBook/);
+  assert.doesNotMatch(player, /setWorldBook/);
+  const badges = read('components/WorldBookRules.tsx');
+  assert.match(badges, /showInGame === true/);
+  assert.match(badges, /游戏内/);
 });

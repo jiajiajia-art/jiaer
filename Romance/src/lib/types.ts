@@ -779,7 +779,9 @@ export type WorldBookEntry = {
   title: string; // 条目名（便于管理，也会随正文注入）
   keywords: string[]; // 触发关键词（子串命中即算）
   content: string; // 设定正文
-  enabled: boolean; // 单条开关
+  enabled: boolean; // 单条开关（是否参与 AI 注入）
+  /** 功能注释：是否在玩家菜单「世界书」展示；缺省 / false = 隐藏（防剧透，须作者显式打开） */
+  showInGame?: boolean;
   constant?: boolean; // 蓝灯：每回合注入。关键词为空不会因此变成蓝灯。
   order?: number; // 插入顺序/优先级（越小越靠前、越受重视），缺省 100
   probability?: number; // 绿灯触发概率 0~100（命中关键词后仍按此概率决定是否注入），缺省 100 必触发

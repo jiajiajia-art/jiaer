@@ -29,3 +29,13 @@ test('platformRomancePlay_发布与待审路径分离', () => {
   assert.match(text, /fetchRomancePendingReviewContent/);
   assert.doesNotMatch(text, /drafts\/romance/);
 });
+
+test('platformRomancePlay_作者测玩走creator-test-content', () => {
+  const text = src();
+  assert.match(text, /\/api\/auth\/games\/romance\/.*\/creator-test-content/);
+  assert.match(text, /fetchRomanceCreatorTestContent/);
+  const boot = readFileSync(join(romance, 'components/PlayerPlayBootstrap.tsx'), 'utf8');
+  assert.match(boot, /fetchRomanceCreatorTestContent/);
+  assert.match(boot, /isRomanceCreatorTestEntry/);
+  assert.match(boot, /resolveRomancePlayStorageGameId/);
+});

@@ -48,3 +48,13 @@ test('isRomanceCreatorTestEntry_只认testMode', async () => {
   assert.equal(mod.isRomanceCreatorTestEntry('?play=1&fileId=g1&testMode=creator'), true);
   assert.equal(mod.isRomanceCreatorTestEntry('?play=1&fileId=g1&testMode=creator&continue=1'), true);
 });
+
+test('resolveRomancePlayStorageGameId_测玩用独立命名空间', async () => {
+  const mod = await load('lib/romancePlayBillingEntry.ts');
+  assert.equal(mod.resolveRomancePlayStorageGameId('g1', '?play=1&fileId=g1'), 'g1');
+  assert.equal(
+    mod.resolveRomancePlayStorageGameId('g1', '?play=1&fileId=g1&testMode=creator'),
+    `g1${mod.ROMANCE_CREATOR_TEST_SAVE_SUFFIX}`,
+  );
+  assert.equal(mod.resolveRomancePlayStorageGameId('', '?testMode=creator'), 'local');
+});

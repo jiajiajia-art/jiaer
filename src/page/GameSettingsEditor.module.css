@@ -414,7 +414,29 @@
         font-size: 1.05rem;
         font-weight: 700;
         color: var(--color-text);
-        padding-right: 36px;
+        min-width: 0;
+    }
+
+    /* 功能注释：与返回钮对称占位，标题仍居中；点击进草稿试玩 */
+    .txtCreatePreview {
+        flex: 0 0 auto;
+        min-width: 36px;
+        height: 36px;
+        padding: 0 6px;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--color-primary, #d8315b);
+        font-size: 0.95rem;
+        font-weight: 600;
+        line-height: 1;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .txtCreatePreview:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
     }
 
     .txtCreateHideOnMobile {

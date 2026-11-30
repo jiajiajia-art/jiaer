@@ -1726,9 +1726,11 @@
       "publish": "发布"
     },
     "txtCreatePageTitle": "TXT创建游戏",
+    "txtCreateBackAria": "返回",
     "selectCreateMethod": "选择创建方式",
     "step5Tip": " → Step 5 地图与子场景布局",
     "testExperience": "测试体验",
+    "previewDraft": "预览",
     "publishDirectly": "直接发布",
     "step2WorldBuilding": "世界观",
     "uploadDocument": "上传设定文档 · 自动解析",

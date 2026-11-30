@@ -3226,9 +3226,11 @@
       "publish": "公開"
     },
     "txtCreatePageTitle": "TXTでゲーム作成",
+    "txtCreateBackAria": "戻る",
     "selectCreateMethod": "作成方法を選択",
     "step5Tip": " → ステップ5 マップ・サブシーンレイアウト",
     "testExperience": "体験プレイ",
+    "previewDraft": "プレビュー",
     "publishDirectly": "そのまま公開",
     "uploadDocument": "ドキュメントをアップロード・自動解析",
     "oneClickUploadTip": "PDF/Word（.pdf / .docx）をワンクリックでアップロード。世界観・キャラクター・プロットノードを自動解析します",

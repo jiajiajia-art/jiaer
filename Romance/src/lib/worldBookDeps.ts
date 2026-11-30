@@ -182,7 +182,27 @@ export function foldLoreFestivalsIntoWorldBook<T extends FoldableWorldContent>(c
   return next;
 }
 
-/** 新条目默认壳（地点/人物可选，未挂也能保存） */
+/**
+ * 功能注释：玩家菜单是否可见该条目。
+ * 仅显式 showInGame === true 才展示；缺省 / false 一律隐藏（旧条目默认不剧透）。
+ */
+export function isWorldBookPlayerVisible(e: Pick<WorldBookEntry, "showInGame"> | null | undefined): boolean {
+  return e?.showInGame === true;
+}
+
+/**
+ * 功能注释：玩家世界书列表——只含作者勾选「在游戏内展示」的条目，按 order 升序。
+ * 与 AI 注入的 enabled 无关：可只给玩家看、不每轮注入。
+ */
+export function listPlayerVisibleWorldBook(
+  list: WorldBookEntry[] | null | undefined,
+): WorldBookEntry[] {
+  return [...(list ?? [])]
+    .filter((e) => isWorldBookPlayerVisible(e) && (String(e.title || "").trim() || String(e.content || "").trim()))
+    .sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+}
+
+/** 新条目默认壳（地点/人物可选，未挂也能保存；游戏内展示默认关） */
 export function blankWorldBookEntry(order = 100): WorldBookEntry {
   return {
     id: uid("wb"),
@@ -190,6 +210,7 @@ export function blankWorldBookEntry(order = 100): WorldBookEntry {
     keywords: [],
     content: "",
     enabled: true,
+    showInGame: false,
     mode: "keyword",
     order,
     probability: 100,

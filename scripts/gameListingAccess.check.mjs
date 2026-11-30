@@ -60,6 +60,9 @@ test('WorldPanel_题材最多2个与停用展示', () => {
   assert.match(panel, /disabledSelectedThemeTagIds/);
   assert.match(panel, /themeTagDisabled/);
   assert.match(panel, /prev\.length >= 2/);
+  // 功能注释：回显须保留最多 2 个已绑题材，禁止旧单选 slice(0,1) 丢掉第二个
+  assert.match(panel, /detailTagIds\.slice\(0,\s*2\)/);
+  assert.doesNotMatch(panel, /detailTagIds\.slice\(0,\s*1\)/);
   assert.match(form, /已停用/);
 });
 

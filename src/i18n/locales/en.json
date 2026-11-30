@@ -1728,9 +1728,11 @@
       "publish": "Publish"
     },
     "txtCreatePageTitle": "TXT Create Game",
+    "txtCreateBackAria": "Back",
     "selectCreateMethod": "Choose creation method",
     "step5Tip": " → Step 5 Map & Sub-scene Layout",
     "testExperience": "Test Experience",
+    "previewDraft": "Preview",
     "publishDirectly": "Publish Directly",
     "uploadDocument": "Upload Document · Auto Parse",
     "oneClickUploadTip": "One-click upload PDF / Word (.pdf / .docx), system will automatically parse world, characters and plot nodes",

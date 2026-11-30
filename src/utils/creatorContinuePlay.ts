@@ -79,7 +79,8 @@ export function buildRomanceFormalPlayPath(
 }
 
 /**
- * 功能注释：创作台 Romance 测玩路径——读已发布包，但带 testMode=creator，局内扣织梦豆。
+ * 功能注释：创作台 Romance 测玩路径——带 testMode=creator，局内扣织梦豆。
+ * 审核中由 Romance 拉送审快照；已在架拉发布镜像；存档走独立测试命名空间。
  * 正式详情页请用 buildRomanceFormalPlayPath（无 testMode → KK）。
  * intent：play 普通进局；continue 打开读档；new 建角新开（保留旧档）。
  */

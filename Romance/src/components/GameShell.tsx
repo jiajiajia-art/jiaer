@@ -40,6 +40,7 @@ const Works = lazyPanel(() => import("./Works"));
 import BreachDialog from "./BreachDialog";
 const WorldRulesPanel = lazyPanel(() => import("./WorldRulesPanel"));
 const WorldBookPanel = lazyPanel(() => import("./WorldBookPanel"));
+const PlayerWorldBookPanel = lazyPanel(() => import("./PlayerWorldBookPanel"));
 // 编辑器体积大、只有打开时才需要：按需加载，缩短首屏加载
 const MapEditorPanel = lazy(() => import("./MapEditorPanel"));
 const ModManagerPanel = lazy(() => import("./ModManagerPanel"));
@@ -82,6 +83,7 @@ const TopbarDiyPanel = lazyPanel(() => import("./TopbarDiyPanel"));
 import FrameEditor, { FrameOverlay } from "./FrameDiy";
 import { topbarSummary } from "../lib/topbarDiy";
 import { defaultWorldBook } from "../game/worldbook";
+import { listPlayerVisibleWorldBook } from "../lib/worldBookDeps";
 import { EntityProvider } from "./EntityText";
 import { listManualSaves, saveToSlot, deleteSlot, renameSlot, getSlot, AUTO_SLOT_ID, type SaveSlot, defaultTheme } from "../lib/store";
 import { syncCloudSaves, currentSaveGameId } from "../lib/storage";
@@ -858,6 +860,7 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
   const [worksOpen, setWorksOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(false); // 世界书（设定片段编辑）
+  const [playerBookOpen, setPlayerBookOpen] = useState(false); // 玩家只读世界书（菜单 · 设置）
   const [mapEditOpen, setMapEditOpen] = useState(false);
   const [modsOpen, setModsOpen] = useState(false); // 模组 / 世界观管理
   const { world: modWorld } = useMods(); // 地图编辑器（点位/背景/物件）
@@ -1237,6 +1240,13 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
                 <span className="h-px flex-1 bg-gradient-to-l from-transparent to-line" />
               </div>
               <div className="grid grid-cols-1 gap-1.5">
+                {/* 功能注释：玩家只读世界书；条数角标仅统计作者勾选「在游戏内展示」的条目 */}
+                <MenuRow
+                  icon={IconBook} label="世界书" romaji="LORE" hint="作者公开的世界背景 · 地点与玩法线索"
+                  onClick={() => { setPlayerBookOpen(true); setMenuOpen(false); }}
+                  badge={`${listPlayerVisibleWorldBook(game.worldBook ?? defaultWorldBook()).length} 条`}
+                  badgeTone="jade"
+                />
                 <MenuRow
                   icon={IconSparkle} label="游戏设置" romaji="OPTIONS" hint="界面外观 · 剧情阅读 · 游玩体验"
                   onClick={() => { setSetOpen(true); setMenuOpen(false); }}
@@ -1554,6 +1564,11 @@ export default function GameShell({ returnHref }: { returnHref?: string } = {}) 
         </Modal>
       )}
 
+      {playerBookOpen && (
+        <Modal title="世界书" panelClassName="ui-dialog-compact" onClose={() => setPlayerBookOpen(false)}>
+          <Suspense fallback={<PanelLoading />}><PlayerWorldBookPanel /></Suspense>
+        </Modal>
+      )}
       {setOpen && <Modal title="游戏设置" panelClassName="ui-dialog-compact" onClose={() => setSetOpen(false)}><SettingsPanel bare onGuide={replayGuide} /></Modal>}
       {beautyOpen && <Modal title="美化" panelClassName="ui-dialog-compact" onClose={() => setBeautyOpen(false)}><SettingsPanel bare section="beauty" /></Modal>}
       {cgOpen && (

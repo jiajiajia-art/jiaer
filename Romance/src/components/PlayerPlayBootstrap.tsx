@@ -1,6 +1,7 @@
 /**
- * 功能注释：玩家 play=1 / 审核 reviewPreview=1 进局引导。
+ * 功能注释：玩家 play=1 / 审核 reviewPreview=1 / 作者 testMode=creator 进局引导。
  * play=1：正式局（requestPlatformPlay，无 STUDIO 壳，用 fileId 正式存档）。
+ * play=1&testMode=creator：作者测玩（送审版/发布版，独立测试存档命名空间）。
  * reviewPreview=1：仍走作者预览隔离运行时（不写公开档）。
  * continue=1：加载文案用「正在加载游玩进度…」，失败提供重试。
  */
@@ -9,11 +10,16 @@ import { requestAuthorPreview, reportAuthorPreviewFatal } from "../lib/authorPre
 import { requestPlatformPlay } from "../lib/platformPlay";
 import type { Mod } from "../mods/types";
 import {
+  fetchRomanceCreatorTestContent,
   fetchRomancePendingReviewContent,
   fetchRomancePublishedContent,
   resolveRomancePlayMode,
   type RomancePlayMode,
 } from "../lib/platformRomancePlay";
+import {
+  isRomanceCreatorTestEntry,
+  resolveRomancePlayStorageGameId,
+} from "../lib/romancePlayBillingEntry";
 import { parseRomancePlayIntent } from "../lib/romanceDetailPlay";
 import { applyPlatformThemeToMod, readWorldThemeHint } from "../lib/worldTheme";
 import { fetchPlatformGameTheme } from "../lib/platformThemeTags";
@@ -58,19 +64,22 @@ export default function PlayerPlayBootstrap({
   /** 功能注释：点重试时递增，强制 effect 重新拉包 */
   const [retryKey, setRetryKey] = useState(0);
   const playIntent = parseRomancePlayIntent();
+  const creatorTest = mode === "play" && isRomanceCreatorTestEntry();
   const continueBoot = mode === "play" && playIntent === "continue";
 
   useEffect(() => {
     let cancelled = false;
-    // 功能注释：进局先绑定本地存档命名空间，避免与其它作品槽位串档
-    setStorageGameFileId(fileId);
+    // 功能注释：进局先绑定存档命名空间；测玩用独立后缀，避免覆盖玩家正式档
+    setStorageGameFileId(resolveRomancePlayStorageGameId(fileId));
     void (async () => {
       setLoading(true);
       setError(null);
       const result =
         mode === "reviewPreview"
           ? await fetchRomancePendingReviewContent(fileId)
-          : await fetchRomancePublishedContent(fileId);
+          : creatorTest
+            ? await fetchRomanceCreatorTestContent(fileId)
+            : await fetchRomancePublishedContent(fileId);
       if (cancelled) return;
       if (!result.ok) {
         setError(result.error);
@@ -98,7 +107,7 @@ export default function PlayerPlayBootstrap({
         // 功能注释：审核预览继续隔离测试存档，不写玩家公开进度
         requestAuthorPreview(playMod, [], 0, returnToPublishQueue);
       } else {
-        // 功能注释：过审正式游玩禁止挂 STUDIO PREVIEW；存档走 setStorageGameFileId(fileId)
+        // 功能注释：正式游玩与作者测玩均禁止挂 STUDIO PREVIEW；测玩存档已用独立命名空间
         const boot = requestPlatformPlay(playMod);
         if (!boot.ok) {
           const msg = boot.errors.join("；") || "无法启动正式游玩";
@@ -113,7 +122,7 @@ export default function PlayerPlayBootstrap({
     return () => {
       cancelled = true;
     };
-  }, [mode, fileId, retryKey]);
+  }, [mode, fileId, retryKey, creatorTest]);
 
   if (error) {
     return (
@@ -123,7 +132,9 @@ export default function PlayerPlayBootstrap({
             ? "无法打开审核预览"
             : continueBoot
               ? "加载游玩进度失败"
-              : "无法开始体验"}
+              : creatorTest
+                ? "无法开始测试游玩"
+                : "无法开始体验"}
         </h2>
         <p className="max-w-md text-sm text-ink-soft">{error}</p>
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -148,7 +159,9 @@ export default function PlayerPlayBootstrap({
           ? "正在加载待审快照…"
           : continueBoot
             ? "正在加载游玩进度…"
-            : "正在加载已发布内容…"}
+            : creatorTest
+              ? "正在加载测玩内容…"
+              : "正在加载已发布内容…"}
       </div>
     );
   }

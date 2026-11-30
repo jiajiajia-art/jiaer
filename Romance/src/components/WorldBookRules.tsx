@@ -352,5 +352,7 @@ export function wbBadges(e: WorldBookEntry): string[] {
   if (nR) out.push(`地点×${nR}`);
   if (nN) out.push(`人物×${nN}`);
   if (e.group) out.push(`组·${e.group}`);
+  // 功能注释：作者勾选「在游戏内展示」时列表角标提示，便于扫一眼哪些对玩家公开
+  if (e.showInGame === true) out.push("游戏内");
   return out;
 }

@@ -725,6 +725,18 @@ const GameSettingsEditor = () => {
         return true;
     }, [activePanel]);
 
+    /**
+     * 功能注释：草稿试玩（桌面「测试体验」/ 手机顶栏「预览」共用）。
+     * 只拦当前面板未保存离开；不因缺立绘/场景背景阻断，也不改作品发布状态。
+     */
+    const handlePreviewPlay = useCallback(async () => {
+        const canStartTest = await checkActivePanelBeforeAction(() => {
+            void createGalgameSession();
+        });
+        if (!canStartTest) return;
+        await createGalgameSession();
+    }, [checkActivePanelBeforeAction, createGalgameSession]);
+
     const buildScreenwriterSeed = useCallback(() => {
         if (!gameData) return null;
 
@@ -797,18 +809,28 @@ const GameSettingsEditor = () => {
                     mode={mode ?? undefined}
                 />
                 <main className={`${styles.main} ${isMiniProgramTxtMode ? styles.miniProgramMain : ''} ${isVisualTxtCreate ? styles.txtCreateMain : ''}`}>
-                {/* 功能注释：移动端 TXT 创建页头（效果图：返回 + 标题），桌面仍用下方 topBar */}
+                {/* 功能注释：移动端 TXT 创建页头（返回 + 标题 + 预览），桌面仍用下方 topBar */}
                 {isVisualTxtCreate ? (
                     <div className={styles.txtCreateMobileHeader}>
                         <button
                             type="button"
                             className={styles.txtCreateBack}
                             onClick={() => navigate('/profile')}
-                            aria-label={t('createGame.txtCreatePageTitle')}
+                            aria-label={t('createGame.txtCreateBackAria')}
                         >
                             ‹
                         </button>
                         <h1 className={styles.txtCreateTitle}>{t('createGame.txtCreatePageTitle')}</h1>
+                        {/* 功能注释：手机竖屏恢复「预览」；与桌面测试体验同一会话入口，退出局内 navigate(-1) 回编辑 */}
+                        <button
+                            type="button"
+                            className={styles.txtCreatePreview}
+                            onClick={() => void handlePreviewPlay()}
+                            disabled={!fileId || !gameData || isSubmitting || isLoadingData}
+                            data-testid="txt-create-mobile-preview"
+                        >
+                            {t('createGame.previewDraft')}
+                        </button>
                     </div>
                 ) : null}
                 {isVisualTxtCreate ? (
@@ -852,16 +874,9 @@ const GameSettingsEditor = () => {
                         )}
                         <button
                             className={styles.ghost}
-                            onClick={async (e) => {
-                                console.log('点击测试体验');
+                            onClick={(e) => {
                                 e.preventDefault();
-                                const canStartTest = await checkActivePanelBeforeAction(() => {
-                                    void createGalgameSession();
-                                });
-                                if (!canStartTest) {
-                                    return;
-                                }
-                                await createGalgameSession();
+                                void handlePreviewPlay();
                             }}
                             disabled={!fileId || !gameData || isSubmitting || isLoadingData}
                         >
