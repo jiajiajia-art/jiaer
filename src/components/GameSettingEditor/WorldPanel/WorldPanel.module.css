@@ -697,7 +697,7 @@
     font-size: 0.82rem;
 }
 
-/* 功能注释：64:27 列宽让 16:9 与 3:4 同高；整体等比例缩到半宽，避免封面预览占满主栏 */
+/* 功能注释：64:27 列宽让 16:9 与 3:4 同高，并利用发布表单的可用宽度 */
 .coverSlots {
     display: grid;
     grid-template-columns: 64fr 27fr;
@@ -705,8 +705,8 @@
     column-gap: 14px;
     row-gap: 8px;
     align-items: start;
-    width: 50%;
-    max-width: 50%;
+    width: 100%;
+    max-width: 100%;
 }
 
 .coverSlot {
@@ -1632,7 +1632,7 @@
     .coverSlots {
         grid-template-columns: 64fr 27fr;
         column-gap: 10px;
-        /* 功能注释：窄屏半宽过小，恢复通栏仍保持 16:9/3:4 同高 */
+        /* 功能注释：窄屏继续使用通栏，保持 16:9/3:4 同高 */
         width: 100%;
         max-width: 100%;
     }

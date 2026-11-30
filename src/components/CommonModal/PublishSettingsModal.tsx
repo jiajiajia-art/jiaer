@@ -63,6 +63,7 @@ interface PublishSettingsModalProps {
     mode?: PublishModalMode;
     isNovel?: boolean;
     inline?: boolean;
+    hideDraftSave?: boolean;
 }
 
 function publishDraftSnapshot(payload: Pick<PublishSubmitPayload, 'description' | 'tagIds' | 'audienceType'>) {
@@ -89,6 +90,7 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
     mode = 'publish',
     isNovel = false,
     inline = false,
+    hideDraftSave = false,
 }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -755,14 +757,14 @@ const PublishSettingsModal: React.FC<PublishSettingsModalProps> = ({
                 ) : null}
 
                 <div className={styles.footerBar}>
-                    <button
+                    {!hideDraftSave && <button
                         type="button"
                         className={styles.cancelBtn}
                         onClick={inline ? handleSaveDraft : onClose}
                         disabled={publishing || saving || generatingDescription || coverBusy || (inline && (!onSaveDraft || draftSaved))}
                     >
                         {inline ? t(draftSaved ? 'common.publishSettings.saved' : 'common.save') : t('common.cancel')}
-                    </button>
+                    </button>}
                     <button
                         type="button"
                         className={styles.publishBtn}

@@ -32,14 +32,16 @@ export function validateHostedDraft(draft: HostedSettingsDraft): string[] {
   const { ai, items } = draft.config;
   if (ai.enabled && !ai.scenes.some(row => row.enabled)) errors.push('启用 AI 时，至少添加并启用一个场景');
   if (items.enabled && !items.definitions.some(row => row.enabled)) errors.push('启用道具时，至少添加并启用一个道具');
-  ai.scenes.forEach((row, index) => {
-    if (hostedIdentifierIssue(row.sceneCode, ai.scenes.map(scene => scene.sceneCode))) errors.push(`场景 ${index + 1} 的 sceneCode 需为 1–64 位，以英文字母或数字开头，仅允许英文字母、数字、点、下划线和连字符，且不能重复`);
-    const hasModel = row.modality === 'image'
-      ? Number.isSafeInteger(row.modelCatalogId) && (row.modelCatalogId ?? 0) > 0
-      : typeof row.model === 'string' && !!row.model.trim();
-    if (!row.name.trim() || !hasModel) errors.push(`场景 ${index + 1} 需填写名称和已启用的对应类型模型`);
-    if (!Number.isSafeInteger(row.maxOutputTokens) || row.maxOutputTokens <= 0) errors.push(`场景 ${index + 1} 的输出 token 上限必须为正整数`);
-  });
+  if (ai.enabled) {
+    ai.scenes.forEach((row, index) => {
+      if (hostedIdentifierIssue(row.sceneCode, ai.scenes.map(scene => scene.sceneCode))) errors.push(`场景 ${index + 1} 的 sceneCode 需为 1–64 位，以英文字母或数字开头，仅允许英文字母、数字、点、下划线和连字符，且不能重复`);
+      const hasModel = row.modality === 'image'
+        ? Number.isSafeInteger(row.modelCatalogId) && (row.modelCatalogId ?? 0) > 0
+        : typeof row.model === 'string' && !!row.model.trim();
+      if (!row.name.trim() || !hasModel) errors.push(`场景 ${index + 1} 需填写名称和已启用的对应类型模型`);
+      if (!Number.isSafeInteger(row.maxOutputTokens) || row.maxOutputTokens <= 0) errors.push(`场景 ${index + 1} 的输出 token 上限必须为正整数`);
+    });
+  }
   items.definitions.forEach((row, index) => {
     if (hostedIdentifierIssue(row.itemId, items.definitions.map(item => item.itemId))) errors.push(`道具 ${index + 1} 的 itemId 需为 1–64 位，以英文字母或数字开头，仅允许英文字母、数字、点、下划线和连字符，且不能重复`);
     if (!row.name.trim()) errors.push(`道具 ${index + 1} 需填写名称`);

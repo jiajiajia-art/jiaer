@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Modal, Spin, Tag, message } from 'antd';
+import { Alert, Button, Modal, Spin, message } from 'antd';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Navbar from '../../components/Layout/Navbar';
 import DeveloperThemeProvider from '../../components/Layout/DeveloperThemeProvider';
@@ -22,9 +22,9 @@ import { isPublishPendingReview } from '../../lib/publishReview';
 import { Check } from 'lucide-react';
 import styles from '../HostedGames.module.css';
 import workspace from '../DeveloperWorkspace.module.css';
-import { hostedConfigChanges } from './hostedConfigChanges';
-import { mergeHostedItemSave, mergeHostedSceneSave } from './hostedSceneSave';
 import { canAdvanceHostedStep, canJumpToHostedWorkflowStep, hostedWorkflowCompletion, hostedWorkflowNavigation, hostedWorkflowSteps, initialHostedWorkflowStep, isHostedTestCompleted, type HostedWorkflowStep } from './hostedWorkflow';
+
+const AUTO_SAVE_DELAY_MS = 500;
 
 function SettingsEditor({ appId, accountId }: { appId: string; accountId: number }) {
   const navigate = useNavigate();
@@ -38,10 +38,6 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
   const [validation, setValidation] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [savingSceneIndex, setSavingSceneIndex] = useState<number | null>(null);
-  const [savingItemIndex, setSavingItemIndex] = useState<number | null>(null);
-  const [itemOrigins, setItemOrigins] = useState<Array<number | null>>([]);
-  const [savedConfig, setSavedConfig] = useState<HostedSettingsDraft['config'] | null>(null);
   const [retry, setRetry] = useState(0);
   const [published, setPublished] = useState(false);
   const [publicationError, setPublicationError] = useState('');
@@ -58,8 +54,11 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
   const testLock = useRef(false);
   const publishLock = useRef(false);
   const allowMobileClick = useRef(false);
+  const draftRef = useRef<HostedSettingsDraft | null>(null);
+  draftRef.current = draft;
   const dirty = !!settings && !!draft && JSON.stringify(draft) !== JSON.stringify(settingsDraft(settings));
-  const operationInProgress = saving || savingSceneIndex !== null || savingItemIndex !== null || publishing || uploadBusy || confirmingTest || publishFormBusy;
+  const operationInProgress = saving || publishing || uploadBusy || confirmingTest || publishFormBusy;
+  const editorDisabled = publishing || uploadBusy || confirmingTest || publishFormBusy;
   const reviewPending = !!settings && ['pending_review', 'update_pending_review'].includes(settings.reviewStatus);
   const testCompleted = !!settings && !packageStateUncertain && !uploadRefreshError && isHostedTestCompleted(settings);
   const beforeLeave = useHostedLeaveGuard(dirty || pendingUpload, operationInProgress);
@@ -80,7 +79,7 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
     hostedGameApi.settings(appId, controller.signal).then(response => {
       const data = unwrapHosted(response.data);
       if (data.appId !== appId) throw new Error('作品标识不匹配，请刷新');
-      if (current()) { setSettings(data); setDraft(settingsDraft(data)); setSavedConfig(settingsDraft(data).config); setItemOrigins(data.config.items.definitions.map((_, index) => index)); setConflict(false); setSaveError(''); setValidation([]); setPackageStateUncertain(false); }
+      if (current()) { setSettings(data); setDraft(settingsDraft(data)); setConflict(false); setSaveError(''); setValidation([]); setPackageStateUncertain(false); }
     }).catch(error => { if (current()) setLoadError(hostedError(error)); }).finally(() => { if (current()) setLoading(false); });
     hostedGameApi.list(controller.signal).then(response => {
       const games = unwrapHosted(response.data);
@@ -98,8 +97,6 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
       const nextDraft = settingsDraft(data);
       setSettings(data);
       setDraft(nextDraft);
-      setSavedConfig(nextDraft.config);
-      setItemOrigins(data.config.items.definitions.map((_, index) => index));
       setConflict(false);
       setUploadRefreshError('');
       setPackageStateUncertain(false);
@@ -111,112 +108,21 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
     }
   };
 
-  const saveScene = async (index: number) => {
-    if (!settings || !draft || !savedConfig || saveLock.current || savingSceneIndex !== null || savingItemIndex !== null || conflict) return;
-    const scene = draft.config.ai.scenes[index];
-    if (!scene) return;
-    const candidateConfig = mergeHostedSceneSave(savedConfig, scene, index).config;
-    const candidate = { ...settingsDraft(settings), config: candidateConfig };
-    const errors = validateHostedDraft(candidate);
-    setValidation(errors); setSaveError('');
-    if (errors.length) { message.error(errors[0]); return; }
-    const changes = hostedConfigChanges(savedConfig, candidateConfig);
-    const current = () => alive.current && useAuthStore.getState().user?.user.id === accountId;
-    saveLock.current = true; setSavingSceneIndex(index);
-    try {
-      if (changes.length) {
-        const confirmed = await modal.confirm({
-          className: styles.createDialog,
-          title: '确认保存影响游戏接入的修改？',
-          content: <div><ul>{changes.map(change => <li key={change}>{change}</li>)}</ul><p>游戏代码中的场景编号、道具编号或相关调用可能需要同步修改，否则对应功能可能无法使用。保存草稿不会直接更新线上版本，请同步代码并测试后再发布。</p></div>,
-          okText: '已了解，继续保存', cancelText: '返回检查',
-        });
-        if (!confirmed || !current()) return;
-      }
-      const data = unwrapHosted((await hostedGameApi.saveSettings(appId, { ...candidate, title: settings.title.trim(), audienceType: settings.audienceType, tagIds: settings.tagIds, revision: settings.revision })).data);
-      if (data.appId !== appId) throw new Error('保存响应的作品标识不匹配，请重新加载确认');
-      if (current()) {
-        setSettings(data); setSavedConfig(settingsDraft(data).config);
-        setDraft(previous => previous ? { ...previous, config: mergeHostedSceneSave(previous.config, scene, index).config } : previous);
-        setConflict(false); message.success('场景已保存');
-      }
-    } catch (error) {
-      if (!current()) return;
-      if (isHostedConflict(error)) setConflict(true);
-      setSaveError(hostedError(error));
-      message.error(isHostedConflict(error) ? '草稿版本冲突，请重新加载后再保存' : hostedError(error));
-    } finally {
-      saveLock.current = false;
-      if (current()) setSavingSceneIndex(null);
-    }
-  };
-
-  const saveItem = async (index: number) => {
-    if (!settings || !draft || !savedConfig || saveLock.current || savingSceneIndex !== null || savingItemIndex !== null || conflict) return;
-    const item = draft.config.items.definitions[index];
-    if (!item) return;
-    const originIndex = itemOrigins[index];
-    const merged = mergeHostedItemSave(savedConfig, item, originIndex);
-    const candidateConfig = merged.config;
-    const candidate = { ...settingsDraft(settings), config: candidateConfig };
-    const errors = validateHostedDraft(candidate);
-    setValidation(errors); setSaveError('');
-    if (errors.length) { message.error(errors[0]); return; }
-    const changes = hostedConfigChanges(savedConfig, candidateConfig);
-    const current = () => alive.current && useAuthStore.getState().user?.user.id === accountId;
-    saveLock.current = true; setSavingItemIndex(index);
-    try {
-      if (changes.length) {
-        const confirmed = await modal.confirm({
-          className: styles.createDialog,
-          title: '确认保存影响游戏接入的修改？',
-          content: <div><ul>{changes.map(change => <li key={change}>{change}</li>)}</ul><p>游戏代码中的场景编号、道具编号或相关调用可能需要同步修改，否则对应功能可能无法使用。保存草稿不会直接更新线上版本，请同步代码并测试后再发布。</p></div>,
-          okText: '已了解，继续保存', cancelText: '返回检查',
-        });
-        if (!confirmed || !current()) return;
-      }
-      const data = unwrapHosted((await hostedGameApi.saveSettings(appId, { ...candidate, title: settings.title.trim(), audienceType: settings.audienceType, tagIds: settings.tagIds, revision: settings.revision })).data);
-      if (data.appId !== appId) throw new Error('保存响应的作品标识不匹配，请重新加载确认');
-      if (current()) {
-        setSettings(data); setSavedConfig(settingsDraft(data).config);
-        setDraft(previous => previous ? { ...previous, config: mergeHostedItemSave(previous.config, item, index).config } : previous);
-        if (originIndex === null) setItemOrigins(previous => previous.map((origin, itemIndex) => itemIndex === index ? merged.savedIndex : origin));
-        setConflict(false); message.success('道具已保存');
-      }
-    } catch (error) {
-      if (!current()) return;
-      if (isHostedConflict(error)) setConflict(true);
-      setSaveError(hostedError(error));
-      message.error(isHostedConflict(error) ? '草稿版本冲突，请重新加载后再保存' : hostedError(error));
-    } finally {
-      saveLock.current = false;
-      if (current()) setSavingItemIndex(null);
-    }
-  };
-
   const save = async () => {
     if (!settings || !draft || saveLock.current || operationInProgress || conflict) return;
-    const errors = validateHostedDraft(draft);
+    const snapshot = structuredClone(draft);
+    const errors = validateHostedDraft(snapshot);
     setValidation(errors); setSaveError('');
     if (errors.length) { message.error(errors[0]); return; }
     saveLock.current = true; setSaving(true);
     const current = () => alive.current && useAuthStore.getState().user?.user.id === accountId;
     try {
-      const changes = hostedConfigChanges(settings.config, draft.config);
-      if (changes.length) {
-        const confirmed = await modal.confirm({
-          className: styles.createDialog,
-          title: '确认保存影响游戏接入的修改？',
-          content: <div><ul>{changes.map(change => <li key={change}>{change}</li>)}</ul><p>游戏代码中的场景编号、道具编号或相关调用可能需要同步修改，否则对应功能可能无法使用。保存草稿不会直接更新线上版本，请同步代码并测试后再发布。</p></div>,
-          okText: '已了解，继续保存', cancelText: '返回检查',
-        });
-        if (!confirmed || !current()) return;
-      }
-      const data = unwrapHosted((await hostedGameApi.saveSettings(appId, { ...draft, title: draft.title.trim(), revision: settings.revision })).data);
+      const data = unwrapHosted((await hostedGameApi.saveSettings(appId, { ...snapshot, title: snapshot.title.trim(), revision: settings.revision })).data);
       if (data.appId !== appId) throw new Error('保存响应的作品标识不匹配，请重新加载确认');
       if (current()) {
-        setSettings(data); setDraft(settingsDraft(data)); setSavedConfig(settingsDraft(data).config); setItemOrigins(data.config.items.definitions.map((_, index) => index)); setConflict(false);
-        message.success('能力草稿已保存，可继续上传或测试；正式上线仍需发布审核');
+        setSettings(data);
+        if (JSON.stringify(draftRef.current) === JSON.stringify(snapshot)) setDraft(settingsDraft(data));
+        setConflict(false);
       }
     } catch (error) {
       if (!current()) return;
@@ -228,6 +134,11 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
       if (current()) setSaving(false);
     }
   };
+  useEffect(() => {
+    if (!settings || !draft || loading || conflict || !dirty) return;
+    const timer = window.setTimeout(() => { void save(); }, AUTO_SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, settings, loading, conflict, dirty]);
   const completeTest = async () => {
     if (!settings?.draftVersion || actionsDisabled || testCompleted || testLock.current) return;
     const version = settings.draftVersion;
@@ -249,45 +160,6 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
     } finally {
       testLock.current = false;
       if (current()) setConfirmingTest(false);
-    }
-  };
-  const savePublishDraft = async (payload: PublishSubmitPayload) => {
-    if (!settings || !draft || saving || conflict || saveLock.current) throw new Error('当前无法保存，请重新加载后重试');
-    const candidate = {
-      ...settingsDraft(settings),
-      title: settings.title.trim(),
-      description: payload.description,
-      audienceType: payload.audienceType ?? settings.audienceType,
-      tagIds: payload.tagIds,
-      revision: settings.revision,
-    };
-    const errors = validateHostedDraft(candidate);
-    setValidation(errors);
-    setSaveError('');
-    if (errors.length) throw new Error(errors[0]);
-
-    const current = () => alive.current && useAuthStore.getState().user?.user.id === accountId;
-    saveLock.current = true;
-    setSaving(true);
-    try {
-      const data = unwrapHosted((await hostedGameApi.saveSettings(appId, candidate)).data);
-      if (data.appId !== appId) throw new Error('保存响应的作品标识不匹配，请重新加载确认');
-      if (current()) {
-        setSettings(data);
-        setDraft(settingsDraft(data));
-        setSavedConfig(settingsDraft(data).config);
-        setItemOrigins(data.config.items.definitions.map((_, index) => index));
-        setConflict(false);
-        setValidation([]);
-      }
-    } catch (error) {
-      if (!current()) return;
-      if (isHostedConflict(error)) setConflict(true);
-      setSaveError(hostedError(error));
-      throw error;
-    } finally {
-      saveLock.current = false;
-      if (current()) setSaving(false);
     }
   };
   const publish = async (payload: PublishSubmitPayload) => {
@@ -334,11 +206,15 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
   };
   const addItem = () => {
     setDraft(previous => previous ? { ...previous, config: { ...previous.config, items: { ...previous.config.items, definitions: [...previous.config.items.definitions, { itemId: '', name: '', enabled: true, price: 0, quantity: 1 }] } } } : previous);
-    setItemOrigins(previous => [...previous, null]);
   };
   const deleteItem = (index: number) => {
     setDraft(previous => previous ? { ...previous, config: { ...previous.config, items: { ...previous.config.items, definitions: previous.config.items.definitions.filter((_, itemIndex) => itemIndex !== index) } } } : previous);
-    setItemOrigins(previous => previous.filter((_, itemIndex) => itemIndex !== index));
+  };
+  const handleConfigChange = (config: HostedSettingsDraft['config']) => {
+    if (!draft) return;
+    const nextDraft = { ...draft, config };
+    setDraft(nextDraft);
+    setValidation(validateHostedDraft(nextDraft));
   };
 
   const reload = () => {
@@ -391,7 +267,7 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
     {contextHolder}
     <Navbar beforeLeaveAction={beforeLeave} />
     <main className={`${styles.main} ${workspace.main}`}>
-      <DeveloperPageHeader title={settings?.title || '游戏功能设置'} description="配置游戏信息与接入能力。保存草稿后，可上传游戏包并测试；正式上线需完成发布审核。" onBack={() => beforeLeave(() => navigate('/developer/hosted-games/manage'))} actions={<><HostedCopyButton text={settings ? buildHostedCopyText(settings) : appId} label="复制完整配置" /><Button disabled={operationInProgress || loading} onClick={reload}>重新加载</Button></>} />
+      <DeveloperPageHeader title={settings?.title || '游戏功能设置'} description="配置游戏信息与接入能力。正式上线需完成发布审核。" onBack={() => beforeLeave(() => navigate('/developer/hosted-games/manage'))} actions={<><HostedCopyButton text={settings ? buildHostedCopyText(settings) : appId} label="复制完整配置" /><Button disabled={operationInProgress || loading} onClick={reload}>重新加载</Button></>} />
       {loading ? <div className={styles.loading}><Spin /></div> : loadError ? <Alert type="error" showIcon title="功能设置加载失败" description={loadError} action={<Button onClick={reload}>重试</Button>} /> : settings && draft && <div className={styles.sections}>
         {uploadRefreshError && <Alert type="warning" showIcon title="游戏包已上传，草稿状态刷新失败" description={uploadRefreshError} action={<Button onClick={reload}>重新加载</Button>} />}
         {packageStateUncertain && !uploadBusy && !uploadRefreshError && <Alert type="warning" showIcon title="请确认云端游戏包状态" description="上传已取消或未完成，云端版本可能已变化。请重新加载后再测试或发布，也可以重试上传。" action={<Button onClick={reload}>重新加载</Button>} />}
@@ -421,19 +297,13 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
 
         {step === 'basic' && <section className={styles.card}>
           <div className={styles.workflowHeading}><span>01</span><h2>基本信息</h2></div>
-          <HostedMetadataFields value={draft} disabled={operationInProgress} description={draft.description || ''} onDescriptionChange={description => setDraft({ ...draft, description })} onChange={metadata => setDraft({ ...draft, ...metadata })} />
+          <HostedMetadataFields value={draft} disabled={editorDisabled} description={draft.description || ''} onDescriptionChange={description => setDraft({ ...draft, description })} onChange={metadata => setDraft({ ...draft, ...metadata })} />
         </section>}
 
         {step === 'capabilities' && <section className={`${styles.card} ${styles.workflowSection}`} aria-labelledby="hosted-capabilities-title">
           <div className={styles.workflowHeading}><span>02</span><h2 id="hosted-capabilities-title">功能配置</h2></div>
-          <HostedCapabilitiesForm value={draft.config} savedConfig={savedConfig || draft.config} savingSceneIndex={savingSceneIndex} savingItemIndex={savingItemIndex} itemOrigins={itemOrigins} disabled={saving || savingSceneIndex !== null || savingItemIndex !== null} onSaveScene={saveScene} onSaveItem={saveItem} onAddItem={addItem} onDeleteItem={deleteItem} onChange={config => setDraft({ ...draft, config })} />
-          <div className={styles.activeConfig}><span>线上生效能力：</span>{settings.activeConfig ? <>{Object.entries({ 云存档: true, AI: settings.activeConfig.ai.enabled, 道具: settings.activeConfig.items.enabled, 充值: true }).map(([name, enabled]) => <Tag key={name} color={enabled ? 'green' : 'default'}>{name}：{enabled ? '开启' : '关闭'}</Tag>)}<span className={styles.help}>下方编辑的是草稿，尚未发布的修改不会替代线上配置。</span></> : <span>暂无线上生效配置</span>}</div>
+          <HostedCapabilitiesForm value={draft.config} disabled={editorDisabled} onAddItem={addItem} onDeleteItem={deleteItem} onChange={handleConfigChange} />
         </section>}
-
-        {(step === 'basic' || step === 'capabilities') && <div className={styles.saveBar}>
-          <span role="status">{operationInProgress ? '正在保存，请等待结果' : dirty ? '有未保存修改' : '所有修改已保存为草稿'}</span>
-          <Button type="primary" loading={saving} disabled={!dirty || operationInProgress || conflict} onClick={() => void save()}>保存草稿</Button>
-        </div>}
 
         {step === 'package' && <section className={styles.card}>
           <div className={styles.workflowHeading}><span>03</span><h2>游戏包管理</h2></div>
@@ -480,7 +350,7 @@ function SettingsEditor({ appId, accountId }: { appId: string; accountId: number
             inline
             onClose={() => undefined}
             onPublish={publish}
-            onSaveDraft={savePublishDraft}
+            hideDraftSave
             fileId={appId}
             publishing={publishing}
             reviewPending={reviewPending}

@@ -37,6 +37,7 @@ import {
 import { normalizeDescriptionForSave } from '../../utils/gameDescriptionHtml';
 
 const DRAFT_KEY = 'customif_draft_appId';
+const AUTO_SAVE_DELAY_MS = 500;
 
 type OrdinaryDraft = Pick<HostedSettingsDraft, 'title' | 'description' | 'audienceType' | 'tagIds'>;
 
@@ -62,6 +63,7 @@ export default function OrdinaryCustomSettingsPage() {
   const [loading, setLoading] = useState(Boolean(queryAppId));
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
+  const [autoSaving, setAutoSaving] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [pendingUpload, setPendingUpload] = useState(false);
   const [packageStateUncertain, setPackageStateUncertain] = useState(false);
@@ -72,10 +74,13 @@ export default function OrdinaryCustomSettingsPage() {
   const alive = useRef(true);
   const testLock = useRef(false);
   const publishLock = useRef(false);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
 
   const dirty = isOrdinaryDraftDirty(draft, savedDraft);
   const testCompleted = !!settings && !packageStateUncertain && isOrdinaryTestCompleted(settings);
-  const operationInProgress = uploadBusy || confirmingTest || publishing || publishFormBusy;
+  const operationInProgress = autoSaving || uploadBusy || confirmingTest || publishing || publishFormBusy;
+  const editorDisabled = uploadBusy || confirmingTest || publishing || publishFormBusy;
   const beforeLeave = useHostedLeaveGuard(dirty || pendingUpload, operationInProgress);
   const actionsDisabled = operationInProgress || dirty || packageStateUncertain;
 
@@ -160,19 +165,26 @@ export default function OrdinaryCustomSettingsPage() {
     if (!tags.data.success) throw new Error(tags.data.message || '作品分类保存失败');
   };
 
-  const saveBasic = async () => {
-    if (operationInProgress) return;
-    setSaveError('');
-    try {
-      const id = await ensureAppId();
-      await saveMetadata(id);
-      await refresh(id);
-      message.success('基本信息已保存');
-    } catch (error) {
-      setSaveError(hostedError(error));
-      message.error(hostedError(error));
-    }
-  };
+  useEffect(() => {
+    if (!draft.title.trim() || !dirty || operationInProgress) return;
+    const snapshot = structuredClone(draft);
+    const timer = window.setTimeout(async () => {
+      if (uploadBusy || confirmingTest || publishing || publishFormBusy) return;
+      setAutoSaving(true);
+      setSaveError('');
+      try {
+        const id = await ensureAppId();
+        await saveMetadata(id, snapshot);
+        if (JSON.stringify(draftRef.current) === JSON.stringify(snapshot)) await refresh(id);
+      } catch (error) {
+        setSaveError(hostedError(error));
+        message.error(hostedError(error));
+      } finally {
+        setAutoSaving(false);
+      }
+    }, AUTO_SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, dirty, operationInProgress, uploadBusy, confirmingTest, publishing, publishFormBusy]);
 
   const refreshAfterUpload = async (uploadedAppId = appId) => {
     try {
@@ -247,17 +259,6 @@ export default function OrdinaryCustomSettingsPage() {
     }
   };
 
-  const savePublishDraft = async (payload: PublishSubmitPayload) => {
-    const id = await ensureAppId();
-    await saveMetadata(id, {
-      ...draft,
-      description: payload.description,
-      tagIds: payload.tagIds,
-      audienceType: payload.audienceType ?? draft.audienceType,
-    });
-    await refresh(id);
-  };
-
   const stepIndex = ordinaryWorkflowSteps.findIndex(item => item.key === step);
   const navigation = ordinaryWorkflowNavigation(step);
   const basicInfoSaved = !!savedDraft && !dirty && !!draft.title.trim();
@@ -327,16 +328,11 @@ export default function OrdinaryCustomSettingsPage() {
             <HostedMetadataFields
               value={draft}
               description={draft.description || ''}
-              disabled={operationInProgress}
+              disabled={editorDisabled}
               onDescriptionChange={description => setDraft(previous => ({ ...previous, description }))}
               onChange={metadata => setDraft(previous => ({ ...previous, ...metadata }))}
             />
           </section>}
-
-          {step === 'basic' && <div className={styles.saveBar}>
-            <span role="status">{operationInProgress ? '正在保存，请等待结果' : dirty ? '有未保存修改' : '所有修改已保存为草稿'}</span>
-            <Button type="primary" loading={false} disabled={!dirty || operationInProgress} onClick={() => void saveBasic()}>保存草稿</Button>
-          </div>}
 
           {step === 'package' && <section className={styles.card}>
             <div className={styles.workflowHeading}><span>02</span><h2>游戏包管理</h2></div>
@@ -385,7 +381,7 @@ export default function OrdinaryCustomSettingsPage() {
               inline
               onClose={() => undefined}
               onPublish={publish}
-              onSaveDraft={savePublishDraft}
+              hideDraftSave
               fileId={appId}
               publishing={publishing}
               reviewPending={['pending_review', 'update_pending_review'].includes(settings?.reviewStatus || '')}

@@ -16,9 +16,7 @@ export function buildHostedCopyText(input: {
   tagIds?: number[]; shareRatio?: number | null; config?: unknown;
 }) {
   return [
-    `应用 ID：${input.appId}`, `标题：${input.title || '-'}`, `描述：${input.description || '-'}`,
-    `受众类型：${input.audienceType || '-'}`, `标签：${input.tagIds?.join('、') || '-'}`,
-    `分成比例：${input.shareRatio == null ? '-' : input.shareRatio}`,
+    `应用 ID：${input.appId}`, `标题：${input.title || '-'}`,
     `配置：${JSON.stringify(input.config || null)}`,
   ].join('\n');
 }
