@@ -41,6 +41,8 @@ import {
   type PlatformApp,
 } from "../lib/platformApps";
 import PlatformTypeApp from "./phone/PlatformTypeApp";
+import KkAppRenderer from "./phone/KkAppRenderer";
+import { getPlayerKkApp, isPlayerKkAppId, usePlayerKkApps } from "./phone/studio/kkPlayer";
 
 /* 仿真手机外壳：状态栏 + 主屏应用网格 + 应用路由。
  * 各应用各自封装在 src/components/phone/<App>.tsx 里，此处只负责编排。 */
@@ -338,20 +340,26 @@ function PhoneInner() {
   const [platformMissing, setPlatformMissing] = useState(false);
   const [locked, setLocked] = useState(true);
   const [prefs, setPrefs] = useState<PhonePrefs>(loadPrefs);
-  // 功能注释：已装里除系统入口/小组件外都按平台表解析
+  // 功能注释：已装里除系统入口/小组件/玩家 kkapp 外都按平台表解析
   const installedPlatformIds = prefs.installed.filter(
-    (id) => id !== "appstore" && id !== "settings" && !WIDGET_IDS.has(id) && !["pomodoro", "clock", "notes", "calculator", "weather", "forum", "xianyu", "peek", "couple"].includes(id),
+    (id) => id !== "appstore" && id !== "settings" && !WIDGET_IDS.has(id) && !isPlayerKkAppId(id) && !["pomodoro", "clock", "notes", "calculator", "weather", "forum", "xianyu", "peek", "couple"].includes(id),
   );
   const { published, byId } = usePlatformAppsCatalog(installedPlatformIds);
+  const playerKkApps = usePlayerKkApps();
+  const playerKkById = new Map(playerKkApps.map((a) => [a.id, a]));
   // 旧剧本的内置应用白名单不限制平台商店里已上架的应用。
   const publishedIds = new Set(published.map((item) => item.appId));
   const canUsePhoneApp = (id: string) =>
     // 商店内置应用即使不在世界观 phoneApps 白名单中，也必须能从已安装列表显示到桌面。
-    phoneAppAllowed(id) || STORE.some((item) => item.kind !== "widget" && item.id === id) || (id !== "bosspin" && publishedIds.has(id));
-  platformNameLookup = (id) => byId.get(id)?.name;
+    phoneAppAllowed(id)
+    || STORE.some((item) => item.kind !== "widget" && item.id === id)
+    || (id !== "bosspin" && publishedIds.has(id))
+    || (isPlayerKkAppId(id) && !!playerKkById.get(id));
+  platformNameLookup = (id) => byId.get(id)?.name || playerKkById.get(id)?.name;
   platformIconLookup = (id) => {
     const icon = byId.get(id)?.icon;
-    return icon ? resolvePlatformAppIconUrl(icon) : undefined;
+    if (icon) return resolvePlatformAppIconUrl(icon);
+    return playerKkById.get(id)?.icon || undefined;
   };
   if (!game) return null;
   const ph = ensurePhone(game).phone!;
@@ -368,6 +376,15 @@ function PhoneInner() {
   const badges: Record<string, number> = { wechat: unreadTotal, sms: smsUnread, call: missedCalls, couple: coupleUnread, mail: mailUnread(game) };
   const openApp = (a: AppId) => {
     if (a === "call") saveData(CALL_SEEN_KEY, Date.now());
+    // 功能注释：玩家 kkapp 走 KkAppRenderer
+    if (isPlayerKkAppId(a)) {
+      const kk = playerKkById.get(a) || getPlayerKkApp(a);
+      patchGame((g) => logAppOpen(g, a, kk?.name || appLabel(a)));
+      setPlatformFocus(null);
+      setPlatformMissing(false);
+      setApp(a);
+      return;
+    }
     const plat = byId.get(a);
     const legacy = plat ? platformAppLegacyUi(plat.content) : "";
     const label = brandAppName(a, plat?.name || appLabel(a));
@@ -419,17 +436,38 @@ function PhoneInner() {
       })),
     ...UTILITY_CATALOG,
   ];
-  // 其它应用请求跳转（如「设置 · 审核中心」→ 应用商店里的开发者工坊）
+  // 其它应用请求跳转（如设置 → 应用商店 kkapp 工坊）
   useEffect(() => {
     const h = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (id) setApp(id as AppId); };
     window.addEventListener("phone:open-app", h);
     return () => window.removeEventListener("phone:open-app", h);
   }, []);
+  // 功能注释：玩家 kkapp 上架后自动装到主屏
+  useEffect(() => {
+    const h = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (!id || !isPlayerKkAppId(id)) return;
+      setPrefs((cur) => {
+        if (cur.installed.includes(id)) return cur;
+        const layout = cur.layout.includes(id) ? cur.layout : [...cur.layout, id];
+        const next = { ...cur, installed: [...cur.installed, id], layout };
+        persistPrefs(next);
+        return next;
+      });
+      setInstallTip({ text: "已上架并装到主屏" });
+    };
+    window.addEventListener("phone:user-app-listed", h);
+    return () => window.removeEventListener("phone:user-app-listed", h);
+  }, []);
   // 功能注释：玩家换过的壁纸优先；创作者没设手机壁纸时用作品封面。不改场景背景与机身外壳。
   const wp = resolveEffectiveHomeWallpaper(worldPhoneHomeWallpaper(), prefs, worldCoverImageUrl());
   // 应用打开时，顶/底系统条改用应用自身底色，避免露出主屏壁纸
   const chromeKey = app && platformAppLegacyUi(platformFocus?.content) ? platformAppLegacyUi(platformFocus?.content) : app;
-  const chrome = chromeKey && APP_CHROME[chromeKey as keyof typeof APP_CHROME] ? APP_CHROME[chromeKey as keyof typeof APP_CHROME] : (app?.startsWith("platform:") ? { top: "#ffffff", bottom: "#ffffff", dark: false } : null);
+  const chrome = chromeKey && APP_CHROME[chromeKey as keyof typeof APP_CHROME]
+    ? APP_CHROME[chromeKey as keyof typeof APP_CHROME]
+    : (app?.startsWith("platform:") || (app != null && isPlayerKkAppId(app))
+      ? { top: "#ffffff", bottom: "#ffffff", dark: false }
+      : null);
   // 功能注释：浅色应用顶栏 / 浅色主屏壁纸 → 深色状态字；深色壁纸保持白字
   const statusOnLight = (!!chrome && !chrome.dark) || (!chrome && wp.dark === false);
   const sync = useSyncState(app);
@@ -471,16 +509,19 @@ function PhoneInner() {
   // 应用商店中：应用与小组件都记入 installedSet 用于「获取/已装」判定
   const installedSet = new Set([...prefs.installed, ...prefs.widgets]);
   const install = (id: string) => {
+    if (installedSet.has(id)) return;
     const item = storeCatalog.find((entry) => entry.id === id);
-    if (!item || installedSet.has(id)) return;
+    const playerApp = isPlayerKkAppId(id) ? playerKkById.get(id) : undefined;
+    if (!item && !playerApp) return;
     const isWidget = WIDGET_IDS.has(id);
+    const label = item?.label || playerApp?.name || id;
     updatePrefs((cur) => {
       const layout = cur.layout.includes(id) ? cur.layout : [...cur.layout, id];
       return isWidget
         ? { widgets: Array.from(new Set([...cur.widgets, id])), layout }
         : { installed: Array.from(new Set([...cur.installed, id])), layout };
     });
-    setInstallTip({ text: `「${item.label}」已${isWidget ? "添加到主屏幕" : "安装"}` });
+    setInstallTip({ text: `「${label}」已${isWidget ? "添加到主屏幕" : "安装"}` });
     if (prefs.haptics && "vibrate" in navigator) navigator.vibrate?.(15);
   };
   const removeItem = (id: string) => {
@@ -494,13 +535,22 @@ function PhoneInner() {
   // 供「图标」个性化页使用（已安装的应用及其默认图标）
   const iconApps: IconApp[] = prefs.installed.map((id) => {
     const plat = byId.get(id);
-    const iconUrl = plat?.icon ? resolvePlatformAppIconUrl(plat.icon) : "";
+    const playerApp = playerKkById.get(id);
+    const iconUrl = plat?.icon
+      ? resolvePlatformAppIconUrl(plat.icon)
+      : (playerApp?.icon || "");
+    const col = playerApp && /^#[0-9a-f]{6}$/i.test(playerApp.color) ? playerApp.color : "#232323";
     return {
       id,
-      label: brandAppName(id, plat?.name || appLabel(id)),
-      node: iconUrl ? <img src={iconUrl} alt="" className="h-full w-full object-cover" /> : (APP_ICON[id] ?? null),
+      label: brandAppName(id, plat?.name || playerApp?.name || appLabel(id)),
+      node: iconUrl
+        ? <img src={iconUrl} alt="" className="h-full w-full object-cover" />
+        : (APP_ICON[id] ?? (playerApp
+          ? <span className="flex h-full w-full items-center justify-center font-bold text-white" style={{ background: col }}>{(playerApp.name || "?").charAt(0)}</span>
+          : null)),
     };
   });
+  const playerKkFocus = app && isPlayerKkAppId(app) ? (playerKkById.get(app) || getPlayerKkApp(app) || null) : null;
   const setIcon = (id: string, url: string | null) => {
     const next = { ...prefs.iconOverrides };
     if (url) next[id] = url; else delete next[id];
@@ -609,6 +659,16 @@ function PhoneInner() {
                 {app === "video" && <VideoApp onBack={back} />}
                 {(app.startsWith("platform:") || platformMissing) && (
                   <PlatformTypeApp app={platformFocus} unavailable={platformMissing || !platformFocus} onBack={back} />
+                )}
+                {playerKkFocus && (
+                  <KkAppRenderer appId={playerKkFocus.id} name={playerKkFocus.name} spec={playerKkFocus.spec} onBack={back} />
+                )}
+                {app && isPlayerKkAppId(app) && !playerKkFocus && (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#f7f8fa] px-6 text-center">
+                    <p className="text-[15px] font-bold text-[#222]">应用已不可用</p>
+                    <p className="text-[12.5px] text-[#888]">这份玩家应用草稿不在了，可从主屏长按卸载。</p>
+                    <button type="button" onClick={back} className="rounded-full bg-[#0a84ff] px-5 py-2 text-[13px] font-bold text-white">回到主屏</button>
+                  </div>
                 )}
               </div>
             )}

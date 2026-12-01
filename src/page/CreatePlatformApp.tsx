@@ -7,7 +7,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import AppPageShell from '../components/Layout/AppPageShell';
 import { useAuthStore } from '../store/useAuthStore';
 import { getImageUrl } from '../utils/constants';
 import { HOST_ADDRESS } from '../config';
@@ -44,6 +43,13 @@ import {
 import {
   isCreatorIdentityActivated,
 } from '../lib/creatorIdentity';
+import {
+  PHONE_APP_BUILTIN_FIELDS,
+  buildGameFieldsPromptLine,
+  normalizeGameFieldId,
+  parsePhoneAppCodeUpload,
+} from '../lib/phoneAppCodeUpload';
+import { collectKkAppMetrics } from '../../Romance/src/mods/kkmod/phoneApp.ts';
 import i18n from '../i18n';
 import styles from './CreatePlatformApp.module.css';
 
@@ -129,6 +135,24 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
   const endRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLIFrameElement>(null);
   const [previewReady, setPreviewReady] = useState(0);
+  /** 功能注释：对齐 UU 对话创作——主路径只有对话 / 预览；草稿资料进菜单面板 */
+  const [studioView, setStudioView] = useState<'chat' | 'preview'>('chat');
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [titleEditing, setTitleEditing] = useState(false);
+  const [refImage, setRefImage] = useState('');
+  const [refBusy, setRefBusy] = useState(false);
+  /** 功能注释：创作者声明本应用要结算的自定义属性（c:id），与内置 money/stress…一起进提示词与上传检查 */
+  const [gameFields, setGameFields] = useState<string[]>([]);
+  const [gameFieldInput, setGameFieldInput] = useState('');
+  const [codeBusy, setCodeBusy] = useState(false);
+  const fixChips = [
+    { id: 'empty', label: t('pagesCreatePlatform.chipEmpty'), prompt: t('pagesCreatePlatform.chipEmptyPrompt') },
+    { id: 'layout', label: t('pagesCreatePlatform.chipLayout'), prompt: t('pagesCreatePlatform.chipLayoutPrompt') },
+    { id: 'tap', label: t('pagesCreatePlatform.chipTap'), prompt: t('pagesCreatePlatform.chipTapPrompt') },
+    { id: 'rule', label: t('pagesCreatePlatform.chipRule'), prompt: t('pagesCreatePlatform.chipRulePrompt') },
+    { id: 'fields', label: t('pagesCreatePlatform.chipFields'), prompt: t('pagesCreatePlatform.chipFieldsPrompt') },
+  ] as const;
 
   useEffect(() => {
     if (target) return;
@@ -206,6 +230,58 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     if (url) setForm((f) => ({ ...f, previews: [...f.previews, url].slice(0, 12) }));
   };
 
+  const onPickRefImage = async (file: File | undefined) => {
+    if (!file) return;
+    setRefBusy(true);
+    try {
+      const url = await uploadImage(file);
+      if (url) {
+        setRefImage(url);
+        toast.success(t('pagesCreatePlatform.toast.refImageReady'));
+      }
+    } finally {
+      setRefBusy(false);
+    }
+  };
+
+  const addGameField = (raw?: string) => {
+    const id = normalizeGameFieldId(raw ?? gameFieldInput);
+    if (!id) {
+      toast.error(t('pagesCreatePlatform.toast.gameFieldInvalid'));
+      return;
+    }
+    setGameFields((list) => (list.includes(id) ? list : [...list, id]));
+    setGameFieldInput('');
+  };
+
+  const onUploadCode = async (file: File | undefined) => {
+    if (!file) return;
+    setCodeBusy(true);
+    try {
+      const text = await file.text();
+      const parsed = parsePhoneAppCodeUpload(text, form.type as PhoneAppFormType, form.name || t('pagesCreatePlatform.defaultAppName'));
+      if (!parsed.ok) {
+        toast.error(parsed.error);
+        return;
+      }
+      setForm((f) => ({
+        ...f,
+        contentText: parsed.text,
+        type: (parsed.spec.type || f.type) as PlatformAppType,
+        name: f.name.trim() || file.name.replace(/\.(json|kkapp|txt)$/i, '') || f.name,
+      }));
+      const custom = parsed.metrics.filter((m) => m.startsWith('c:'));
+      if (custom.length) setGameFields((list) => Array.from(new Set([...list, ...custom])));
+      toast.success(t('pagesCreatePlatform.toast.codeUploaded', { count: parsed.metrics.length }));
+      setStudioView('preview');
+      setMenuOpen(false);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : t('pagesCreatePlatform.toast.codeUploadFailed'));
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
   const draftFields = (): PhoneAppFormDraft => ({
     name: form.name,
     summary: form.summary,
@@ -213,6 +289,28 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     type: form.type as PhoneAppFormType,
     contentText: form.contentText,
   });
+
+  const statusLabel = (() => {
+    if (editingId) return t('pagesCreatePlatform.statusSavedDraft');
+    const pages = phoneAppSpecFromText(form.contentText, form.type as PhoneAppFormType, form.name || 'app').pages;
+    const blocks = pages.reduce((n, p) => n + (p.blocks?.length || 0), 0);
+    if (blocks > 2 || pages.length > 1) return t('pagesCreatePlatform.statusBuilding');
+    return t('pagesCreatePlatform.statusIdeating');
+  })();
+
+  const resetStudio = () => {
+    if (!window.confirm(t('pagesCreatePlatform.resetConfirm'))) return;
+    setForm(emptyForm());
+    setBrief('');
+    setRefImage('');
+    setGameFields([]);
+    setGameFieldInput('');
+    setChatInput('');
+    setEditingId(null);
+    setTurns([{ role: 'assistant', text: t('pagesCreatePlatform.chatWelcome') }]);
+    setStudioView('chat');
+    setMenuOpen(false);
+  };
 
   const sendChat = async (raw: string) => {
     const text = raw.trim();
@@ -228,7 +326,20 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     setChatBusy(true);
     try {
       const base = draftFields();
-      const system = [buildPhoneAppSystemPrompt(base), brief.trim() && `创作需求：${brief.trim()}`].filter(Boolean).join('\n\n');
+      const usedMetrics = (() => {
+        try {
+          return collectKkAppMetrics(phoneAppSpecFromText(form.contentText, form.type as PhoneAppFormType, form.name || 'app'));
+        } catch {
+          return [] as string[];
+        }
+      })();
+      const system = [
+        buildPhoneAppSystemPrompt(base),
+        brief.trim() && `创作需求：${brief.trim()}`,
+        buildGameFieldsPromptLine([...gameFields, ...usedMetrics]),
+        // 功能注释：参考图先以 URL + 风格约束进提示词；后端 complete 暂以文本为主
+        refImage && `视觉参考图：${getImageUrl(refImage)}\n请尽量贴近参考图的配色、布局密度、字号层级与留白，再落实成 kkapp 页面与积木。`,
+      ].filter(Boolean).join('\n\n');
       const history = hist.slice(-8).map((turn) => ({ role: turn.role, content: turn.text }));
       const first = await completePhoneAppChat(token, [
         { role: 'system' as const, content: system },
@@ -318,7 +429,14 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     }
   }, [editingId, target]);
 
-  const leaveEditor = () => navigate(operator ? '/operator/components' : '/bookshelf');
+  // 功能注释：新建回创作类型选择；编辑回书架/运营组件库；顶栏与底部取消共用
+  const leaveEditor = () => {
+    if (operator) {
+      navigate('/operator/components');
+      return;
+    }
+    navigate(target ? '/bookshelf' : '/create/new');
+  };
 
   const save = async () => {
     if (!token) {
@@ -397,9 +515,35 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     return () => window.clearTimeout(timer);
   }, [previewReady, form.contentText, form.type, form.name, t]);
 
+  const saveLabel = operator
+    ? t(saving ? 'pagesCreatePlatform.saveUploadBusy' : 'common.save')
+    : saving
+      ? t('pagesCreatePlatform.saveUploadBusy')
+      : editingId
+        ? t('pagesCreatePlatform.saveUploadEdit')
+        : t('pagesCreatePlatform.saveUploadNew');
+
+  const pagesHint = (() => {
+    const issues = phoneAppContentIssues(form.contentText);
+    if (issues.length) return <p className={styles.fieldError}>{issues.slice(0, 3).join('；')}</p>;
+    const spec = phoneAppSpecFromText(form.contentText, form.type as PhoneAppFormType, form.name || t('pagesCreatePlatform.defaultAppName'));
+    const detail = spec.pages.map((p) => t('pagesCreatePlatform.pageBlockSummary', { title: p.title, blocks: p.blocks.length })).join('、');
+    return (
+      <p className={styles.fieldHint}>
+        {t('pagesCreatePlatform.pagesSummary', { count: spec.pages.length, detail })}
+      </p>
+    );
+  })();
+
   if (target ? editingId !== target : !gateChecked || !allowed) {
     return (
-      <AppPageShell hideBottomNav shellClassName={styles.pageRoot} mainClassName={styles.main}>
+      <div className={styles.gateShell}>
+        <header className={styles.head}>
+          <button type="button" className={styles.backBtn} onClick={leaveEditor}>
+            ← {t('common.back')}
+          </button>
+          <h1 className={styles.title}>{t('pagesCreatePlatform.studioTitle')}</h1>
+        </header>
         <p className={styles.hint}>
           {t(target
             ? editLoadFailed ? 'pagesCreatePlatform.toast.loadMineFailed' : 'pagesCreatePlatform.loading'
@@ -417,231 +561,472 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
             </button>
           </div>
         )}
-      </AppPageShell>
+      </div>
     );
   }
 
   return (
-    <AppPageShell hideBottomNav shellClassName={styles.pageRoot} mainClassName={styles.main}>
-      <h1 className={styles.title}>{t('pagesCreatePlatform.title')}</h1>
-      <p className={styles.hint}>
-        {t('pagesCreatePlatform.intro')}
-      </p>
-
-      <div className={styles.workspace}>
-      <div className={styles.workspaceMain}>
-      <section className={styles.card} data-phone-app-ai="1">
-        <h2 className={styles.cardTitle}>{t('pagesCreatePlatform.aiChatTitle')}</h2>
-        <div className={styles.field}>
-          <label htmlFor="app-brief">{t('pagesCreatePlatform.briefLabel')}</label>
-          <textarea
-            id="app-brief"
-            value={brief}
-            onChange={(e) => setBrief(e.target.value)}
-            placeholder={t('pagesCreatePlatform.briefPlaceholder')}
-          />
-        </div>
-        <div className={styles.chatLog} role="log" aria-live="polite">
-          {turns.map((t, i) => (
-            <div
-              key={`${t.role}-${i}`}
-              className={t.role === 'user' ? styles.chatUser : styles.chatBot}
-            >
-              {t.text}
-            </div>
-          ))}
-          {chatBusy ? <div className={styles.chatBot}>{t('pagesCreatePlatform.chatGenerating')}</div> : null}
-          <div ref={endRef} />
-        </div>
-        <div className={styles.chatRow}>
-          <input
-            value={chatInput}
-            onChange={(e) => setChatInput(e.target.value)}
-            placeholder={t('pagesCreatePlatform.chatPlaceholder')}
-            disabled={chatBusy || saving}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                void sendChat(chatInput);
-              }
-            }}
-          />
-          <button
-            type="button"
-            className={styles.btnPrimary}
-            disabled={chatBusy || saving || !chatInput.trim()}
-            onClick={() => void sendChat(chatInput)}
-          >
-            {t('pagesCreatePlatform.send')}
-          </button>
-        </div>
-      </section>
-
-      <section ref={editFormRef} className={styles.card}>
-        <h2 className={styles.cardTitle}>{editingId ? t('pagesCreatePlatform.draftFieldsTitleEdit', { id: editingId }) : t('pagesCreatePlatform.draftFieldsTitle')}</h2>
-        <div className={styles.field}>
-          <label htmlFor="app-name">{t('pagesCreatePlatform.nameLabel')}</label>
-          <input
-            id="app-name"
-            value={form.name}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            placeholder={t('pagesCreatePlatform.namePlaceholder')}
-            maxLength={80}
-          />
-        </div>
-        <div className={styles.field}>
-          <label>{t('pagesCreatePlatform.iconLabel')}</label>
-          <div className={styles.row}>
-            {form.icon ? (
-              <img className={styles.iconPreview} src={getImageUrl(form.icon)} alt="" />
-            ) : (
-              <span className={styles.iconPreview} />
-            )}
-            <label className={styles.btnGhost}>
-              {t('pagesCreatePlatform.uploadIcon')}
-              <input
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => void onPickIcon(e.target.files?.[0])}
-              />
-            </label>
-          </div>
-        </div>
-        <div className={styles.field}>
-          <label>{t('pagesCreatePlatform.previewImagesLabel')}</label>
-          <div className={styles.previewRow}>
-            {form.previews.map((p) => (
-              <img key={p} className={styles.previewThumb} src={getImageUrl(p)} alt="" />
-            ))}
-          </div>
-          <label className={styles.btnGhost}>
-            {t('pagesCreatePlatform.addPreview')}
+    <div className={styles.shell} data-phone-app-studio="1">
+      <header className={styles.headBar}>
+        <button type="button" className={styles.iconBack} onClick={leaveEditor} aria-label={t('common.back')}>
+          ←
+        </button>
+        <div className={styles.titleWrap}>
+          {titleEditing ? (
             <input
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => void onPickPreview(e.target.files?.[0])}
+              className={styles.titleInput}
+              value={form.name}
+              autoFocus
+              maxLength={80}
+              placeholder={t('pagesCreatePlatform.untitledWork')}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onBlur={() => setTitleEditing(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setTitleEditing(false);
+              }}
             />
-          </label>
+          ) : (
+            <button type="button" className={styles.titleBtn} onClick={() => setTitleEditing(true)}>
+              <span className={styles.titleText}>{form.name.trim() || t('pagesCreatePlatform.untitledWork')}</span>
+              <span className={styles.titleEdit} aria-hidden>✎</span>
+            </button>
+          )}
         </div>
-        <div className={styles.field}>
-          <label htmlFor="app-summary">{t('pagesCreatePlatform.summaryLabel')}</label>
-          <input
-            id="app-summary"
-            value={form.summary}
-            onChange={(e) => setForm((f) => ({ ...f, summary: e.target.value }))}
-            placeholder={t('pagesCreatePlatform.summaryPlaceholder')}
-            maxLength={200}
-          />
-        </div>
-        <div className={styles.field}>
-          <label htmlFor="app-category">{t('pagesCreatePlatform.categoryLabel')}</label>
-          <input
-            id="app-category"
-            value={form.category}
-            onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-            placeholder={t('pagesCreatePlatform.categoryPlaceholder')}
-            maxLength={40}
-          />
-        </div>
-        <div className={styles.field}>
-          <label htmlFor="app-type">{t('pagesCreatePlatform.typeLabel')}</label>
-          <select
-            id="app-type"
-            value={form.type}
-            onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as PlatformAppType }))}
-          >
-            {PLATFORM_APP_TYPE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={styles.field} data-applicable-themes="1">
-          <label>
-            {t('pagesCreatePlatform.applicableThemesLabel')}<span className={styles.requiredMark}>*</span>
-            <span className={styles.fieldHint}>{t('pagesCreatePlatform.applicableThemesHint', { count: form.applicableThemeTagIds.length })}</span>
-          </label>
-          <div className={styles.themeWrap}>
-            {displayThemeTags.length === 0 ? (
-              <span className={styles.fieldHint}>{t('pagesCreatePlatform.themesLoading')}</span>
-            ) : (
-              displayThemeTags.map((tag) => {
-                const on = form.applicableThemeTagIds.includes(tag.id);
-                return (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    aria-pressed={on}
-                    className={on ? styles.themeChipOn : styles.themeChip}
-                    onClick={() =>
-                      setForm((f) => ({
-                        ...f,
-                        applicableThemeTagIds: toggleThemeTagId(f.applicableThemeTagIds, tag.id),
-                      }))
-                    }
-                  >
-                    {tag.name}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-        <div className={styles.field}>
-          <label htmlFor="app-content">{t('pagesCreatePlatform.contentLabel')}</label>
-          <textarea
-            id="app-content"
-            value={form.contentText}
-            onChange={(e) => setForm((f) => ({ ...f, contentText: e.target.value }))}
-            placeholder={t('pagesCreatePlatform.contentPlaceholder')}
-            spellCheck={false}
-          />
-          {(() => {
-            const issues = phoneAppContentIssues(form.contentText);
-            if (issues.length) return <p className={styles.fieldError}>{issues.slice(0, 3).join('；')}</p>;
-            const spec = phoneAppSpecFromText(form.contentText, form.type as PhoneAppFormType, form.name || t('pagesCreatePlatform.defaultAppName'));
-            const detail = spec.pages.map((p) => t('pagesCreatePlatform.pageBlockSummary', { title: p.title, blocks: p.blocks.length })).join('、');
-            return (
-              <p className={styles.fieldHint}>
-                {t('pagesCreatePlatform.pagesSummary', { count: spec.pages.length, detail })}
-              </p>
-            );
-          })()}
-        </div>
-        <div className={styles.row}>
+        <span className={styles.statusChip}>{statusLabel}</span>
+        <div className={styles.menuWrap}>
           <button
             type="button"
-            className={styles.btnPrimary}
-            disabled={saving || chatBusy}
-            onClick={() => void save()}
+            className={styles.iconMore}
+            aria-label={t('pagesCreatePlatform.moreMenu')}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
           >
-            {operator ? t(saving ? 'pagesCreatePlatform.saveUploadBusy' : 'common.save') : saving ? t('pagesCreatePlatform.saveUploadBusy') : editingId ? t('pagesCreatePlatform.saveUploadEdit') : t('pagesCreatePlatform.saveUploadNew')}
+            ⋯
           </button>
-          {target ? (
-            <button type="button" className={styles.btnGhost} disabled={saving} onClick={leaveEditor}>
-              {t('pagesCreatePlatform.cancelEdit')}
-            </button>
+          {menuOpen ? (
+            <div className={styles.menuPop} role="menu">
+              <button type="button" role="menuitem" onClick={() => { setDraftOpen(true); setMenuOpen(false); }}>
+                {t('pagesCreatePlatform.tabDraft')}
+              </button>
+              <label className={styles.menuUpload} role="menuitem">
+                {codeBusy ? t('pagesCreatePlatform.codeUploading') : t('pagesCreatePlatform.codeUpload')}
+                <input
+                  type="file"
+                  accept="application/json,.json,.kkapp,.txt"
+                  hidden
+                  disabled={codeBusy || chatBusy || saving}
+                  onChange={(e) => {
+                    void onUploadCode(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <button type="button" role="menuitem" disabled={saving || chatBusy} onClick={() => { setMenuOpen(false); void save(); }}>
+                {saveLabel}
+              </button>
+              <label className={styles.menuType}>
+                <span>{t('pagesCreatePlatform.typeLabel')}</span>
+                <select
+                  value={form.type}
+                  onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as PlatformAppType }))}
+                >
+                  {PLATFORM_APP_TYPE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
           ) : null}
         </div>
-      </section>
-      </div>
-      <aside className={styles.previewPane} aria-label={t('pagesCreatePlatform.livePreviewAria')}>
-        <h2 className={styles.cardTitle}>{t('pagesCreatePlatform.livePreview')}</h2>
-        <p className={styles.fieldHint}>{t('pagesCreatePlatform.livePreviewHint')}</p>
-        <iframe
-          ref={previewRef}
-          title={t('pagesCreatePlatform.previewFrameTitle')}
-          className={styles.previewFrame}
-          src={`${getAppBasePath()}/romance/?kkappPreview=1`}
-        />
-        {phoneAppContentIssues(form.contentText).length ? <p className={styles.fieldError}>{t('pagesCreatePlatform.configErrorPreviewPaused')}</p> : null}
-      </aside>
+      </header>
+
+      <div className={styles.underlineTabs} role="tablist" aria-label={t('pagesCreatePlatform.viewSwitchAria')}>
+        {([
+          ['chat', t('pagesCreatePlatform.tabChatShort')],
+          ['preview', t('pagesCreatePlatform.tabPreviewShort')],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={studioView === key}
+            className={studioView === key ? styles.underlineTabOn : styles.underlineTab}
+            onClick={() => setStudioView(key)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-    </AppPageShell>
+      <div className={styles.body}>
+        {studioView === 'chat' ? (
+          <div className={styles.chatPane} data-phone-app-ai="1">
+            <div className={styles.chatLog} role="log" aria-live="polite">
+              {turns.map((turn, i) => (
+                <div key={`${turn.role}-${i}`} className={turn.role === 'user' ? styles.chatUser : styles.chatBot}>
+                  {turn.role === 'assistant' ? (
+                    <p className={styles.botName}>{t('pagesCreatePlatform.assistTitle')}</p>
+                  ) : null}
+                  {turn.text}
+                </div>
+              ))}
+
+              {turns.length <= 1 && !chatBusy ? (
+                <>
+                  <p className={styles.planTip}>{t('pagesCreatePlatform.planTip')}</p>
+                  <div className={styles.refCard}>
+                    <div className={styles.refHead}>
+                      <span className={styles.refIcon} aria-hidden>🖼</span>
+                      <div>
+                        <p className={styles.refTitle}>{t('pagesCreatePlatform.refTitle')}</p>
+                        <p className={styles.refDesc}>{t('pagesCreatePlatform.refDesc')}</p>
+                      </div>
+                    </div>
+                    {refImage ? (
+                      <div className={styles.refPreviewRow}>
+                        <img className={styles.refPreview} src={getImageUrl(refImage)} alt="" />
+                        <button type="button" className={styles.btnGhost} onClick={() => setRefImage('')}>
+                          {t('pagesCreatePlatform.refClear')}
+                        </button>
+                      </div>
+                    ) : (
+                      <label className={styles.refUpload}>
+                        {refBusy ? t('pagesCreatePlatform.refUploading') : t('pagesCreatePlatform.refUpload')}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          hidden
+                          disabled={refBusy || chatBusy}
+                          onChange={(e) => {
+                            void onPickRefImage(e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+                    <p className={styles.refFoot}>{t('pagesCreatePlatform.refOptional')}</p>
+                  </div>
+
+                  <div className={styles.fieldCard}>
+                    <p className={styles.refTitle}>{t('pagesCreatePlatform.gameFieldsTitle')}</p>
+                    <p className={styles.refDesc}>{t('pagesCreatePlatform.gameFieldsDesc')}</p>
+                    <div className={styles.fieldChipWrap}>
+                      {PHONE_APP_BUILTIN_FIELDS.map((f) => (
+                        <span key={f.id} className={styles.fieldChipBuiltin}>{f.label} · {f.id}</span>
+                      ))}
+                      {gameFields.map((id) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={styles.fieldChipOn}
+                          onClick={() => setGameFields((list) => list.filter((x) => x !== id))}
+                          title={t('pagesCreatePlatform.gameFieldRemove')}
+                        >
+                          {id} ×
+                        </button>
+                      ))}
+                    </div>
+                    <div className={styles.fieldAddRow}>
+                      <input
+                        value={gameFieldInput}
+                        onChange={(e) => setGameFieldInput(e.target.value)}
+                        placeholder={t('pagesCreatePlatform.gameFieldPlaceholder')}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addGameField();
+                          }
+                        }}
+                      />
+                      <button type="button" className={styles.btnGhost} onClick={() => addGameField()}>
+                        {t('pagesCreatePlatform.gameFieldAdd')}
+                      </button>
+                    </div>
+                    <label className={styles.codeUpload}>
+                      {codeBusy ? t('pagesCreatePlatform.codeUploading') : t('pagesCreatePlatform.codeUpload')}
+                      <input
+                        type="file"
+                        accept="application/json,.json,.kkapp,.txt"
+                        hidden
+                        disabled={codeBusy || chatBusy || saving}
+                        onChange={(e) => {
+                          void onUploadCode(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <p className={styles.refFoot}>{t('pagesCreatePlatform.codeUploadHint')}</p>
+                  </div>
+                </>
+              ) : null}
+
+              {chatBusy ? <div className={styles.chatBot}>{t('pagesCreatePlatform.chatGenerating')}</div> : null}
+              <div ref={endRef} />
+            </div>
+
+            <div className={styles.dock}>
+              <div className={styles.chipRow}>
+                {fixChips.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className={styles.fixChip}
+                    disabled={chatBusy || saving}
+                    onClick={() => void sendChat(chip.prompt)}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+                <button type="button" className={styles.fixChipDanger} disabled={chatBusy || saving} onClick={resetStudio}>
+                  ↻ {t('pagesCreatePlatform.chipReset')}
+                </button>
+              </div>
+              <div className={styles.composer}>
+                <label className={styles.composerPlus} title={t('pagesCreatePlatform.refUpload')}>
+                  +
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    disabled={refBusy || chatBusy}
+                    onChange={(e) => {
+                      void onPickRefImage(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <textarea
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder={t('pagesCreatePlatform.chatPlaceholderSoft')}
+                  disabled={chatBusy || saving}
+                  rows={1}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      void sendChat(chatInput);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.sendIcon}
+                  disabled={chatBusy || saving || !chatInput.trim()}
+                  aria-label={t('pagesCreatePlatform.send')}
+                  onClick={() => void sendChat(chatInput)}
+                >
+                  ✈
+                </button>
+              </div>
+              <p className={styles.dockHint}>
+                <span>{t('pagesCreatePlatform.dockCmdEnter')}</span>
+                <span>{t('pagesCreatePlatform.dockWriteDraft')}</span>
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        <div
+          className={`${styles.previewPane}${studioView === 'preview' ? '' : ` ${styles.paneHidden}`}`}
+          aria-label={t('pagesCreatePlatform.livePreviewAria')}
+          aria-hidden={studioView !== 'preview'}
+          hidden={studioView !== 'preview'}
+        >
+          <p className={styles.previewMeta}>{t('pagesCreatePlatform.livePreviewHint')}</p>
+          {pagesHint}
+          <iframe
+            ref={previewRef}
+            title={t('pagesCreatePlatform.previewFrameTitle')}
+            className={styles.previewFrame}
+            src={`${getAppBasePath()}/romance/?kkappPreview=1`}
+          />
+          {phoneAppContentIssues(form.contentText).length ? (
+            <p className={styles.fieldError}>{t('pagesCreatePlatform.configErrorPreviewPaused')}</p>
+          ) : null}
+        </div>
+      </div>
+
+      {draftOpen ? (
+        <div className={styles.draftOverlay} role="dialog" aria-modal="true" aria-label={t('pagesCreatePlatform.tabDraft')}>
+          <div className={styles.draftSheet}>
+            <div className={styles.draftSheetHead}>
+              <h2 className={styles.cardTitle}>
+                {editingId
+                  ? t('pagesCreatePlatform.draftFieldsTitleEdit', { id: editingId })
+                  : t('pagesCreatePlatform.draftFieldsTitle')}
+              </h2>
+              <button type="button" className={styles.btnGhost} onClick={() => setDraftOpen(false)}>
+                {t('common.close')}
+              </button>
+            </div>
+            <div className={styles.draftPane}>
+              <section ref={editFormRef} className={styles.card}>
+                <div className={styles.field}>
+                  <label>{t('pagesCreatePlatform.codeUpload')}</label>
+                  <p className={styles.fieldHint}>{t('pagesCreatePlatform.codeUploadHint')}</p>
+                  <label className={styles.btnGhost}>
+                    {codeBusy ? t('pagesCreatePlatform.codeUploading') : t('pagesCreatePlatform.codeUploadBtn')}
+                    <input
+                      type="file"
+                      accept="application/json,.json,.kkapp,.txt"
+                      hidden
+                      disabled={codeBusy || saving}
+                      onChange={(e) => {
+                        void onUploadCode(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className={styles.field}>
+                  <label>{t('pagesCreatePlatform.gameFieldsTitle')}</label>
+                  <p className={styles.fieldHint}>{t('pagesCreatePlatform.gameFieldsDesc')}</p>
+                  <div className={styles.fieldChipWrap}>
+                    {PHONE_APP_BUILTIN_FIELDS.map((f) => (
+                      <span key={f.id} className={styles.fieldChipBuiltin}>{f.label} · {f.id}</span>
+                    ))}
+                    {gameFields.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={styles.fieldChipOn}
+                        onClick={() => setGameFields((list) => list.filter((x) => x !== id))}
+                      >
+                        {id} ×
+                      </button>
+                    ))}
+                  </div>
+                  <div className={styles.fieldAddRow}>
+                    <input
+                      value={gameFieldInput}
+                      onChange={(e) => setGameFieldInput(e.target.value)}
+                      placeholder={t('pagesCreatePlatform.gameFieldPlaceholder')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addGameField();
+                        }
+                      }}
+                    />
+                    <button type="button" className={styles.btnGhost} onClick={() => addGameField()}>
+                      {t('pagesCreatePlatform.gameFieldAdd')}
+                    </button>
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="app-brief">{t('pagesCreatePlatform.briefLabel')}</label>
+                  <textarea
+                    id="app-brief"
+                    value={brief}
+                    onChange={(e) => setBrief(e.target.value)}
+                    placeholder={t('pagesCreatePlatform.briefPlaceholder')}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label>{t('pagesCreatePlatform.iconLabel')}</label>
+                  <div className={styles.row}>
+                    {form.icon ? (
+                      <img className={styles.iconPreview} src={getImageUrl(form.icon)} alt="" />
+                    ) : (
+                      <span className={styles.iconPreview} />
+                    )}
+                    <label className={styles.btnGhost}>
+                      {t('pagesCreatePlatform.uploadIcon')}
+                      <input type="file" accept="image/*" hidden onChange={(e) => void onPickIcon(e.target.files?.[0])} />
+                    </label>
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <label>{t('pagesCreatePlatform.previewImagesLabel')}</label>
+                  <div className={styles.previewRow}>
+                    {form.previews.map((p) => (
+                      <img key={p} className={styles.previewThumb} src={getImageUrl(p)} alt="" />
+                    ))}
+                  </div>
+                  <label className={styles.btnGhost}>
+                    {t('pagesCreatePlatform.addPreview')}
+                    <input type="file" accept="image/*" hidden onChange={(e) => void onPickPreview(e.target.files?.[0])} />
+                  </label>
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="app-summary">{t('pagesCreatePlatform.summaryLabel')}</label>
+                  <input
+                    id="app-summary"
+                    value={form.summary}
+                    onChange={(e) => setForm((f) => ({ ...f, summary: e.target.value }))}
+                    placeholder={t('pagesCreatePlatform.summaryPlaceholder')}
+                    maxLength={200}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="app-category">{t('pagesCreatePlatform.categoryLabel')}</label>
+                  <input
+                    id="app-category"
+                    value={form.category}
+                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                    placeholder={t('pagesCreatePlatform.categoryPlaceholder')}
+                    maxLength={40}
+                  />
+                </div>
+                <div className={styles.field} data-applicable-themes="1">
+                  <label>
+                    {t('pagesCreatePlatform.applicableThemesLabel')}
+                    <span className={styles.requiredMark}>*</span>
+                    <span className={styles.fieldHint}>
+                      {t('pagesCreatePlatform.applicableThemesHint', { count: form.applicableThemeTagIds.length })}
+                    </span>
+                  </label>
+                  <div className={styles.themeWrap}>
+                    {displayThemeTags.length === 0 ? (
+                      <span className={styles.fieldHint}>{t('pagesCreatePlatform.themesLoading')}</span>
+                    ) : (
+                      displayThemeTags.map((tag) => {
+                        const on = form.applicableThemeTagIds.includes(tag.id);
+                        return (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            aria-pressed={on}
+                            className={on ? styles.themeChipOn : styles.themeChip}
+                            onClick={() =>
+                              setForm((f) => ({
+                                ...f,
+                                applicableThemeTagIds: toggleThemeTagId(f.applicableThemeTagIds, tag.id),
+                              }))
+                            }
+                          >
+                            {tag.name}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="app-content">{t('pagesCreatePlatform.contentLabel')}</label>
+                  <textarea
+                    id="app-content"
+                    value={form.contentText}
+                    onChange={(e) => setForm((f) => ({ ...f, contentText: e.target.value }))}
+                    placeholder={t('pagesCreatePlatform.contentPlaceholder')}
+                    spellCheck={false}
+                  />
+                  {pagesHint}
+                </div>
+                <div className={styles.row}>
+                  <button type="button" className={styles.btnPrimary} disabled={saving || chatBusy} onClick={() => void save()}>
+                    {saveLabel}
+                  </button>
+                  <button type="button" className={styles.btnGhost} onClick={() => setDraftOpen(false)}>
+                    {t('common.close')}
+                  </button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 };
 

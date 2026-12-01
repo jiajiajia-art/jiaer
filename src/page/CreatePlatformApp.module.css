@@ -1,153 +1,578 @@
-/* 功能注释：浅色表单页；顶/底避让由 AppPageShell 的 offset 负责，勿再叠死边距 */
-.pageRoot {
-  background: var(--color-bg);
-  color: var(--color-text);
+/* 功能注释：对齐玩法 Mod 对话壳——全屏顶栏 + 操作条 + 对话/预览切换 */
+
+.shell {
+  --cpa-ink: var(--color-text, #17171a);
+  --cpa-muted: var(--color-text-secondary, #5c5c66);
+  --cpa-faint: var(--color-text-muted, #8a8a93);
+  --cpa-panel: var(--color-surface, #fff);
+  --cpa-bg: var(--color-bg, #faf6f5);
+  --cpa-line: var(--color-border, #e8e0de);
+  --cpa-accent: var(--color-primary, #a8283c);
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 72rem;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 auto;
+  padding: 0.75rem 0.85rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  color: var(--cpa-ink);
+  background: var(--cpa-bg);
 }
 
-.main {
-  /* 功能注释：C2.2 左右分栏需要更宽版心；小屏仍单列 */
-  max-width: 1120px;
+@media (min-width: 640px) {
+  .shell {
+    padding-inline: 1.25rem;
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.55rem;
+  min-width: 0;
+  margin-bottom: 0.35rem;
+}
+
+.headBar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  margin-bottom: 0.15rem;
+}
+
+.iconBack,
+.iconMore {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cpa-ink);
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.iconBack:hover,
+.iconMore:hover {
+  background: color-mix(in srgb, var(--cpa-ink) 6%, transparent);
+}
+
+.titleWrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.titleBtn {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.2rem 0.15rem;
+  border: 0;
+  background: transparent;
+  color: var(--cpa-ink);
+  cursor: pointer;
+}
+
+.titleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+
+.titleEdit {
+  flex-shrink: 0;
+  color: var(--cpa-faint);
+  font-size: 0.9rem;
+}
+
+.titleInput {
   width: 100%;
-  margin: 0 auto;
-  padding: 24px 16px 32px;
-  box-sizing: border-box;
+  border: 1px solid var(--cpa-line);
+  border-radius: 0.55rem;
+  padding: 0.35rem 0.55rem;
+  background: var(--cpa-panel);
+  color: var(--cpa-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  outline: none;
+}
+
+.statusChip {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  background: color-mix(in srgb, var(--cpa-accent) 12%, transparent);
+  color: var(--cpa-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.menuWrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.menuPop {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  min-width: 11rem;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.4rem;
+  border: 1px solid var(--cpa-line);
+  border-radius: 0.85rem;
+  background: var(--cpa-panel);
+  box-shadow: 0 10px 28px color-mix(in srgb, #000 12%, transparent);
+}
+
+.menuPop > button {
+  border: 0;
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  background: transparent;
+  color: var(--cpa-ink);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuPop > button:hover {
+  background: color-mix(in srgb, var(--cpa-ink) 5%, transparent);
+}
+
+.menuType {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.35rem 0.55rem 0.45rem;
+  font-size: 11px;
+  color: var(--cpa-faint);
+}
+
+.menuType select {
+  border: 1px solid var(--cpa-line);
+  border-radius: 0.45rem;
+  padding: 0.35rem 0.45rem;
+  background: var(--cpa-bg);
+  color: var(--cpa-ink);
+  font-size: 12px;
+}
+
+.backBtn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 2.35rem;
+  margin: 0;
+  padding: 0.35rem 0.2rem;
+  border: 0;
+  background: transparent;
+  color: var(--cpa-muted);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.backBtn:hover {
+  color: var(--cpa-ink);
 }
 
 .title {
-  font-size: 22px;
-  font-weight: 700;
-  margin: 0 0 6px;
+  margin: 0;
+  min-width: 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+  line-height: 1.3;
+  color: var(--cpa-ink);
 }
 
-.hint {
-  margin: 0 0 20px;
-  font-size: 13px;
-  color: var(--color-text-muted);
-  line-height: 1.5;
-}
-
-.card {
-  background: var(--color-surface);
-  border-radius: 16px;
-  padding: 16px;
-  margin-bottom: 16px;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-shadow) 4%, transparent);
-}
-
-.cardTitle {
-  font-size: 15px;
-  font-weight: 650;
-  margin: 0 0 12px;
-}
-
-.field {
+.underlineTabs {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 12px;
+  gap: 1.1rem;
+  margin: 0 0 0.45rem;
+  padding: 0 0.15rem;
+  border-bottom: 1px solid var(--cpa-line);
 }
 
-.field label {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  font-weight: 600;
-}
-
-.field input,
-.field textarea,
-.field select {
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  padding: 10px 12px;
+.underlineTab,
+.underlineTabOn {
+  margin: 0;
+  padding: 0.55rem 0.1rem 0.65rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--cpa-muted);
   font-size: 14px;
-  background: var(--color-surface);
-}
-
-.field textarea {
-  min-height: 96px;
-  resize: vertical;
-}
-
-/* 功能注释：kkapp 配置编辑区用等宽字体，便于手改 JSON */
-.field textarea#app-content {
-  min-height: 220px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-.fieldHint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-.fieldError {
-  margin: 0;
-  font-size: 12px;
-  color: var(--color-primary);
-}
-
-.row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.iconPreview {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  object-fit: cover;
-  background: var(--color-bg);
-}
-
-.previewRow {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.previewThumb {
-  width: 72px;
-  height: 48px;
-  border-radius: 8px;
-  object-fit: cover;
-  background: var(--color-bg);
-}
-
-.btnPrimary,
-.btnGhost {
-  border: none;
-  border-radius: 999px;
-  padding: 9px 16px;
-  font-size: 13px;
   font-weight: 650;
   cursor: pointer;
 }
 
-.btnPrimary {
-  background: var(--color-surface);
-  color: var(--color-text);
+.underlineTabOn {
+  border-bottom-color: var(--cpa-accent);
+  color: var(--cpa-accent);
 }
 
-.btnGhost {
-  background: var(--color-bg);
-  color: var(--color-text);
+.hint {
+  margin: 0 0 0.75rem;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--cpa-faint);
 }
 
-/* 功能注释：对话生成区，与玩法 Mod 工坊同思路的气泡流 */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  min-width: 0;
+  margin-bottom: 0.45rem;
+}
+
+.barFields {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  min-width: 0;
+}
+
+.barField {
+  display: flex;
+  flex: 1 1 8rem;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--cpa-faint);
+}
+
+.barField span {
+  flex-shrink: 0;
+}
+
+.barField input,
+.barField select {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--cpa-line);
+  border-radius: 0.55rem;
+  padding: 0.35rem 0.55rem;
+  background: var(--cpa-panel);
+  color: var(--cpa-ink);
+  font-size: 12px;
+  outline: none;
+}
+
+.barField input:focus,
+.barField select:focus {
+  border-color: color-mix(in srgb, var(--cpa-accent) 45%, var(--cpa-line));
+}
+
+.barActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.viewSwitch {
+  display: flex;
+  margin-bottom: 0.55rem;
+  padding: 0.2rem;
+  border: 1px solid var(--cpa-line);
+  border-radius: 999px;
+  background: var(--cpa-panel);
+}
+
+.viewTab,
+.viewTabOn {
+  flex: 1;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.45rem 0.75rem;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.viewTab {
+  background: transparent;
+  color: var(--cpa-muted);
+}
+
+.viewTab:hover {
+  color: var(--cpa-ink);
+}
+
+.viewTabOn {
+  background: var(--cpa-accent);
+  color: #fff;
+  box-shadow: 0 6px 14px -10px color-mix(in srgb, var(--cpa-accent) 55%, transparent);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chatPane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-height: 0;
+}
+
 .chatLog {
-  max-height: 280px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
   overflow-y: auto;
+  padding: 0.75rem 0.55rem 0.35rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--cpa-ink) 3.5%, var(--cpa-bg));
+}
+
+.botName {
+  margin: 0 0 0.35rem;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cpa-accent);
+}
+
+.planTip {
+  margin: 0.15rem 0.2rem;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.55;
+  color: #c45a18;
+}
+
+.refCard {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 8px;
-  border-radius: 12px;
-  background: var(--color-bg);
+  gap: 0.65rem;
+  margin: 0.15rem 0 0.35rem;
+  padding: 0.85rem;
+  border: 1px solid color-mix(in srgb, #4b7bec 22%, var(--cpa-line));
+  border-radius: 1rem;
+  background: color-mix(in srgb, #4b7bec 8%, var(--cpa-panel));
+}
+
+.refHead {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+}
+
+.refIcon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, #4b7bec 16%, #fff);
+}
+
+.refTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--cpa-ink);
+}
+
+.refDesc {
+  margin: 0.2rem 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--cpa-muted);
+}
+
+.refUpload {
+  display: grid;
+  place-items: center;
+  min-height: 2.6rem;
+  border-radius: 999px;
+  background: var(--cpa-accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.refPreviewRow {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.refPreview {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 0.75rem;
+  object-fit: cover;
+  background: var(--cpa-bg);
+}
+
+.refFoot {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--cpa-faint);
+}
+
+.fieldCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0.15rem 0 0.35rem;
+  padding: 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--cpa-accent) 18%, var(--cpa-line));
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--cpa-accent) 6%, var(--cpa-panel));
+}
+
+.fieldChipWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.fieldChipBuiltin,
+.fieldChipOn {
+  border: 1px solid var(--cpa-line);
+  border-radius: 999px;
+  padding: 0.28rem 0.6rem;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.fieldChipBuiltin {
+  background: var(--cpa-panel);
+  color: var(--cpa-muted);
+}
+
+.fieldChipOn {
+  border-color: color-mix(in srgb, var(--cpa-accent) 40%, var(--cpa-line));
+  background: color-mix(in srgb, var(--cpa-accent) 12%, var(--cpa-panel));
+  color: var(--cpa-ink);
+  cursor: pointer;
+}
+
+.fieldAddRow {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.fieldAddRow input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--cpa-line);
+  border-radius: 0.65rem;
+  padding: 0.45rem 0.65rem;
+  background: var(--cpa-panel);
+  color: var(--cpa-ink);
+  font-size: 13px;
+}
+
+.codeUpload,
+.menuUpload {
+  display: grid;
+  place-items: center;
+  min-height: 2.45rem;
+  border-radius: 999px;
+  background: var(--cpa-ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.menuUpload {
+  margin: 0;
+  border: 0;
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  background: color-mix(in srgb, var(--cpa-ink) 8%, transparent);
+  color: var(--cpa-ink);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+}
+
+.chatEmpty {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem 0.55rem 0.35rem;
+}
+
+.chatEmptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--cpa-ink);
+}
+
+.chatEmptyHint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--cpa-faint);
+}
+
+.starterList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.starterItem {
+  width: 100%;
+  border: 1px solid var(--cpa-line);
+  border-radius: 0.85rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--cpa-panel);
+  color: var(--cpa-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+.starterItem:hover {
+  border-color: color-mix(in srgb, var(--cpa-accent) 35%, var(--cpa-line));
 }
 
 .chatUser,
@@ -163,85 +588,311 @@
 
 .chatUser {
   align-self: flex-end;
-  background: var(--color-surface);
-  color: var(--color-text);
+  background: var(--cpa-panel);
+  color: var(--cpa-ink);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-shadow, #000) 6%, transparent);
 }
 
 .chatBot {
   align-self: flex-start;
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--cpa-line);
+  background: var(--cpa-panel);
+  color: var(--cpa-ink);
 }
 
-.chatRow {
+.dock {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 0.4rem;
 }
 
-.chatRow input {
+.chipRow {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.1rem 0.1rem 0.15rem;
+  scrollbar-width: none;
+}
+
+.chipRow::-webkit-scrollbar {
+  display: none;
+}
+
+.fixChip,
+.fixChipDanger {
+  flex-shrink: 0;
+  border: 1px solid var(--cpa-line);
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  background: var(--cpa-panel);
+  color: var(--cpa-ink);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fixChipDanger {
+  color: var(--cpa-accent);
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  border: 1px solid var(--cpa-line);
+  border-radius: 1.15rem;
+  padding: 0.4rem 0.45rem;
+  background: var(--cpa-panel);
+}
+
+.composerPlus,
+.sendIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cpa-ink) 5%, transparent);
+  color: var(--cpa-ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sendIcon {
+  background: var(--cpa-accent);
+  color: #fff;
+}
+
+.sendIcon:disabled,
+.composerPlus:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.composer textarea {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  padding: 10px 12px;
+  min-height: 2.1rem;
+  max-height: 6.5rem;
+  border: 0;
+  resize: none;
+  background: transparent;
+  color: var(--cpa-ink);
   font-size: 14px;
-  background: var(--color-surface);
+  line-height: 1.45;
+  outline: none;
 }
 
-/* 功能注释：创作区左栏表单 + 右栏吸顶手机预览；窄屏预览落到下方 */
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.workspaceMain {
-  min-width: 0;
-}
-
-.previewPane {
-  background: var(--color-surface);
-  border-radius: 16px;
-  padding: 16px;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-shadow) 4%, transparent);
+.draftOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
   display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0.75rem;
+  background: color-mix(in srgb, #000 35%, transparent);
+}
+
+.draftSheet {
+  display: flex;
+  width: min(100%, 40rem);
+  max-height: 100%;
   flex-direction: column;
-  gap: 8px;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--cpa-bg);
+  box-shadow: 0 16px 40px color-mix(in srgb, #000 18%, transparent);
+}
+
+.draftSheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.85rem 0.35rem;
+}
+
+.dockHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+  padding: 0 0.2rem;
+  font-size: 11px;
+  color: var(--cpa-faint);
+}
+
+.dockHint span + span::before {
+  content: '·';
+  margin-right: 0.75rem;
+  color: color-mix(in srgb, var(--cpa-faint) 70%, transparent);
+}
+
+.previewPane,
+.draftPane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 功能注释：盖过 .previewPane 的 display:flex，避免 hidden 属性被样式冲掉后预览叠在对话下面 */
+.paneHidden {
+  display: none !important;
+}
+
+.previewMeta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--cpa-faint);
 }
 
 .previewFrame {
   width: 100%;
-  height: 900px;
+  flex: 1;
+  min-height: 28rem;
   border: 0;
   border-radius: 12px;
-  background: var(--color-bg);
+  background: var(--cpa-panel);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-shadow, #000) 5%, transparent);
 }
 
-@media (min-width: 960px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr) 380px;
-  }
-
-  .previewPane {
-    position: sticky;
-    top: 16px;
-  }
+.card {
+  background: var(--cpa-panel);
+  border: 1px solid var(--cpa-line);
+  border-radius: 1rem;
+  padding: 14px;
+  margin-bottom: 0;
 }
 
-/* 功能注释：C0.2 适用题材多选 chips */
-.requiredMark {
-  color: var(--color-primary);
-  margin-left: 2px;
+.cardTitle {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cpa-muted);
+}
+
+.field input,
+.field textarea,
+.field select {
+  border: 1px solid var(--cpa-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: var(--cpa-bg);
+  color: var(--cpa-ink);
+}
+
+.field textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.field textarea#app-content {
+  min-height: 220px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .fieldHint {
+  margin: 0;
   font-size: 12px;
   font-weight: 400;
-  color: var(--color-text-muted);
-  margin-left: 6px;
+  color: var(--cpa-faint);
+}
+
+.fieldError {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cpa-accent);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.iconPreview {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--cpa-bg);
+}
+
+.previewRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.previewThumb {
+  width: 72px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--cpa-bg);
+}
+
+.btnPrimary,
+.btnGhost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btnPrimary {
+  background: var(--cpa-accent);
+  color: #fff;
+}
+
+.btnPrimary:disabled,
+.btnGhost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btnGhost {
+  background: color-mix(in srgb, var(--cpa-ink) 5%, transparent);
+  color: var(--cpa-ink);
+}
+
+.requiredMark {
+  margin-left: 2px;
+  color: var(--cpa-accent);
 }
 
 .themeWrap {
@@ -252,18 +903,30 @@
 
 .themeChip,
 .themeChipOn {
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--cpa-line);
   border-radius: 999px;
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
+  background: var(--cpa-panel);
+  color: var(--cpa-muted);
 }
 
 .themeChipOn {
-  background: var(--color-surface);
-  border-color: var(--color-border);
+  border-color: color-mix(in srgb, var(--cpa-accent) 45%, var(--cpa-line));
+  background: color-mix(in srgb, var(--cpa-accent) 10%, var(--cpa-panel));
+  color: var(--cpa-ink);
+}
+
+/* 功能注释：门禁 / 加载仍用轻量居中壳，不占满对话工作台 */
+.gateShell {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 1rem 1rem 2rem;
   color: var(--color-text);
+  background: var(--color-bg);
 }

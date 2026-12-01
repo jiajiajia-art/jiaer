@@ -7,8 +7,8 @@ import { weekdayName, dayParts } from "../../game/logic";
 import { IconPlus, IconClose, IconClock, IconSun, IconSearch } from "./icons";
 import { IconChevronDown, IconChevronUp } from "../../lib/icons";
 import { liveTerm as T } from "../../mods/live";
-import Studio, { PlayerApps } from "./studio/Studio";
-import { takeStudioRequest } from "./studio/review";
+import KkStudio, { KkPlayerApps } from "./studio/KkStudio";
+import { takeKkStudioRequest } from "./studio/kkPlayer";
 import { pickTodayFeaturedIds } from "../../lib/appStoreToday";
 import { Lightbox } from "./shared";
 
@@ -80,15 +80,16 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
   const [tab, setTab] = useState<StoreTab>("today");
   const [q, setQ] = useState("");
   const [detail, setDetail] = useState<StoreItem | null>(null);
-  const [jump] = useState(takeStudioRequest);
+  const [jump] = useState(takeKkStudioRequest);
   const [studio, setStudio] = useState(!!jump);
   const [studioInit, setStudioInit] = useState(jump ?? undefined);
-  // 其它页面请求跳转到开发者工坊
+  // 功能注释：设置/其它页请求打开 kkapp 工坊
   useEffect(() => {
-    const h = () => { const r = takeStudioRequest(); setStudioInit(r ?? undefined); setStudio(true); };
-    window.addEventListener("studio:open", h);
-    return () => window.removeEventListener("studio:open", h);
+    const h = () => { const r = takeKkStudioRequest(); setStudioInit(r ?? undefined); setStudio(true); };
+    window.addEventListener("kkstudio:open", h);
+    return () => window.removeEventListener("kkstudio:open", h);
   }, []);
+  const openStudio = () => { setStudioInit(undefined); setStudio(true); };
   const { game } = useGame();
 
   const pickIcon = (id: string, f: File | undefined) => {
@@ -168,6 +169,9 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
             storeNow={storeNow}
             onBack={onBack}
             onOpen={(item) => setDetail(item)}
+            onCreate={openStudio}
+            onInstallUser={onInstall}
+            onOpenUser={onOpen}
             Pill={Pill}
           />
         )}
@@ -199,7 +203,7 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
             <div className="mx-4 divide-y divide-black/[0.06]">
               {catalog.filter((c) => c.kind === "widget").map((item) => <Row key={item.id} item={item} />)}
             </div>
-            <PlayerApps variant="list" />
+            <KkPlayerApps variant="list" installed={installed} onInstall={onInstall} onOpenHome={onOpen} />
             <StoreEndHint />
           </div>
         )}
@@ -249,8 +253,25 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
       </div>
 
       <StoreTabBar active={tab} onChange={setTab} />
-      {/* 悬浮小珠：只活在应用商店里，退出商店即消失 */}
-      {studio && <Studio key={studioInit?.id ?? "list"} initial={studioInit} onClose={() => setStudio(false)} developer={game?.player.name ?? ""} />}
+      {/* 功能注释：kkapp 工坊入口；打开时盖住商店 */}
+      {!studio && (
+        <button
+          type="button"
+          onClick={openStudio}
+          aria-label="打开 kkapp 工坊"
+          className="absolute bottom-[4.6rem] right-3 z-30 rounded-full bg-[#0a84ff] px-4 py-2 text-[12.5px] font-bold text-white shadow-[0_8px_24px_rgba(10,132,255,.35)] transition active:scale-95"
+        >
+          做应用
+        </button>
+      )}
+      {studio && (
+        <KkStudio
+          key={studioInit?.id ?? "list"}
+          initialId={studioInit?.id}
+          onClose={() => setStudio(false)}
+          developer={game?.player.name ?? ""}
+        />
+      )}
     </div>
   );
 }
@@ -263,6 +284,9 @@ function TodayFeatured({
   storeNow,
   onBack,
   onOpen,
+  onCreate,
+  onInstallUser,
+  onOpenUser,
   Pill,
 }: {
   catalog: StoreItem[];
@@ -270,6 +294,9 @@ function TodayFeatured({
   storeNow: Date;
   onBack: () => void;
   onOpen: (item: StoreItem) => void;
+  onCreate: () => void;
+  onInstallUser: (id: string) => void;
+  onOpenUser: (id: string) => void;
   Pill: (props: { id: string; kind?: "app" | "widget" }) => ReactNode;
 }) {
   const { game } = useGame();
@@ -286,7 +313,16 @@ function TodayFeatured({
     <div>
       <StoreHeader title="今天" kicker={storeNow.toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "long" })} onClose={onBack} />
       <div className="space-y-4 px-4 pt-2">
-        <PlayerApps variant="today" />
+        <button
+          type="button"
+          onClick={onCreate}
+          className="flex w-full flex-col items-start gap-1 overflow-hidden rounded-[18px] bg-gradient-to-br from-[#e8f3ff] to-[#f3fff8] p-4 text-left shadow-[0_2px_20px_rgba(0,0,0,0.08)] ring-1 ring-[#0a84ff]/15 transition active:scale-[0.98]"
+        >
+          <span className="text-[12px] font-bold uppercase tracking-widest text-[#0a84ff]">kkapp 工坊</span>
+          <span className="text-[20px] font-extrabold leading-tight text-[#1b2a41]">做自己的小手机应用</span>
+          <span className="text-[12.5px] leading-relaxed text-[#5b6b80]">对话生成 kkapp 页面，上架后获取到主屏。</span>
+        </button>
+        <KkPlayerApps variant="today" installed={installed} onInstall={onInstallUser} onOpenHome={onOpenUser} />
         {featured.length === 0 ? (
           <p className="py-10 text-center text-[14px] text-ink-soft">今天没有新推荐</p>
         ) : (

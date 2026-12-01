@@ -17,6 +17,7 @@ import type { Player } from "../lib/types";
 import { fxSummary } from "../game/optFx";
 import type { OptFx } from "../game/data";
 import { Avatar, Modal } from "./ui";
+import { worldCoverImageUrl } from "./Cover";
 import { IconCake, IconDiceDuo, IconIdCard, IconLock, IconPlay, IconUser } from "../lib/icons";
 import { creationCopy, zodiacOf, optFx, defaultWorldRules, type BuiltinFieldCfg, type BuiltinFieldKey, type CreationField } from "../game/data";
 import { commitSelection, getSelectedWorld, getWorldStorylines, selectedFeature, selectedSlot, setStartDateOverride, useMods, setPlayModPlayerOverrides, worldPersonById } from "../mods/registry";
@@ -128,6 +129,11 @@ export default function CharacterCreate() {
   const [wizOpen, setWizOpen] = useState(() => !formalPlay);
   const [stepK, setStepK] = useState<string>(PICKABLE ? "path" : "who");
   const topRef = useRef<HTMLDivElement>(null);
+  // 功能注释：建角顶栏封面渐隐；图裂了就回落到实底标题栏
+  const coverUrl = worldCoverImageUrl();
+  const [coverBroken, setCoverBroken] = useState(false);
+  useEffect(() => { setCoverBroken(false); }, [coverUrl]);
+  const showCoverHero = !!(coverUrl && !coverBroken);
   // 功能注释：创作者在「建角 · 内置字段」预设的值优先作开局默认（不锁定时玩家仍可改），没预设才随机——避免中世纪作品一进来就是中文名
   // 兼容旧清洗把 builtin.name/gender 收成纯字符串的脏稿
   const bfOf = (c: typeof cc, k: BuiltinFieldKey): BuiltinFieldCfg => {
@@ -931,22 +937,44 @@ export default function CharacterCreate() {
     </div>
   );
 
+  /* 功能注释：弹窗顶栏显示作品名 + 当前步（人设 / 开局）；有封面时改由 create-hero 承接标题 */
+  const wizardTitle = step.k === "path" ? (fillText(cc.pathTitle, tv) || "选择开局") : `${formTitle} · ${step.label}`;
+  const createHero = showCoverHero ? (
+    <header className="create-hero" data-create-hero="1">
+      <img
+        src={coverUrl}
+        alt=""
+        className="create-hero-img"
+        onError={() => setCoverBroken(true)}
+      />
+      <div className="create-hero-shade" aria-hidden />
+      <div className="create-hero-copy">
+        <p className="create-hero-kicker">{worldTitle}</p>
+        <h3 className="create-hero-title">{wizardTitle}</h3>
+        {step.k === "who" ? (
+          <p className="create-hero-sub">在上方看清世界氛围，下滑填写身份与属性</p>
+        ) : null}
+      </div>
+    </header>
+  ) : null;
   const wizard = wizOpen && entryPhase === "create" ? (
     <Modal
-      /* 功能注释：弹窗顶栏显示作品名 + 当前步（人设 / 开局） */
-      title={step.k === "path" ? (fillText(cc.pathTitle, tv) || "选择开局") : `${formTitle} · ${step.label}`}
+      title={wizardTitle}
       onClose={() => {
         setWizOpen(false);
         if (formalPlay) setEntryPhase("choice");
       }}
       locked
       heavyBackdrop
-      panelClassName="ui-dialog-create"
+      hideHead={showCoverHero}
+      titleIcon={showCoverHero ? false : undefined}
+      panelClassName={showCoverHero ? "ui-dialog-create ui-dialog-create--cover" : "ui-dialog-create"}
       /* 功能注释：预览时遮罩从 REC 下缘起、弹窗顶对齐，仍保留圆角弹窗，不铺满、不居中留粉底空档 */
       overlayClassName={previewing ? "ui-overlay-create-preview" : undefined}
       footer={wizardFoot}
     >
       <div ref={topRef} />
+      {createHero}
       {body[step.k]}
     </Modal>
   ) : null;

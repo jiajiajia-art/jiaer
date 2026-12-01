@@ -56,12 +56,23 @@ test('CharacterCreate_基本信息与属性间距收紧', () => {
 });
 
 test('CharacterCreate_底栏走Modal.footer禁止sticky盖住属性', () => {
-  assert.match(create, /panelClassName="ui-dialog-create"/);
+  assert.match(create, /panelClassName=\{showCoverHero \? "ui-dialog-create ui-dialog-create--cover" : "ui-dialog-create"\}|panelClassName="ui-dialog-create"/);
   assert.match(create, /footer=\{wizardFoot\}/);
   assert.match(create, /ui-sheet-foot/);
   assert.doesNotMatch(create, /sticky bottom-0/);
   assert.match(ui, /footer\?: ReactNode/);
   assert.match(ui, /panelClassName\?: string/);
+});
+
+test('CharacterCreate_有封面时顶栏出血渐隐到纸色', () => {
+  // 功能注释：封面顶图贴上缘、向下溶入正文；无封面仍走实底 head-bar
+  assert.match(create, /worldCoverImageUrl/);
+  assert.match(create, /data-create-hero="1"/);
+  assert.match(create, /hideHead=\{showCoverHero\}/);
+  assert.match(create, /create-hero-shade/);
+  assert.match(css, /\.ui-dialog\.ui-dialog-create\.ui-dialog-create--cover/);
+  assert.match(css, /\.ui-dialog\.ui-dialog-create \.create-hero-shade/);
+  assert.match(css, /linear-gradient\(\s*180deg/);
 });
 
 test('CharacterCreate_世界规则在开局第二页且标题去掉自设', () => {
