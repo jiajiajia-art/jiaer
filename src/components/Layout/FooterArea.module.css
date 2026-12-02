@@ -36,10 +36,19 @@
   gap: 12px;
 }
 
+.logoLink {
+  align-self: flex-start;
+  display: inline-flex;
+  line-height: 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+
 .logo {
   height: 44px;
   width: auto;
   align-self: flex-start;
+  pointer-events: none;
 }
 
 .tagline {

@@ -1,19 +1,21 @@
 .messageContainer {
-    /* 功能注释：必须吃满 gameContentWrapper 固定高度；min-height:0 防止被正文撑开后裁切姓名 */
-    flex: 1 1 0%;
+    /* 功能注释：随外层 auto 高度收缩；min-height:0 保证触顶 max 时长文可滚、姓名不裁 */
+    flex: 1 1 auto;
     width: 100%;
     min-height: 0;
     max-height: 100%;
-    height: 100%;
+    height: auto;
     overflow: hidden;
     padding: 1.125rem; /* 18px */
     box-sizing: border-box;
-    /* 功能注释：右侧给上下排列图标留窄空，避免红框那种过大空白 */
-    padding-right: 2.15rem;
-    padding-bottom: 1.5rem;
+    /* 功能注释：右侧只留侧栏图标宽度，避免对白右侧大块空栏 */
+    padding-right: 2.5rem;
+    /* 功能注释：垫出重新生成+下一步两枚图标高度，避免绝对定位压末行 */
+    padding-bottom: 4.35rem;
     display: flex;
     flex-direction: column;
-    padding-top: 2.25rem;
+    /* 功能注释：顶垫够人名牌，但不再叠过大空导致短文「半屏空白」 */
+    padding-top: 1.65rem;
 }
 
 /* 功能注释：仅正文滚动；姓名栏在外固定，滚轮不会把发言人滚出对话框 */
@@ -24,12 +26,16 @@
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
+    /* 功能注释：滚到底时多留一行高，避免末行贴裁切边只露上半 */
+    scroll-padding-bottom: 2rem;
 }
 
 .narrationMessage {
     /* 功能注释：色值由 Galgame pageRoot 的 --play-* 提供；默认黑色玻璃白字，米色皮肤覆盖 */
     color: var(--play-dialogue-fg, var(--color-on-media));
     padding: 0;
+    /* 功能注释：长文滚到底略垫；避免短旁白下方出现大块空 */
+    padding-bottom: 1.1rem;
     font-size: 1rem; /* 16px */
     line-height: 1.7;
     letter-spacing: 0.075rem; /* 1.2px */
@@ -50,7 +56,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.125rem; /* 2px */
-    flex: 1 1 0%;
+    /* 功能注释：短文不撑满半屏；触顶外层 max-height 时再吃剩余高度以便正文滚动 */
+    flex: 1 1 auto;
     min-height: 0;
     max-height: 100%;
     overflow: hidden;
@@ -72,10 +79,12 @@
 .characterName {
     font-size: 1.05rem; /* ~17px */
     font-weight: 700;
+    /* 功能注释：粗体中文易顶出盒子，显式行高+上下垫，避免人名牌顶缘裁字 */
+    line-height: 1.45;
     letter-spacing: 0.04em;
     color: var(--play-name-fg, var(--color-on-media));
     border-left: 0.2rem solid var(--play-name-accent, var(--color-primary-light));
-    padding: 0.2rem 0.55rem 0.2rem 0.625rem;
+    padding: 0.35rem 0.55rem 0.3rem 0.625rem;
     width: fit-content;
     max-width: 100%;
     border-radius: 0 0.35rem 0.35rem 0;
@@ -83,6 +92,7 @@
     text-shadow: var(--play-name-shadow, 0 1px 2px rgba(0, 0, 0, 0.45));
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
+    overflow: visible;
 }
 
 .characterDivider {
@@ -94,7 +104,8 @@
 
 .characterText {
     flex: 1;
-    padding-bottom: 0.25rem; /* 4px */
+    /* 功能注释：末行略垫即可；过大 padding 会在短文时显成右侧/下方空档 */
+    padding-bottom: 1.1rem;
     line-height: 1.7;
     letter-spacing: 0.075rem; /* 1.2px */
     white-space: pre-wrap;
@@ -102,8 +113,8 @@
 
 .nextButtonContainer {
     position: absolute;
-    /* 功能注释：恢复上下排列；相对原 right 再右移 5px，减少压字 */
-    bottom: calc(var(--play-nav-clearance, 3.5rem) + 0.35rem);
+    /* 功能注释：贴底抬安全区即可；勿再叠加整段 --play-nav-clearance，否则短文右侧会空出一大截 */
+    bottom: calc(0.35rem + env(safe-area-inset-bottom, 0px));
     right: calc(1.125rem - 5px);
     display: flex;
     flex-direction: column;
@@ -578,8 +589,12 @@
     align-items: center;
     gap: 1.25rem; /* 20px */
     padding: 1rem; /* 16px */
-    margin-top: 2.5rem; /* 40px */
+    /* 功能注释：点选项后无正文时居中占满底栏，避免贴顶难看见 */
+    margin-top: 0;
+    flex: 1 1 auto;
+    min-height: 6rem;
     justify-content: center;
+    align-self: stretch;
 }
 
 .aiLoader {
@@ -698,10 +713,15 @@
 
 @media (max-width: 768px) {
     .messageContainer {
-        max-height: min(38dvh, 18rem);
-        padding-top: 1.75rem;
-        padding-right: 2.05rem;
-        padding-bottom: 1.35rem;
+        /* 功能注释：窄屏跟外层 max 对齐；底垫留给侧栏两枚图标 */
+        max-height: min(48dvh, 22rem);
+        padding-top: 1.35rem;
+        padding-right: 2.35rem;
+        padding-bottom: 4.1rem;
+    }
+
+    .messageScroll {
+        scroll-padding-bottom: 1.25rem;
     }
 
     .choiceContainer {
@@ -744,7 +764,7 @@
 
     .nextButtonContainer {
         right: calc(1rem - 5px);
-        bottom: calc(var(--play-nav-clearance, 3.5rem) + 0.25rem);
+        bottom: calc(0.3rem + env(safe-area-inset-bottom, 0px));
         gap: 0.3125rem; /* 5px */
     }
 

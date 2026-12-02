@@ -410,6 +410,13 @@ export const useGalgameStep = ({
                         },
                         onError: (error) => {
                             setIsCompressingContext(false);
+                            // 功能注释：锁冲突保留 loading，给静默重试留「AI 思考中」态，禁止当成失败清空
+                            if (isGenerationBusyError(error)) {
+                                setLoading(true);
+                                setIsWaitingForData(true);
+                                options?.onError?.(error);
+                                return;
+                            }
                             setLoading(false);
                             // 功能注释：断流时若已有旁白，保留画布，避免清空后 history 自动重发再失败
                             const preserveCanvas = shouldPreserveCanvasOnGenerationRetry(currentStepRef.current);
@@ -639,23 +646,31 @@ export const useGalgameStep = ({
             const run = async (attempt: number) => {
                 await handleStreamAction(option.text, {
                     onError: (error) => {
-                        // 属性/任务落盘或 KV 可见性延迟时静默重试，避免弹出「正在生成中」
+                        // 属性/任务落盘或 KV 可见性延迟时静默重试，保留 loading，禁止 error toast/弹窗
                         if (isGenerationBusyError(error) && attempt < GENERATION_BUSY_MAX_RETRIES) {
+                            setIsWaitingForData(true);
                             window.setTimeout(() => {
                                 void run(attempt + 1);
                             }, getGenerationBusyRetryDelayMs(attempt));
                             return;
                         }
                         if (isTransientNetworkStreamError(error) && attempt < NETWORK_STREAM_MAX_RETRIES) {
+                            setIsWaitingForData(true);
                             window.setTimeout(() => {
                                 void run(attempt + 1);
                             }, getNetworkStreamRetryDelayMs(attempt));
                             return;
                         }
+                        // 功能注释：busy 重试耗尽仍只保持等待态，绝不弹「请稍后再试」失败框
+                        if (isGenerationBusyError(error)) {
+                            setIsWaitingForData(true);
+                            console.warn('[Galgame] choice still busy after retries, keep loading', error);
+                            return;
+                        }
                         console.error('[Galgame] choice option error:', error);
                         setIsWaitingForData(false);
                         setSelectedOptionIndex(null);
-                        if (isGenerationBusyError(error) || isTransientNetworkStreamError(error)) {
+                        if (isTransientNetworkStreamError(error)) {
                             onErrorAfterAlert?.(String(error));
                         }
                     },
@@ -683,20 +698,27 @@ export const useGalgameStep = ({
                 await handleStreamAction(inputText, {
                     onError: (error) => {
                         if (isGenerationBusyError(error) && attempt < GENERATION_BUSY_MAX_RETRIES) {
+                            setIsWaitingForData(true);
                             window.setTimeout(() => {
                                 void run(attempt + 1);
                             }, getGenerationBusyRetryDelayMs(attempt));
                             return;
                         }
                         if (isTransientNetworkStreamError(error) && attempt < NETWORK_STREAM_MAX_RETRIES) {
+                            setIsWaitingForData(true);
                             window.setTimeout(() => {
                                 void run(attempt + 1);
                             }, getNetworkStreamRetryDelayMs(attempt));
                             return;
                         }
+                        if (isGenerationBusyError(error)) {
+                            setIsWaitingForData(true);
+                            console.warn('[Galgame] custom input still busy after retries, keep loading', error);
+                            return;
+                        }
                         console.error('[Galgame] custom input error:', error);
                         setIsWaitingForData(false);
-                        if (isGenerationBusyError(error) || isTransientNetworkStreamError(error)) {
+                        if (isTransientNetworkStreamError(error)) {
                             onErrorAfterAlert?.(String(error));
                         }
                     },

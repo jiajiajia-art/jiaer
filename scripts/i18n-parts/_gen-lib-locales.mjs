@@ -116,7 +116,7 @@ const zh = {
       dirtyResidue: '生成内容含无法展示的残留标记，请重试。',
       contentFilter:
         '生成内容触发了模型安全审核，请点击重试；若反复出现，可换一种行动或弱化敏感描写。',
-      sessionBusy: '当前内容正在生成中，请稍后再试',
+      sessionBusy: '内容正在生成中，请稍候。',
     },
     characterProfile: {
       nameRequired: '请填写姓名',

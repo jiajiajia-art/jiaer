@@ -46,6 +46,7 @@ import {
     resolveSessionProfileBalancePatch,
 } from '../lib/sessionProfileBilling';
 import { ensureMinPlayChoiceOptions } from "../lib/galgame/playChoiceOptions";
+import { shouldCollapsePlayPanel } from "../lib/galgame/playPanelCollapse";
 import {
   readGalgamePlaySkin,
   writeGalgamePlaySkin,
@@ -957,24 +958,18 @@ const Galgame = () => {
         return applyDisplayNameRewrites(String(text), displayNameMap, displayNameCollapseList);
     }, [controller.finalDisplayText, displayNameMap, displayNameCollapseList]);
 
-    // 功能注释：无对白/选项/加载时收起固定高度底栏，避免点下一步后大块断档空白
+    // 功能注释：无对白/选项/加载时收起固定高度底栏；生成中禁止收起，否则点选项后长时间空白
     const collapsePlayPanel = useMemo(() => {
-        if (controller.isTextMode || controller.showGalgameHistory) return false;
         const msg = normalModeMessage;
-        const waiting = controller.stepHandlers.isWaitingForData
-            || controller.stepHandlers.isCompressingContext;
-        const hasChoiceUi = Boolean(
-            msg
-            && msg.type === 'choice'
-            && !waiting
-            && !controller.stepHandlers.loading,
-        );
-        const hasDialogueUi = Boolean(
-            msg
-            && msg.type !== 'choice'
-            && (String(msg.message || '').trim() || waiting),
-        );
-        return !hasChoiceUi && !hasDialogueUi;
+        return shouldCollapsePlayPanel({
+            isTextMode: controller.isTextMode,
+            showHistory: controller.showGalgameHistory,
+            waiting: controller.stepHandlers.isWaitingForData
+                || controller.stepHandlers.isCompressingContext,
+            loading: controller.stepHandlers.loading,
+            messageType: msg?.type ?? null,
+            messageText: msg?.message ?? null,
+        });
     }, [
         controller.isTextMode,
         controller.showGalgameHistory,
@@ -1538,6 +1533,8 @@ const Galgame = () => {
         controller.resetDisplayedSteps();
         controller.stepHandlers.handleRegenerate(messageIndex, {
             onError: (error) => {
+                // 功能注释：生成锁冲突只保留等待态，禁止失败 toast「请稍后再试」
+                if (String(error || '').includes('正在生成中')) return;
                 toast.error(error || t('galgame.regenerateFailed'));
             }
         });
@@ -1753,7 +1750,8 @@ const Galgame = () => {
             }
 
             if (errorCode === 'GENERATION_IN_PROGRESS') {
-                toast.error(t('galgame.generationInProgress'));
+                // 功能注释：导出撞锁时用 loading 提示，禁止 error toast 赶人走
+                toast.loading(t('galgame.generationInProgress'), { duration: 2800 });
                 return;
             }
 

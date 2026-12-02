@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { resolvePrivacyPolicyUrl } from '../../lib/privacyPolicy';
 import { resolveMode, useThemeSettings } from '../../lib/theme';
@@ -33,8 +34,10 @@ const FooterArea: React.FC = () => {
       <footer className={styles.footer} data-site-footer="1" data-footer-mobile-compact="1">
         <div className={styles.container}>
           <div className={styles.brandCol}>
-            {/* 功能注释：Logo / 口号仅 PC；移动端 CSS 隐藏，避免底栏页再挂官网完整站脚 */}
-            <img key={logoSrc} src={logoSrc} alt="funloom" className={styles.logo} />
+            {/* 功能注释：页脚品牌 Logo 点击回首页，与顶栏一致；移动端 CSS 隐藏整列品牌 */}
+            <Link to="/home" className={styles.logoLink} aria-label={t('nav.logoHome')}>
+              <img key={logoSrc} src={logoSrc} alt="funloom" className={styles.logo} />
+            </Link>
             <p className={styles.tagline}>{t('footer.tagline')}</p>
             <p className={styles.legal}>
               <span>{t('footer.copyright')}</span>

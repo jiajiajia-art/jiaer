@@ -52,6 +52,7 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
     const bodyScrollRef = React.useRef<HTMLDivElement | null>(null);
 
     const { isWaitingForData, isCompressingContext = false, currentStep, showNextButton } = stepHandlers;
+    const isGenerating = Boolean(isWaitingForData || isCompressingContext || stepHandlers.loading);
 
     /** 功能注释：滚轮落在姓名栏时也滚正文，避免用户以为整块对话框在滚 */
     const forwardWheelToBody = useCallback((e: React.WheelEvent) => {
@@ -67,10 +68,13 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
         && currentMessage.type !== 'choice'
         && String(currentMessage.message || '').trim(),
     );
+    // 功能注释：点选项后 currentStep/message 会被清空，仍须用 loading 占住底栏，禁止长时间空白
+    const showWaitingLoader = isGenerating && !hasVisibleDialogueBody;
     const showMessagePanel = Boolean(
-        currentMessage
-        && currentMessage.type !== 'choice'
-        && (hasVisibleDialogueBody || isWaitingForData || isCompressingContext),
+        (currentMessage
+            && currentMessage.type !== 'choice'
+            && (hasVisibleDialogueBody || isGenerating))
+        || showWaitingLoader,
     );
 
     const handleCustomInputClick = useCallback(() => {
@@ -107,6 +111,14 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
         if (bodyScrollRef.current) bodyScrollRef.current.scrollTop = 0;
     }, [currentMessage?.type, currentMessage?.id, currentMessage?.message, currentMessage?.characterName]);
 
+    // 功能注释：正文变化/打字结束都跟滚到底；仅打字中跟滚会在收尾帧漏滚，末行半截裁切
+    useEffect(() => {
+        const el = bodyScrollRef.current;
+        if (!el) return;
+        if (!finalDisplayText) return;
+        el.scrollTop = el.scrollHeight;
+    }, [finalDisplayText, finalIsTyping, forceShowFullText]);
+
     // 渲染带颜色标签和 Markdown 的文本
     // 使用统一的 truncateTextWithTags 截取带颜色标签的文本
     // 使用统一的 ColoredMarkdownText 组件渲染
@@ -139,8 +151,8 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
                         }
                     }}
                 >
-                    {(isWaitingForData || isCompressingContext) && !currentStep && currentMessage && (
-                        <div className={styles.loadingContainer}>
+                    {showWaitingLoader && (
+                        <div className={styles.loadingContainer} data-testid="play-waiting-loader">
                             <div className={styles.aiLoader}>
                                 <div className={styles.orbit}></div>
                                 <div className={styles.orbitInner}></div>
@@ -309,18 +321,6 @@ const NormalModeDisplay: React.FC<NormalModeDisplayProps> = ({
                 </div>
             )}
 
-            {currentMessage && currentMessage.type === 'choice' && (isWaitingForData || isCompressingContext) && (
-                <div className={styles.loadingContainer}>
-                    <div className={styles.aiLoader}>
-                        <div className={styles.orbit}></div>
-                        <div className={styles.orbitInner}></div>
-                        <div className={styles.core}></div>
-                    </div>
-                    <div className={styles.statusText}>
-                        {isCompressingContext ? t('createGame.organizingMemory') : t('createGame.aiThinking')}<span className={styles.dots}></span>
-                    </div>
-                </div>
-            )}
         </>
     );
 };

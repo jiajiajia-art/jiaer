@@ -145,14 +145,14 @@ const operatorGroups = (isAdmin: boolean, badges: Record<string, number>, t: TFu
   {
     key: 'operator-growth',
     label: t('adminUi.nav.groups.operator-growth'),
+    // 功能注释：增长运营顺序固定为 活动运营 → 用户招募 → 推广者 → 推广活动（旧）；活动运营复用既有 /operator/activities 页，不与推广活动合并
     items: [
       {
-        key: 'promotions',
-        label: t('adminUi.nav.items.promotions'),
-        path: '/operator/promotion/list',
-        icon: <ThunderboltOutlined />,
-        badge: badges.promotions,
-        matches: (pathname) => pathname.startsWith('/operator/promotion'),
+        key: 'activities',
+        label: t('adminUi.nav.items.activityOps', { defaultValue: '活动运营' }),
+        path: '/operator/activities',
+        icon: <TrophyOutlined />,
+        matches: (pathname) => pathname.startsWith('/operator/activities'),
       },
       { key: 'recruitment', label: t('adminUi.nav.items.recruitment'), path: '/operator/recruitment', icon: <TeamOutlined /> },
       ...(isAdmin
@@ -160,6 +160,14 @@ const operatorGroups = (isAdmin: boolean, badges: Record<string, number>, t: TFu
             { key: 'promoters', label: t('adminUi.nav.items.promoters'), path: '/operator/promoters', icon: <UserOutlined /> },
           ]
         : []),
+      {
+        key: 'promotions',
+        label: t('adminUi.nav.items.promotions', { defaultValue: '推广活动（旧）' }),
+        path: '/operator/promotion/list',
+        icon: <ThunderboltOutlined />,
+        badge: badges.promotions,
+        matches: (pathname) => pathname.startsWith('/operator/promotion'),
+      },
     ],
   },
   {

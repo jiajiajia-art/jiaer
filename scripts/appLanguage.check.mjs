@@ -116,6 +116,12 @@ test('i18n_应注册 zh zh-TW en ja 且默认简体', () => {
   assert.match(src, /prepareInitialLanguage/);
   assert.match(src, /import\('\.\.\/utils\/chineseScript'\)/);
   assert.doesNotMatch(src, /import \{ convertSimplifiedToTraditional \} from '\.\.\/utils\/chineseScript'/);
+  // 功能注释：英/日必须动态 import，禁止再同步打进首页主包
+  assert.match(src, /import\('\.\/locales\/en\.json'\)/);
+  assert.match(src, /import\('\.\/locales\/ja\.json'\)/);
+  assert.match(src, /ensureLanguageResources/);
+  assert.doesNotMatch(src, /import enTranslation from '\.\/locales\/en\.json'/);
+  assert.doesNotMatch(src, /import jaTranslation from '\.\/locales\/ja\.json'/);
   assert.match(read('src/config.ts'), /LANGUAGE:\s*'zh'\s*\|\s*'zh-TW'\s*\|\s*'en'\s*\|\s*'ja'\s*=\s*'zh'/);
 });
 

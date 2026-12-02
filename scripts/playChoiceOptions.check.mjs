@@ -211,5 +211,5 @@ test('Galgame_选项步须抬高底栏完整展示选项', () => {
   assert.match(pageSrc, /expandChoicePlayPanel/);
   assert.match(pageSrc, /gameContentWrapperChoice/);
   assert.match(choiceWrap, /height:\s*auto/);
-  assert.match(choiceWrap, /max-height:\s*calc\(\s*min\(\s*62dvh/);
+  assert.match(choiceWrap, /max-height:\s*calc\(\s*min\(\s*56dvh/);
 });

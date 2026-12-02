@@ -149,7 +149,8 @@
 .topBar > .topHeader {
     position: absolute;
     left: 50%;
-    transform: translateX(-50%);
+    /* 功能注释：右侧导出+菜单比左侧更宽，地点胶囊略偏左，与导出留出间隙 */
+    transform: translateX(calc(-50% - 0.9rem));
 }
 
 /* 左上角返回：与导出菱形对仗；默认用 on-media 亮色，避免深景立绘上发黑看不清 */
@@ -228,9 +229,11 @@
     font-weight: 600;
     position: relative;
     border-radius: 1.25rem; /* 20px */
-    /* 功能注释：窄屏收最小宽，避免与左右菱形顶钮相撞 */
+    /* 功能注释：绝对居中地点胶囊须裁切溢出；两侧预留双菱形（含旋转外扩）+ 间距，避免与导出贴死 */
     min-width: 0;
-    max-width: min(11.25rem, calc(100vw - 9.5rem));
+    max-width: min(10rem, calc(100vw - 14rem));
+    overflow: hidden;
+    box-sizing: border-box;
     transition: all 0.3s ease;
     flex-shrink: 1;
 }
@@ -293,7 +296,8 @@
         max-width: 0;
     }
     to {
-        max-width: 16rem;
+        /* 功能注释：终宽压在地点胶囊 max-width 内；外层 overflow 再兜底裁切 */
+        max-width: 8.5rem;
     }
 }
 
@@ -1235,16 +1239,17 @@
 
 .gameContentWrapper {
     /* 功能注释：底栏已收进菜单后，对白仍需明显抬离屏幕底缘 / 手势条，避免贴底裁切 */
-    --play-nav-clearance: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+    --play-nav-clearance: calc(2.75rem + env(safe-area-inset-bottom, 0px));
     position: absolute;
     bottom: 0;
     left: 0;
     right: 0;
     width: 100%;
-    height: calc(min(40dvh, 17.5rem) + var(--play-nav-clearance));
-    min-height: calc(min(40dvh, 17.5rem) + var(--play-nav-clearance));
-    max-height: calc(min(46dvh, 20rem) + var(--play-nav-clearance));
-    padding-top: 4.25rem;
+    /* 功能注释：高度随对白收缩，上限约半屏；避免短文右侧/下方红框大块空档，长文仍在区内滚动 */
+    height: auto;
+    min-height: calc(min(26dvh, 11.5rem) + var(--play-nav-clearance));
+    max-height: calc(min(48dvh, 22rem) + var(--play-nav-clearance));
+    padding-top: 2.75rem;
     padding-bottom: var(--play-nav-clearance);
     box-sizing: border-box;
     background: linear-gradient(to top,
@@ -1277,8 +1282,8 @@
 /* 功能注释：选项步抬高底栏，让 3～4 条多行选项 + 自定义输入尽量完整露出，避免末条被裁成「展示不全」 */
 .gameContentWrapperChoice {
     height: auto;
-    min-height: calc(min(42dvh, 18.5rem) + var(--play-nav-clearance));
-    max-height: calc(min(62dvh, 30rem) + var(--play-nav-clearance));
+    min-height: calc(min(36dvh, 15.5rem) + var(--play-nav-clearance));
+    max-height: calc(min(56dvh, 26rem) + var(--play-nav-clearance));
 }
 
 .pageRoot[data-play-skin='paper'] .gameContentWrapper {
@@ -2266,7 +2271,7 @@
     }
 
     .topHeader {
-        max-width: min(10rem, calc(100vw - 9.5rem));
+        max-width: min(8.75rem, calc(100vw - 13.5rem));
         padding-inline: 0.7rem;
     }
 
@@ -2294,7 +2299,7 @@
     }
 
     .topHeader {
-        max-width: min(8.5rem, calc(100vw - 7.5rem));
+        max-width: min(7.25rem, calc(100vw - 12.5rem));
         font-size: 0.75rem;
     }
 }

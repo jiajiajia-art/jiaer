@@ -115,12 +115,18 @@
     border: none;
     background: transparent;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    text-decoration: none;
+    color: inherit;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .logo img {
     width: 160px;
     height: 80%;
-    margin-top: 10px;
+    margin-top: 0;
     object-fit: contain;
     pointer-events: none;
 }

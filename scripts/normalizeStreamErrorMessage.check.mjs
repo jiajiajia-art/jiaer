@@ -35,6 +35,18 @@ test('normalizeUserFacingStreamError_生成中锁冲突应友好提示', () => {
     normalizeUserFacingStreamError('Action is already processing'),
     '内容正在生成中，请稍候。',
   );
+  assert.equal(
+    normalizeUserFacingStreamError('Session is busy'),
+    '内容正在生成中，请稍候。',
+  );
+  assert.equal(
+    normalizeUserFacingStreamError('Failed to acquire lock after 10 attempts'),
+    '内容正在生成中，请稍候。',
+  );
+  assert.doesNotMatch(
+    normalizeUserFacingStreamError('LOCKED'),
+    /稍后再试/,
+  );
 });
 
 test('normalizeUserFacingStreamError_内容安全审核应中文提示', () => {

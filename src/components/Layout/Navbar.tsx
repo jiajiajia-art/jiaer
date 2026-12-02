@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import styles from './Navbar.module.css';
 import AuthModal from '../AuthModal';
@@ -234,6 +234,18 @@ const Navbar: React.FC<NavbarProps> = ({
         action();
     };
 
+    /** 功能注释：品牌 Logo 左键回首页并滚到顶；中键/修饰键仍走 Link 默认开新标签 */
+    const handleLogoClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+            return;
+        }
+        event.preventDefault();
+        runLeaveAction(() => {
+            navigate('/home');
+            window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        });
+    };
+
     const resetSearchState = () => {
         // Reset transient search state after navigation or manual close.
         searchRequestIdRef.current += 1;
@@ -277,14 +289,14 @@ const Navbar: React.FC<NavbarProps> = ({
         <div className={navbarContainerClassName}>
             <div className={styles.navbar}>
                 {/* 功能注释：点击品牌 Logo 回首页，与「首页」导航一致 */}
-                <button
-                    type="button"
+                <Link
+                    to="/home"
                     className={styles.logo}
-                    onClick={() => runLeaveAction(() => navigate('/home'))}
+                    onClick={handleLogoClick}
                     aria-label={t('nav.logoHome')}
                 >
                     <img key={logoSrc} src={logoSrc} alt="funloom" />
-                </button>
+                </Link>
 
                 <div className={styles.navLinks}>
                     <div
