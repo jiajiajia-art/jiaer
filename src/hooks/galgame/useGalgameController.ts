@@ -1919,7 +1919,9 @@ export const useGalgameController = (options?: {
         await stepHandlers.handleStreamAction(lastAction, {
             actionId: lastActionId,
             interactionType: lastRequestInteractionTypeRef.current === 'system' ? 'system' : 'retry',
-            onError: () => {
+            onError: (error) => {
+                // 功能注释：锁冲突继续等，禁止再弹失败 toast
+                if (isGenerationBusyError(error)) return;
                 toast.error('重试失败，请稍后再试');
             }
         });

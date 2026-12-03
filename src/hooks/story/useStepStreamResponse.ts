@@ -545,8 +545,9 @@ export const useStepStreamResponse = ({
                             };
                             const businessErrorHandled = options?.onBusinessError?.(businessError) === true;
                             
+                            const busyError = isGenerationBusyError(errorMessage);
                             const suppressError = SUPPRESS_ALERT_ERROR_CODES.has(errorCode)
-                                || isGenerationBusyError(errorMessage)
+                                || busyError
                                 || businessErrorHandled;
                             // busy/锁冲突是并发保护，不当作失败红错刷屏
                             if (suppressError) {
@@ -555,11 +556,14 @@ export const useStepStreamResponse = ({
                                 console.error('❌ 流式响应错误:', errorMessage);
                                 options?.onErrorAfterAlert?.(errorMessage);
                             }
-                            setSelectedOptionIndex(null);
-                            if (!businessErrorHandled) {
-                                setStepQueue([]);
+                            // 功能注释：busy 时保留 waiting/loading 画布，上层静默重试；禁止清空后像「失败」一样空等
+                            if (!busyError) {
+                                setSelectedOptionIndex(null);
+                                if (!businessErrorHandled) {
+                                    setStepQueue([]);
+                                }
+                                setIsWaitingForData(false);
                             }
-                            setIsWaitingForData(false);
                             // busy 类错误仍回调 onError，便于上层静默重试
                             if (!businessErrorHandled) {
                                 options?.onError?.(errorMessage);
@@ -762,19 +766,24 @@ export const useStepStreamResponse = ({
                         };
                         const businessErrorHandled = options?.onBusinessError?.(businessError) === true;
                         
-                        // 显示错误弹窗给用户
-                        console.error('❌ 流式响应错误（缓冲区）:', errorMessage);
+                        const busyError = isGenerationBusyError(errorMessage);
                         const suppressError = SUPPRESS_ALERT_ERROR_CODES.has(errorCode)
-                            || isGenerationBusyError(errorMessage)
+                            || busyError
                             || businessErrorHandled;
-                        if (!suppressError) {
+                        if (suppressError) {
+                            console.warn('[stream] busy/in-progress（缓冲区）:', errorMessage, errorCode || '');
+                        } else {
+                            console.error('❌ 流式响应错误（缓冲区）:', errorMessage);
                             options?.onErrorAfterAlert?.(errorMessage);
                         }
-                        setSelectedOptionIndex(null);
-                        if (!businessErrorHandled) {
-                            setStepQueue([]);
+                        // 功能注释：busy 保留 waiting，交给上层静默重试，禁止当失败清空
+                        if (!busyError) {
+                            setSelectedOptionIndex(null);
+                            if (!businessErrorHandled) {
+                                setStepQueue([]);
+                            }
+                            setIsWaitingForData(false);
                         }
-                        setIsWaitingForData(false);
                         if (!businessErrorHandled) {
                             options?.onError?.(errorMessage);
                         }

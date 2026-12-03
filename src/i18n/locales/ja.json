@@ -1156,7 +1156,7 @@
     "replayAndNovelCreated": "リプレイとノベルを下書きに保存しました",
     "createReplayFailed": "リプレイの作成に失敗しました",
     "duplicateReplayTitle": "同じタイトルのリプレイがこのゲームに既に存在します",
-    "generationInProgress": "ストーリー生成が進行中です。しばらくしてからお試しください。",
+    "generationInProgress": "ストーリーを生成中です。少々お待ちください…",
     "exportVisualNovel": "ビジュアルノベルをエクスポート",
     "exportShort": "エクスポート",
     "back": "戻る",
@@ -4305,7 +4305,8 @@
         "promotionReviews": "投稿审核（要確認）",
         "publishQueue": "发布队列（要確認）",
         "feedback": "意见反馈（要確認）",
-        "promotions": "推广活动（要確認）",
+        "activityOps": "活动运营",
+        "promotions": "推广活动（旧）",
         "membershipRecords": "会员状态记录（要確認）",
         "contentReportReviews": "举报审核（要確認）",
         "locationAssets": "地点素材库（要確認）",
@@ -5576,7 +5577,7 @@
       "incomplete": "生成が完了していません。もう一度お試しください。",
       "dirtyResidue": "出力に読み取り不可能な残留物があります。再試行してください。",
       "contentFilter": "コンテンツが安全性の確認をトリガーしました。再試行するか、別の操作を試すか、より穏やかな表現を使用してください。",
-      "sessionBusy": "コンテンツを生成中です。後でもう一度お試しください。"
+      "sessionBusy": "コンテンツを生成中です。少々お待ちください。"
     },
     "characterProfile": {
       "nameRequired": "名前を入力してください",

@@ -109,7 +109,8 @@ export function normalizeUserFacingStreamError(error: unknown): string {
             message === 'LOCKED'
         )
     ) {
-        return '当前内容正在生成中，请稍后再试';
+        // 功能注释：锁冲突不是失败，与 ACTION_IN_PROGRESS 同口径，引导等待而非「稍后再试」
+        return '内容正在生成中，请稍候。';
     }
 
     return message;

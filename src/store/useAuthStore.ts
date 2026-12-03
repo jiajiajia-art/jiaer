@@ -4,6 +4,8 @@ import { jwtDecode } from 'jwt-decode';
 import axios from 'axios';
 import type { AuthResponse, User } from '../api/account/auth.type';
 import { HOST_ADDRESS } from '../config';
+import { sanitizeUserForClient, slimUserForPersist } from '../lib/authUserSanitize';
+import { createSafeLocalStorage } from '../lib/safeLocalStorage';
 import { useGameStore } from './gameStore';
 import { useMessageStore } from './useMessageStore';
 
@@ -152,7 +154,8 @@ export const useAuthStore = create<AuthState>()(
           user: {
             token: auth.token,
             refreshToken: auth.refreshToken,
-            user: auth.user,
+            // 功能注释：登录即清洗，避免 fileIds/password 进 auth-storage
+            user: sanitizeUserForClient(auth.user),
           },
           isAuthenticated: true,
         });
@@ -180,10 +183,11 @@ export const useAuthStore = create<AuthState>()(
           return {
             user: {
               ...state.user,
-              user: {
+              // 功能注释：合并后再 sanitize，挡住 getUserInfo 带回的巨型 fileIds
+              user: sanitizeUserForClient({
                 ...state.user.user,
                 ...updatedUser,
-              },
+              }),
             },
           };
         });
@@ -199,11 +203,36 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'auth-storage',
-      storage: createJSONStorage(() => localStorage),
+      // 功能注释：配额满时清可丢弃键并吞异常，禁止 QuotaExceeded 闪退
+      storage: createJSONStorage(() => createSafeLocalStorage()),
       partialize: (state) => ({
-        user: state.user,
+        user: state.user
+          ? {
+              token: state.user.token,
+              refreshToken: state.user.refreshToken,
+              user: slimUserForPersist(state.user.user),
+            }
+          : null,
         email: state.email,
       }),
+      // 功能注释：旧版 auth-storage 可能已塞入 fileIds，读回时立刻剥掉
+      merge: (persisted, current) => {
+        const incoming = (persisted || {}) as {
+          user?: AuthUser | null;
+          email?: string;
+        };
+        const nextUser = incoming.user
+          ? {
+              ...incoming.user,
+              user: sanitizeUserForClient(incoming.user.user),
+            }
+          : current.user;
+        return {
+          ...current,
+          user: nextUser ?? null,
+          email: typeof incoming.email === 'string' ? incoming.email : current.email,
+        };
+      },
     }
   )
 );

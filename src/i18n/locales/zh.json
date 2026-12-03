@@ -629,7 +629,7 @@
     "replayAndNovelCreated": "回放与小说已保存至草稿箱",
     "createReplayFailed": "创建回放失败",
     "duplicateReplayTitle": "当前游戏内已存在同名回放",
-    "generationInProgress": "剧情生成仍在进行中，请稍后再试",
+    "generationInProgress": "剧情仍在生成中，请稍候…",
     "exportVisualNovel": "导出视觉小说",
     "exportShort": "导出",
     "menu": "菜单",
@@ -4991,7 +4991,8 @@
         "components": "组件管理",
         "stats": "数据概览",
         "reports": "运营报表",
-        "promotions": "推广活动",
+        "activityOps": "活动运营",
+        "promotions": "推广活动（旧）",
         "promotionList": "管理活动",
         "promotionCreate": "新增活动",
         "promotionTicker": "首页滚动通知",
@@ -5697,7 +5698,7 @@
       "incomplete": "生成结果不完整，请重试。",
       "dirtyResidue": "生成内容含无法展示的残留标记，请重试。",
       "contentFilter": "生成内容触发了模型安全审核，请点击重试；若反复出现，可换一种行动或弱化敏感描写。",
-      "sessionBusy": "当前内容正在生成中，请稍后再试"
+      "sessionBusy": "内容正在生成中，请稍候。"
     },
     "characterProfile": {
       "nameRequired": "请填写姓名",

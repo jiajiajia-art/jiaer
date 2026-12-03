@@ -18,6 +18,10 @@ test('Galgame_顶栏与任务追踪须叠安全区', () => {
   assert.match(css, /\.questTracker\s*\{[\s\S]*?top:\s*calc\(4\.25rem\s*\+\s*env\(safe-area-inset-top/);
   assert.match(css, /\.timeoutCard\s*\{[\s\S]*?width:\s*min\(20rem/);
   assert.match(css, /\.topHeader\s*\{[\s\S]*?max-width:\s*min\(/);
+  // 功能注释：地点胶囊须裁切溢出，并为左右双菱形预留足够 gutter，避免与导出贴死
+  assert.match(css, /\.topHeader\s*\{[\s\S]*?overflow:\s*hidden/);
+  assert.match(css, /\.topHeader\s*\{[\s\S]*?max-width:\s*min\([^)]*100vw\s*-\s*14rem/);
+  assert.match(css, /\.topBar\s*>\s*\.topHeader\s*\{[\s\S]*?translateX\(calc\(-50%\s*-\s*0\.9rem\)\)/);
   assert.match(css, /\.topBarRight\s*\{[\s\S]*?gap:\s*clamp\(1\.15rem/);
 });
 

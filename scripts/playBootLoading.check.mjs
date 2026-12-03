@@ -25,6 +25,8 @@ const read = (rel) => readFileSync(join(root, rel), 'utf8');
 test('preferPortraitPlayBootCover_竖屏为真横屏为假', () => {
   assert.equal(preferPortraitPlayBootCover({ width: 390, height: 844 }), true);
   assert.equal(preferPortraitPlayBootCover({ width: 1024, height: 700 }), false);
+  assert.equal(preferPortraitPlayBootCover(null), true, '无舞台尺寸默认竖版');
+  assert.equal(preferPortraitPlayBootCover({}), true, '缺宽高默认竖版');
 });
 
 test('resolvePlayBootCoverUrl_竖屏优先竖版', () => {
@@ -210,6 +212,12 @@ test('Galgame_挂载PlayBootLoading遮罩与文案', () => {
   assert.match(tsx, /writePlayBootEntryFlags/);
   assert.match(tsx, /resolvePlayBootCoverUrl/);
   assert.match(tsx, /bootShellDone/);
+  // 功能注释：局内竖框恒用竖屏封面；禁止按 window 取 preferPortraitPlayBootCover()
+  assert.match(tsx, /preferPortrait:\s*true/);
+  assert.doesNotMatch(
+    tsx,
+    /preferPortrait:\s*preferPortraitPlayBootCover\s*\(\s*\)/,
+  );
   assert.match(detail, /writePlayBootEntryFlags/);
   assert.doesNotMatch(
     tsx,

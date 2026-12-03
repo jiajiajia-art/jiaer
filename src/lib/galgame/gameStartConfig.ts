@@ -81,8 +81,8 @@ export const GAME_START_LIMITS = Object.freeze({
   openingMonologue: { max: 2000 },
   avoidWordMax: 40,
   avoidWordsMax: 50,
-  /** 设置「最大回复」：200～2000 字（需求图） */
-  maxResponseChars: { min: 200, max: 2000, default: 800, step: 100 },
+  /** 设置「最大回复」：200～2000 字；默认 500 以压低流式 genMs，玩家可自行拉高 */
+  maxResponseChars: { min: 200, max: 2000, default: 500, step: 100 },
 });
 
 /**

@@ -59,6 +59,7 @@ test('Galgame_无对白选项时须收起底栏', () => {
   const page = readFileSync(join(dir, '../src/page/Galgame.tsx'), 'utf8');
   const css = readFileSync(join(dir, '../src/page/Galgame.module.css'), 'utf8');
   assert.match(page, /collapsePlayPanel/);
+  assert.match(page, /shouldCollapsePlayPanel/);
   assert.match(css, /\.gameContentWrapperCollapsed\s*\{/);
   assert.match(css, /height:\s*0/);
 });

@@ -188,7 +188,7 @@
       "incomplete": "Generation incomplete. Please retry.",
       "dirtyResidue": "Output contains unreadable residue. Please retry.",
       "contentFilter": "Content triggered safety review. Retry, or try a different action or softer wording.",
-      "sessionBusy": "Content is generating. Please try again later."
+      "sessionBusy": "Content is generating, please wait."
     },
     "characterProfile": {
       "nameRequired": "Please enter a name",

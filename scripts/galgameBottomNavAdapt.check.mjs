@@ -34,7 +34,8 @@ test('Galgame_底栏应均分自适应且安全区叠加', () => {
 
 test('NormalModeDisplay_正文与下一页按钮须给底栏加安全区留位', () => {
   const css = read('src/components/Galgame/NormalModeDisplay.module.css');
-  assert.match(css, /\.nextButtonContainer\s*\{[\s\S]*?bottom:\s*calc\(var\(--play-nav-clearance/);
+  // 功能注释：按钮只抬安全区；整段 nav-clearance 叠加上抬会在短文右侧留大空档
+  assert.match(css, /\.nextButtonContainer\s*\{[\s\S]*?bottom:\s*calc\(\s*0\.35rem\s*\+\s*env\(safe-area-inset-bottom/);
   assert.match(read('src/page/Galgame.module.css'), /--play-nav-clearance:\s*calc\([^;]*safe-area-inset-bottom/);
 });
 
@@ -42,8 +43,8 @@ test('NormalModeDisplay_侧栏图标须上下排列并右移5px', () => {
   const css = read('src/components/Galgame/NormalModeDisplay.module.css');
   const message = css.match(/\.messageContainer\s*\{[^}]+\}/s)?.[0] || '';
   const btns = css.match(/\.nextButtonContainer\s*\{[^}]+\}/s)?.[0] || '';
-  // 上下排列；图标右移 5px；右侧留空收窄，避免正文与图标间距过大
-  assert.match(message, /padding-right:\s*2\.15rem/);
+  // 上下排列；图标右移 5px；右侧只留图标列宽
+  assert.match(message, /padding-right:\s*2\.5rem/);
   assert.match(btns, /flex-direction:\s*column/);
   assert.match(btns, /right:\s*calc\(\s*1\.125rem\s*-\s*5px\s*\)/);
   assert.doesNotMatch(btns, /flex-direction:\s*row/);

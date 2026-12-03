@@ -231,6 +231,61 @@ const removeUnbalancedQuoteResidue = (text: string): string => {
     return value;
 };
 
+/**
+ * 功能注释：模型常在旁白开头泄漏空对白壳「“”也接了…」；成对空引号无语义，直接剥掉。
+ * 勿顺手清「时间：下午」这类合法冒号文案。
+ */
+const stripEmptyQuotePairs = (text: string): string => {
+    let value = String(text || '');
+    let previous = '';
+    while (value !== previous) {
+        previous = value;
+        value = value
+            .replace(/\u201c\s*\u201d/g, '')
+            .replace(/\u2018\s*\u2019/g, '')
+            .replace(/\u300c\s*\u300d/g, '')
+            .replace(/\u300e\s*\u300f/g, '')
+            .replace(/"\s*"/g, '')
+            .replace(/'\s*'/g, '');
+    }
+    return value;
+};
+
+/**
+ * 功能注释：模型常在旁白末尾泄漏半截「沈知闲：[？」；未闭合 [] / 【】不得进读者文案。
+ * 从最后一个未配对开括号切到文末，再清掉因此留下的空「角色名：」。
+ */
+const stripUnclosedBracketResidue = (text: string): string => {
+    let value = String(text || '');
+    const pairs: Array<[string, string]> = [
+        ['[', ']'],
+        ['\u3010', '\u3011'],
+    ];
+    for (const [open, close] of pairs) {
+        let guard = 0;
+        while (guard < 8) {
+            guard += 1;
+            const openCount = value.split(open).length - 1;
+            const closeCount = value.split(close).length - 1;
+            if (openCount <= closeCount) break;
+            const idx = value.lastIndexOf(open);
+            if (idx < 0) break;
+            value = value.slice(0, idx).replace(/[ \t]+$/g, '');
+        }
+    }
+    // 功能注释：切掉 `[？` 后常剩「。沈知闲：」；人名不得吞句读，禁止用 ^ 误匹配整段。
+    value = value.replace(
+        /([。！？!?…—～~」』”’）)\]]|\n)([^\s\[\]【】：:。！？!?,，、；;]{1,40})\s*[:：]\s*$/u,
+        '$1',
+    );
+    // 功能注释：全文只剩空「角色名：」时整段丢掉。
+    value = value.replace(
+        /^([^\s\[\]【】：:。！？!?,，、；;]{1,40})\s*[:：]\s*$/u,
+        '',
+    );
+    return value.trimEnd();
+};
+
 export const sanitizeVisualDisplayText = (text: string): string => {
     let value = stripNonStoryControlMarkup(text).trim();
     if (!value) return '';
@@ -239,6 +294,8 @@ export const sanitizeVisualDisplayText = (text: string): string => {
     value = stripLeakedSpeakerIdPrefix(value);
     value = stripInvalidAngleBrackets(value);
     value = removeUnbalancedQuoteResidue(value);
+    value = stripEmptyQuotePairs(value);
+    value = stripUnclosedBracketResidue(value);
     value = stripOrphanLowercaseEnglishNoise(value);
     return value
         .replace(/^[\]\u3011]+/g, '')

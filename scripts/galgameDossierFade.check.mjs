@@ -27,17 +27,20 @@ test('PlayPanelShell_人物笺立绘高度自适应', () => {
 
 test('Galgame_场景底缘须柔化渐隐', () => {
   const css = read('src/page/Galgame.module.css');
-  assert.match(css, /\.gameContentWrapper\s*\{[\s\S]*?padding-top:\s*4\.25rem/);
+  // 功能注释：padding-top 保留渐隐带，但勿过大叠出短文空档
+  assert.match(css, /\.gameContentWrapper\s*\{[\s\S]*?padding-top:\s*2\.75rem/);
   assert.match(css, /data-play-skin='paper'[\s\S]*?rgba\(\s*230,\s*216,\s*193,\s*0\s*\)/);
   assert.doesNotMatch(css, /rgba\(230,216,193,\.2\)\s*100%/);
 });
 
-test('Galgame_对话框高度须固定避免跳动', () => {
+test('Galgame_对话框高度须随内容收缩并设上限', () => {
   const css = read('src/page/Galgame.module.css');
   const block = css.match(/\.gameContentWrapper\s*\{[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(block, /height:\s*calc\(min\(40dvh,\s*17\.5rem\)/);
-  assert.match(block, /min-height:\s*calc\(min\(40dvh,\s*17\.5rem\)/);
-  assert.doesNotMatch(block, /height:\s*auto/);
+  // 功能注释：短文 height:auto 收掉红框大空档；max-height 保长文可滚
+  assert.match(block, /height:\s*auto/);
+  assert.match(block, /min-height:\s*calc\(min\(26dvh,\s*11\.5rem\)/);
+  assert.match(block, /max-height:\s*calc\(min\(48dvh,\s*22rem\)/);
+  assert.doesNotMatch(block, /(?:^|[^\w-])height:\s*calc\(min\(48dvh/m);
 });
 
 test('NormalMode_人名牌须有可读底与阴影', () => {

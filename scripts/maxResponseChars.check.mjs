@@ -44,14 +44,15 @@ test('validateGameStartConfig_写入maxResponseChars', () => {
   assert.equal(clamped.data.maxResponseChars, GAME_START_LIMITS.maxResponseChars.min);
 });
 
-test('buildSilentDefaultGameStartConfig_默认最大回复为800', () => {
+test('buildSilentDefaultGameStartConfig_默认最大回复为500', () => {
   const built = buildSilentDefaultGameStartConfig({
     playerName: '白茶',
     gender: 'female',
     routes: [{ id: 'a', title: '线A' }],
   });
   assert.equal(built.ok, true);
-  assert.equal(built.data?.maxResponseChars, GAME_START_LIMITS.maxResponseChars.default);
+  assert.equal(GAME_START_LIMITS.maxResponseChars.default, 500);
+  assert.equal(built.data?.maxResponseChars, 500);
 });
 
 test('SettingsModal_含最大回复滑条契约', () => {

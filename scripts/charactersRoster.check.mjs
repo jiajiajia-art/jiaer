@@ -26,6 +26,23 @@ test('CharactersSidebar_角色卡应为雾化立绘加酒红或青灰光晕', ()
   assert.match(tsx, /addBtn/);
 });
 
+test('CharactersSidebar_角色卡文案应相对卡底高对比且禁止深底深字', () => {
+  // 功能注释：浅色主题下 --color-text 当卡底会导致正文/次要文案不可读
+  const css = read('src/components/GameSettingEditor/CharactersPanel/CharactersSidebar.module.css');
+  const tsx = read('src/components/GameSettingEditor/CharactersPanel/CharactersSidebar.tsx');
+  assert.match(css, /\.characterRow\s*\{[\s\S]*?--row-ink:\s*var\(--color-surface\)/);
+  assert.match(css, /\.characterRow\s*\{[\s\S]*?--row-fg:\s*var\(--color-text\)/);
+  assert.match(css, /\.characterRow\s*\{[\s\S]*?--row-fg-muted:\s*var\(--color-text-secondary\)/);
+  assert.match(css, /\.characterMeta strong\s*\{[\s\S]*?color:\s*var\(--row-fg\)/);
+  assert.match(css, /\.metaMuted\s*\{[\s\S]*?color:\s*var\(--row-fg-muted\)/);
+  assert.match(css, /\.metaTag\s*\{[\s\S]*?color:\s*var\(--row-fg\)/);
+  assert.doesNotMatch(css, /--row-ink:\s*var\(--color-text\)/);
+  assert.match(tsx, /sidebarStyles\.metaMuted/);
+  assert.match(tsx, /sidebarStyles\.metaTag/);
+  assert.doesNotMatch(tsx, /sharedStyles\.mutedSmall/);
+  assert.doesNotMatch(tsx, /sharedStyles\.tag\b/);
+});
+
 test('CharactersPanel_标题卡居中且底部为拼合织梦豆生成胶囊', () => {
   const css = read('src/components/GameSettingEditor/CharactersPanel/CharactersPanel.module.css');
   const tsx = read('src/components/GameSettingEditor/CharactersPanel/CharactersPanel.tsx');

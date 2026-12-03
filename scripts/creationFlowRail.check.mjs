@@ -177,3 +177,12 @@ test('Sidebar_品牌区点击应跳转首页', () => {
   assert.match(sidebarTsx, /aria-label=\{t\(['"]nav\.logoHome['"]\)\}/);
   assert.match(sidebarCss, /\.brand\s*\{[\s\S]*?cursor:\s*pointer/);
 });
+
+test('Sidebar_品牌Logo应使用BASE_URL本地静态资源', () => {
+  // 功能注释：禁止依赖 api.kurangames.com 远程头像，国内/gogo 经常加载失败
+  const sidebarTsx = readFileSync(join(root, 'src/components/GameSettingEditor/Sidebar.tsx'), 'utf8');
+  assert.match(sidebarTsx, /import\.meta\.env\.BASE_URL.*data\/assets\/funloom_icon\.png/);
+  assert.match(sidebarTsx, /funloom_icon@2x\.png/);
+  assert.doesNotMatch(sidebarTsx, /api\.kurangames\.com\/interactive-fiction-game-avatar/);
+  assert.doesNotMatch(sidebarTsx, /https:\/\/api\.kurangames\.com/);
+});

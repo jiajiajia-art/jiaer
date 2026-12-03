@@ -630,7 +630,7 @@
     "replayAndNovelCreated": "Replay and novel saved to your drafts",
     "createReplayFailed": "Failed to create replay",
     "duplicateReplayTitle": "A replay with the same title already exists in this game",
-    "generationInProgress": "Story generation is still in progress. Please try again later.",
+    "generationInProgress": "Story is still generating, please wait…",
     "exportVisualNovel": "Export Visual Novel",
     "exportShort": "Export",
     "menu": "Menu",
@@ -4429,7 +4429,8 @@
         "promotionReviews": "投稿审核",
         "publishQueue": "发布队列",
         "feedback": "意见反馈",
-        "promotions": "推广活动",
+        "activityOps": "活动运营",
+        "promotions": "推广活动（旧）",
         "membershipRecords": "会员状态记录",
         "contentReportReviews": "举报审核",
         "locationAssets": "地点素材库",
@@ -5700,7 +5701,7 @@
       "incomplete": "Generation incomplete. Please retry.",
       "dirtyResidue": "Output contains unreadable residue. Please retry.",
       "contentFilter": "Content triggered safety review. Retry, or try a different action or softer wording.",
-      "sessionBusy": "Content is generating. Please try again later."
+      "sessionBusy": "Content is generating, please wait."
     },
     "characterProfile": {
       "nameRequired": "Please enter a name",

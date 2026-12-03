@@ -84,6 +84,7 @@ test('shouldDeferChoiceUntilStreamReady_对话步不因 loading 暂缓', () => {
 
 test('isGenerationBusyError_识别锁冲突与生成中文案', () => {
   assert.equal(isGenerationBusyError('当前内容正在生成中，请稍后再试'), true);
+  assert.equal(isGenerationBusyError('内容正在生成中，请稍候。'), true);
   assert.equal(isGenerationBusyError('Failed to acquire lock after 10 attempts'), true);
   assert.equal(isGenerationBusyError('Action is already processing'), true);
   assert.equal(isGenerationBusyError('Session is busy'), true);

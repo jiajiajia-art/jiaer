@@ -26,6 +26,14 @@ test('sanitizeVisualStepText_应剥已泄漏的场景切换sceneId行', () => {
   assert.match(out, /窄巷/);
 });
 
+test('sanitizeVisualStepText_应剥文末角色名未闭合方括号残片', () => {
+  const out = sanitizeVisualStepText(
+    '拉开行李箱开始往外拿东西。沈知闲：[？',
+  );
+  assert.equal(out, '拉开行李箱开始往外拿东西。');
+  assert.doesNotMatch(out, /沈知闲|\[/);
+});
+
 test('sanitizeVisualStepText_游玩步不得把OPTION拼进正文选项列表', () => {
   const out = sanitizeVisualStepText([
     '[DIALOGUE: npc_1, 凤仪皇后, "水声里有异动。"]',
