@@ -170,14 +170,14 @@ const CharactersSidebar: React.FC<CharactersSidebarProps> = ({
                                             </button>
                                         )}
                                     </div>
-                                    <p className={sharedStyles.mutedSmall}>{sidebarRole} · {character.identity || ''}</p>
-                                    <div className={sharedStyles.tagRow}>
+                                    <p className={sidebarStyles.metaMuted}>{sidebarRole} · {character.identity || ''}</p>
+                                    <div className={sidebarStyles.metaTagRow}>
                                         {personalityTags.length > 0 ? (
                                             personalityTags.map((tag) => (
-                                                <span key={tag} className={sharedStyles.tag}>{tag}</span>
+                                                <span key={tag} className={sidebarStyles.metaTag}>{tag}</span>
                                             ))
                                         ) : (
-                                                <span className={sharedStyles.mutedSmall}>{t('createGame.noPersonalityTags')}</span>
+                                                <span className={sidebarStyles.metaMuted}>{t('createGame.noPersonalityTags')}</span>
                                         )}
                                     </div>
                                 </div>

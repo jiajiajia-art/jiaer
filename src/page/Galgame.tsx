@@ -88,7 +88,6 @@ import { getImageUrl, getPlayerImageUrl } from "../utils/constants";
 import { withCacheBust } from "../utils/imageCache";
 import {
   clearPlayBootEntryFlags,
-  preferPortraitPlayBootCover,
   readPlayBootEntryFlags,
   resolvePlayBootCoverUrl,
   resolvePlayBootProgress,
@@ -708,9 +707,11 @@ const Galgame = () => {
         openingWizardOpen: showOpeningSchemeWizard,
     });
 
+    // 功能注释：局内主舞台恒为竖版手机框（mainContent 414×896），桌面测玩时 window 仍是横屏；
+    // 若按 window 取图会误用横版封面再被 object-fit 裁切。进局遮罩一律优先竖屏封面图。
     const bootCoverSrc = useMemo(() => {
         const path = resolvePlayBootCoverUrl(gameDetail, {
-            preferPortrait: preferPortraitPlayBootCover(),
+            preferPortrait: true,
         });
         return path ? getImageUrl(path) : '';
     }, [gameDetail]);

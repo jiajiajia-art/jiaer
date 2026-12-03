@@ -18,7 +18,9 @@ interface NavItem {
     i18nKey: string;
 }
 
-const BRAND_IMAGE_URL = 'https://api.kurangames.com/interactive-fiction-game-avatar/1/1763447440878_dfe11825de25f8a0c21c32a9f90086cd.jpg';
+/** 功能注释：品牌标必须跟包静态资源；禁止写死 api.kurangames.com 头像（国内/gogo 常跨域失败） */
+const BRAND_IMAGE_URL = `${import.meta.env.BASE_URL}data/assets/funloom_icon.png`;
+const BRAND_IMAGE_SRCSET = `${import.meta.env.BASE_URL}data/assets/funloom_icon.png 1x, ${import.meta.env.BASE_URL}data/assets/funloom_icon@2x.png 2x`;
 
 const modeConfigs: Record<string, NavItem[]> = {
     visual: [
@@ -130,7 +132,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                     <img
                         className={styles.brandAvatar}
                         src={BRAND_IMAGE_URL}
+                        srcSet={BRAND_IMAGE_SRCSET}
                         alt=""
+                        decoding="async"
                     />
                 </div>
                 <div>

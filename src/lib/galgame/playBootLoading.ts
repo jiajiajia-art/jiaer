@@ -27,7 +27,8 @@ export type PlayBootProgress = {
 };
 
 /**
- * 功能注释：竖屏优先竖版封面（列表卡同款），横屏优先横版；都没有则空串，UI 走默认底。
+ * 功能注释：按「游玩舞台」宽高判断是否优先竖版封面；应传入主舞台尺寸，勿用桌面 window
+ *（Galgame 居中竖框时 window 常横屏，会误选横版）。无尺寸时默认竖版。
  */
 export function preferPortraitPlayBootCover(viewport?: {
   width?: number;
@@ -38,9 +39,7 @@ export function preferPortraitPlayBootCover(viewport?: {
   if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
     return height >= width;
   }
-  if (typeof window !== 'undefined') {
-    return window.innerHeight >= window.innerWidth;
-  }
+  // 功能注释：无舞台尺寸时默认竖版；禁止回落 window，避免桌面测玩误判横屏。
   return true;
 }
 

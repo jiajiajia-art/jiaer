@@ -53,8 +53,12 @@
 .brandAvatar {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    /* 功能注释：本地图标按 contain 居中，避免 cover 裁切圆形标 */
+    object-fit: contain;
+    object-position: center;
     display: block;
+    padding: 6px;
+    box-sizing: border-box;
 }
 
 .brandLabel {
