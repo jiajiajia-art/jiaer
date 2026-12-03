@@ -40,6 +40,23 @@ export type PhoneAppDef = {
   order?: number;
   avail?: PhoneAppAvail;
   unlockHint?: string;
+  /** 功能注释：作者预装自己做的 kkapp（kkp-*）时随作品带一份已发布快照，别的玩家开局也能打开 */
+  kk?: PresetKkSnapshot;
+};
+
+/** 功能注释：预装 kkapp 快照；spec 为 KkAppSpec（此处不引 kkmod，避免循环依赖） */
+export type PresetKkSnapshot = {
+  name: string;
+  summary?: string;
+  icon?: string;
+  color?: string;
+  category?: string;
+  spec: unknown;
+  scope: "script" | "adaptive";
+  worldId?: string;
+  worldName?: string;
+  developer?: string;
+  version?: string;
 };
 
 /** 引擎内置、不进平台应用表的系统入口 */
@@ -136,11 +153,20 @@ export function preinstallIds(overrides?: PhoneAppDef[] | null): string[] {
 }
 
 /** 功能注释：写入作品时只留 appId，卸下=从数组移除，不改平台表 */
-export function compactInstalledAppIds(ids: string[]): PhoneAppDef[] | undefined {
+export function compactInstalledAppIds(ids: string[], keep?: PhoneAppDef[] | null): PhoneAppDef[] | undefined {
+  // 功能注释：保留已有 kkapp 预装快照，卸下时随 id 一起丢掉
+  const snap = new Map(asPhoneOverrides(keep).filter((o) => o?.kk).map((o) => [o.id, o.kk]));
   const out = Array.from(
     new Set(ids.map((id) => String(id || "").trim()).filter((id) => id && id !== "appstore" && id !== "settings")),
-  ).map((id) => ({ id }));
+  ).map((id): PhoneAppDef => (snap.get(id) ? { id, kk: snap.get(id) } : { id }));
   return out.length ? out : [];
+}
+
+/** 功能注释：作品里随附的 kkapp 预装快照（id → 快照） */
+export function presetKkSnapshots(overrides?: PhoneAppDef[] | null): { id: string; kk: PresetKkSnapshot }[] {
+  return asPhoneOverrides(overrides)
+    .filter((o): o is PhoneAppDef & { kk: PresetKkSnapshot } => !!o?.id && !!o.kk && typeof o.kk === "object")
+    .map((o) => ({ id: o.id, kk: o.kk }));
 }
 
 /** @deprecated 兼容旧调用：等价于把已装列表压成 {id}[] */

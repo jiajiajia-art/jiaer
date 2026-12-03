@@ -824,7 +824,7 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
         </div>
       </header>
 
-      <div className={styles.underlineTabs} role="tablist" aria-label={t('pagesCreatePlatform.viewSwitchAria')}>
+      <div className={`${styles.underlineTabs} ${styles.splitHideTabs}`} role="tablist" aria-label={t('pagesCreatePlatform.viewSwitchAria')}>
         {([
           ['chat', t('pagesCreatePlatform.tabChatShort')],
           ['preview', t('pagesCreatePlatform.tabPreviewShort')],
@@ -843,8 +843,9 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
       </div>
 
       <div className={styles.body}>
-        {studioView === 'chat' ? (
-          <div className={styles.chatPane} data-phone-app-ai="1">
+        {/* 功能注释：桌面宽屏对话与实时预览左右并排；窄屏仍按页签切换 */}
+        {(
+          <div className={`${styles.chatPane}${studioView === 'chat' ? '' : ` ${styles.narrowHidden}`}`} data-phone-app-ai="1">
             <div className={styles.chatLog} role="log" aria-live="polite">
               {turns.map((turn, i) => {
                 const isLast = i === turns.length - 1;
@@ -1039,13 +1040,11 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
               </p>
             </div>
           </div>
-        ) : null}
+        )}
 
         <div
-          className={`${styles.previewPane}${studioView === 'preview' ? '' : ` ${styles.paneHidden}`}`}
+          className={`${styles.previewPane}${studioView === 'preview' ? '' : ` ${styles.narrowHidden}`}`}
           aria-label={t('pagesCreatePlatform.livePreviewAria')}
-          aria-hidden={studioView !== 'preview'}
-          hidden={studioView !== 'preview'}
         >
           <p className={styles.previewMeta}>{t('pagesCreatePlatform.livePreviewHint')}</p>
           {pagesHint}

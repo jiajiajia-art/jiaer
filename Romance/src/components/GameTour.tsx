@@ -7,10 +7,21 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import {
+  arrow,
+  autoUpdate,
+  flip,
+  offset,
+  shift,
+  size,
+  useFloating,
+  type Placement,
+} from "@floating-ui/react-dom"
+import {
   IconCalendar,
   IconChevronLeft,
   IconChevronRight,
   IconClock,
+  IconClose,
   IconPin,
   IconScroll,
   IconSpark,
@@ -87,11 +98,34 @@ const pick = (id: string) => {
   return null
 }
 
+/** 功能注释：目标元素重渲染后会脱离文档，这时按同名标记重新取一次 */
+const resolve = (map: Map<string, HTMLElement>, id: string) => {
+  const cached = map.get(id)
+  if (cached?.isConnected) return cached
+  const el = pick(id) ?? document.querySelector<HTMLElement>(`[data-tour="${id}"]`)
+  if (el) map.set(id, el)
+  return el
+}
+
+const PAD = 6
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+
+/** 箭头所在边：卡片在目标下方时箭头朝上（贴卡片顶边），反之亦然 */
+const ARROW_SIDE: Record<string, "top" | "bottom" | "left" | "right"> = {
+  top: "bottom",
+  bottom: "top",
+  left: "right",
+  right: "left",
+}
+
 export default function GameTour({ active }: { active: boolean }) {
   const [list, setList] = useState<Step[] | null>(null)
   const [i, setI] = useState(0)
   const [rect, setRect] = useState<DOMRect | null>(null)
   const nextBtn = useRef<HTMLButtonElement>(null)
+  const arrowRef = useRef<HTMLSpanElement>(null)
   const els = useRef(new Map<string, HTMLElement>()) // 开始时选定的目标元素（遮罩出现后就无法再做「最上层」判断）
 
   const start = useCallback(() => {
@@ -130,35 +164,62 @@ export default function GameTour({ active }: { active: boolean }) {
   }, [start])
 
   const step = list?.[i]
-  const measure = useCallback(() => {
-    if (!step) return
-    const el = els.current.get(step.id)
-    const r = el?.isConnected ? el.getBoundingClientRect() : null
-    setRect(r && r.width > 0 ? r : null)
-  }, [step])
+  const target = step ? resolve(els.current, step.id) : null
+
+  // 功能注释：Floating UI 负责说明卡定位——放不下自动翻面、贴边自动内收、箭头始终对准目标中心
+  const { refs, floatingStyles, placement, middlewareData, isPositioned } =
+    useFloating<HTMLElement>({
+      strategy: "fixed",
+      placement: "bottom",
+      elements: { reference: target },
+      middleware: [
+        offset(PAD + 10),
+        flip({ fallbackPlacements: ["top", "left", "right"], padding: 12 }),
+        shift({ padding: 12 }),
+        size({
+          padding: 12,
+          apply({ availableWidth, elements }) {
+            elements.floating.style.maxWidth = `${Math.min(296, availableWidth)}px`
+          },
+        }),
+        arrow({ element: arrowRef, padding: 18 }),
+      ],
+      // 功能注释：滚动 / 缩放 / 目标尺寸变化时同步刷新卡片与聚光框，取代原先每 400ms 轮询
+      whileElementsMounted: (reference, floating, update) =>
+        autoUpdate(reference, floating, () => {
+          update()
+          const r = reference.getBoundingClientRect()
+          setRect(r.width > 0 && r.height > 0 ? r : null)
+        }),
+    })
+
   useLayoutEffect(() => {
     if (!step) return
-    els.current
-      .get(step.id)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-    measure()
-    nextBtn.current?.focus()
-    window.addEventListener("resize", measure)
-    window.addEventListener("scroll", measure, true)
-    const t = window.setInterval(measure, 400) // 跟随动画 / 布局变化
-    return () => {
-      window.removeEventListener("resize", measure)
-      window.removeEventListener("scroll", measure, true)
-      window.clearInterval(t)
-    }
-  }, [step, measure])
+    if (target) {
+      target.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      })
+      const r = target.getBoundingClientRect()
+      setRect(r.width > 0 ? r : null)
+    } else setRect(null)
+    nextBtn.current?.focus({ preventScroll: true })
+  }, [step, target])
+
+  const go = useCallback(
+    (n: number) => {
+      if (!list) return
+      setI(Math.max(0, Math.min(list.length - 1, n)))
+    },
+    [list],
+  )
 
   useEffect(() => {
     if (!list) return
     const k = (e: KeyboardEvent) => {
       if (e.key === "Escape") finish()
-      else if (e.key === "ArrowRight")
-        setI((v) => Math.min(list.length - 1, v + 1))
+      else if (e.key === "ArrowRight") setI((v) => Math.min(list.length - 1, v + 1))
       else if (e.key === "ArrowLeft") setI((v) => Math.max(0, v - 1))
     }
     window.addEventListener("keydown", k)
@@ -167,48 +228,26 @@ export default function GameTour({ active }: { active: boolean }) {
 
   if (!list || !step) return null
   const last = i === list.length - 1
-  const vw = window.innerWidth,
-    vh = window.innerHeight
-  const pad = 6
   const hole = rect && {
-    top: rect.top - pad,
-    left: rect.left - pad,
-    width: rect.width + pad * 2,
-    height: rect.height + pad * 2,
+    top: rect.top - PAD,
+    left: rect.left - PAD,
+    width: rect.width + PAD * 2,
+    height: rect.height + PAD * 2,
   }
-  // 说明卡放在高亮区下方；下方放不下就放上方；横向夹在屏幕内
-  const cardW = Math.min(340, vw - 20)
-  const cardH = 220
-  const below = !hole || vh - (hole.top + hole.height) > cardH + 20
-  const cardLeft = hole
-    ? Math.max(
-        10,
-        Math.min(vw - cardW - 10, hole.left + hole.width / 2 - cardW / 2),
-      )
-    : (vw - cardW) / 2
-  const cardPos = !hole
-    ? { top: Math.max(20, vh / 2 - cardH / 2) }
-    : below
-      ? { top: Math.min(vh - cardH - 12, hole.top + hole.height + 12) }
-      : { bottom: Math.max(12, vh - hole.top + 12) }
-  const caretSide = hole ? (below ? "top" : "bottom") : null
-  const caretLeft = hole
-    ? Math.max(
-        22,
-        Math.min(
-          cardW - 22,
-          hole.left + hole.width / 2 - cardLeft,
-        ),
-      )
-    : cardW / 2
+  const side = placement.split("-")[0] as Placement
+  const arrowSide = ARROW_SIDE[side] ?? "top"
+  const arrowData = middlewareData.arrow
   const StepIcon = step.Icon
+  const titleId = `tour-title-${step.id}`
+  const textId = `tour-text-${step.id}`
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[90]"
+      className="game-tour fixed inset-0 z-[90]"
       role="dialog"
       aria-modal="true"
-      aria-label="玩法引导"
+      aria-labelledby={titleId}
+      aria-describedby={textId}
     >
       {/* 拦截点击：引导期间不误触底下的按钮 */}
       <div className="absolute inset-0" onClick={(e) => e.stopPropagation()} />
@@ -216,131 +255,153 @@ export default function GameTour({ active }: { active: boolean }) {
         <>
           <div
             aria-hidden
-            className="pointer-events-none absolute rounded-2xl ring-2 ring-[color:var(--coral)] transition-all duration-300 ease-out"
+            className="pointer-events-none absolute rounded-2xl transition-[top,left,width,height] duration-300 ease-out motion-reduce:transition-none"
             style={{
               ...hole,
-              /* 功能注释：珊瑚描边挖洞，避免白光晕冲淡顶栏时间/信号 */
+              /* 功能注释：遮罩挖洞 + 细珊瑚描边；不再叠白色光晕，避免冲淡目标按钮 */
               boxShadow:
-                "0 0 0 9999px rgba(24,16,44,0.58), 0 0 0 1px color-mix(in srgb, var(--coral) 55%, white)",
+                "0 0 0 9999px rgba(20,12,36,0.62), 0 0 0 2px var(--coral), 0 0 0 6px color-mix(in srgb, var(--coral) 22%, transparent)",
             }}
           />
           <div
             aria-hidden
-            className="tour-spotlight-glow pointer-events-none absolute rounded-2xl ring-2 ring-coral/40 transition-all duration-300 ease-out"
+            className="tour-spotlight-glow pointer-events-none absolute rounded-[1.1rem] border border-coral/50 transition-[top,left,width,height] duration-300 ease-out motion-reduce:hidden"
             style={{
-              top: hole.top - 3,
-              left: hole.left - 3,
-              width: hole.width + 6,
-              height: hole.height + 6,
+              top: hole.top - 8,
+              left: hole.left - 8,
+              width: hole.width + 16,
+              height: hole.height + 16,
             }}
           />
         </>
       ) : (
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-[rgba(24,16,44,0.58)]"
-        />
+        <div aria-hidden className="absolute inset-0 bg-[rgba(20,12,36,0.62)]" />
       )}
+
       <div
-        className="tour-card-in absolute overflow-visible"
-        style={{ left: cardLeft, width: cardW, ...cardPos }}
+        ref={refs.setFloating}
+        className={`w-[296px] max-w-[calc(100vw-24px)] ${hole ? "" : "!left-1/2 !top-1/2 !-translate-x-1/2 !-translate-y-1/2"}`}
+        style={
+          hole
+            ? { ...floatingStyles, visibility: isPositioned ? "visible" : "hidden" }
+            : { position: "fixed" }
+        }
       >
-        {caretSide === "top" && (
-          <span
-            aria-hidden
-            className="absolute -top-1.5 z-10 h-3 w-3 -translate-x-1/2 rotate-45 border-l border-t border-white/70 bg-paper"
-            style={{ left: caretLeft }}
-          />
-        )}
-        {caretSide === "bottom" && (
-          <span
-            aria-hidden
-            className="absolute -bottom-1.5 z-10 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-white/70 bg-paper"
-            style={{ left: caretLeft }}
-          />
-        )}
+        <div className="tour-card-in relative">
+          {hole && (
+            <span
+              ref={arrowRef}
+              aria-hidden
+              className="absolute z-10 size-3 rotate-45 bg-paper"
+              style={{
+                left: arrowData?.x != null ? arrowData.x : undefined,
+                top: arrowData?.y != null ? arrowData.y : undefined,
+                [arrowSide]: -6,
+                /* 功能注释：箭头只描朝外的两条边，和卡片边框无缝相接 */
+                borderStyle: "solid",
+                borderColor: "color-mix(in srgb, var(--coral) 16%, white)",
+                borderWidth:
+                  arrowSide === "top"
+                    ? "1px 0 0 1px"
+                    : arrowSide === "bottom"
+                      ? "0 1px 1px 0"
+                      : arrowSide === "left"
+                        ? "0 0 1px 1px"
+                        : "1px 1px 0 0",
+              }}
+            />
+          )}
 
-        <div className="relative overflow-hidden rounded-[1.15rem] border border-white/75 bg-paper shadow-[0_18px_44px_-12px_rgba(40,20,60,0.5)] ring-1 ring-coral/10">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-coral/[0.1] via-jade/[0.03] to-transparent"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full bg-coral/[0.1] blur-2xl"
-          />
+          <div className="relative overflow-hidden rounded-2xl border border-[color:color-mix(in_srgb,var(--coral)_16%,white)] bg-paper shadow-[0_24px_60px_-18px_rgba(30,14,50,0.55),0_2px_6px_-2px_rgba(30,14,50,0.12)]">
+            {/* 顶部进度条：贴卡片上沿，一眼看出走到第几步 */}
+            <div className="flex h-1 w-full bg-ink/[0.06]" aria-hidden>
+              <span
+                className="h-full bg-gradient-to-r from-[var(--coral)] to-[var(--jade)] transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                style={{ width: `${((i + 1) / list.length) * 100}%` }}
+              />
+            </div>
 
-          <div className="relative px-3.5 pb-0 pt-3">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-coral/20 bg-coral/[0.1] px-2 py-0.5 text-[10px] font-bold tracking-[0.12em] text-coral">
-                <span className="size-1 rounded-full bg-coral" />
+            <div className="flex items-center justify-between gap-2 px-3 pt-2">
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.08em] text-coral">
+                <span className="size-1.5 rounded-full bg-coral" />
                 玩法引导
+                <span className="text-[10.5px] font-semibold tracking-normal tabular-nums text-ink-soft/70">
+                  {i + 1}
+                  <span className="mx-0.5 text-ink-soft/35">/</span>
+                  {list.length}
+                </span>
               </span>
-              <span className="font-serif text-[11.5px] font-black tabular-nums text-ink-soft">
-                <span className="text-coral">{i + 1}</span>
-                <span className="mx-0.5 font-semibold text-ink-soft/40">/</span>
-                <span className="font-semibold text-ink-soft/55">{list.length}</span>
-              </span>
-              <span className="ml-0.5 flex flex-1 gap-1" aria-hidden>
-                {list.map((_, n) => (
-                  <span
-                    key={n}
-                    className={`h-1 flex-1 rounded-full transition-all duration-300 ${
-                      n < i
-                        ? "bg-jade/55"
-                        : n === i
-                          ? "bg-gradient-to-r from-[var(--coral)] to-[var(--jade)]"
-                          : "bg-ink/[0.08]"
-                    }`}
-                  />
-                ))}
-              </span>
-            </div>
-          </div>
-
-          <div key={step.id} className="tour-step-in relative px-3.5 pb-3.5 pt-2.5">
-            <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-xl border border-coral/20 bg-gradient-to-br from-coral/15 to-jade/10 text-coral">
-                <StepIcon width={14} height={14} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-bold leading-snug tracking-[0.01em] text-ink">
-                  {step.title}
-                </p>
-                <p className="mt-1 text-[12.5px] leading-[1.65] text-ink/82">
-                  {step.text}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={finish}
-                className="rounded-full border border-line/70 bg-paper-2/50 px-2.5 py-1 text-[11.5px] font-medium text-ink-soft transition hover:border-ink/25 hover:bg-paper-2 hover:text-ink"
+                aria-label="关闭引导"
+                className="-mr-1 flex size-6 items-center justify-center rounded-full text-ink-soft/70 transition hover:bg-ink/[0.06] hover:text-ink"
               >
-                稍后再看
+                <IconClose width={13} height={13} />
               </button>
-              <span className="flex-1" />
-              {i > 0 && (
+            </div>
+
+            <div key={step.id} className="tour-step-in px-3 pb-3 pt-1.5">
+              <div className="flex items-start gap-2.5">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-coral/[0.16] to-jade/[0.1] text-coral ring-1 ring-coral/15">
+                  <StepIcon width={15} height={15} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p id={titleId} className="text-[14.5px] font-bold leading-tight text-ink">
+                    {step.title}
+                  </p>
+                  <p id={textId} className="mt-1 text-[12px] leading-[1.55] text-ink/80">
+                    {step.text}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex items-center gap-1.5">
+                {/* 步骤点：可直接跳到任意一步 */}
+                <div className="flex items-center gap-1" role="tablist" aria-label="引导步骤">
+                  {list.map((s, n) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={n === i}
+                      aria-label={`第 ${n + 1} 步：${s.title}`}
+                      onClick={() => go(n)}
+                      className={`h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none ${
+                        n === i ? "w-4 bg-coral" : n < i ? "w-1.5 bg-coral/45 hover:bg-coral/70" : "w-1.5 bg-ink/15 hover:bg-ink/30"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="flex-1" />
+                {i > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => go(i - 1)}
+                    className="inline-flex h-7 items-center gap-0.5 rounded-full px-2 text-[12px] font-semibold text-ink-soft transition hover:bg-ink/[0.06] hover:text-ink"
+                  >
+                    <IconChevronLeft width={13} height={13} />
+                    上一步
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={finish}
+                    className="inline-flex h-7 items-center rounded-full px-2 text-[12px] font-medium text-ink-soft transition hover:bg-ink/[0.06] hover:text-ink"
+                  >
+                    跳过
+                  </button>
+                )}
                 <button
+                  ref={nextBtn}
                   type="button"
-                  onClick={() => setI(i - 1)}
-                  className="inline-flex items-center gap-0.5 rounded-full border border-line/90 bg-paper px-2.5 py-1 text-[12px] font-semibold text-ink transition hover:border-ink/30 hover:bg-paper-2"
+                  onClick={() => (last ? finish() : go(i + 1))}
+                  className="inline-flex h-7 items-center gap-0.5 rounded-full bg-gradient-to-br from-[var(--coral)] to-[var(--jade)] pl-3 pr-2 text-[12px] font-bold text-white shadow-[0_10px_22px_-12px_var(--coral)] outline-none transition hover:brightness-105 focus-visible:ring-2 focus-visible:ring-coral/40 focus-visible:ring-offset-2 focus-visible:ring-offset-paper active:scale-[0.97]"
                 >
-                  <IconChevronLeft width={13} height={13} />
-                  上一步
+                  {last ? "开始游玩" : "下一步"}
+                  {!last && <IconChevronRight width={13} height={13} />}
                 </button>
-              )}
-              <button
-                ref={nextBtn}
-                type="button"
-                onClick={() => (last ? finish() : setI(i + 1))}
-                className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-br from-[var(--coral)] to-[var(--jade)] py-1 pl-3.5 pr-2.5 text-[12px] font-bold text-white shadow-[0_8px_18px_-10px_var(--coral)] transition hover:brightness-105 active:scale-[0.98]"
-              >
-                {last ? "开始游玩" : "下一步"}
-                {!last && <IconChevronRight width={13} height={13} />}
-              </button>
+              </div>
             </div>
           </div>
         </div>

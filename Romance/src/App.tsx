@@ -28,6 +28,7 @@ import WorldGenWizard from "./components/WorldGenWizard";
 import PlayModCreateShell from "./components/PlayModCreateShell";
 import AuthorPreviewChrome from "./components/AuthorPreviewChrome";
 import AuthorPreviewPlayShell from "./components/AuthorPreviewPlayShell";
+import { installKkAppSdk } from "./lib/kkAppSdk";
 import PlatformShellGate from "./components/PlatformShellGate";
 import PlayerPlayBootstrap, { readPlayerPlayBoot } from "./components/PlayerPlayBootstrap";
 import PlayerPlayChrome from "./components/PlayerPlayChrome";
@@ -240,6 +241,8 @@ function Root() {
   const { screen, theme, setTheme, look, lookCss, game, saveEpoch } = useGame();
   // 功能注释：一进 Romance 就拉本地剧情字库，避免进局首屏还在系统黑体、霞鹜文楷未就绪
   useEffect(() => { ensureGameFontsLoaded(); }, []);
+  // 功能注释：挂 window.FunloomAppSDK + postMessage 桥，让游戏 / H5 游戏调用应用对话生成能力
+  useEffect(() => { installKkAppSdk(); }, []);
   /** 功能注释：?createPlayMod=1 → 玩法 Mod 对话工坊（创作游戏二级入口） */
   const [playModCreateOpen, setPlayModCreateOpen] = useState(() => shouldOpenPlayModCreate());
   /** 功能注释：?createWorld=1 或未完成向导会话 → 打开向导；玩法对话页不叠创建世界 */

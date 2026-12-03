@@ -61,6 +61,8 @@ export type PersonContent = {
   ttsVoice?: string; // 专属音色（语音模型的 voice 名）；留空按性别用设置里的默认音色
   metStart?: boolean; // 通用开关：开局已认识，但不一定在联系人里
   wxStart?: boolean; // 通用开关：开局出现在联系人里，并视为已认识
+  /** 功能注释：是否在平台作品详情页「本作品角色」展示；缺省 = 展示，作者取消勾选写 false */
+  showOnDetail?: boolean;
   relation?: string; // 与玩家的关系（档案「与你」栏；缺省则显示「尚未得知」）
   /**
    * 功能注释：此人对其他人物的情感，有方向。id=对方人物 id。

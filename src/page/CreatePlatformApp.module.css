@@ -1014,3 +1014,31 @@
   color: var(--color-text);
   background: var(--color-bg);
 }
+
+/* 功能注释：窄屏按页签只显示一个窗格；≥1024px 对话与实时预览左右并排、隐藏页签 */
+@media (max-width: 1023.98px) {
+  .narrowHidden {
+    display: none !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .body {
+    flex-direction: row;
+    gap: 1rem;
+  }
+
+  .body > .chatPane {
+    min-width: 0;
+  }
+
+  .body > .previewPane {
+    flex: 0 0 min(44%, 460px);
+    padding-left: 1rem;
+    border-left: 1px solid var(--cpa-line);
+  }
+
+  .splitHideTabs {
+    display: none;
+  }
+}

@@ -4,6 +4,11 @@ import { useTranslation } from 'react-i18next';
 import getGalgamePresetApi from '../../api/galgame/getGalgamePreset';
 import type { NPC, NpcSetting } from '../../api/galgame/getGalgamePreset.type';
 import { getImageUrl } from '../../utils/constants';
+import {
+    fetchRomanceCreatorTestContent,
+    fetchRomancePublishedContent,
+} from '../../../Romance/src/lib/platformRomancePlay';
+import { resolvePlatformAvatarUrl } from '../../../Romance/src/lib/platformAvatarLibrary';
 import styles from './GameDetailCharacterCards.module.css';
 
 type CharacterCard = {
@@ -39,6 +44,64 @@ const toCard = (npc: NPC, index: number): CharacterCard | null => {
 
 type Props = {
     fileId: string;
+    /** 功能注释：ROMANCE 作品从剧本发布包 content.npcs 读人物卡；其余走 Galgame 预设 */
+    gameMode?: string;
+};
+
+type RomancePerson = {
+    id?: unknown;
+    name?: unknown;
+    role?: unknown;
+    relation?: unknown;
+    summary?: unknown;
+    bio?: unknown;
+    avatar?: unknown;
+    status?: unknown;
+    showOnDetail?: unknown;
+};
+
+/** 功能注释：发布包可能是 { mod } / { draft } / 直接 mod，人物都在 content.npcs */
+const romancePeopleOf = (content: unknown): RomancePerson[] => {
+    if (!content || typeof content !== 'object') return [];
+    const root = content as Record<string, unknown>;
+    const mod = (root.mod && typeof root.mod === 'object' ? root.mod
+        : root.draft && typeof root.draft === 'object' ? root.draft
+            : root) as { content?: { npcs?: unknown } };
+    const npcs = mod?.content?.npcs;
+    return Array.isArray(npcs) ? npcs.filter((p) => p && typeof p === 'object') as RomancePerson[] : [];
+};
+
+const romanceToCard = (person: RomancePerson, index: number): CharacterCard | null => {
+    const name = clean(person.name);
+    if (!name) return null;
+    const role = clean(person.role || person.relation);
+    // 功能注释：卡片优先用短简介 summary，没有再用小传 bio
+    const bio = clean(person.summary || person.bio);
+    return {
+        id: String(person.id || `${name}-${index}`),
+        name,
+        role: role === bio ? '' : role,
+        bio,
+        image: resolvePlatformAvatarUrl(clean(person.avatar)),
+    };
+};
+
+const loadRomanceCards = async (fileId: string): Promise<CharacterCard[]> => {
+    let result = await fetchRomancePublishedContent(fileId);
+    // 功能注释：未上架作品作者本人看详情时回落到测玩内容（非作者接口 403，静默不显示）
+    if (!result.ok) result = await fetchRomanceCreatorTestContent(fileId);
+    if (!result.ok) return [];
+    return romancePeopleOf(result.content)
+        // 功能注释：作者在人物编辑器取消「在详情页展示」的人物不出卡；缺省展示
+        .filter((person) => person.showOnDetail !== false)
+        .map(romanceToCard)
+        .filter((card): card is CharacterCard => Boolean(card));
+};
+
+const loadGalgameCards = async (fileId: string): Promise<CharacterCard[]> => {
+    const response = await getGalgamePresetApi.getGalgameFileId(fileId);
+    const list = asNpcList(response.data?.data?.npcs);
+    return list.map(toCard).filter((card): card is CharacterCard => Boolean(card));
 };
 
 const Portrait: React.FC<{ card: CharacterCard }> = ({ card }) => (
@@ -50,21 +113,20 @@ const Portrait: React.FC<{ card: CharacterCard }> = ({ card }) => (
 );
 
 /** 剧情简介下的竖长斜四边形角色卡：横滑预览下一张，点开放大看全文 */
-const GameDetailCharacterCards: React.FC<Props> = ({ fileId }) => {
+const GameDetailCharacterCards: React.FC<Props> = ({ fileId, gameMode }) => {
     const { t } = useTranslation();
     const [cards, setCards] = useState<CharacterCard[]>([]);
     const [openedId, setOpenedId] = useState<string | null>(null);
+    const isRomance = String(gameMode || '').toUpperCase() === 'ROMANCE';
 
     useEffect(() => {
         let cancelled = false;
         setCards([]);
         setOpenedId(null);
         if (!fileId) return undefined;
-        void getGalgamePresetApi.getGalgameFileId(fileId)
-            .then((response) => {
-                if (cancelled) return;
-                const list = asNpcList(response.data?.data?.npcs);
-                setCards(list.map(toCard).filter((card): card is CharacterCard => Boolean(card)));
+        void (isRomance ? loadRomanceCards(fileId) : loadGalgameCards(fileId))
+            .then((list) => {
+                if (!cancelled) setCards(list);
             })
             .catch(() => {
                 if (!cancelled) setCards([]);
@@ -72,7 +134,7 @@ const GameDetailCharacterCards: React.FC<Props> = ({ fileId }) => {
         return () => {
             cancelled = true;
         };
-    }, [fileId]);
+    }, [fileId, isRomance]);
 
     const opened = cards.find((card) => card.id === openedId) || null;
 

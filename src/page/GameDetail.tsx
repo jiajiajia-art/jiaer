@@ -2020,7 +2020,7 @@ const GameDetail: React.FC = () => {
                         ) : null}
                     </section>
 
-                    {fileId ? <GameDetailCharacterCards fileId={String(fileId)} /> : null}
+                    {fileId ? <GameDetailCharacterCards fileId={String(fileId)} gameMode={normalizedGameMode} /> : null}
 
                     {isNovel && sourceFileId && sourceAuthorName ? (
                         <button

@@ -25,8 +25,12 @@ const removeOversizedLocalDownloads = () => ({
   },
 })
 
-/** 功能注释：开发态 / 与无尾斜杠的 base（如 /funloom）302 到 base，避免预览打开根路径时只看到 Vite 404 */
-const rootToBaseRedirect = (base: string) => ({
+/**
+ * 功能注释：开发态 / 与无尾斜杠的 base（如 /funloom）302 到 base，避免预览打开根路径时只看到 Vite 404。
+ * Figma 预览的边缘代理会把 /funloom/ 307 成 /funloom（去尾斜杠），再 302 回去会死循环；
+ * 故 Figma 下 / 直接跳 /funloom，/funloom 在服务端内部改写为 /funloom/，不再重定向。
+ */
+const rootToBaseRedirect = (base: string, inFigma: boolean) => ({
   name: 'root-to-base-redirect',
   configureServer(server: { middlewares: { use: (fn: (req: { url?: string }, res: { statusCode: number; setHeader: (k: string, v: string) => void; end: () => void }, next: () => void) => void) => void } }) {
     const bare = base.replace(/\/+$/, '')
@@ -37,8 +41,13 @@ const rootToBaseRedirect = (base: string) => ({
         next()
         return
       }
+      if (inFigma && pathOnly === bare) {
+        req.url = `${base}${query ? `?${query}` : ''}`
+        next()
+        return
+      }
       res.statusCode = 302
-      res.setHeader('Location', `${base}${query ? `?${query}` : ''}`)
+      res.setHeader('Location', `${inFigma ? bare : base}${query ? `?${query}` : ''}`)
       res.end()
     })
   },
@@ -151,23 +160,32 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   // 功能注释：默认 /funloom/；cn-test 同机并存可设 VITE_BASE=/funloom-test/
   const viteBase = String(env.VITE_BASE || process.env.VITE_BASE || '/funloom/').replace(/\/?$/, '/')
-  // 功能注释：Figma 预览环境没有本机 wrangler，固定连阿里云测试；本地开发仍以 devApiPresets.ts 为准
-  const presetKey = process.env.FIGMA ? 'cn-test' : resolveDevApiPresetKey()
+  // 功能注释：统一以 devApiPresets.ts 的 ACTIVE_DEV_API 为准；Figma 预览环境没有本机 wrangler，选 local 时退回阿里云测试
+  const activeKey = resolveDevApiPresetKey()
+  const presetKey = process.env.FIGMA && activeKey === 'local' ? 'cn-test' : activeKey
   const preset = getDevApiPreset(presetKey)
   // 功能注释：本地联调 cn-* 时视为国内运行时，关闭 Google/Firebase 外网请求
   const viteRuntime = String(env.VITE_RUNTIME || process.env.VITE_RUNTIME || '').trim()
     || (mode === 'development' && String(preset.key).startsWith('cn-') ? 'aliyun' : '')
+  // 功能注释：Figma 预览沙箱会拦截对外 POST（Vite 代理登录等接口返回 520 Origin is disallowed），
+  // 故预览时让浏览器直连当前后端（后端已放行跨域）；手动设置 VITE_API_BASE_URL 时以其为准
+  const figmaApiBaseUrl = process.env.FIGMA && !String(env.VITE_API_BASE_URL || '').trim()
+    ? `${preset.apiOrigin}${preset.apiPathPrefix || ''}`
+    : ''
 
   return {
     base: viteBase,
     define: {
       'import.meta.env.VITE_RUNTIME': JSON.stringify(viteRuntime),
+      ...(figmaApiBaseUrl
+        ? { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify(figmaApiBaseUrl) }
+        : {}),
     },
     plugins: [
       react(),
       tailwindcss(),
       romanceVirtualModules(),
-      ...(viteBase !== '/' ? [rootToBaseRedirect(viteBase)] : []),
+      ...(viteBase !== '/' ? [rootToBaseRedirect(viteBase, Boolean(process.env.FIGMA))] : []),
       romanceDocumentToSpaIndex(viteBase),
       romanceShortLinkRedirect(),
       romanceShellGuard(),
@@ -198,6 +216,8 @@ export default defineConfig(({ mode }) => {
             allowedHosts: process.env.FIGMA_PUBLIC_URL
               ? [new URL(process.env.FIGMA_PUBLIC_URL).hostname]
               : [],
+            // 功能注释：默认 HMR WS 地址是 base（/funloom/），会被预览边缘代理去尾斜杠而握手失败，改用无尾斜杠路径
+            hmr: { path: '__vite_hmr' },
           }
         : {
             // 功能注释：勿写死 host=localhost。本机常以 --host 127.0.0.1 启动，

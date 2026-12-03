@@ -9,7 +9,21 @@ import {
   compactInstalledAppIds,
   installedPlatformAppIds,
   officialAppThemeCodes,
+  presetKkSnapshots,
 } from "../lib/phoneAppsConfig";
+import {
+  AppGlyph,
+} from "./phone/studio/KkStudio";
+import {
+  PLAYER_KK_SCOPE_LABEL,
+  isPlayerKkAppId,
+  kkSnapshotOf,
+  livePlayerKkName,
+  livePlayerKkSummary,
+  playerKkScope,
+  usePlayerKkApps,
+  type PlayerKkApp,
+} from "./phone/studio/kkPlayer";
 import {
   THEME_MISMATCH_INSTALL_WARN,
   isItemThemeMismatch,
@@ -41,6 +55,9 @@ type Props = {
   enabledThemeTags?: WorldThemeContext["enabledThemeTags"];
   commSkin?: "lvxin" | "chuanxun";
   onCommSkinChange?: (next: "lvxin" | "chuanxun" | undefined) => void;
+  /** 功能注释：正在编辑的作品；用于判断作者自己的「本游戏专属」应用能否预装 */
+  worldId?: string;
+  worldName?: string;
 };
 
 const DOCK_APPS = ["call", "sms", "wechat", "settings"] as const;
@@ -105,10 +122,19 @@ function BatteryGlyph() {
 export default function PhoneAppsEditor({
   value, wallpaper, coverUrl, onChange, onWallpaperChange,
   worldThemeTagId, worldThemeLabel, worldThemeCode, enabledThemeTags,
-  commSkin, onCommSkinChange,
+  commSkin, onCommSkinChange, worldId, worldName,
 }: Props) {
   const installedIds = useMemo(() => installedPlatformAppIds(value), [value]);
   const installedSet = useMemo(() => new Set(installedIds), [installedIds]);
+  /** 功能注释：作者本机做过、已过审 / 已上架的 kkapp，可直接预装进本作品 */
+  const myKkApps = usePlayerKkApps().filter((a) => a.status === "listed" || a.status === "approved" || !!a.publishedSpec);
+  const kkSnaps = useMemo(() => new Map(presetKkSnapshots(value).map((s) => [s.id, s.kk])), [value]);
+  const kkBlocked = (a: PlayerKkApp): string => {
+    if (playerKkScope(a) !== "script") return "";
+    const from = a.origin?.worldId;
+    if (!from || !worldId || from === worldId) return "";
+    return `专属于《${a.origin?.worldName || from}》`;
+  };
   const [catalog, setCatalog] = useState<PlatformApp[]>([]);
   const [loadError, setLoadError] = useState("");
   const [mode, setMode] = useState<"edit" | "preview">("preview");
@@ -145,11 +171,21 @@ export default function PhoneAppsEditor({
       { worldThemeTagId, worldThemeLabel, worldThemeCode, enabledThemeTags },
     );
     if (mismatch) toast(THEME_MISMATCH_INSTALL_WARN, { id: "theme-mismatch-install", duration: 4500 });
-    onChange(compactInstalledAppIds([...installedIds, appId]));
+    onChange(compactInstalledAppIds([...installedIds, appId], value));
   };
 
   const uninstall = (appId: string) => {
-    onChange(compactInstalledAppIds(installedIds.filter((id) => id !== appId)));
+    onChange(compactInstalledAppIds(installedIds.filter((id) => id !== appId), value));
+  };
+
+  /** 功能注释：预装 / 同步自己的 kkapp——写入 id + 已发布快照，别的玩家开局即可打开 */
+  const preinstallKk = (a: PlayerKkApp) => {
+    if (kkBlocked(a)) return;
+    const list = (value ?? []).filter((o) => o.id !== a.id);
+    const ids = installedSet.has(a.id) ? installedIds : [...installedIds, a.id];
+    const next = compactInstalledAppIds(ids, [...list, { id: a.id, kk: kkSnapshotOf(a) }]);
+    onChange(next);
+    toast.success(installedSet.has(a.id) ? `已同步「${livePlayerKkName(a)}」最新版` : `已预装「${livePlayerKkName(a)}」`);
   };
 
   const homeIds = useMemo(() => {
@@ -169,6 +205,10 @@ export default function PhoneAppsEditor({
     }
     if (mode === "edit") {
       setStoreOpen(true);
+      return;
+    }
+    if (isPlayerKkAppId(id)) {
+      toast("自制应用请在游戏内打开试用", { id: "kk-preview-hint" });
       return;
     }
     setOpenId(id);
@@ -193,14 +233,24 @@ export default function PhoneAppsEditor({
 
   const AppTile = ({ id, inDock }: { id: string; inDock?: boolean }) => {
     const meta = byId.get(id);
-    const label = (id === "wechat" && commSkin === "chuanxun" ? "传讯" : undefined) || meta?.name || (id === "appstore" ? "应用商店" : id === "settings" ? "设置" : id);
+    const kk = kkSnaps.get(id);
+    const label = (id === "wechat" && commSkin === "chuanxun" ? "传讯" : undefined) || meta?.name || kk?.name || (id === "appstore" ? "应用商店" : id === "settings" ? "设置" : id);
     return (
       <button
         type="button"
         onClick={() => openApp(id)}
         className={`phone-icon-in group relative flex flex-col items-center gap-1.5 bg-transparent ${inDock ? "min-w-0 flex-1" : ""}`}
       >
-        <AppIcon id={id} iconUrl={meta?.icon} size={56} />
+        {kk && !meta ? (
+          <span
+            className="grid place-items-center rounded-[15px] text-[22px] font-bold text-white shadow-[0_4px_12px_-4px_rgba(0,0,0,0.35)]"
+            style={{ width: 56, height: 56, background: kk.icon ? `center/cover url(${kk.icon})` : kk.color || "#a8283c" }}
+          >
+            {kk.icon ? null : (kk.name || "?").charAt(0)}
+          </span>
+        ) : (
+          <AppIcon id={id} iconUrl={meta?.icon} size={56} />
+        )}
         {!inDock ? (
           <span className="max-w-[70px] truncate text-center text-[11px] font-medium tracking-tight text-white/95 [text-shadow:0_1px_4px_rgba(0,0,0,0.55)]">
             {label}
@@ -379,13 +429,18 @@ export default function PhoneAppsEditor({
             ) : (
               installedIds.map((id) => {
                 const meta = byId.get(id);
+                const kk = kkSnaps.get(id);
                 return (
                   <li key={id} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
                     <AppIcon id={id} iconUrl={meta?.icon} size={32} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12.5px] font-bold text-ink">{meta?.name || id}</span>
+                      <span className="block truncate text-[12.5px] font-bold text-ink">{meta?.name || kk?.name || id}</span>
                       <span className="block truncate text-[10.5px] text-ink-soft">
-                        {meta ? `${meta.summary || "暂无说明"} · ${meta.authorName || meta.authorId}` : "应用不可用"}
+                        {meta
+                          ? `${meta.summary || "暂无说明"} · ${meta.authorName || meta.authorId}`
+                          : kk
+                            ? `作者预装 · ${PLAYER_KK_SCOPE_LABEL[kk.scope]}${kk.version ? ` · v${kk.version}` : ""}`
+                            : "应用不可用"}
                       </span>
                     </span>
                     <button
@@ -395,6 +450,74 @@ export default function PhoneAppsEditor({
                     >
                       卸下
                     </button>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </div>
+
+        {/* 功能注释：作者在游戏内工坊做过的应用，表单里一键预装；专属应用只能装回它自己的作品 */}
+        <div className="space-y-1.5" data-phone-apps-mine="1">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-[10.5px] font-bold tracking-[0.12em] text-ink-soft">我做的应用 · 预装到本作品</p>
+            <span className="text-[10px] text-ink-soft/80">需已过审</span>
+          </div>
+          <ul className="max-h-[240px] space-y-1 overflow-y-auto rounded-xl border border-line bg-paper p-1.5">
+            {myKkApps.length === 0 ? (
+              <li className="px-2 py-5 text-center text-[11.5px] leading-relaxed text-ink-soft">
+                还没有过审的自制应用。进游戏 → 手机应用商店 →「kkapp 工坊」对话生成，过审后回来预装。
+              </li>
+            ) : (
+              myKkApps.map((a) => {
+                const on = installedSet.has(a.id);
+                const blocked = kkBlocked(a);
+                const snap = kkSnaps.get(a.id);
+                const stale = on && !!snap && (snap.version !== a.version || snap.name !== livePlayerKkName(a));
+                const exclusive = playerKkScope(a) === "script";
+                return (
+                  <li key={a.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+                    <AppGlyph a={a} size={32} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate text-[12.5px] font-bold text-ink">{livePlayerKkName(a)}</span>
+                        <span
+                          className={`shrink-0 rounded px-1 py-[1px] text-[9.5px] font-bold ${exclusive ? "bg-coral/15 text-coral" : "bg-[#0a84ff]/10 text-[#0a6fd6]"}`}
+                        >
+                          {PLAYER_KK_SCOPE_LABEL[playerKkScope(a)]}
+                        </span>
+                      </span>
+                      <span className="block truncate text-[10.5px] text-ink-soft">
+                        {blocked
+                          ? `${blocked}，不能装到${worldName ? `《${worldName}》` : "本作品"}`
+                          : livePlayerKkSummary(a) || (exclusive ? "会读写本作品数值" : "任何作品都能用")}
+                      </span>
+                    </span>
+                    {on ? (
+                      <span className="flex shrink-0 items-center gap-1">
+                        {stale ? (
+                          <button type="button" className="rounded-full bg-jade/12 px-2.5 py-1 text-[10px] font-bold text-jade" onClick={() => preinstallKk(a)}>
+                            同步
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="rounded-full bg-[#e8e8ed] px-2.5 py-1 text-[10px] font-bold text-[#ff3b30]"
+                          onClick={() => uninstall(a.id)}
+                        >
+                          卸下
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!!blocked}
+                        className="shrink-0 rounded-full bg-[#007aff] px-2.5 py-1 text-[10px] font-bold text-white disabled:bg-[#c7c7cc]"
+                        onClick={() => preinstallKk(a)}
+                      >
+                        预装
+                      </button>
+                    )}
                   </li>
                 );
               })

@@ -8,10 +8,12 @@ import { IconPlus, IconClose, IconClock, IconSun, IconSearch, IconGift, IconStar
 import { IconChevronDown, IconChevronUp } from "../../lib/icons";
 import { liveTerm as T } from "../../mods/live";
 import { phoneStudioSkinVars } from "../../lib/skins";
-import KkStudio, { AppGlyph, KkPlayerApps, originLine } from "./studio/KkStudio";
+import KkStudio, { AppGlyph, KkPlayerApps, ScopeBadge, originLine, useCurrentWorldId } from "./studio/KkStudio";
 import {
   livePlayerKkName,
   livePlayerKkSummary,
+  playerKkFitsWorld,
+  playerKkScope,
   takeKkStudioRequest,
   usePlayerKkApps,
 } from "./studio/kkPlayer";
@@ -305,6 +307,7 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
           key={studioInit?.id ?? (studioInit?.create ? "create" : "list")}
           initialId={studioInit?.id}
           startFresh={!!studioInit?.create && !studioInit?.id}
+          initialPrompt={studioInit?.prompt}
           onClose={() => setStudio(false)}
           developer={game?.player.name ?? ""}
         />
@@ -336,7 +339,12 @@ function TodayFeatured({
 }) {
   const { game } = useGame();
   const careerDay = Number(game?.sim?.day ?? 0) || 0;
-  const playerApps = usePlayerKkApps().filter((a) => a.status === "listed" || !!a.publishedSpec);
+  const worldId = useCurrentWorldId();
+  // 功能注释：专属应用只在制作它的作品里出现，单独成区并写明「本游戏专属」；通用应用混进今日推荐
+  const listedApps = usePlayerKkApps().filter((a) => a.status === "listed" || !!a.publishedSpec);
+  const exclusiveApps = listedApps.filter((a) => playerKkScope(a) === "script" && playerKkFitsWorld(a, worldId));
+  const playerApps = listedApps.filter((a) => playerKkScope(a) === "adaptive");
+  const worldName = exclusiveApps[0]?.origin?.worldName || "本作品";
   const featuredIds = useMemo(
     () => pickTodayFeaturedIds(catalog, installed, careerDay, 3),
     [catalog, installed, careerDay],
@@ -345,6 +353,32 @@ function TodayFeatured({
     .map((id) => catalog.find((c) => c.id === id))
     .filter((x): x is StoreItem => !!x);
   const empty = !playerApps.length && !featured.length;
+
+  const PlayerRow = ({ a }: { a: (typeof listedApps)[number] }) => (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => { if (installed.has(a.id)) onOpenUser(a.id); }}
+      className="flex cursor-pointer items-center gap-3 px-4 py-2.5 transition active:opacity-60"
+    >
+      <AppGlyph a={a} size={58} />
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+          <span className="min-w-0 truncate">{livePlayerKkName(a)}</span>
+          <ScopeBadge a={a} />
+        </p>
+        <p className="truncate text-[12.5px] text-ink-soft">
+          {livePlayerKkSummary(a) || "本局游戏内制作的 kkapp"}
+        </p>
+        <p className="mt-0.5 truncate text-[11px] text-ink-soft/80">
+          {originLine(a)}{a.version ? ` · v${a.version}` : ""}
+        </p>
+      </div>
+      <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+        <Pill id={a.id} />
+      </span>
+    </div>
+  );
 
   return (
     <div>
@@ -367,34 +401,26 @@ function TodayFeatured({
         </div>
         <span className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#0a84ff]">进入</span>
       </button>
+      {exclusiveApps.length ? (
+        <section className="mx-4 mt-4 overflow-hidden rounded-[16px] bg-[#fbf3ef]" data-today-exclusive="1">
+          <div className="px-3.5 pb-1 pt-3">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-[#c2502f]">本游戏专属</p>
+            <p className="mt-0.5 text-[17px] font-bold leading-tight text-ink">只在《{worldName}》里能用</p>
+            <p className="mt-1 text-[12px] leading-snug text-ink-soft">
+              这些应用会读写本局数值、时间或剧情，换到其他作品不会出现。
+            </p>
+          </div>
+          <div className="divide-y divide-black/[0.06] [&>div]:px-3.5">
+            {exclusiveApps.map((a) => <PlayerRow key={a.id} a={a} />)}
+          </div>
+        </section>
+      ) : null}
       <p className="px-4 pb-0 pt-4 text-[18px] font-bold text-ink">今日推荐</p>
       {empty ? (
         <p className="py-10 text-center text-[14px] text-ink-soft">今天没有新推荐</p>
       ) : (
         <div className="divide-y divide-black/[0.06]">
-          {playerApps.map((a) => (
-            <div
-              key={a.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => { if (installed.has(a.id)) onOpenUser(a.id); }}
-              className="flex cursor-pointer items-center gap-3 px-4 py-2.5 transition active:opacity-60"
-            >
-              <AppGlyph a={a} size={58} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-semibold text-ink">{livePlayerKkName(a)}</p>
-                <p className="truncate text-[12.5px] text-ink-soft">
-                  {livePlayerKkSummary(a) || "本局游戏内制作的 kkapp"}
-                </p>
-                <p className="mt-0.5 truncate text-[11px] text-ink-soft/80">
-                  {originLine(a)}{a.version ? ` · v${a.version}` : ""}
-                </p>
-              </div>
-              <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                <Pill id={a.id} />
-              </span>
-            </div>
-          ))}
+          {playerApps.map((a) => <PlayerRow key={a.id} a={a} />)}
           {featured.map((item) => (
             <div
               key={item.id}

@@ -5,7 +5,7 @@
  *   - 实时预览（KkAppPreviewHost）：沙盒适配器，不碰存档。
  * list/feed/text 可挂 ai.prompt：打开或点刷新时走平台 AI 按当前世界现写。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useGame } from "../../store/gameCtx";
 import { applyEffectList, evalFixedCond, metricVal } from "../../game/fixedEvents";
 import { tripPoints } from "../../game/mud";
@@ -15,7 +15,7 @@ import { loadConfig } from "../../lib/store";
 import { worldContext } from "./studio/live";
 import type { AIConfig, FixedCond, FixedEffect } from "../../lib/types";
 import type { GameState as SimState } from "../../game/logic";
-import type { KkAppAction, KkAppBlock, KkAppCond, KkAppItem, KkAppMood, KkAppPost, KkAppSpec } from "../../mods/kkmod/phoneApp";
+import type { KkAppAction, KkAppBlock, KkAppCond, KkAppCorner, KkAppFont, KkAppItem, KkAppMood, KkAppPost, KkAppSpec } from "../../mods/kkmod/phoneApp";
 import { stripRedundantPageChrome } from "../../mods/kkmod/phoneApp";
 import { TopBar, BottomTabs } from "./shared";
 import { resolveKkTabIcon } from "./tabIcons";
@@ -71,27 +71,58 @@ const inferMood = (accent: string | undefined, dark?: boolean): KkAppMood | unde
 };
 
 const moodShell = (mood: KkAppMood | undefined, dark: boolean, accent: string) => {
-  if (dark || mood === "night") return { background: "#111", card: "bg-white/[0.07]", soft: "text-white/55", hair: "divide-white/10", btnRadius: "rounded-xl" };
+  if (mood === "terminal") return {
+    background: "radial-gradient(120% 60% at 50% 0%, #0f2416 0%, #070b08 70%)",
+    card: "bg-[#0d1a11] ring-1 ring-inset ring-[#1f3a26]", soft: "text-[#6f9d7a]", hair: "divide-[#1f3a26]", btnRadius: "rounded-[3px]", ink: "#c8f7d0",
+  };
+  if (dark || mood === "night") return { background: "#111", card: "bg-white/[0.07]", soft: "text-white/55", hair: "divide-white/10", btnRadius: "rounded-xl", ink: "#fff" };
   if (mood === "paper") return {
     background: `linear-gradient(180deg, #f3efe6 0%, #efe8da 42%, #e8e0d0 100%)`,
-    card: "bg-[#fffaf0]/92", soft: "text-black/45", hair: "divide-[#d9cfc0]", btnRadius: "rounded-lg",
+    card: "bg-[#fffaf0]/92", soft: "text-black/45", hair: "divide-[#d9cfc0]", btnRadius: "rounded-lg", ink: "#2b2418",
   };
   if (mood === "ink") return {
     background: `linear-gradient(180deg, #e8ecef 0%, #dde3e8 40%, #d2dae2 100%)`,
-    card: "bg-white/90", soft: "text-black/45", hair: "divide-black/[0.07]", btnRadius: "rounded-md",
+    card: "bg-white/90", soft: "text-black/45", hair: "divide-black/[0.07]", btnRadius: "rounded-md", ink: "#1c2630",
   };
   if (mood === "candy") return {
     background: `linear-gradient(180deg, ${accent}22 0%, #fff5f8 38%, #f7f2ff 100%)`,
-    card: "bg-white/85", soft: "text-black/45", hair: "divide-black/[0.05]", btnRadius: "rounded-full",
+    card: "bg-white/85", soft: "text-black/45", hair: "divide-black/[0.05]", btnRadius: "rounded-full", ink: "#2a1a24",
+  };
+  if (mood === "sunset") return {
+    background: "linear-gradient(170deg, #ffe9d9 0%, #ffd9c7 38%, #f6cfe0 100%)",
+    card: "bg-white/75 backdrop-blur-sm", soft: "text-[#7a4a3c]/70", hair: "divide-[#efc4ae]", btnRadius: "rounded-full", ink: "#3d1f17",
+  };
+  if (mood === "forest") return {
+    background: "linear-gradient(180deg, #eef3e8 0%, #e1eadb 50%, #d5e2cd 100%)",
+    card: "bg-[#fbfdf7]/90", soft: "text-[#4d5e45]/75", hair: "divide-[#cfdcc4]", btnRadius: "rounded-xl", ink: "#1f2b1a",
+  };
+  if (mood === "mono") return {
+    background: "#f6f6f4",
+    card: "bg-white ring-1 ring-inset ring-black", soft: "text-black/55", hair: "divide-black", btnRadius: "rounded-none", ink: "#0a0a0a",
   };
   if (mood === "clean") return {
     background: `linear-gradient(180deg, #f5f7fa 0%, #eef1f6 50%, #e8ecf2 100%)`,
-    card: "bg-white/95", soft: "text-black/40", hair: "divide-black/[0.05]", btnRadius: "rounded-xl",
+    card: "bg-white/95", soft: "text-black/40", hair: "divide-black/[0.05]", btnRadius: "rounded-xl", ink: "#181818",
   };
   return {
     background: `linear-gradient(180deg, ${accent}14 0%, #f2f2f7 42%, #eef0f5 100%)`,
-    card: "bg-white/80", soft: "text-black/45", hair: "divide-black/[0.05]", btnRadius: "rounded-full",
+    card: "bg-white/80", soft: "text-black/45", hair: "divide-black/[0.05]", btnRadius: "rounded-full", ink: "#181818",
   };
+};
+
+/** 功能注释：圆角档位压过 mood 默认；未写 corner 时沿用旧观感 */
+const cornerKit = (corner: KkAppCorner | undefined, moodBtn: string) => {
+  if (corner === "sharp") return { box: "rounded-[4px]", tile: "rounded-[3px]", btn: "rounded-[4px]" };
+  if (corner === "soft") return { box: "rounded-xl", tile: "rounded-lg", btn: "rounded-lg" };
+  if (corner === "round") return { box: "rounded-[24px]", tile: "rounded-[18px]", btn: "rounded-full" };
+  return { box: "rounded-[20px]", tile: "rounded-2xl", btn: moodBtn };
+};
+
+const FONT_STACK: Record<KkAppFont, string> = {
+  sans: '-apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+  serif: '"Noto Serif SC", "Songti SC", "STSong", "SimSun", serif',
+  mono: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace',
+  round: '"Nunito", "Varela Round", "PingFang SC", "Yuanti SC", sans-serif',
 };
 
 /** 功能注释：结算反馈拼 toast / 耗时 / 行动点 / 数值变化，避免只闪「已完成」 */
@@ -219,9 +250,13 @@ export function KkAppView({
     ?? (spec.theme?.mood === "paper" ? "#8b6914"
       : spec.theme?.mood === "ink" ? "#2f4a5c"
         : spec.theme?.mood === "candy" ? "#e85d75"
-          : "#0a84ff");
+          : spec.theme?.mood === "sunset" ? "#e2583e"
+            : spec.theme?.mood === "forest" ? "#3f7a4a"
+              : spec.theme?.mood === "mono" ? "#111111"
+                : spec.theme?.mood === "terminal" ? "#39d353"
+                  : "#0a84ff");
   const mood = spec.theme?.mood ?? inferMood(spec.theme?.accent || accent, spec.theme?.dark);
-  const dark = !!spec.theme?.dark || mood === "night";
+  const dark = !!spec.theme?.dark || mood === "night" || mood === "terminal";
   const shell = moodShell(mood, dark, accent);
   const cfg = aiCfg ?? loadConfig();
   const aiBlocks = useMemo(() => pageBlocks.map((b, i) => ({ b, i })).filter((x) => blockHasAi(x.b)), [pageBlocks]);
@@ -346,17 +381,245 @@ export function KkAppView({
   const card = shell.card;
   const soft = shell.soft;
   const hair = shell.hair;
-  const btnRadius = shell.btnRadius;
-  const listChrome = mood === "clean" ? "dot" : mood === "candy" ? "bar" : mood === "ink" || mood === "paper" ? "spine" : "spine";
+  const ck = cornerKit(spec.theme?.corner, shell.btnRadius);
+  const btnRadius = ck.btn;
+  const listChrome = mood === "clean" || mood === "mono" ? "dot" : mood === "candy" || mood === "sunset" ? "bar" : "spine";
+  const isMono = mood === "mono";
+  const isTerm = mood === "terminal";
+
+  /** 功能注释：可点条目统一走这里；不可点时退回 div，避免空按钮 */
+  const tap = (x: KkAppItem, className: string, children: ReactNode, key?: string) =>
+    x.action ? (
+      <button key={key ?? x.id} type="button" onClick={() => run(x.action!, `${page.id}.${x.id}`)} className={`${className} text-left transition active:scale-[0.98]`}>
+        {children}
+      </button>
+    ) : (
+      <div key={key ?? x.id} className={className}>{children}</div>
+    );
+
+  const itemWhy = (x: KkAppItem) => (x.action && isSettleAction(x.action) ? blockedReason(x.action, `${page.id}.${x.id}`) : "");
+  const badgeEl = (x: KkAppItem) =>
+    x.badge ? (
+      <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none" style={{ background: accent, color: isTerm ? "#04110a" : "#fff" }}>
+        {x.badge}
+      </span>
+    ) : null;
+  const coverEl = (x: KkAppItem, title: string, cls: string, big = false) => (
+    <span className={`relative block overflow-hidden ${cls}`} style={x.image ? undefined : { background: listCover(x.id + title, accent, mood) }}>
+      {x.image ? (
+        <img src={x.image} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <span className={`absolute inset-0 grid place-items-center font-bold text-white/90 drop-shadow ${big ? "text-[28px]" : "text-[16px]"}`}>{title.slice(0, 1)}</span>
+      )}
+    </span>
+  );
+
+  const renderList = (b: Extract<KkAppBlock, { kind: "list" }>, items: KkAppItem[]) => {
+    const display = b.display ?? "rows";
+    if (display === "cards") {
+      return (
+        <div className="grid grid-cols-2 gap-2.5">
+          {items.map((x) => {
+            const title = fill(x.title, rt);
+            const why = itemWhy(x);
+            return tap(x, `flex flex-col overflow-hidden ${ck.box} ${card} shadow-[0_6px_18px_-12px_rgba(0,0,0,0.35)]`, (
+              <>
+                {coverEl(x, title, "h-24 w-full", true)}
+                <span className="block px-2.5 pb-2.5 pt-2">
+                  <span className="flex items-center gap-1"><b className="min-w-0 flex-1 truncate text-[13.5px]">{title}</b>{badgeEl(x)}</span>
+                  {x.subtitle && <span className={`mt-0.5 line-clamp-2 block text-[11.5px] leading-snug ${soft}`}>{fill(x.subtitle, rt)}</span>}
+                  {(x.meta || why) && <span className={`mt-1 block truncate text-[11px] font-semibold ${why ? "text-[#ff9f0a]" : ""}`} style={why ? undefined : { color: accent }}>{why || fill(x.meta!, rt)}</span>}
+                </span>
+              </>
+            ));
+          })}
+        </div>
+      );
+    }
+    if (display === "carousel") {
+      return (
+        <div className="-mx-3 flex snap-x gap-2.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {items.map((x) => {
+            const title = fill(x.title, rt);
+            return tap(x, `w-[64%] shrink-0 snap-start overflow-hidden ${ck.box} ${card} shadow-[0_8px_22px_-14px_rgba(0,0,0,0.4)]`, (
+              <>
+                {coverEl(x, title, "h-32 w-full", true)}
+                <span className="block px-3 py-2.5">
+                  <span className="flex items-center gap-1"><b className="min-w-0 flex-1 truncate text-[14.5px]">{title}</b>{badgeEl(x)}</span>
+                  {x.subtitle && <span className={`mt-0.5 block truncate text-[12px] ${soft}`}>{fill(x.subtitle, rt)}</span>}
+                  {x.meta && <span className="mt-1 block text-[12px] font-bold" style={{ color: accent }}>{fill(x.meta, rt)}</span>}
+                </span>
+              </>
+            ));
+          })}
+        </div>
+      );
+    }
+    if (display === "grid") {
+      return (
+        <div className="grid grid-cols-4 gap-x-2 gap-y-3">
+          {items.map((x) => {
+            const title = fill(x.title, rt);
+            return tap(x, "flex flex-col items-center gap-1.5", (
+              <>
+                {coverEl(x, title, `h-[52px] w-[52px] ${ck.tile} shadow-[0_4px_10px_-6px_rgba(0,0,0,0.4)]`)}
+                <span className="w-full truncate text-center text-[11.5px] font-medium">{title}</span>
+              </>
+            ));
+          })}
+        </div>
+      );
+    }
+    if (display === "chips") {
+      return (
+        <div className="flex flex-wrap gap-1.5">
+          {items.map((x) => {
+            const title = fill(x.title, rt);
+            const why = itemWhy(x);
+            return tap(x, `inline-flex items-center gap-1 ${ck.btn === "rounded-full" || !spec.theme?.corner ? "rounded-full" : ck.btn} px-3 py-1.5 text-[13px] font-semibold ${card} ${why ? "opacity-45" : ""}`, (
+              <>
+                <span style={{ color: accent }}>{title}</span>
+                {x.meta && <span className={`text-[11px] ${soft}`}>{fill(x.meta, rt)}</span>}
+              </>
+            ));
+          })}
+        </div>
+      );
+    }
+    if (display === "timeline") {
+      return (
+        <div className="relative pl-5">
+          <span className="absolute bottom-2 left-[7px] top-2 w-[2px] rounded-full" style={{ background: `${accent}33` }} />
+          <div className="space-y-2.5">
+            {items.map((x) => {
+              const title = fill(x.title, rt);
+              const why = itemWhy(x);
+              return tap(x, "relative block w-full", (
+                <>
+                  <span className="absolute -left-[17px] top-3 h-[10px] w-[10px] rounded-full ring-[3px]" style={{ background: accent, ["--tw-ring-color" as string]: `${accent}26` } as CSSProperties} />
+                  <span className={`block ${ck.box} ${card} px-3 py-2.5`}>
+                    {x.meta && <span className={`block text-[11px] font-semibold tracking-wide ${soft}`}>{fill(x.meta, rt)}</span>}
+                    <span className="flex items-center gap-1.5"><b className="min-w-0 flex-1 truncate text-[14px]">{title}</b>{badgeEl(x)}{x.action?.go && <span className={soft}>›</span>}</span>
+                    {x.subtitle && <span className={`mt-0.5 block text-[12.5px] leading-snug ${soft}`}>{fill(x.subtitle, rt)}</span>}
+                    {why && <span className="mt-0.5 block text-[11px] text-[#ff9f0a]">{why}</span>}
+                  </span>
+                </>
+              ));
+            })}
+          </div>
+        </div>
+      );
+    }
+    if (display === "numbered") {
+      return (
+        <div className={`overflow-hidden ${ck.box} ${card} divide-y ${hair}`}>
+          {items.map((x, n) => {
+            const title = fill(x.title, rt);
+            const why = itemWhy(x);
+            return tap(x, "flex w-full items-center gap-3 px-3.5 py-3", (
+              <>
+                <span className="w-8 shrink-0 text-[22px] font-black tabular-nums leading-none" style={{ color: n < 3 ? accent : undefined, opacity: n < 3 ? 1 : 0.35 }}>
+                  {String(n + 1).padStart(2, "0")}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5"><b className="truncate text-[14.5px]">{title}</b>{badgeEl(x)}</span>
+                  {x.subtitle && <span className={`mt-0.5 block truncate text-[12px] ${soft}`}>{fill(x.subtitle, rt)}</span>}
+                  {why && <span className="mt-0.5 block text-[11px] text-[#ff9f0a]">{why}</span>}
+                </span>
+                {x.meta && <span className={`shrink-0 text-[12px] ${soft}`}>{fill(x.meta, rt)}</span>}
+                {x.action?.go && <span className={`text-[18px] leading-none ${soft}`}>›</span>}
+              </>
+            ));
+          })}
+        </div>
+      );
+    }
+    // rows（默认）
+    return (
+      <ul className={`overflow-hidden ${mood === "candy" ? "space-y-2 bg-transparent shadow-none" : `${ck.box} shadow-[0_4px_18px_-10px_rgba(0,0,0,0.22)] ${card} divide-y ${hair}`}`}>
+        {items.map((x) => {
+          const why = itemWhy(x);
+          const title = fill(x.title, rt);
+          const cover = x.image || listCover(x.id + title, accent, mood);
+          const thumb = x.image ? (
+            <img src={x.image} alt="" className="h-full w-full object-cover" />
+          ) : listChrome === "dot" ? (
+            <span className="grid h-full w-full place-items-center text-[15px] font-bold text-white">{title.slice(0, 1)}</span>
+          ) : listChrome === "bar" ? null : (
+            <>
+              <span className="absolute inset-y-0 left-0 w-1 bg-black/15" />
+              <span className="absolute inset-x-1.5 top-1.5 line-clamp-3 text-[9px] font-bold leading-tight text-white/95 drop-shadow">{title}</span>
+            </>
+          );
+          return (
+            <li key={x.id} className={mood === "candy" ? `overflow-hidden ${ck.tile} ${card}` : undefined}>
+              {tap(x, "flex w-full items-center gap-3 px-3 py-3", (
+                <>
+                  <span
+                    className={`relative shrink-0 overflow-hidden shadow-[1px_2px_6px_rgba(0,0,0,0.16)] ${listChrome === "dot" ? `h-10 w-10 ${isMono ? "rounded-none" : "rounded-full"}` : listChrome === "bar" ? "h-11 w-1.5 rounded-full" : "h-[3.25rem] w-11 rounded-[9px]"}`}
+                    style={x.image ? undefined : listChrome === "dot" ? { background: accent } : { background: cover }}
+                  >
+                    {thumb}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5"><b className="truncate text-[14.5px] tracking-tight">{title}</b>{badgeEl(x)}</span>
+                    {x.subtitle && <span className={`mt-0.5 block truncate text-[12.5px] ${soft}`}>{fill(x.subtitle, rt)}</span>}
+                    {why ? <span className="mt-0.5 block text-[11px] text-[#ff9f0a]">{why}</span> : null}
+                  </span>
+                  {x.meta && <span className={`shrink-0 text-[12px] ${soft}`}>{fill(x.meta, rt)}</span>}
+                  {x.action?.go && <span className={`text-[18px] leading-none ${soft}`}>›</span>}
+                </>
+              ), `${x.id}-in`)}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  };
 
   const renderBlock = (b: KkAppBlock, i: number) => {
     const ai = aiMap[`${page.id}.${i}`];
     switch (b.kind) {
-      case "header":
+      case "header": {
+        const display = b.display ?? "banner";
+        if (display === "minimal") {
+          return (
+            <div key={i} className="px-1 pb-1 pt-2">
+              <span className="mb-2 block h-[3px] w-8 rounded-full" style={{ background: accent }} />
+              <p className="text-[26px] font-black leading-[1.1] tracking-tight">{fill(b.title, rt)}</p>
+              {b.subtitle && <p className={`mt-1.5 text-[13px] leading-snug ${soft}`}>{fill(b.subtitle, rt)}</p>}
+            </div>
+          );
+        }
+        if (display === "hero") {
+          return (
+            <div
+              key={i}
+              className={`relative flex min-h-[10rem] flex-col justify-end overflow-hidden ${ck.box} px-4 pb-4 pt-8 text-white shadow-[0_14px_30px_-16px_rgba(0,0,0,0.5)]`}
+              style={{ background: b.cover ? undefined : `radial-gradient(120% 90% at 85% 0%, ${accent}cc 0%, ${accent} 45%, #1b1b22 130%)` }}
+            >
+              {b.cover && <img src={b.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+              <p className="relative text-[27px] font-black leading-[1.08] tracking-tight">{fill(b.title, rt)}</p>
+              {b.subtitle && <p className="relative mt-1.5 text-[13px] leading-snug text-white/85">{fill(b.subtitle, rt)}</p>}
+            </div>
+          );
+        }
+        if (display === "ticket") {
+          return (
+            <div key={i} className={`relative overflow-hidden ${ck.box} ${card} px-4 py-3.5`} style={{ boxShadow: `inset 0 0 0 1.5px ${accent}55` }}>
+              <span className="absolute -left-2.5 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full" style={{ background: shell.background.startsWith("#") ? shell.background : "#eee" }} />
+              <span className="absolute -right-2.5 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full" style={{ background: shell.background.startsWith("#") ? shell.background : "#eee" }} />
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.2em]" style={{ color: accent }}>No. {String(i + 1).padStart(3, "0")}</p>
+              <p className="mt-1 border-b border-dashed pb-2 text-[19px] font-bold tracking-tight" style={{ borderColor: `${accent}55` }}>{fill(b.title, rt)}</p>
+              {b.subtitle && <p className={`mt-2 text-[12.5px] leading-snug ${soft}`}>{fill(b.subtitle, rt)}</p>}
+            </div>
+          );
+        }
         return (
           <div
             key={i}
-            className="relative overflow-hidden rounded-[22px] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.28)]"
+            className={`relative overflow-hidden ${ck.box} shadow-[0_8px_24px_-12px_rgba(0,0,0,0.28)]`}
             style={b.cover ? undefined : { background: `linear-gradient(145deg, ${accent}33 0%, ${accent}14 48%, ${dark ? "#1c1c1e" : "#fff"} 100%)` }}
           >
             {b.cover && <img src={b.cover} alt="" className="absolute inset-0 h-full w-full object-cover" />}
@@ -367,10 +630,30 @@ export function KkAppView({
             </div>
           </div>
         );
+      }
       case "text": {
         if (rt.ready && !rt.condsOk(b.when)) return null;
-        const text = ai?.text || b.text;
-        return <p key={i} className="whitespace-pre-wrap px-1 text-[14px] leading-relaxed">{fill(text, rt)}</p>;
+        const text = fill(ai?.text || b.text, rt);
+        const display = b.display ?? "body";
+        if (display === "quote") {
+          return (
+            <blockquote key={i} className="border-l-[3px] py-1 pl-3.5 pr-1 text-[15px] leading-relaxed" style={{ borderColor: accent }}>
+              <span className="whitespace-pre-wrap">{text}</span>
+            </blockquote>
+          );
+        }
+        if (display === "callout") {
+          return (
+            <div key={i} className={`flex gap-2.5 ${ck.tile} px-3.5 py-3`} style={{ background: `${accent}${isTerm ? "1f" : "14"}` }}>
+              <span className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ background: accent }} />
+              <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">{text}</p>
+            </div>
+          );
+        }
+        if (display === "big") {
+          return <p key={i} className="whitespace-pre-wrap px-1 text-[22px] font-bold leading-snug tracking-tight">{text}</p>;
+        }
+        return <p key={i} className="whitespace-pre-wrap px-1 text-[14px] leading-relaxed">{text}</p>;
       }
       case "notice": {
         if (rt.ready && !rt.condsOk(b.when)) return null;
@@ -378,101 +661,143 @@ export function KkAppView({
         return (
           <p
             key={i}
-            className="rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-relaxed"
-            style={{ background: `${tone}14`, color: dark ? "#fff" : "#3a3a3c", boxShadow: `inset 0 0 0 1px ${tone}28` }}
+            className={`${ck.tile} px-3.5 py-2.5 text-[12.5px] leading-relaxed`}
+            style={{ background: `${tone}14`, color: dark ? shell.ink : "#3a3a3c", boxShadow: `inset 0 0 0 1px ${tone}28` }}
           >
             {fill(b.text, rt)}
           </p>
         );
       }
-      case "stats":
+      case "stats": {
+        const val = (m: string) => (rt.ready ? Math.round(rt.read(m)) : null);
+        const display = b.display ?? "tiles";
+        if (display === "big" && b.items.length) {
+          const [first, ...rest] = b.items;
+          return (
+            <div key={i} className={`${ck.box} ${card} px-4 py-4`}>
+              <p className={`text-[12px] font-semibold ${soft}`}>{first.label}</p>
+              <p className="mt-0.5 text-[44px] font-black leading-none tabular-nums tracking-tight" style={{ color: accent }}>{val(first.metric) ?? "—"}</p>
+              {rest.length ? (
+                <div className={`mt-3 flex gap-4 border-t pt-2.5 ${dark ? "border-white/10" : "border-black/[0.06]"}`}>
+                  {rest.map((x) => (
+                    <span key={x.metric + x.label} className="min-w-0">
+                      <b className="block text-[15px] tabular-nums">{val(x.metric) ?? "—"}</b>
+                      <span className={`block truncate text-[11px] ${soft}`}>{x.label}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        }
+        if (display === "bars") {
+          return (
+            <div key={i} className={`space-y-2.5 ${ck.box} ${card} px-3.5 py-3`}>
+              {b.items.map((x) => {
+                const v = val(x.metric);
+                const pct = Math.max(0, Math.min(100, v ?? 0));
+                return (
+                  <div key={x.metric + x.label}>
+                    <div className="flex items-baseline justify-between text-[12.5px]">
+                      <span className="font-semibold">{x.label}</span>
+                      <span className={`tabular-nums ${soft}`}>{v ?? "—"}</span>
+                    </div>
+                    <div className={`mt-1 h-2 overflow-hidden rounded-full ${dark ? "bg-white/10" : "bg-black/[0.07]"}`}>
+                      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: accent }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        }
+        if (display === "inline") {
+          return (
+            <div key={i} className={`flex ${ck.tile} ${card} divide-x ${hair} py-2`}>
+              {b.items.map((x) => (
+                <span key={x.metric + x.label} className="min-w-0 flex-1 px-2 text-center">
+                  <b className="block text-[16px] tabular-nums" style={{ color: accent }}>{val(x.metric) ?? "—"}</b>
+                  <span className={`block truncate text-[10.5px] ${soft}`}>{x.label}</span>
+                </span>
+              ))}
+            </div>
+          );
+        }
         return (
           <div key={i} className="grid grid-cols-3 gap-2">
             {b.items.map((x) => (
-              <div key={x.metric + x.label} className={`rounded-2xl px-2 py-2.5 text-center shadow-sm ${card}`}>
-                <p className="text-[17px] font-bold tabular-nums" style={{ color: accent }}>{rt.ready ? Math.round(rt.read(x.metric)) : "—"}</p>
+              <div key={x.metric + x.label} className={`${ck.tile} px-2 py-2.5 text-center shadow-sm ${card}`}>
+                <p className="text-[17px] font-bold tabular-nums" style={{ color: accent }}>{val(x.metric) ?? "—"}</p>
                 <p className={`text-[11px] ${soft}`}>{x.label}</p>
               </div>
             ))}
           </div>
         );
+      }
       case "list": {
         const items = (ai?.items?.length ? ai.items : b.items).filter((x) => !rt.ready || rt.condsOk(x.when));
         return (
           <div key={i}>
             {b.title && <p className={`mb-1.5 px-1 text-[12px] font-semibold tracking-wide ${soft}`}>{b.title}</p>}
             {!items.length && b.ai ? <p className={`px-1 py-3 text-[12.5px] ${soft}`}>{aiBusy ? "平台 AI 生成中…" : isConfigured(cfg) ? "点右上角刷新生成内容" : "需要接入 AI 才能生成"}</p> : null}
-            <ul className={`overflow-hidden ${mood === "candy" ? "space-y-2 bg-transparent shadow-none" : `rounded-[20px] shadow-[0_4px_18px_-10px_rgba(0,0,0,0.22)] ${card} divide-y ${hair}`}`}>
-              {items.map((x) => {
-                const why = x.action ? blockedReason(x.action, `${page.id}.${x.id}`) : "";
-                const title = fill(x.title, rt);
-                const cover = x.image || listCover(x.id + title, accent, mood);
-                const live = !!x.action;
-                const thumb = x.image ? (
-                  <img src={x.image} alt="" className="h-full w-full object-cover" />
-                ) : listChrome === "dot" ? (
-                  <span className="grid h-full w-full place-items-center text-[15px] font-bold text-white">{title.slice(0, 1)}</span>
-                ) : listChrome === "bar" ? null : (
-                  <>
-                    <span className="absolute inset-y-0 left-0 w-1 bg-black/15" />
-                    <span className="absolute inset-x-1.5 top-1.5 line-clamp-3 text-[9px] font-bold leading-tight text-white/95 drop-shadow">{title}</span>
-                  </>
-                );
-                const rowInner = (
-                  <>
-                    <span
-                      className={`relative shrink-0 overflow-hidden shadow-[1px_2px_6px_rgba(0,0,0,0.16)] ${listChrome === "dot" ? "h-10 w-10 rounded-full" : listChrome === "bar" ? "h-11 w-1.5 rounded-full" : "h-[3.25rem] w-11 rounded-[9px]"}`}
-                      style={x.image ? undefined : listChrome === "dot" ? { background: accent } : { background: cover }}
-                    >
-                      {thumb}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
-                        <b className="truncate text-[14.5px] tracking-tight">{title}</b>
-                        {x.badge && (
-                          <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ background: accent }}>
-                            {x.badge}
-                          </span>
-                        )}
-                      </span>
-                      {x.subtitle && <span className={`mt-0.5 block truncate text-[12.5px] ${soft}`}>{fill(x.subtitle, rt)}</span>}
-                      {x.action && why && isSettleAction(x.action) ? <span className="mt-0.5 block text-[11px] text-[#ff9f0a]">{why}</span> : null}
-                    </span>
-                    {x.meta && <span className={`shrink-0 text-[12px] ${soft}`}>{fill(x.meta, rt)}</span>}
-                    {x.action?.go && <span className={`text-[18px] leading-none ${soft}`}>›</span>}
-                  </>
-                );
-                return (
-                  <li key={x.id} className={mood === "candy" ? `overflow-hidden rounded-2xl ${card}` : undefined}>
-                    {live ? (
-                      <button
-                        type="button"
-                        onClick={() => x.action && run(x.action, `${page.id}.${x.id}`)}
-                        className="flex w-full items-center gap-3 px-3 py-3 text-left transition active:bg-black/[0.03]"
-                      >
-                        {rowInner}
-                      </button>
-                    ) : (
-                      <div className="flex w-full items-center gap-3 px-3 py-3 text-left">
-                        {rowInner}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            {items.length ? renderList(b, items) : null}
           </div>
         );
       }
       case "feed": {
         const posts = ai?.posts?.length ? ai.posts : b.posts;
+        const display = b.display ?? "cards";
+        const avatar = (p: KkAppPost, size: string) =>
+          p.avatar ? <img src={p.avatar} alt="" className={`${size} rounded-full object-cover`} /> : <span className={`grid ${size} place-items-center rounded-full text-[12px] font-bold text-white`} style={{ background: accent }}>{p.author.slice(0, 1)}</span>;
+        const empty = !posts.length && b.ai ? <p className={`px-1 py-3 text-[12.5px] ${soft}`}>{aiBusy ? "平台 AI 生成中…" : isConfigured(cfg) ? "点右上角刷新生成内容" : "需要接入 AI 才能生成"}</p> : null;
+        if (display === "masonry") {
+          return (
+            <div key={i}>
+              {empty}
+              <div className="columns-2 gap-2 [&>*]:mb-2">
+                {posts.map((p) => (
+                  <article key={p.id} className={`break-inside-avoid overflow-hidden ${ck.tile} ${card}`}>
+                    {p.image && <img src={p.image} alt="" className="w-full object-cover" />}
+                    <p className="px-2.5 pt-2 text-[13px] leading-snug">{fill(p.text, rt)}</p>
+                    <div className="flex items-center gap-1.5 px-2.5 pb-2 pt-1.5">
+                      {avatar(p, "h-5 w-5")}
+                      <span className={`min-w-0 flex-1 truncate text-[11px] ${soft}`}>{p.author}</span>
+                      {typeof p.likes === "number" && <span className={`text-[11px] ${soft}`}>♥ {p.likes}</span>}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          );
+        }
+        if (display === "thread") {
+          return (
+            <div key={i} className={`divide-y ${hair}`}>
+              {empty}
+              {posts.map((p) => (
+                <article key={p.id} className="flex gap-2.5 px-1 py-3">
+                  {avatar(p, "h-9 w-9 shrink-0")}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <b className="text-[13.5px]">{p.author}</b>
+                      {p.time && <span className={`text-[11px] ${soft}`}>{p.time}</span>}
+                    </div>
+                    <p className="mt-0.5 whitespace-pre-wrap text-[14px] leading-relaxed">{fill(p.text, rt)}</p>
+                    {p.image && <img src={p.image} alt="" className={`mt-2 max-h-48 w-full object-cover ${ck.tile}`} />}
+                    {typeof p.likes === "number" && <p className={`mt-1 text-[11.5px] ${soft}`}>{p.likes} 赞</p>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          );
+        }
         return (
           <div key={i} className="space-y-2">
-            {!posts.length && b.ai ? <p className={`px-1 py-3 text-[12.5px] ${soft}`}>{aiBusy ? "平台 AI 生成中…" : isConfigured(cfg) ? "点右上角刷新生成内容" : "需要接入 AI 才能生成"}</p> : null}
+            {empty}
             {posts.map((p) => (
-              <article key={p.id} className={`rounded-2xl px-3 py-2.5 ${card}`}>
+              <article key={p.id} className={`${ck.tile} px-3 py-2.5 ${card}`}>
                 <div className="flex items-center gap-2">
-                  {p.avatar ? <img src={p.avatar} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="grid h-7 w-7 place-items-center rounded-full text-[12px] font-bold text-white" style={{ background: accent }}>{p.author.slice(0, 1)}</span>}
+                  {avatar(p, "h-7 w-7")}
                   <b className="text-[13px]">{p.author}</b>
                   {p.time && <span className={`ml-auto text-[11px] ${soft}`}>{p.time}</span>}
                 </div>
@@ -490,34 +815,63 @@ export function KkAppView({
             <p className={`text-center text-[12px] ${soft}`}>{b.contact}</p>
             {b.messages.map((m, j) => (
               <div key={j} className={`flex ${m.from === "me" ? "justify-end" : "justify-start"}`}>
-                <span className={`max-w-[78%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[14px] leading-relaxed ${m.from === "me" ? "text-white" : card}`} style={m.from === "me" ? { background: accent } : undefined}>{fill(m.text, rt)}</span>
+                <span className={`max-w-[78%] whitespace-pre-wrap ${ck.tile} px-3 py-2 text-[14px] leading-relaxed ${m.from === "me" ? "text-white" : card}`} style={m.from === "me" ? { background: accent, color: isTerm ? "#04110a" : "#fff" } : undefined}>{fill(m.text, rt)}</span>
               </div>
             ))}
           </div>
         );
-      case "buttons":
+      case "buttons": {
+        const display = b.display ?? "stack";
+        const onColor = isTerm ? "#04110a" : "#fff";
+        const btnStyle = (x: { style?: "primary" | "plain" }) =>
+          x.style === "plain"
+            ? { color: accent, background: `${accent}${isTerm ? "1f" : "16"}`, ...(isMono ? { boxShadow: "inset 0 0 0 1.5px #0a0a0a" } : {}) }
+            : { background: accent, color: onColor };
+        const wrap =
+          display === "row" ? "flex gap-2"
+          : display === "grid" ? "grid grid-cols-2 gap-2"
+          : display === "pills" ? "flex flex-wrap gap-1.5"
+          : "flex flex-col gap-2";
         return (
-          <div key={i} className="flex flex-col gap-2">
+          <div key={i} className={wrap}>
             {b.items.map((x) => {
               const id = `${page.id}.${x.id}`;
               const why = isSettleAction(x.action) ? blockedReason(x.action, id) : "";
+              const size =
+                display === "pills" ? `rounded-full px-3.5 py-1.5 text-[13px]`
+                : display === "grid" ? `${ck.tile} flex min-h-[4.25rem] flex-col items-start justify-end px-3 py-2.5 text-left text-[14px]`
+                : display === "row" ? `${btnRadius} min-w-0 flex-1 px-2 py-2.5 text-[14px]`
+                : `${btnRadius} px-4 py-2.5 text-[14.5px]`;
               return (
                 <button
                   key={x.id}
                   type="button"
                   onClick={() => run(x.action, id)}
                   aria-disabled={!!why}
-                  className={`${btnRadius} px-4 py-2.5 text-[14.5px] font-semibold shadow-sm transition active:scale-[0.98] ${why ? "opacity-45" : ""}`}
-                  style={x.style === "plain" ? { color: accent, background: `${accent}16` } : { background: accent, color: "#fff" }}
+                  className={`${size} font-semibold shadow-sm transition active:scale-[0.98] ${why ? "opacity-45" : ""}`}
+                  style={btnStyle(x)}
                 >
-                  {x.label}{why ? <span className="ml-1 text-[11.5px] font-normal">（{why}）</span> : null}
+                  {display === "grid" ? (
+                    <>
+                      <span className="block truncate">{x.label}</span>
+                      {why ? <span className="block text-[11px] font-normal opacity-80">{why}</span> : null}
+                    </>
+                  ) : (
+                    <>
+                      <span className={display === "row" ? "block truncate" : undefined}>{x.label}</span>
+                      {why && display === "stack" ? <span className="ml-1 text-[11.5px] font-normal">（{why}）</span> : null}
+                    </>
+                  )}
                 </button>
               );
             })}
           </div>
         );
+      }
       case "divider":
-        return <hr key={i} className={dark ? "border-white/10" : "border-black/[0.06]"} />;
+        return isMono
+          ? <hr key={i} className="border-t-2 border-black" />
+          : <hr key={i} className={dark ? "border-white/10" : "border-black/[0.06]"} />;
       default:
         return null;
     }
@@ -525,8 +879,13 @@ export function KkAppView({
 
   return (
     <div
-      className={`relative flex h-full flex-col ${dark ? "bg-[#111] text-white" : "text-[#181818]"}`}
-      style={{ background: shell.background }}
+      className={`relative flex h-full flex-col ${dark ? "bg-[#111]" : ""}`}
+      style={{
+        background: shell.background,
+        color: shell.ink,
+        ...(spec.theme?.font ? { fontFamily: FONT_STACK[spec.theme.font] } : {}),
+      }}
+      data-kk-mood={mood || "default"}
     >
       <TopBar
         title={stack.length ? page.title : name}

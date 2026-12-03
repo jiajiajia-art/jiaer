@@ -2078,10 +2078,23 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                 <textarea className={`${inpNpc} max-w-full flex-1 resize-y`} rows={2} value={n.appearancePrompt ?? ""} placeholder="如：黑色齐肩发，圆脸，杏眼，米色针织衫"
                   onChange={(e) => setNpc(i, { appearancePrompt: e.target.value || undefined })} />
               </label>
-              <label className="flex items-center gap-2 self-end pb-1 text-[12px] text-ink">
-                <input type="checkbox" className="accent-[var(--jade)]" checked={inPhoneContacts(n)} onChange={(e) => setNpc(i, phoneContactsPatch(e.target.checked, n))} />
-                开局进手机通讯录
-              </label>
+              <div className="flex flex-col gap-1 self-end pb-1">
+                <label className="flex items-center gap-2 text-[12px] text-ink">
+                  <input type="checkbox" className="accent-[var(--jade)]" checked={inPhoneContacts(n)} onChange={(e) => setNpc(i, phoneContactsPatch(e.target.checked, n))} />
+                  开局进手机通讯录
+                </label>
+                {/* 功能注释：作者控制该人物是否出现在作品详情页的角色卡里；缺省展示，取消勾选写 false */}
+                <label className="flex items-center gap-2 text-[12px] text-ink" title="取消勾选后，该人物不会出现在作品详情页的「本作品角色」里，适合隐藏剧透角色">
+                  <input
+                    type="checkbox"
+                    className="accent-[var(--jade)]"
+                    checked={n.showOnDetail !== false}
+                    aria-label="在作品详情页展示该人物"
+                    onChange={(e) => setNpc(i, { showOnDetail: e.target.checked ? undefined : false })}
+                  />
+                  在详情页展示
+                </label>
+              </div>
             </div>
             <NpcTagsPicker value={n.tags} onChange={(tags) => setNpc(i, { tags })} />
             {/* 功能注释：常用语紧挨人物标签下方 */}
@@ -2928,6 +2941,8 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
           enabledThemeTags={enabledThemeTags}
           commSkin={c.phoneCommSkin}
           onCommSkinChange={(phoneCommSkin) => setC({ phoneCommSkin })}
+          worldId={m.id}
+          worldName={m.name}
         />
       </Section>
 
@@ -3131,4 +3146,3 @@ function NpcSpeechSettings({ npc, onChange, onVoiceChange }: { npc: { name?: str
     </div>
   );
 }
-

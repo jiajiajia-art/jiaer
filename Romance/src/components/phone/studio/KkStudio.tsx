@@ -4,7 +4,7 @@
  * 入口在应用商店「今天」卡片；运行走 KkAppRenderer。
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { completeWithTools, fetchModels, isConfigured, type ChatMsg, type ToolCall, type ToolDef } from "../../../lib/ai";
+import { completeWithTools, fetchModels, isConfigured, type ChatMsg, type ToolCall } from "../../../lib/ai";
 import { friendlyAIError } from "../../../lib/aiError";
 import { hasPlatformPlayAuth } from "../../../lib/platformPlayAi";
 import { phoneStudioSkinVars } from "../../../lib/skins";
@@ -16,6 +16,7 @@ import {
   kkSandboxCond,
   kkSandboxInit,
   kkSandboxRead,
+  collectKkAppMetrics,
   type KkSandbox,
 } from "../../../mods/kkmod/phoneApp";
 import {
@@ -26,22 +27,19 @@ import {
   inferUsageModeFromCreatorAnswer,
   isPhoneAppDraftSparse,
   judgePhoneAppTurn,
-  phoneAppEditTools,
   usageModeNeedsGameCost,
   usageModeUsesAi,
   type PhoneAppUsageMode,
 } from "../../../../../src/lib/phoneAppAiChat";
-import { ASK_CREATOR_TOOL_NAME } from "../../../lib/creatorAssistantSpeech";
+import { ASK_CREATOR_TOOL_NAME, type CreatorAskChoices } from "../../../lib/creatorAssistantSpeech";
 import {
   buildGameFieldsPromptLine,
-  extractWorldGameFields,
   normalizeGameFieldId,
   PHONE_APP_KNOWN_FIELD_LABELS,
   type WorldGameField,
 } from "../../../../../src/lib/phoneAppCodeUpload";
-import { asModArray } from "../../../lib/asModArray";
 import { IconCheck, IconPencil, IconSend } from "../../../lib/icons";
-import { getWorldSlot } from "../../../mods/registry";
+import { getWorldId } from "../../../mods/registry";
 import { KkAppView, type KkAppRuntime } from "../KkAppRenderer";
 import {
   applyPhoneAppDraftToPlayerKk,
@@ -53,6 +51,9 @@ import {
   newPlayerKkApp,
   patchPlayerKkApp,
   playerKkToDraft,
+  playerKkFitsWorld,
+  playerKkScope,
+  PLAYER_KK_SCOPE_LABEL,
   publishPlayerKkApp,
   removePlayerKkApp,
   savePlayerKkApps,
@@ -60,13 +61,32 @@ import {
   type KkStudioOpen,
   type PlayerKkApp,
   type PlayerKkExecStep,
+  type PlayerKkScope,
 } from "./kkPlayer";
+import {
+  nextPlanStage,
+  planAskLine,
+  planStageIndex,
+  planStageLabel,
+  planSummaryLine,
+  PLAN_STAGES,
+  type PlanStageId,
+  type PlayerKkPlan,
+} from "./kkPlan";
+import KkPlanPane from "./KkPlanPane";
 import { KK_REVIEW_STEPS, recoverStaleKkReviews, startKkReview, useKkReviewProgress } from "./kkReview";
+import {
+  DESIGN_DIRECTIONS,
+  designDirectionFor,
+  designIndexFor,
+  designPromptLine,
+  phoneAppTools,
+  starterIdeasFor,
+  worldFieldsFromGame,
+} from "./kkGenShared";
 
 export type { KkStudioOpen };
 
-/** 功能注释：平台 tools 是 OpenAI 包装；Romance completeWithTools 要扁平 ToolDef */
-const phoneAppTools = (): ToolDef[] => phoneAppEditTools().map((t) => t.function);
 
 /** 功能注释：跟设置皮肤 CSS token；壳上 phoneStudioSkinVars 盖过 phone-os 的 iOS 锁色 */
 const ACCENT = "var(--jade)";
@@ -83,6 +103,19 @@ function useStudioSkinStyle(): CSSProperties {
     // 功能注释：皮肤 / 强调色一切，重新从 html 抄 token
     [look.skin, look.accent],
   );
+}
+
+/** 功能注释：当前激活作品 id；商店按它过滤别的作品的专属应用 */
+export function useCurrentWorldId(): string | undefined {
+  const { game } = useGame();
+  return useMemo(() => {
+    try {
+      return getWorldId();
+    } catch {
+      return undefined;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 换存档 / 换作品时重读
+  }, [game?.id]);
 }
 
 /** 功能注释：工具名只给玩家看中文步骤，不暴露 apply_phone_app_edit 等 API 名 */
@@ -123,18 +156,23 @@ const FIX_CHIPS = [
   {
     id: "logic",
     label: "逻辑浅",
-    prompt: "当前逻辑太浅：不要死列表+唯一冷却大按钮。请重做可玩闭环——首页加汇总/stats；列表至少一半条目带 action 或 go；主操作拆成至少两个可区分动作（如记日常/记人情）；往来与我的页补实质内容；并写 theme.accent（非#0a84ff）与 theme.mood（记账用 paper/ink）。",
+    prompt: "当前逻辑太浅：不要死列表+唯一冷却大按钮。请重做可玩闭环——首页加汇总/stats；列表至少一半条目带 action 或 go；主操作拆成至少两个可区分动作；各 tab 页补实质内容。",
   },
   {
     id: "mood",
     label: "换气质",
-    prompt: "保留现有功能与页面结构，只换视觉气质：重选 theme.accent（禁止#0a84ff）和 theme.mood（clean/paper/ink/candy/night），并微调列表/按钮样式组合，让它不再像默认蓝皮肤模板。",
+    prompt: "保留现有功能与页面结构，换一套完全不同的视觉气质：重选 theme.accent（禁止#0a84ff）、mood、font、corner，要和现在明显不同。",
+  },
+  {
+    id: "layout2",
+    label: "换版式",
+    prompt: "保留内容和功能，换版式：把主要积木的 display 换成更贴合内容的另一种（如 rows→timeline/cards/numbered，stack→row/grid，tiles→big/bars，加一个 text quote 或 header hero/minimal），让首页一眼就和别的应用不一样。",
   },
   { id: "rule", label: "改规则", prompt: "按我说的调整交互规则、列表内容和跳转逻辑。" },
 ] as const;
 
 /** 功能注释：成品后跟进建议，对齐参考「→ 加个…」chip；优先从回复里抽箭头行 */
-const DEFAULT_FOLLOW_UPS = ["让列表也能记账", "往来页做出人情记录", "换一套非蓝色气质"] as const;
+const DEFAULT_FOLLOW_UPS = ["加一个能点进去的详情页", "首页换个更有记忆点的版式", "让主操作有两种玩法"] as const;
 
 function extractFollowUps(text: string): string[] {
   const out: string[] = [];
@@ -180,6 +218,25 @@ function usageModeLabel(mode: PhoneAppUsageMode): string {
   return "用量未确认";
 }
 
+/** 功能注释：通用应用不能扣游戏时间 / 行动点，把含游戏代价的用量收窄成可落地形态，避免校验互相打架 */
+function effectiveUsage(mode: PhoneAppUsageMode, scope: PlayerKkScope): PhoneAppUsageMode {
+  if (scope !== "adaptive") return mode;
+  if (mode === "game_cost") return "local";
+  if (mode === "both") return "platform_ai";
+  return mode;
+}
+
+/** 功能注释：专属须问四种用量；通用只问纯本地 / 平台积分两种 */
+function askCoversUsage(choices: CreatorAskChoices | undefined, scope: PlayerKkScope): boolean {
+  if (scope !== "adaptive") return firstAskCoversUsage(choices);
+  if (!choices?.options?.length) return false;
+  const blob = [choices.question, ...choices.options].join("\n");
+  return /纯本地|不调模型/.test(blob) && /平台积分|现写|ai\.prompt/.test(blob);
+}
+
+const usageOptsText = (scope: PlayerKkScope) =>
+  scope === "adaptive" ? "纯本地 / 平台积分" : "纯本地 / 平台积分 / 游戏代价 / 平台积分+游戏代价";
+
 /** 功能注释：生成中输入舱文案——梳理需求与落地搭建分开提示 */
 function busyComposerCopy(stage: string): string {
   if (/梳理|需求/.test(String(stage || ""))) return "正在梳理需求…";
@@ -214,31 +271,26 @@ function inspectScriptFeatures(fields: WorldGameField[]): ScriptInspect {
 }
 
 function capPromptLine(cap: CapProfile): string {
-  // 功能注释：适用范围固定本剧本专属，界面不再让玩家选
-  const scope = "本剧本专属：可适度贴合当前人物/地点，但仍避免写死未声明的 stat key。";
-  const usage = cap.usageMode === "unset"
-    ? "用量尚未确认：禁止落地页面，必须先问制作人四选一。"
-    : `用量形态（制作人已确认）：${usageModeLabel(cap.usageMode)}。`
-      + (usageModeUsesAi(cap.usageMode)
+  const adaptive = cap.scope === "adaptive";
+  const scope = adaptive
+    ? "适用范围=通用：任何作品都能装。严禁接入任何游戏字段（stats.metric / effects / when / {money} 占位都不许写），严禁 storyBridge 与 apCost / timeMin；数据只用应用自身的列表、文案与 log。"
+    : "适用范围=本游戏专属：可贴合当前人物/地点，可接入制作人勾选的本局字段，但禁止写死未声明的 stat key。";
+  const mode = effectiveUsage(cap.usageMode, cap.scope);
+  const usage = mode === "unset"
+    ? `用量尚未确认：禁止落地页面，必须先问制作人（${usageOptsText(cap.scope)}）。`
+    : `用量形态（制作人已确认）：${usageModeLabel(mode)}。`
+      + (usageModeUsesAi(mode)
         ? "必须在 text/list/feed 上写 ai.prompt；刷新走平台扣积分。"
         : "禁止写 ai.prompt。")
-      + (usageModeNeedsGameCost(cap.usageMode)
+      + (usageModeNeedsGameCost(mode)
         ? "关键按钮必须写 timeMin 和/或 apCost。"
         : "不要强行加 apCost（可保留短 log 耗时）。");
-  const bridge = cap.storyBridge
-    ? "制作人要「融入剧情」：给按钮 action.storyBridge=true，并写非空 log。"
-    : "制作人还没明确要「融入剧情」：默认不要加 storyBridge；若答句里选了要，再加并写非空 log。";
+  const bridge = adaptive
+    ? "通用应用禁止 storyBridge。"
+    : cap.storyBridge
+      ? "制作人要「融入剧情」：给按钮 action.storyBridge=true，并写非空 log。"
+      : "制作人还没明确要「融入剧情」：默认不要加 storyBridge；若答句里选了要，再加并写非空 log。";
   return `【能力清单】\n- ${scope}\n- ${usage}\n- ${bridge}`;
-}
-
-/** 功能注释：只取本作品已声明指标（workMetricKeys），禁止把引擎常驻 money/stress 等当成可用字段 */
-function worldFieldsFromGame(): WorldGameField[] {
-  return extractWorldGameFields({
-    customAttrs: asModArray<{ id: string; label?: string }>(getWorldSlot("customAttrs")),
-    stats: getWorldSlot("stats"),
-    startMoney: getWorldSlot("startMoney"),
-    moneyLabel: getWorldSlot("moneyLabel"),
-  });
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -255,10 +307,13 @@ export default function KkStudio({
   developer,
   initialId,
   startFresh = false,
+  initialPrompt,
 }: {
   onClose: () => void;
   developer: string;
   initialId?: string;
+  /** 功能注释：SDK / 外部入口带进来的第一句需求，进对话时预填 */
+  initialPrompt?: string;
   /** 功能注释：true 时在小手机内直接新建并进对话/预览，不跳路由 */
   startFresh?: boolean;
 }) {
@@ -437,7 +492,7 @@ export default function KkStudio({
         },
       ]}
     >
-      <Editor app={app} onSubmitReview={submitReview} onPublish={publish} />
+      <Editor app={app} onSubmitReview={submitReview} onPublish={publish} initialPrompt={initialPrompt} />
     </Shell>
   );
 }
@@ -459,6 +514,25 @@ export function originLine(a: PlayerKkApp): string {
   return `本局制作 · ${o.worldName}${who}`;
 }
 
+/** 功能注释：商店 / 工坊统一的适用范围徽标；专属写明作品名，避免玩家以为别处也能用 */
+export function ScopeBadge({ a, withWorld = false }: { a: PlayerKkApp; withWorld?: boolean }) {
+  const scope = playerKkScope(a);
+  const exclusive = scope === "script";
+  const world = a.origin?.worldName;
+  return (
+    <span
+      className="inline-flex max-w-full shrink-0 items-center truncate rounded-[5px] px-1.5 py-[2px] text-[10px] font-bold leading-none"
+      style={
+        exclusive
+          ? { background: "color-mix(in srgb, var(--coral, #e0603c) 14%, transparent)", color: "var(--coral, #c2502f)" }
+          : { background: "rgba(10,132,255,.1)", color: "#0a6fd6" }
+      }
+    >
+      {exclusive ? `本游戏专属${withWorld && world ? ` · ${world}` : ""}` : "通用"}
+    </span>
+  );
+}
+
 /** 功能注释：审核进度 / 驳回意见 / 发布入口，二次编辑后也走这里再审 */
 function ReviewStatusCard({
   app,
@@ -474,10 +548,16 @@ function ReviewStatusCard({
   const origin = originLine(app);
   const stepLabel = typeof reviewStep === "number" ? KK_REVIEW_STEPS[reviewStep] : "";
   if (app.status === "draft" && !app.review && !app.publishedSpec) {
+    const exclusive = playerKkScope(app) === "script";
     return (
       <div className="rounded-[1rem] border border-line bg-paper-2 px-3.5 py-2.5">
-        <p className="text-[12px] font-bold text-ink">本局游戏内制作</p>
-        <p className="mt-1 text-[11px] leading-snug text-ink-soft">{origin}。做好后提交审核，通过才能上架；以后还能再改，改完要重新过审。</p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-[12px] font-bold text-ink">本局游戏内制作</p>
+          <ScopeBadge a={app} />
+        </div>
+        <p className="mt-1 text-[11px] leading-snug text-ink-soft">
+          {origin}。{exclusive ? "专属应用只在本作品里上架和使用。" : "通用应用可装进任何作品。"}做好后提交审核，通过才能上架；以后还能再改，改完要重新过审。
+        </p>
       </div>
     );
   }
@@ -489,7 +569,10 @@ function ReviewStatusCard({
         background: `color-mix(in srgb, ${ACCENT} 6%, ${CARD})`,
       }}
     >
-      <p className="text-[12px] font-bold text-ink">{statusLabel(app)} · {origin}</p>
+      <div className="flex items-center gap-1.5">
+        <p className="min-w-0 truncate text-[12px] font-bold text-ink">{statusLabel(app)} · {origin}</p>
+        <ScopeBadge a={app} />
+      </div>
       {app.status === "reviewing" ? (
         <p className="mt-1 text-[11.5px] text-ink-soft">
           {stepLabel ? `正在${stepLabel}…` : "审核员处理中…"}
@@ -666,17 +749,19 @@ function Editor({
   app,
   onSubmitReview,
   onPublish,
+  initialPrompt,
 }: {
   app: PlayerKkApp;
   onSubmitReview: () => void;
   onPublish: () => void;
+  initialPrompt?: string;
 }) {
   const { cfg, setCfg, game } = useGame();
   const baseCfg = cfg ?? loadConfig();
   const platform = hasPlatformPlayAuth();
   const ai = isConfigured(baseCfg);
   const reviewStep = useKkReviewProgress(app.id);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialPrompt ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   /** 功能注释：最近一次失败的用户原话，供「重试」原样重跑（不叠一条新气泡） */
@@ -685,7 +770,18 @@ function Editor({
   const [thinkLive, setThinkLive] = useState("");
   const [busySecs, setBusySecs] = useState(0);
   const [personalModels, setPersonalModels] = useState<string[]>([]);
-  const [studioView, setStudioView] = useState<"chat" | "preview">("chat");
+  const [studioView, setStudioView] = useState<"chat" | "preview" | "plan">("chat");
+  /** 功能注释：容器够宽（≥720px，如平板 / 桌面独立工坊）时对话与预览左右并排，否则用悬浮实时小窗 */
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  const [pipOpen, setPipOpen] = useState(true);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= 720));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [refImage, setRefImage] = useState("");
   const [refBusy, setRefBusy] = useState(false);
   const [gameFields, setGameFields] = useState<string[]>([]);
@@ -700,7 +796,7 @@ function Editor({
     return {
       ...DEFAULT_CAP,
       ...app.cap,
-      scope: "script",
+      scope: playerKkScope(app),
       usageMode: mode,
       usesAi: mode === "unset" ? !!app.cap.usesAi : usageModeUsesAi(mode),
     };
@@ -719,7 +815,7 @@ function Editor({
       setCap((c) => ({
         ...c,
         ...app.cap!,
-        scope: "script",
+        scope: playerKkScope(app),
         usageMode: mode,
         usesAi: mode === "unset" ? !!app.cap!.usesAi : usageModeUsesAi(mode),
       }));
@@ -828,6 +924,124 @@ function Editor({
     requestSend(fieldsChipPrompt);
   };
 
+  const persistCap = (next: CapProfile) => {
+    setCap(next);
+    patchPlayerKkApp(app.id, {
+      cap: {
+        scope: next.scope,
+        usesAi: next.usesAi,
+        storyBridge: next.storyBridge,
+        usageMode: next.usageMode,
+        confirmed: next.confirmed,
+      },
+    });
+  };
+
+  const adaptive = cap.scope === "adaptive";
+  /** 功能注释：草稿里实际引用的游戏字段，用于步骤条判断「已接入」与切通用时的提醒 */
+  const usedMetrics = useMemo(() => {
+    try {
+      return collectKkAppMetrics(app.spec);
+    } catch {
+      return [] as string[];
+    }
+  }, [app.spec]);
+
+  /** 功能注释：切换适用范围；专属→通用时若草稿已接字段，让助手先剥离再继续 */
+  const switchScope = (next: PlayerKkScope) => {
+    if (next === cap.scope || busy) return;
+    if (next === "adaptive" && usedMetrics.length) {
+      const ok = window.confirm(
+        `切到「通用」后不能再接游戏字段。草稿里已经接了 ${usedMetrics.length} 个字段，要让助手把它们改成纯本地内容吗？`,
+      );
+      if (!ok) return;
+    }
+    const nextCap: CapProfile = {
+      ...cap,
+      scope: next,
+      storyBridge: next === "adaptive" ? false : cap.storyBridge,
+    };
+    persistCap(nextCap);
+    patchPlayerKkApp(app.id, markPlayerKkNeedsReview(app));
+    if (next === "adaptive") {
+      setGameFields([]);
+      setFieldsPanelOpen(false);
+      if (usedMetrics.length) {
+        void send(
+          "适用范围改为「通用」：移除所有游戏字段（stats.metric / effects / when / 数值占位）和 storyBridge、apCost、timeMin，改成应用自身的列表、文案与 log，保留原有功能结构。",
+          nextCap,
+        );
+      }
+    }
+  };
+
+  /** 功能注释：SDK 能力——每个能力既改能力清单，又发一句明确指令让助手落地 */
+  const connectAi = () => {
+    const mode: PhoneAppUsageMode =
+      !adaptive && (cap.usageMode === "game_cost" || cap.usageMode === "both") ? "both" : "platform_ai";
+    const next = withUsageMode({ ...cap, confirmed: true }, mode);
+    persistCap(next);
+    setFieldsPanelOpen(false);
+    requestSend(
+      mode === "both"
+        ? "用量改为平台积分+游戏代价：在合适积木写 ai.prompt，关键按钮保留 timeMin/apCost；若勾了融入剧情则加 storyBridge+log。"
+        : "用量改为平台积分：在合适积木上写 ai.prompt，让内容能按需现写刷新。",
+      next,
+    );
+  };
+
+  const connectTime = () => {
+    if (adaptive) return;
+    const mode: PhoneAppUsageMode = usageModeUsesAi(cap.usageMode) ? "both" : "game_cost";
+    const next = withUsageMode({ ...cap, confirmed: true }, mode);
+    persistCap(next);
+    setFieldsPanelOpen(false);
+    requestSend("接入游戏时间与行动点：给关键按钮写 timeMin（分钟）和/或 apCost，并写清楚的 log 反馈，让玩家感觉用这个应用要花本局的时间和精力。", next);
+  };
+
+  const connectStory = () => {
+    if (adaptive) return;
+    const next = { ...cap, storyBridge: true, confirmed: true };
+    persistCap(next);
+    setFieldsPanelOpen(false);
+    requestSend("接入剧情：挑一个最关键的按钮写 action.storyBridge=true 并配非空 log，让应用里的操作能推进当前剧情。", next);
+  };
+
+  /** 功能注释：完整做应用流程——想法→选型→搭建→接游戏→提审→上架；当前步 = 第一个未完成 */
+  const flowSteps = useMemo(() => {
+    const hasIdea = turns.some((t) => t.role === "user");
+    const hasSpec = cap.usageMode !== "unset" && (!nextPlanStage(app.plan) || !isKkPreviewEmpty(app));
+    const built = !isKkPreviewEmpty(app);
+    const hooked = adaptive || usedMetrics.length > 0 || cap.storyBridge;
+    const reviewed = ["approved", "listed"].includes(app.status);
+    const inReview = ["pending", "reviewing"].includes(app.status);
+    return [
+      { id: "idea", label: "想法", done: hasIdea, hint: "说一句你想做什么，或点上面的例子。" },
+      { id: "spec", label: "规划", done: hasSpec, hint: "跟着助手分 5 步理清：做什么、给谁用、核心功能、页面、数据（含用量）。" },
+      { id: "build", label: "搭建", done: built, hint: "让助手按你的选择把页面搭出来，再去「预览」点一点。" },
+      {
+        id: "hook",
+        label: adaptive ? "通用" : "接游戏",
+        done: hooked,
+        hint: adaptive
+          ? "通用应用不接游戏字段，可直接提审。"
+          : "打开「游戏 SDK」，把展示和按钮接到本局字段、时间或剧情。",
+      },
+      { id: "review", label: "提审", done: reviewed, active: inReview, hint: inReview ? "审核进行中，结果会显示在上方卡片。" : "起好名字后提交审核，通过才能上架。" },
+      { id: "publish", label: "上架", done: app.status === "listed", hint: "发布到应用商店，玩家就能在「今天」里看到。" },
+    ];
+  }, [turns, cap.usageMode, cap.storyBridge, adaptive, usedMetrics.length, app]);
+  const flowIdx = Math.max(0, flowSteps.findIndex((s) => !s.done));
+  const flowAllDone = flowSteps.every((s) => s.done);
+  const [guideOpen, setGuideOpen] = useState(() => !app.turns.length);
+  const runFlowStep = (id: string) => {
+    if (id === "idea") { setStudioView("chat"); return; }
+    if (id === "build") { if (cap.usageMode !== "unset") requestSend("按我已选的选项把应用完整搭出来。"); return; }
+    if (id === "hook") { if (!adaptive) { setStudioView("chat"); setFieldsPanelOpen(true); } else onSubmitReview(); return; }
+    if (id === "review") { onSubmitReview(); return; }
+    if (id === "publish") onPublish();
+  };
+
   const stopBusy = () => {
     cancelRef.current = true;
     setBusy(false);
@@ -840,15 +1054,15 @@ function Editor({
   };
 
   /** 功能注释：直接进对话；用量 / 融入剧情由首轮提问卡问，不再弹制作偏好卡 */
-  const requestSend = (raw: string) => {
+  const requestSend = (raw: string, capOverride?: CapProfile, planOverride?: PlayerKkPlan) => {
     const text = raw.trim();
     if (!text || busy) return;
     if (!ai) { setErr("请先登录平台账号，才能对话生成应用。"); return; }
     setErr("");
+    if (capOverride) { void send(text, capOverride, planOverride); return; }
     if (!cap.confirmed) {
       const next: CapProfile = {
         ...cap,
-        scope: "script",
         confirmed: true,
         usageMode: "unset",
         usesAi: false,
@@ -856,20 +1070,20 @@ function Editor({
       setCap(next);
       patchPlayerKkApp(app.id, {
         cap: {
-          scope: "script",
+          scope: next.scope,
           usesAi: false,
           storyBridge: next.storyBridge,
           usageMode: "unset",
           confirmed: true,
         },
       });
-      void send(text, next);
+      void send(text, next, planOverride);
       return;
     }
-    void send(text);
+    void send(text, undefined, planOverride);
   };
 
-  const send = async (raw: string, capOverride?: CapProfile) => {
+  const send = async (raw: string, capOverride?: CapProfile, planOverride?: PlayerKkPlan) => {
     const text = raw.trim();
     if (!text || busy) return;
     if (!ai) { setErr("请先登录平台账号，才能对话生成应用。"); return; }
@@ -900,7 +1114,7 @@ function Editor({
       setCap(activeCap);
       patchPlayerKkApp(app.id, {
         cap: {
-          scope: "script",
+          scope: activeCap.scope,
           usesAi: activeCap.usesAi,
           storyBridge: activeCap.storyBridge,
           usageMode: activeCap.usageMode,
@@ -921,62 +1135,85 @@ function Editor({
     setStage("整理需求");
     const t0 = Date.now();
     try {
+      const adaptive = activeCap.scope === "adaptive";
+      const usage = effectiveUsage(activeCap.usageMode, activeCap.scope);
       const inspect = inspectScriptFeatures(worldFields);
       const draft = playerKkToDraft(app);
       const tools = phoneAppTools();
-      const promptFields = gameFields.map((id) => {
+      // 功能注释：通用应用一律不给字段，模型和校验都看不到本局数值
+      const promptFields = adaptive ? [] : gameFields.map((id) => {
         const hit = worldFields.find((f) => f.id === id);
         return { id, label: hit?.label || PHONE_APP_KNOWN_FIELD_LABELS[id] || id };
       });
-      const userTurns = hist.filter((t) => t.role === "user").length;
       const draftSparse = isPhoneAppDraftSparse(draft) || isKkPreviewEmpty(app);
-      const firstAsk = userTurns <= 1 && draftSparse;
-      // 功能注释：已答过一轮追问但草稿仍空 → 本轮必须落地页面，禁止再交空改动
-      const mustBuild = userTurns > 1 && draftSparse;
+      // 功能注释：引导式规划——上一张提问卡属于哪一步，这句回答就写进哪一步；第一句话当「做什么」
+      const plan: PlayerKkPlan = { ...(planOverride ?? app.plan ?? {}) };
+      if (draftSparse && !plan.skipped && !retrying) {
+        const askedStage = last?.role === "assistant" ? last.stage : undefined;
+        if (askedStage && !String(plan[askedStage] || "").trim()) plan[askedStage] = text;
+        else if (!String(plan.goal || "").trim()) plan.goal = text;
+      }
+      if (JSON.stringify(plan) !== JSON.stringify(app.plan ?? {})) patchPlayerKkApp(app.id, { plan });
+      const planStage = draftSparse ? nextPlanStage(plan) : null;
+      // 功能注释：规划没走完 → 本轮只问下一步；走完（或跳过）且草稿仍空 → 必须落地
+      const firstAsk = planStage !== null;
+      const mustBuild = draftSparse && planStage === null;
+      const stageAskOk = (c: CreatorAskChoices | undefined) => planStage !== "data" || askCoversUsage(c, activeCap.scope);
       const capForJudge = {
-        scope: "script" as const,
+        scope: activeCap.scope,
         usesAi: activeCap.usesAi,
-        storyBridge: activeCap.storyBridge,
-        usageMode: activeCap.usageMode,
+        storyBridge: adaptive ? false : activeCap.storyBridge,
+        usageMode: usage,
       };
       // 功能注释：校验用「本局已声明」全集，防止虚构在院日数等；提示里仍用玩家勾选的 promptFields
-      const allowedMetrics = (worldFields.length ? worldFields : promptFields).map((f) => f.id);
-      const fieldsLabel = (promptFields.length ? promptFields : worldFields)
-        .map((f) => f.label)
-        .filter(Boolean)
-        .slice(0, 4)
-        .join(" / ");
+      const allowedMetrics = adaptive ? [] : (worldFields.length ? worldFields : promptFields).map((f) => f.id);
+      const fieldsLabel = adaptive
+        ? "通用应用 · 不接游戏字段"
+        : (promptFields.length ? promptFields : worldFields)
+          .map((f) => f.label)
+          .filter(Boolean)
+          .slice(0, 4)
+          .join(" / ");
       const judgeOpts = { cap: capForJudge, allowedMetrics };
       const usageLand =
-        activeCap.usageMode === "unset"
-          ? "【能力落地·用量未确认】禁止改草稿落地；必须先问清用量四选一。"
-          : activeCap.usageMode === "local"
+        usage === "unset"
+          ? `【能力落地·用量未确认】禁止改草稿落地；必须先问清用量（${usageOptsText(activeCap.scope)}）。`
+          : usage === "local"
             ? "【能力落地·纯本地】禁止写 ai.prompt；必须有可结算主操作（effects/once/cooldown/log/timeMin 等）。"
-            : activeCap.usageMode === "platform_ai"
+            : usage === "platform_ai"
               ? "【能力落地·平台积分】至少一个 text/list/feed 写 ai.prompt；刷新走平台扣点。可另加本地结算按钮。"
-              : activeCap.usageMode === "game_cost"
+              : usage === "game_cost"
                 ? "【能力落地·游戏代价】禁止写 ai.prompt；关键按钮必须写 timeMin 和/或 apCost，并有可感知反馈。"
                 : "【能力落地·平台积分+游戏代价】既要 ai.prompt，关键按钮也要 timeMin/apCost。";
       const system = [
         buildPhoneAppSystemPrompt(draft, promptFields),
-        buildGameFieldsPromptLine(promptFields.map((f) => f.id)),
+        adaptive ? "" : buildGameFieldsPromptLine(promptFields.map((f) => f.id)),
         capPromptLine(activeCap),
+        designPromptLine(app),
         usageLand,
-        activeCap.storyBridge
+        adaptive
+          ? "【能力落地·通用】可结算主操作只用 once / cooldownDays / 非空 log；禁止 effects 改游戏指标、禁止 storyBridge / apCost / timeMin。"
+          : activeCap.storyBridge
           ? "【能力落地·融入剧情】至少一个按钮 action.storyBridge=true，并写非空 log。"
           : "【能力落地】默认不要加 storyBridge 按钮。",
         // 功能注释：字段信息只给模型当边界；首轮先问清需求，别把「探测」当主任务
-        inspect.currencyLabel
-          ? `本局可用货币字段：「${inspect.currencyLabel}」。仅当玩家明确要接金钱且该字段在可用列表中时才可用。`
-          : "本局无货币字段。禁止假设 money/豆/银两一定存在。",
-        firstAsk
-          ? `本轮是玩家第一次提需求且草稿几乎为空：只梳理需求、禁止改草稿。必须调用 ${ASK_CREATOR_TOOL_NAME}，优先 multiSelect=true，一次问清：①风格调性 ②核心功能/页面 ③要不要接本局游戏字段 ④用量怎么接（options 必须包含纯本地 / 平台积分 / 游戏代价 / 平台积分+游戏代价 四种说明）。正文只留一句问话。`
-          : "",
+        adaptive
+          ? "通用应用：不存在任何可用游戏字段，也不要提「本局」数值。"
+          : inspect.currencyLabel
+            ? `本局可用货币字段：「${inspect.currencyLabel}」。仅当玩家明确要接金钱且该字段在可用列表中时才可用。`
+            : "本局无货币字段。禁止假设 money/豆/银两一定存在。",
+        planStage
+          ? planAskLine(planStage, plan, {
+            usageOpts: usageOptsText(activeCap.scope),
+            adaptive,
+            fieldsHint: adaptive ? "" : (worldFields.map((f) => f.label).filter(Boolean).slice(0, 5).join(" / ")),
+          })
+          : planSummaryLine(plan),
         mustBuild && activeCap.usageMode === "unset"
-          ? `玩家已回答选型，但答句里还看不出用量形态：本轮禁止落地。请再调用 ${ASK_CREATOR_TOOL_NAME}，只补问用量四选一（纯本地 / 平台积分 / 游戏代价 / 两者都要），不要改草稿。`
+          ? `玩家已回答选型，但答句里还看不出用量形态：本轮禁止落地。请再调用 ${ASK_CREATOR_TOOL_NAME}，只补问用量（${usageOptsText(activeCap.scope)}），不要改草稿。`
           : "",
         mustBuild && activeCap.usageMode !== "unset"
-          ? `玩家已回答过选型（用量=${usageModeLabel(activeCap.usageMode)}），草稿仍几乎为空：本轮禁止再调用 ${ASK_CREATOR_TOOL_NAME}，必须立刻落地——按做软件思维定主任务与「点什么→改什么→看到什么」，再调用改草稿工具；多主分区给页面写 tab + tabIcon（≥2，内置 SVG）；禁止氛围空壳/静态课表海报、禁止虚构未声明指标、禁止再交空改动。`
+          ? `玩家已回答过选型（用量=${usageModeLabel(usage)}），草稿仍几乎为空：本轮禁止再调用 ${ASK_CREATOR_TOOL_NAME}，必须立刻落地——按做软件思维定主任务与「点什么→改什么→看到什么」，再调用改草稿工具；多主分区给页面写 tab + tabIcon（≥2，内置 SVG）；禁止氛围空壳/静态课表海报、禁止虚构未声明指标、禁止再交空改动。`
           : "",
         refImage
           ? `视觉参考图：已上传（data URL，长度 ${refImage.length}）。请尽量贴近参考图的配色、布局密度、字号层级与留白，再落实成 kkapp 页面与积木。`
@@ -1007,13 +1244,13 @@ function Editor({
 
       // 功能注释：B 流程——先梳理需求（含用量），答完再落地；字段核对只在落地轮出现
       const capLandDetail = [
-        "本剧本专属",
-        usageModeLabel(activeCap.usageMode),
-        activeCap.storyBridge ? "含融入剧情" : "无融入剧情",
+        PLAYER_KK_SCOPE_LABEL[activeCap.scope],
+        usageModeLabel(usage),
+        !adaptive && activeCap.storyBridge ? "含融入剧情" : "无融入剧情",
       ].join(" · ");
       const canLandNow = mustBuild && activeCap.usageMode !== "unset";
-      const pipeline: PlayerKkExecStep[] = firstAsk
-        ? [{ label: "梳理你的需求", detail: "风格 · 功能 · 字段 · 用量怎么接" }]
+      const pipeline: PlayerKkExecStep[] = planStage
+        ? [{ label: "引导规划", detail: `第 ${planStageIndex(planStage) + 1}/5 步 · ${planStageLabel(planStage)}` }]
         : canLandNow
           ? [
             { label: "按你的选择落地", detail: text.length > 36 ? `${text.slice(0, 36)}…` : text },
@@ -1022,7 +1259,7 @@ function Editor({
             { label: "核对本局数据", detail: fieldsLabel || "无已选字段 · 禁止虚构指标" },
           ]
           : mustBuild
-            ? [{ label: "补问用量形态", detail: "纯本地 / 平台积分 / 游戏代价 / 两者都要" }]
+            ? [{ label: "补问用量形态", detail: usageOptsText(activeCap.scope) }]
             : [{ label: "理解本轮需求", detail: text.length > 36 ? `${text.slice(0, 36)}…` : text }];
       setExecSteps([...pipeline]);
 
@@ -1047,10 +1284,10 @@ function Editor({
               draft,
               applied: false,
               choices: j.choices,
-              needsRepair: !j.choices || !firstAskCoversUsage(j.choices),
+              needsRepair: !j.choices || !stageAskOk(j.choices),
               issues: j.choices
-                ? (firstAskCoversUsage(j.choices) ? [] : ["首轮问答必须包含用量四选一：纯本地 / 平台积分 / 游戏代价 / 平台积分+游戏代价"])
-                : [`必须先调用 ${ASK_CREATOR_TOOL_NAME}（建议 multiSelect）一次问清风格/核心功能/是否接本局字段/用量怎么接；本轮禁止改草稿`],
+                ? (stageAskOk(j.choices) ? [] : [`「数据」这一步的提问必须包含用量选项：${usageOptsText(activeCap.scope)}`])
+                : [`规划还没走完：本轮只能调用 ${ASK_CREATOR_TOOL_NAME} 问「${planStageLabel(planStage ?? undefined)}」这一步；禁止改草稿`],
               summary: "",
               displayText: j.choices
                 ? (j.choices.question || j.displayText)
@@ -1061,14 +1298,14 @@ function Editor({
             return {
               ...j,
               needsRepair: true,
-              issues: [`必须先调用 ${ASK_CREATOR_TOOL_NAME}（建议 multiSelect）给出 question 与可点 options，一次问清风格/功能/是否接字段/用量怎么接；不能只回一句空话`],
+              issues: [`必须调用 ${ASK_CREATOR_TOOL_NAME} 给出 question 与 3~5 个可点 options，只问「${planStageLabel(planStage ?? undefined)}」这一步；不能只回一句空话`],
             };
           }
-          if (!firstAskCoversUsage(j.choices)) {
+          if (!stageAskOk(j.choices)) {
             return {
               ...j,
               needsRepair: true,
-              issues: ["首轮问答必须把用量四种形态都写成可点选项：纯本地、平台积分、游戏代价、平台积分+游戏代价"],
+              issues: [`「数据」这一步必须把用量形态都写成可点选项：${usageOptsText(activeCap.scope)}`],
             };
           }
         }
@@ -1080,7 +1317,7 @@ function Editor({
               draft,
               applied: false,
               needsRepair: true,
-              issues: ["用量形态尚未确认，禁止写入页面；请先让制作人选：纯本地 / 平台积分 / 游戏代价 / 两者都要"],
+              issues: [`用量形态尚未确认，禁止写入页面；请先让制作人选：${usageOptsText(activeCap.scope)}`],
               summary: "",
               displayText: [j.displayText, "还差一步：请确认用量怎么接，确认后再生成页面。"].filter(Boolean).join("\n\n"),
             };
@@ -1089,14 +1326,14 @@ function Editor({
             return {
               ...j,
               needsRepair: true,
-              issues: [`用量未确认：请调用 ${ASK_CREATOR_TOOL_NAME} 补问用量四选一，本轮不要改草稿`],
+              issues: [`用量未确认：请调用 ${ASK_CREATOR_TOOL_NAME} 补问用量（${usageOptsText(activeCap.scope)}），本轮不要改草稿`],
             };
           }
-          if (!firstAskCoversUsage(j.choices)) {
+          if (!askCoversUsage(j.choices, activeCap.scope)) {
             return {
               ...j,
               needsRepair: true,
-              issues: ["补问用量时，options 须覆盖纯本地 / 平台积分 / 游戏代价 / 平台积分+游戏代价"],
+              issues: [`补问用量时，options 须覆盖 ${usageOptsText(activeCap.scope)}`],
             };
           }
           return j;
@@ -1265,6 +1502,8 @@ function Editor({
           role: "assistant",
           text: failText || "这轮没有可应用的修改。",
           ...(judged.choices ? { choices: judged.choices } : {}),
+          ...(judged.choices && planStage ? { stage: planStage } : {}),
+          ...(judged.applied ? { applied: true } : {}),
           ...(writeFailed ? { failed: true } : {}),
           thinkSecs,
         }],
@@ -1288,9 +1527,11 @@ function Editor({
   };
 
   const showStarter = !turns.length;
+  /** 功能注释：草稿还空且规划没走完时，对话顶部挂五步进度 */
+  const planStageNow = isKkPreviewEmpty(app) ? nextPlanStage(app.plan) : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-kk-studio="1">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col" data-kk-studio="1" data-kk-wide={wide ? "1" : "0"}>
       <div
         className="flex shrink-0 gap-5 border-b px-4"
         style={{ borderColor: LINE }}
@@ -1299,9 +1540,10 @@ function Editor({
       >
         {([
           ["chat", "对话"],
-          ["preview", "预览"],
+          ...(wide ? [] : [["preview", "预览"] as const]),
+          ["plan", "方案"],
         ] as const).map(([key, label]) => {
-          const on = studioView === key;
+          const on = studioView === key || (wide && key === "chat" && studioView === "preview");
           return (
             <button
               key={key}
@@ -1321,8 +1563,130 @@ function Editor({
         })}
       </div>
 
-      {studioView === "chat" ? (
-        <div className="flex min-h-0 flex-1 flex-col">
+      {/* 功能注释：流程向导——一眼看到做到第几步、下一步做什么；适用范围（专属 / 通用）在这里切 */}
+      <div className="shrink-0 border-b px-3 py-2" style={{ borderColor: LINE, background: BG }} data-kk-flow-guide="1">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setGuideOpen((v) => !v)}
+            aria-expanded={guideOpen}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <span className="flex shrink-0 items-center gap-[3px]" aria-hidden>
+              {flowSteps.map((s, i) => (
+                <span
+                  key={s.id}
+                  className="h-[5px] rounded-full transition-all"
+                  style={{
+                    width: i === flowIdx && !flowAllDone ? 16 : 6,
+                    background: s.done
+                      ? ACCENT
+                      : i === flowIdx
+                        ? `color-mix(in srgb, ${ACCENT} 55%, transparent)`
+                        : `color-mix(in srgb, var(--ink) 12%, transparent)`,
+                  }}
+                />
+              ))}
+            </span>
+            <span className="min-w-0 truncate text-[12px] font-semibold text-ink">
+              {flowAllDone ? "已上架 · 可继续迭代" : `第 ${flowIdx + 1}/6 步 · ${flowSteps[flowIdx].label}`}
+            </span>
+            <span className="shrink-0 text-[10.5px] text-ink-soft">{guideOpen ? "收起" : "展开"}</span>
+          </button>
+          <div
+            className="flex shrink-0 rounded-full p-[2px]"
+            style={{ background: `color-mix(in srgb, var(--ink) 6%, ${CARD})` }}
+            role="radiogroup"
+            aria-label="适用范围"
+          >
+            {(["script", "adaptive"] as const).map((s) => {
+              const on = cap.scope === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={busy}
+                  onClick={() => switchScope(s)}
+                  className="rounded-full px-2.5 py-1 text-[11px] font-bold leading-none transition disabled:opacity-50"
+                  style={on ? { background: ACCENT, color: "#fff" } : { color: INK_SOFT }}
+                >
+                  {PLAYER_KK_SCOPE_LABEL[s]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {guideOpen ? (
+          <div className="mt-2 space-y-2">
+            <ol className="grid grid-cols-6 gap-1">
+              {flowSteps.map((s, i) => {
+                const cur = i === flowIdx && !flowAllDone;
+                return (
+                  <li key={s.id} className="flex flex-col items-center gap-1">
+                    <span
+                      className="grid h-[22px] w-[22px] place-items-center rounded-full text-[10.5px] font-bold"
+                      style={
+                        s.done
+                          ? { background: ACCENT, color: "#fff" }
+                          : cur
+                            ? { boxShadow: `inset 0 0 0 1.5px ${ACCENT}`, color: ACCENT, background: CARD }
+                            : { boxShadow: `inset 0 0 0 1px ${LINE}`, color: INK_SOFT, background: CARD }
+                      }
+                    >
+                      {s.done ? <IconCheck size={12} /> : i + 1}
+                    </span>
+                    <span className={`text-[10.5px] leading-none ${cur ? "font-bold text-ink" : "text-ink-soft"}`}>{s.label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+            <div
+              className="flex items-center gap-2 rounded-[0.8rem] px-2.5 py-2"
+              style={{ background: `color-mix(in srgb, ${ACCENT} 7%, ${CARD})` }}
+            >
+              <p className="min-w-0 flex-1 text-[11.5px] leading-snug text-ink">
+                {flowAllDone ? "改完内容会自动回到待审，商店先保留旧版。" : flowSteps[flowIdx].hint}
+              </p>
+              {!flowAllDone && ["build", "hook", "review", "publish"].includes(flowSteps[flowIdx].id)
+                && !(flowSteps[flowIdx].id === "build" && cap.usageMode === "unset")
+                && !(flowSteps[flowIdx].id === "review" && flowSteps[flowIdx].active) ? (
+                <button
+                  type="button"
+                  disabled={busy || !ai}
+                  onClick={() => runFlowStep(flowSteps[flowIdx].id)}
+                  className="shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-bold text-white disabled:opacity-40"
+                  style={{ background: ACCENT }}
+                >
+                  {{ build: "开始搭建", hook: adaptive ? "提交审核" : "打开 SDK", review: "提交审核", publish: "发布" }[flowSteps[flowIdx].id as "build" | "hook" | "review" | "publish"]}
+                </button>
+              ) : null}
+            </div>
+            <p className="px-0.5 text-[10.5px] leading-snug text-ink-soft">
+              {adaptive
+                ? "通用：任何作品都能装，禁止接入游戏字段、时间和剧情。"
+                : `本游戏专属：只在《${app.origin?.worldName || "本作品"}》里推荐和使用，可接本局字段；商店「今天」会标明专属。`}
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      {studioView === "plan" ? (
+        <KkPlanPane
+          app={app}
+          scopeLabel={PLAYER_KK_SCOPE_LABEL[cap.scope]}
+          usageLabel={usageModeLabel(effectiveUsage(cap.usageMode, cap.scope))}
+          designName={designDirectionFor(app).name}
+          fieldLabel={fieldLabel}
+          onBackToChat={() => setStudioView("chat")}
+          onAsk={(text) => { setStudioView("chat"); requestSend(text); }}
+          busy={busy || !ai}
+        />
+      ) : (
+      <div className="flex min-h-0 flex-1">
+      {studioView === "chat" || wide ? (
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div
             className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-2.5"
             style={{ background: "color-mix(in srgb, var(--ink) 3.5%, var(--paper))" }}
@@ -1335,6 +1699,18 @@ function Editor({
               onSubmitReview={onSubmitReview}
               onPublish={onPublish}
             />
+            {planStageNow && turns.length > 0 ? (
+              <PlanProgress
+                plan={app.plan}
+                current={planStageNow}
+                disabled={busy || !ai}
+                onSkip={() => {
+                  const next = { ...(app.plan ?? {}), skipped: true };
+                  patchPlayerKkApp(app.id, { plan: next });
+                  requestSend("剩下没聊到的部分你按这类应用的常见做法决定，直接把应用搭出来。", undefined, next);
+                }}
+              />
+            ) : null}
             {showStarter ? (
               <>
                 {/* 功能注释：开场卡——问候 / 示例 / 参考图 / 提示分层留白，避免挤成一团 */}
@@ -1349,15 +1725,15 @@ function Editor({
                   {ai ? (
                     <>
                       <p className="text-[13.5px] font-medium leading-[1.55] text-ink">
-                        嗨{game?.player?.name ? `，${game.player.name}` : ""}～想做什么应用？点例子或直接说。
+                        嗨{game?.player?.name ? `，${game.player.name}` : ""}～想做什么应用？点例子或直接说，我会分 5 步帮你理清思路。
                       </p>
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {["做一个记账本", "书院课堂", "粉丝墙留言板"].map((ex) => (
+                        {starterIdeasFor(app.id).map((ex) => (
                           <button
                             key={ex}
                             type="button"
                             disabled={busy || !ai}
-                            onClick={() => requestSend(ex === "书院课堂" ? "书院课堂：讲师与课程" : ex)}
+                            onClick={() => requestSend(ex)}
                             className="rounded-full border px-2.5 py-1 text-[11.5px] font-semibold text-ink transition active:scale-[0.98] disabled:opacity-40"
                             style={{
                               borderColor: `color-mix(in srgb, ${ACCENT} 26%, ${LINE})`,
@@ -1412,8 +1788,25 @@ function Editor({
                       </>
                     )}
                   </div>
+                  <div className="mt-2.5 flex items-center gap-2 px-0.5" data-kk-design-direction="1">
+                    <span className="shrink-0 text-[11px] font-bold text-ink">设计方向</span>
+                    <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-soft">
+                      <b className="font-semibold text-ink">{designDirectionFor(app).name}</b> · {designDirectionFor(app).layout}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => patchPlayerKkApp(app.id, { design: designIndexFor(app) + 1 + Math.floor(Math.random() * (DESIGN_DIRECTIONS.length - 1)) })}
+                      className="shrink-0 text-[11.5px] font-bold disabled:opacity-40"
+                      style={{ color: ACCENT }}
+                    >
+                      换一个
+                    </button>
+                  </div>
                   <p className="mt-2.5 text-[11px] leading-[1.5] text-ink-soft">
-                    先说想做什么；答完选项后我会直接搭出来。要联通本局数值时，点底部「接游戏字段」。
+                    {adaptive
+                      ? "先说想做什么；答完选项后我会直接搭出来。这是通用应用，不会接游戏字段。"
+                      : "先说想做什么；答完选项后我会直接搭出来。要联通本局数值、时间或剧情，点底部「游戏 SDK」。"}
                   </p>
                 </div>
               </>
@@ -1450,6 +1843,7 @@ function Editor({
                   ) : null}
                   {ask?.options?.length ? (
                     <AskQuestionCard
+                      stage={t.stage}
                       question={ask.question || bubbleText || "请选一下"}
                       options={ask.options}
                       multiSelect={!!ask.multiSelect}
@@ -1488,6 +1882,18 @@ function Editor({
                         </button>
                       ))}
                     </div>
+                  ) : null}
+                  {/* 功能注释：本轮写入草稿后给「预览已更新」入口；宽屏右侧已同步，不再提示 */}
+                  {t.role === "assistant" && t.applied && !wide ? (
+                    <button
+                      type="button"
+                      onClick={() => setStudioView("preview")}
+                      className="inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1 text-[11.5px] font-bold transition active:scale-[0.98]"
+                      style={{ background: `color-mix(in srgb, ${ACCENT} 12%, ${CARD})`, color: ACCENT }}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: ACCENT }} aria-hidden />
+                      预览已更新 · 去看看
+                    </button>
                   ) : null}
                   {/* 功能注释：未写入草稿 / 校验失败时给一键重试，不必改口再发 */}
                   {isLast && !busy && !ask && isKkWriteFailTurn(t) ? (
@@ -1542,11 +1948,25 @@ function Editor({
 
           {/* 功能注释：底部对话栏始终保留；生成中禁用发送，进度与停止只在上方 ThinkPanel */}
           <div
-            className="shrink-0 space-y-2 px-3 pb-2.5 pt-2"
+            className="relative shrink-0 space-y-2 px-3 pb-2.5 pt-2"
             style={{
               background: `linear-gradient(180deg, color-mix(in srgb, ${BG} 0%, transparent) 0%, ${BG} 22%)`,
             }}
           >
+            {/* 功能注释：窄屏悬浮实时小窗——对话里改需求，小窗跟着刷新；点开进完整预览 */}
+            {!wide && pipOpen && !isKkPreviewEmpty(app) && !fieldsPanelOpen ? (
+              <LivePip app={app} onOpen={() => setStudioView("preview")} onClose={() => setPipOpen(false)} />
+            ) : null}
+            {!wide && !pipOpen && !isKkPreviewEmpty(app) ? (
+              <button
+                type="button"
+                onClick={() => setPipOpen(true)}
+                className="absolute bottom-full right-3 mb-2 rounded-full px-2.5 py-1 text-[11px] font-bold shadow-sm"
+                style={{ background: CARD, color: ACCENT, boxShadow: `0 0 0 1px ${LINE}` }}
+              >
+                实时预览
+              </button>
+            ) : null}
             {!busy && platform ? (
               <AiRoutePicker capability="text" compact title="模型" billCurrency="kk" />
             ) : !busy && ai ? (
@@ -1576,10 +1996,11 @@ function Editor({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[12.5px] font-bold text-ink">联通本局字段</p>
+                    <p className="text-[12.5px] font-bold text-ink">游戏 SDK</p>
                     <p className="mt-0.5 text-[11px] leading-snug text-ink-soft">
-                      点选应用要读写的游戏字段；接入后数值展示和按钮会接到这些字段。
-                      {scriptInspect.fieldPreview !== "无" ? ` 本局有：${scriptInspect.fieldPreview}` : ""}
+                      {adaptive
+                        ? "通用应用只能用平台能力，游戏字段 / 时间 / 剧情已锁定。"
+                        : "选一项能力让助手接进应用；数值类先勾字段再接入。"}
                     </p>
                   </div>
                   <button
@@ -1590,7 +2011,47 @@ function Editor({
                     收起
                   </button>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-1">
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: "ai", title: "平台 AI", desc: "内容按需现写 · 扣平台积分", on: usageModeUsesAi(cap.usageMode), locked: false, run: connectAi },
+                    { id: "time", title: "时间与行动点", desc: "按钮耗本局时间 / 行动点", on: usageModeNeedsGameCost(cap.usageMode), locked: adaptive, run: connectTime },
+                    { id: "story", title: "推进剧情", desc: "操作写进当前剧情", on: cap.storyBridge, locked: adaptive, run: connectStory },
+                    { id: "fields", title: "本局字段", desc: gameFields.length ? `已选 ${gameFields.length} 个，见下方` : "数值展示 / 按钮结算", on: usedMetrics.length > 0, locked: adaptive, run: applySelectedFields },
+                  ].map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      disabled={!ai || c.locked}
+                      onClick={c.run}
+                      className="flex flex-col items-start rounded-[0.8rem] border px-2.5 py-2 text-left transition active:scale-[0.98] disabled:opacity-45"
+                      style={{
+                        borderColor: c.on ? `color-mix(in srgb, ${ACCENT} 45%, ${LINE})` : LINE,
+                        background: c.on ? `color-mix(in srgb, ${ACCENT} 10%, ${CARD})` : CARD,
+                      }}
+                    >
+                      <span className="flex w-full items-center justify-between gap-1 text-[12px] font-bold text-ink">
+                        {c.title}
+                        <span className="text-[10px] font-semibold" style={{ color: c.on ? ACCENT : INK_SOFT }}>
+                          {c.locked ? "通用锁定" : c.on ? "已接入" : "接入"}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 text-[10.5px] leading-snug text-ink-soft">{c.desc}</span>
+                    </button>
+                  ))}
+                </div>
+                {adaptive ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-black/[0.04] px-2.5 py-2">
+                    <p className="min-w-0 text-[11px] leading-snug text-ink-soft">想读写本局数值？改成本游戏专属。</p>
+                    <button type="button" onClick={() => switchScope("script")} className="shrink-0 text-[11.5px] font-bold" style={{ color: ACCENT }}>
+                      切到专属
+                    </button>
+                  </div>
+                ) : (
+                <>
+                <p className="mt-2.5 text-[11px] font-bold text-ink-soft">
+                  本局字段{scriptInspect.fieldPreview !== "无" ? ` · ${scriptInspect.fieldCount} 个可用` : ""}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1">
                   {worldFields.length ? worldFields.map((f) => {
                     const on = gameFields.includes(f.id);
                     return (
@@ -1651,6 +2112,8 @@ function Editor({
                     按已选接入
                   </button>
                 </div>
+                </>
+                )}
               </div>
             ) : null}
 
@@ -1674,46 +2137,18 @@ function Editor({
               </div>
             ) : (
               <div className="space-y-1.5">
-                <p className="px-0.5 text-[11px] leading-snug text-ink-soft">
-                  用量（纯本地 / 平台积分 / 游戏代价）会在对话里问你；用量四选一，界面不替你默认勾选。
-                </p>
                 <div className="flex gap-1.5 overflow-x-auto px-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {[
-                    ...FIX_CHIPS.map((c) => ({ id: c.id, label: c.label, run: () => requestSend(c.prompt), active: false })),
                     {
                       id: "fields",
-                      label: gameFields.length ? `接游戏字段 · ${gameFields.length}` : "接游戏字段",
+                      label: adaptive ? "游戏 SDK · 通用" : gameFields.length ? `游戏 SDK · ${gameFields.length}` : "游戏 SDK",
                       run: () => {
                         setErr("");
                         setFieldsPanelOpen((v) => !v);
                       },
                       active: fieldsPanelOpen || gameFields.length > 0,
                     },
-                    {
-                      id: "ai",
-                      label: "接入平台 AI",
-                      active: usageModeUsesAi(cap.usageMode),
-                      run: () => {
-                        const mode: PhoneAppUsageMode =
-                          cap.usageMode === "game_cost" || cap.usageMode === "both" ? "both" : "platform_ai";
-                        const next = withUsageMode({ ...cap, confirmed: true }, mode);
-                        setCap(next);
-                        patchPlayerKkApp(app.id, {
-                          cap: {
-                            scope: "script",
-                            usesAi: next.usesAi,
-                            storyBridge: next.storyBridge,
-                            usageMode: next.usageMode,
-                            confirmed: true,
-                          },
-                        });
-                        requestSend(
-                          mode === "both"
-                            ? "用量改为平台积分+游戏代价：在合适积木写 ai.prompt，关键按钮保留 timeMin/apCost；若勾了融入剧情则加 storyBridge+log。"
-                            : "用量改为平台积分：在合适积木上写 ai.prompt；若勾了融入剧情则加 storyBridge 并写非空 log。",
-                        );
-                      },
-                    },
+                    ...FIX_CHIPS.map((c) => ({ id: c.id, label: c.label, run: () => requestSend(c.prompt), active: false })),
                   ].map((chip) => (
                     <button
                       key={chip.id}
@@ -1802,11 +2237,123 @@ function Editor({
             </div>
           </div>
         </div>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-hidden bg-paper-2" data-kk-studio-preview="1" aria-label="应用实时预览">
+      ) : null}
+      {studioView === "preview" || wide ? (
+        <div
+          className={`relative min-h-0 overflow-hidden bg-paper-2 ${wide ? "w-[44%] max-w-[440px] shrink-0 border-l" : "flex-1"}`}
+          style={wide ? { borderColor: LINE } : undefined}
+          data-kk-studio-preview="1"
+          aria-label="应用实时预览"
+        >
+          {wide ? <LiveBadge spec={app.spec} className="absolute right-2 top-2 z-10" /> : null}
           <SandboxPreviewPane app={app} busy={busy} onBackToChat={() => setStudioView("chat")} />
         </div>
+      ) : null}
+      </div>
       )}
+    </div>
+  );
+}
+
+/** 功能注释：引导规划五步进度（做什么 → 给谁用 → 核心功能 → 页面 → 数据），可跳过直接搭 */
+function PlanProgress({
+  plan,
+  current,
+  disabled,
+  onSkip,
+}: {
+  plan?: PlayerKkPlan;
+  current: PlanStageId;
+  disabled?: boolean;
+  onSkip: () => void;
+}) {
+  const idx = planStageIndex(current);
+  const lastDone = [...PLAN_STAGES].reverse().find((st) => String(plan?.[st.id] || "").trim());
+  return (
+    <div
+      className="rounded-[1rem] border px-3 py-2.5"
+      style={{ borderColor: `color-mix(in srgb, ${ACCENT} 20%, ${LINE})`, background: CARD }}
+      data-kk-plan-progress="1"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] font-bold text-ink">理清思路 · 第 {idx + 1}/5 步</p>
+        <button type="button" disabled={disabled} onClick={onSkip} className="text-[11px] font-bold disabled:opacity-40" style={{ color: ACCENT }}>
+          跳过，直接搭
+        </button>
+      </div>
+      <ol className="mt-2 flex items-start gap-1">
+        {PLAN_STAGES.map((st) => {
+          const done = !!String(plan?.[st.id] || "").trim();
+          const cur = st.id === current;
+          return (
+            <li key={st.id} className="flex min-w-0 flex-1 flex-col gap-1" title={done ? String(plan?.[st.id]) : st.ask}>
+              <span
+                className="h-[4px] rounded-full"
+                style={{
+                  background: done ? ACCENT : cur ? `color-mix(in srgb, ${ACCENT} 45%, transparent)` : "color-mix(in srgb, var(--ink) 10%, transparent)",
+                }}
+              />
+              <span className={`truncate text-[10.5px] ${cur ? "font-bold text-ink" : done ? "text-ink" : "text-ink-soft"}`}>{st.label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {lastDone ? (
+        <p className="mt-1.5 truncate text-[11px] text-ink-soft">
+          {lastDone.label}：{String(plan?.[lastDone.id])}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** 功能注释：实时角标——配置一变就闪「已更新」 */
+function LiveBadge({ spec, className = "" }: { spec: unknown; className?: string }) {
+  const [pulse, setPulse] = useState(false);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    setPulse(true);
+    const t = window.setTimeout(() => setPulse(false), 1600);
+    return () => window.clearTimeout(t);
+  }, [spec]);
+  return (
+    <span
+      className={`pointer-events-none inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-white transition-colors ${className}`}
+      style={{ background: pulse ? ACCENT : "rgba(0,0,0,.55)" }}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full bg-white ${pulse ? "animate-pulse" : ""}`} aria-hidden />
+      {pulse ? "已更新" : "实时"}
+    </span>
+  );
+}
+
+/** 功能注释：悬浮实时小窗——把完整运行器缩小渲染，点开进预览页签 */
+function LivePip({ app, onOpen, onClose }: { app: PlayerKkApp; onOpen: () => void; onClose: () => void }) {
+  const W = 375;
+  const H = 720;
+  const S = 0.3;
+  return (
+    <div className="absolute bottom-full right-3 z-10 mb-2" style={{ width: W * S, height: H * S }} data-kk-live-pip="1">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label="打开完整预览"
+        className="relative block h-full w-full overflow-hidden rounded-[14px] bg-paper-2 shadow-[0_12px_28px_-10px_rgba(0,0,0,.45)] ring-1 ring-black/10"
+      >
+        <div className="pointer-events-none absolute left-0 top-0 origin-top-left" style={{ width: W, height: H, transform: `scale(${S})` }} aria-hidden>
+          <SandboxPreviewPane app={app} onBackToChat={() => {}} />
+        </div>
+        <LiveBadge spec={app.spec} className="absolute left-1.5 top-1.5" />
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="收起实时预览"
+        className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-[11px] leading-none text-white"
+      >
+        ×
+      </button>
     </div>
   );
 }
@@ -1826,6 +2373,7 @@ function splitAskOption(raw: string): { title: string; desc?: string } {
 
 /** 功能注释：提问卡——整行选项 + 自定义 + 确认，对齐参考「提问」浅蓝卡 */
 function AskQuestionCard({
+  stage,
   question,
   options,
   multiSelect,
@@ -1836,6 +2384,7 @@ function AskQuestionCard({
   onCustom,
   onConfirm,
 }: {
+  stage?: PlanStageId;
   question: string;
   options: string[];
   multiSelect: boolean;
@@ -1864,7 +2413,7 @@ function AskQuestionCard({
         >
           ?
         </span>
-        提问
+        {stage ? `第 ${planStageIndex(stage) + 1}/5 步 · ${planStageLabel(stage)}` : "提问"}
       </div>
       <p className="mt-2 text-[13px] font-semibold leading-[1.45] text-ink">
         {question}
@@ -2148,7 +2697,8 @@ export function KkPlayerApps({
   onInstall?: (id: string) => void;
   onOpenHome?: (id: string) => void;
 }) {
-  const apps = usePlayerKkApps().filter((a) => a.status === "listed" || !!a.publishedSpec);
+  const worldId = useCurrentWorldId();
+  const apps = usePlayerKkApps().filter((a) => (a.status === "listed" || !!a.publishedSpec) && playerKkFitsWorld(a, worldId));
   if (!apps.length) return null;
   const action = (a: PlayerKkApp) => {
     if (installed?.has(a.id) && onOpenHome) onOpenHome(a.id);
@@ -2158,14 +2708,17 @@ export function KkPlayerApps({
   return (
     <>
       <p className="px-4 pb-0 pt-4 text-[18px] font-bold text-ink">本局制作</p>
-      <p className="px-4 text-[12.5px] text-ink-soft">在游玩中做的应用，过审上架后可获取到主屏；可二次编辑，改完需再审</p>
+      <p className="px-4 text-[12.5px] text-ink-soft">在游玩中做的应用，过审上架后可获取到主屏；专属应用只在本作品出现</p>
       {/* 功能注释：行样式跟商店 App 列表 Row 同一套 px-4 / 58 图标，不另开边距 */}
       <div className="divide-y divide-black/[0.06]">
         {apps.map((a) => (
           <div key={a.id} className="flex items-center gap-3 px-4 py-2.5">
             <AppGlyph a={a} size={58} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold text-ink">{livePlayerKkName(a)}</p>
+              <p className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+                <span className="min-w-0 truncate">{livePlayerKkName(a)}</span>
+                <ScopeBadge a={a} />
+              </p>
               <p className="truncate text-[12.5px] text-ink-soft">
                 {livePlayerKkSummary(a) || "本局游戏内制作的 kkapp"}
               </p>

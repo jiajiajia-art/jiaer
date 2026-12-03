@@ -6,6 +6,8 @@
 import { getCurrentSaveId, loadGlobal, saveGlobal } from "../../../lib/saveScope";
 import { useSyncExternalStore } from "react";
 import { getWorld, getWorldId } from "../../../mods/registry";
+import type { PresetKkSnapshot } from "../../../lib/phoneAppsConfig";
+import type { PlanStageId, PlayerKkPlan } from "./kkPlan";
 import { kkAppStarter, type KkAppSpec, type KkAppType } from "../../../mods/kkmod/phoneApp";
 import type { CreatorAskChoices } from "../../../lib/creatorAssistantSpeech";
 import {
@@ -36,6 +38,10 @@ export type PlayerKkTurn = {
   steps?: PlayerKkExecStep[];
   /** 功能注释：本轮未写入草稿 / 校验失败，对话里出「重试」 */
   failed?: boolean;
+  /** 功能注释：这条提问属于引导规划的哪一步；玩家下一句回答写进 plan 对应字段 */
+  stage?: PlanStageId;
+  /** 功能注释：本轮已写入草稿，对话里给「预览已更新」入口 */
+  applied?: boolean;
 };
 /** 功能注释：用量形态由制作人在首轮问答确认，不替人选默认 */
 export type PlayerKkUsageMode = "unset" | "local" | "platform_ai" | "game_cost" | "both";
@@ -83,6 +89,10 @@ export type PlayerKkApp = {
   turns: PlayerKkTurn[];
   /** 功能注释：玩家确认的能力清单；生成链路与校验共用 */
   cap?: PlayerKkCapProfile;
+  /** 功能注释：设计方向序号（工坊「换一个」写入）；缺省按 id 随机，防止应用长得一样 */
+  design?: number;
+  /** 功能注释：引导规划的答案（做什么 / 给谁用 / 核心功能 / 页面 / 数据），方案页与导出共用 */
+  plan?: PlayerKkPlan;
   developer: string;
   createdAt: number;
   updatedAt: number;
@@ -178,6 +188,61 @@ export function livePlayerKkSummary(a: PlayerKkApp): string {
   return a.summary || "";
 }
 
+/** 功能注释：适用范围——script=本游戏专属（可接本局字段）；adaptive=通用（禁止接任何游戏字段） */
+export type PlayerKkScope = "script" | "adaptive";
+export const playerKkScope = (a: Pick<PlayerKkApp, "cap">): PlayerKkScope => (a.cap?.scope === "adaptive" ? "adaptive" : "script");
+export const PLAYER_KK_SCOPE_LABEL: Record<PlayerKkScope, string> = { script: "本游戏专属", adaptive: "通用" };
+
+/** 功能注释：专属应用只在制作它的那部作品里推荐 / 可用；通用应用任意作品可用 */
+export function playerKkFitsWorld(a: PlayerKkApp, worldId?: string): boolean {
+  if (playerKkScope(a) === "adaptive") return true;
+  const from = a.origin?.worldId;
+  return !from || !worldId || from === worldId;
+}
+
+/** 功能注释：作者预装时打包的已发布快照 */
+export function kkSnapshotOf(a: PlayerKkApp): PresetKkSnapshot {
+  return {
+    name: livePlayerKkName(a),
+    summary: livePlayerKkSummary(a),
+    icon: a.icon || undefined,
+    color: a.color,
+    category: a.category,
+    spec: livePlayerKkSpec(a),
+    scope: playerKkScope(a),
+    worldId: a.origin?.worldId,
+    worldName: a.origin?.worldName,
+    developer: a.developer,
+    version: a.version,
+  };
+}
+
+/** 功能注释：作品随附的预装快照 → 只读 PlayerKkApp，供主屏 / 运行器在本机没有该稿时使用 */
+export function playerKkFromSnapshot(id: string, kk: PresetKkSnapshot): PlayerKkApp {
+  const spec = (kk.spec && typeof kk.spec === "object" ? kk.spec : kkAppStarter("browse", kk.name)) as KkAppSpec;
+  return {
+    id,
+    name: kk.name || "未命名应用",
+    summary: kk.summary || "",
+    category: kk.category || "生活",
+    type: (spec.type as KkAppType) || "browse",
+    icon: kk.icon || "",
+    color: kk.color || "#a8283c",
+    spec,
+    status: "listed",
+    turns: [],
+    cap: { scope: kk.scope, usesAi: false, storyBridge: false, usageMode: "unset", confirmed: true },
+    developer: kk.developer || "作者",
+    origin: kk.worldName ? { saveId: "", worldId: kk.worldId, worldName: kk.worldName, playerName: kk.developer || "作者", madeAt: 0 } : undefined,
+    version: kk.version,
+    publishedSpec: spec,
+    publishedName: kk.name,
+    publishedSummary: kk.summary,
+    createdAt: 0,
+    updatedAt: 0,
+  };
+}
+
 /** 功能注释：已上架或已通过的应用被改内容后，冻结对外版本并回到待审 */
 export function markPlayerKkNeedsReview(app: PlayerKkApp): Partial<PlayerKkApp> {
   if (app.status === "listed" || app.status === "approved") {
@@ -252,7 +317,7 @@ export function applyPhoneAppDraftToPlayerKk(app: PlayerKkApp, draft: PhoneAppFo
  * create=true / 无 id → 新建并进对话/预览；有 id → 打开本机草稿。
  * 对话生成逻辑仍走 phoneAppAiChat，与创作「手机应用」同一套。
  */
-export type KkStudioOpen = { id?: string; create?: boolean };
+export type KkStudioOpen = { id?: string; create?: boolean; /** 功能注释：SDK / 外部入口带进来的第一句需求，预填到输入框 */ prompt?: string };
 let pendingOpen: KkStudioOpen | null = null;
 export function requestKkStudio(idOrOpts?: string | KkStudioOpen) {
   pendingOpen = typeof idOrOpts === "string" ? { id: idOrOpts } : (idOrOpts ?? { create: true });

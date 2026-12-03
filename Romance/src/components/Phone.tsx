@@ -49,7 +49,7 @@ import storeCoverVideo from "../assets/store-covers/video.jpg";
 import { phoneAppAllowed, worldPhoneAppsCfg, worldPhoneHomeWallpaper, entertainmentPlayOn } from "../mods/registry";
 import { applyCommsBrandText, resolveCommsBrand, type CommsBrand } from "../lib/commsSkin";
 import { useCommsBrand } from "./phone/commsBrand";
-import { phoneAppLabel, preinstallIds } from "../lib/phoneAppsConfig";
+import { phoneAppLabel, preinstallIds, presetKkSnapshots } from "../lib/phoneAppsConfig";
 import { resolveEffectiveHomeWallpaper } from "./phone/wallpapers";
 import { worldCoverImageUrl } from "./Cover";
 import { liveTerm as T } from "../mods/live";
@@ -61,7 +61,7 @@ import {
 } from "../lib/platformApps";
 import PlatformTypeApp from "./phone/PlatformTypeApp";
 import KkAppRenderer from "./phone/KkAppRenderer";
-import { getPlayerKkApp, isPlayerKkAppId, livePlayerKkName, livePlayerKkSpec, usePlayerKkApps } from "./phone/studio/kkPlayer";
+import { getPlayerKkApp, isPlayerKkAppId, livePlayerKkName, livePlayerKkSpec, playerKkFromSnapshot, usePlayerKkApps } from "./phone/studio/kkPlayer";
 
 /* 仿真手机外壳：状态栏 + 主屏应用网格 + 应用路由。
  * 各应用各自封装在 src/components/phone/<App>.tsx 里，此处只负责编排。 */
@@ -396,7 +396,11 @@ function PhoneInner() {
   );
   const { published, byId } = usePlatformAppsCatalog(installedPlatformIds);
   const playerKkApps = usePlayerKkApps();
-  const playerKkById = new Map(playerKkApps.map((a) => [a.id, a]));
+  // 功能注释：作者预装的 kkapp 随作品带快照；本机有同 id 草稿（作者自己）时以本机为准
+  const playerKkById = new Map([
+    ...presetKkSnapshots(worldPhoneAppsCfg()).map(({ id, kk }) => [id, playerKkFromSnapshot(id, kk)] as const),
+    ...playerKkApps.map((a) => [a.id, a] as const),
+  ]);
   // 旧剧本的内置应用白名单不限制平台商店里已上架的应用。
   const publishedIds = new Set(published.map((item) => item.appId));
   const canUsePhoneApp = (id: string) =>

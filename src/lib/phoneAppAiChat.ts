@@ -77,7 +77,7 @@ export function phoneAppEditTools(): Array<{ type: 'function'; function: { name:
         parameters: {
           type: 'object',
           properties: {
-            name: { type: 'string', description: '应用正式名称。当前若是「未命名应用」或空，本轮必须改成贴合用途的短名（如「一笔账」「书院课堂」）' },
+            name: { type: 'string', description: '应用正式名称。当前若是「未命名应用」或空，本轮必须改成贴合用途的短名（如「花信」「夜市灯」「书院课堂」）' },
             summary: { type: 'string', description: '一行说明' },
             category: { type: 'string', description: '分类，如生活、社交' },
             type: { type: 'string', enum: PHONE_APP_FORM_TYPES.map((o) => o.value), description: '应用类型' },
@@ -91,7 +91,9 @@ export function phoneAppEditTools(): Array<{ type: 'function'; function: { name:
                   properties: {
                     accent: { type: 'string', description: '主题色 #hex，禁止默认 #0a84ff，按应用气质另选' },
                     dark: { type: 'boolean' },
-                    mood: { type: 'string', enum: ['clean', 'paper', 'ink', 'candy', 'night'], description: '界面气质：记账文书 paper/ink；社交 candy/clean；暗色 night；工具 clean' },
+                    mood: { type: 'string', enum: [...PHONE_APP_MOODS], description: '界面气质：clean 清爽 / paper 纸本 / ink 墨蓝文书 / candy 糖果 / night 夜色 / sunset 日落杂志 / forest 林间 / mono 黑白极简 / terminal 终端（暗）。按应用内容挑，别总用同一种' },
+                    font: { type: 'string', enum: ['sans', 'serif', 'mono', 'round'], description: '字体：sans 无衬线 / serif 宋体书卷 / mono 等宽 / round 圆体' },
+                    corner: { type: 'string', enum: ['sharp', 'soft', 'round'], description: '圆角：sharp 直角 / soft 小圆角 / round 大圆角' },
                   },
                 },
                 removePages: { type: 'array', items: { type: 'string' } },
@@ -105,6 +107,10 @@ export function phoneAppEditTools(): Array<{ type: 'function'; function: { name:
     askCreatorToolDef(),
   ];
 }
+
+/** 功能注释：与 Romance kkmod KKAPP_MOOD_LIST 保持一致（此处不跨工程引入运行时常量） */
+export const PHONE_APP_MOODS = ['clean', 'paper', 'ink', 'candy', 'night', 'sunset', 'forest', 'mono', 'terminal'] as const;
+const DEFAULT_DISPLAY: Record<string, string> = { header: 'banner', text: 'body', stats: 'tiles', list: 'rows', feed: 'cards', buttons: 'stack' };
 
 /** 功能注释：用量形态；unset 表示制作人还没选，禁止落地 */
 export type PhoneAppUsageMode = 'unset' | 'local' | 'platform_ai' | 'game_cost' | 'both';
@@ -172,18 +178,22 @@ export function firstAskCoversUsage(choices: CreatorAskChoices | undefined | nul
 /** 功能注释：做软件思维链——禁止氛围海报式空壳，要有主任务、页面流、真实数据与可点闭环 */
 export const PHONE_APP_SOFTWARE_CHAIN = `【做软件思维·必须遵守】
 按「普通 HTML/CSS 小页面」来想（顶栏 + 内容区 + 底栏），再交配置；不要讨论 React/Vue/小程序框架。思考过程可写在推理里（玩家生成中可见，结束后不保留），可见正文仍要短：
-0. 可见回复禁戏：禁止古风叙事、小说旁白、角色对白、意境开场；只报改动摘要（如：已命名为一笔账，并加上记账页）。积木 text/notice 也禁止写成剧情段落。反例：「就按这个来。」「先从最上头这张起。」她抬眼看你。——这种必须改成「已按你的选择整理好界面」。
-1. 产品定位：这是什么应用？起一个贴合用途的正式名（禁止继续用「未命名应用」）。玩家打开后 10 秒内要完成的主任务是什么？（记账一笔/上完一节课/买一本书…）写成「点什么 → 改什么 → 玩家看到什么」。禁止只堆意境文案或静态课表海报。
-1b. 视觉气质：落地时必写 theme.accent（非 #0a84ff）与 theme.mood（clean/paper/ink/candy/night）。禁止每个应用都长成同一套蓝主色+书脊列表+大圆角主按钮。
+0. 可见回复禁戏：禁止古风叙事、小说旁白、角色对白、意境开场；只报改动摘要（如：已命名为「花信」，首页改成时间线）。积木 text/notice 也禁止写成剧情段落。反例：「就按这个来。」「先从最上头这张起。」她抬眼看你。——这种必须改成「已按你的选择整理好界面」。
+1. 产品定位：这是什么应用？起一个贴合用途的正式名（禁止继续用「未命名应用」）。玩家打开后 10 秒内要完成的主任务是什么？（浇一次花/上完一节课/收录一张卡/抢一个摊位…）写成「点什么 → 改什么 → 玩家看到什么」。禁止只堆意境文案或静态课表海报。
+1b. 设计签名（防同质化）：落地时必写 theme.accent（非 #0a84ff）+ mood + font + corner，且至少 2 个积木写非默认 display（如 list timeline / cards / numbered，stats big / bars，buttons row / grid，text quote）。先想「这个应用的气质像什么实物」（手账、报纸、票根、终端、杂志、植物图鉴…），再据此挑。禁止每个应用都长成同一套「白卡 rows 列表 + 整宽主按钮 + 三底栏」。
 2. 信息架构：多主分区用底部 Tab——每页写短 tab 名 + tabIcon（内置 SVG：home/hot/chat/me/settings/calendar…，禁止 emoji）；详情页不写 tab，用按钮 go。单主任务可单页无底栏。
 3. 数据：stats / effects / 文案占位只用本作品已声明字段；禁止虚构未声明 metric。没声明货币就不要做余额卡。
 4. 交互闭环：首页或主 Tab 至少一个可结算主操作（effects / once / cooldownDays / 非空 log / storyBridge / timeMin / apCost）；或在制作人允许平台 AI 时用 ai.prompt + 刷新当主任务。底栏可切换；禁止死按钮与纯展示列表。
-4b. 记账/工具类（一笔账、人情簿、待办等）额外强制：首页要有 stats 或一句汇总文案；list≥2 条时至少一半条目带 action（结算或 go 到记一笔/详情页），禁止「死流水列表 + 唯一一个冷却大按钮」；主操作拆成 ≥2 个可区分动作（如「记日常」「记人情」）或「列表点进表单页再结算」；「往来/我的」等 tab 页必须有 list/text/stats/buttons 实质内容，禁止空壳挂 tab。
+4b. 工具类（记录、清单、打卡等）额外强制：首页要有 stats 或一句汇总文案；list≥2 条时至少一半条目带 action（结算或 go 到详情页），禁止「死列表 + 唯一一个冷却大按钮」；主操作拆成 ≥2 个可区分动作或「列表点进详情页再结算」；tab 页必须有 list/text/stats/buttons 实质内容，禁止空壳挂 tab。
 5. 用量：严格按制作人已确认的用量形态接线——纯本地禁止 ai.prompt；平台积分必须有 ai.prompt；游戏代价关键按钮写 timeMin 和/或 apCost；两者都要则两边都写。禁止替制作人默认选用量。
 6. 自检：首页能看懂用途；≥2 主分区时底栏 Tab≥2 且带 SVG；子页有标题+列表或正文或可操作项。
 7. 不重复：工具里的 name 会显示在顶栏；有列表或主操作时，不要再加同名 header，也不要再加气氛 notice/slogan。直接从 list / buttons / stats 开干。「顶栏已有名称」只禁止页面里重复标题，不代表可以不改 name。
-反例（禁止）：落地后仍叫「未命名应用」；可见正文写成戏文旁白；「今日落笔」两条死列表（无 action）+ 唯一「记一笔(耗时/行动点)」冷却按钮 + 三底栏；只有「今日课业」静态列表没有任何上课/签到；header 口号 + 下面才是列表；多页不写 tab 或 tab 页空壳。
-正例（记账）：theme.mood=paper、accent 用墨棕/竹青；stats 或「本旬已记 N 笔」；列表项可点「补记/查看」或 go 记一笔页；buttons 分「记日常」「记人情」；往来页是人情列表+可结算；我的页有说明或设置按钮。`;
+反例（禁止）：落地后仍叫「未命名应用」；可见正文写成戏文旁白；两条死列表（无 action）+ 唯一冷却按钮 + 三底栏；只有静态课表没有任何上课/签到；header 口号 + 下面才是列表；多页不写 tab 或 tab 页空壳；所有积木都用默认 display。
+正例（不同气质各不相同，别套同一个）：
+- 养花日记：forest+round+soft；首页 stats bars（水分/心情）+ list timeline（浇水记录可点补记）+ buttons row「浇水」「施肥」。
+- 书院课堂：ink+serif+sharp；list numbered 课程表（点进课程页）+ text quote 今日箴言 + buttons grid「上课」「交作业」「请假」。
+- 夜市摊位：night+sans+soft；header hero + list grid 摊位入口 + list cards 今日招牌。
+- 情报站：terminal+mono+sharp；text callout 简报 + list rows 线索（可解锁）+ buttons pills 筛选。`;
 
 /** 功能注释：系统提示只描述运行器真正执行的 kkapp@1，要求模型调用工具改草稿。 */
 export function buildPhoneAppSystemPrompt(
@@ -214,7 +224,7 @@ ${isPlaceholderAppName(draft.name) ? '注意：当前名称仍是占位「未命
 回复规则：
 1. 可见正文只写本轮改了什么、还缺什么，或一句追问（不超过 80 字）。不要贴配置、不要写工具名。
 2. 阶段 A：只问不清不改草稿；options 写成「标题：说明」；用量四选项必须都出现。
-3. 阶段 B：按玩家选项落地；必传 name（禁止继续用「未命名应用」）、summary、category、type，以及 app.home、app.theme（须含 accent+#hex 与 mood）、app.pages（同 id 整页替换）、app.removePages。
+3. 阶段 B：按玩家选项落地；必传 name（禁止继续用「未命名应用」）、summary、category、type，以及 app.home、app.theme（须含 accent+#hex、mood、font、corner）、app.pages（同 id 整页替换，积木按内容写 display）、app.removePages。
 4. 积木 kind 只能是 header、text、notice、stats、list、feed、chat、buttons、divider。按钮必须带 action；go 只能指向已有或本轮一起提交的页面 id。
 5. 多主分区时一并提交页面，并写 tab + tabIcon（≥2）；详情页不写 tab。有 list 时不要再叠同名 header / 气氛 notice。禁止「蓝按钮+死列表+三底栏」；list≥2 须部分可点；主操作≥2 路径或列表进表单；tab 页禁止空壳。
 6. 玩家已确认的用量 / 融入剧情不要重复追问；未确认用量时禁止落地，未选中融入剧情前不要擅自加 storyBridge。
@@ -697,6 +707,31 @@ export function issuesOfProductLogic(
   const mode = cap ? resolveUsageMode(cap) : undefined;
   const allowAiMain = mode ? usageModeUsesAi(mode) : !!cap?.usesAi;
 
+  // 功能注释：通用应用要能装进任意作品，禁止读写任何游戏字段 / 推进剧情
+  if (cap?.scope === 'adaptive') {
+    const used = new Set<string>();
+    let bridge = false;
+    let gameCost = false;
+    const walk = (v: unknown) => {
+      if (Array.isArray(v)) { v.forEach(walk); return; }
+      if (typeof v === 'string') {
+        for (const m of v.matchAll(/\{(money|stress|energy|fame|reputation|works|c:[^}]+)\}/g)) used.add(m[1]);
+        return;
+      }
+      if (!isRec(v)) return;
+      if (typeof v.metric === 'string' && v.metric.trim()) used.add(v.metric.trim());
+      if (v.storyBridge === true) bridge = true;
+      if (Number(v.apCost) > 0) gameCost = true;
+      Object.values(v).forEach(walk);
+    };
+    walk(raw.pages);
+    if (used.size) {
+      out.push(`这是「通用」应用，禁止接入游戏字段（发现：${[...used].slice(0, 4).join('、')}）；stats/effects/when 改为纯本地文案、列表与 log`);
+    }
+    if (bridge) out.push('「通用」应用禁止 storyBridge（不能推进具体游戏剧情）');
+    if (gameCost) out.push('「通用」应用禁止 apCost（行动点属于具体游戏）');
+  }
+
   const appName = String(raw.name || '').trim();
   let homeOrTabSettle = 0;
   let homeOrTabAi = 0;
@@ -716,8 +751,31 @@ export function issuesOfProductLogic(
   if (!/^#[0-9a-f]{3,8}$/i.test(accent) || /^#0a84ff$/i.test(accent)) {
     out.push('请写 theme.accent 为非默认蓝的 #hex（禁止 #0a84ff），按应用气质另选颜色');
   }
-  if (!/^(clean|paper|ink|candy|night)$/.test(mood)) {
-    out.push('请写 theme.mood（clean|paper|ink|candy|night）：记账文书用 paper/ink，社交用 candy/clean，暗色用 night');
+  if (!(PHONE_APP_MOODS as readonly string[]).includes(mood)) {
+    out.push(`请写 theme.mood（${PHONE_APP_MOODS.join('|')}）：按应用像什么实物来挑，不要总用同一种`);
+  }
+  // 功能注释：设计签名——字体 + 圆角 + 非默认版式，避免每个应用都是同一套白卡列表 + 整宽按钮
+  const font = theme ? String(theme.font || '').trim().toLowerCase() : '';
+  const corner = theme ? String(theme.corner || '').trim().toLowerCase() : '';
+  if (!/^(sans|serif|mono|round)$/.test(font) || !/^(sharp|soft|round)$/.test(corner)) {
+    out.push('请写 theme.font（sans|serif|mono|round）与 theme.corner（sharp|soft|round），和 mood 一起组成这个应用自己的设计签名');
+  }
+  let layoutBlocks = 0;
+  let customLayouts = 0;
+  for (const pg of raw.pages) {
+    if (!isRec(pg) || !Array.isArray(pg.blocks)) continue;
+    for (const b of pg.blocks) {
+      if (!isRec(b)) continue;
+      const def = DEFAULT_DISPLAY[String(b.kind || '')];
+      if (!def) continue;
+      layoutBlocks += 1;
+      const d = String(b.display || '').trim().toLowerCase();
+      if (d && d !== def) customLayouts += 1;
+    }
+  }
+  const needLayouts = layoutBlocks >= 3 ? 2 : layoutBlocks >= 1 ? 1 : 0;
+  if (customLayouts < needLayouts) {
+    out.push(`版式太默认：请至少给 ${needLayouts} 个积木写非默认 display（list: cards|grid|timeline|numbered|chips|carousel；stats: big|bars|inline；buttons: row|grid|pills；text: quote|callout|big；header: hero|minimal|ticket；feed: masonry|thread），按内容挑`);
   }
 
   for (const page of pages) {
