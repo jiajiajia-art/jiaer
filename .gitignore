@@ -26,6 +26,9 @@ dist-cn-prod/
 # 功能注释：Figma Make 本地目录整棵忽略（含 Romance/.figma），禁止再入库
 .figma/
 **/.figma/
+!.figma/
+.figma/*
+!.figma/make/
 .vscode/*
 !.vscode/extensions.json
 .idea

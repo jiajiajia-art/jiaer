@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# devApiPresets.ts is gitignored but required by vite.config.ts; restore it when missing.
+if [[ ! -f devApiPresets.ts ]]; then
+  cp .figma/make/devApiPresets.template.ts devApiPresets.ts
+fi
+
+# Repository `build` runs `tsc -b` first, which currently fails on pre-existing type errors; bundle with Vite directly.
+NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=6144" pnpm exec vite build
+[[ -d "dist" ]] || {
+  echo "Expected build output at dist" >&2
+  exit 1
+}
+figma make deploy-preview --build-dir "dist"

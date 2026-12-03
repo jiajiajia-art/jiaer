@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# devApiPresets.ts is gitignored but required by vite.config.ts; restore it when missing.
+if [ ! -f devApiPresets.ts ]; then
+  cp .figma/make/devApiPresets.template.ts devApiPresets.ts
+fi
+exec pnpm install --frozen-lockfile
