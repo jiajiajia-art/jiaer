@@ -9,6 +9,7 @@ import {
   normalizeOpeningSchemes,
   type OpeningScheme,
 } from './openingSchemes.ts';
+import { clampWritingStyleIds } from './writingStylePresets.ts';
 
 export type WritingPace = 'slow' | 'medium' | 'fast';
 
@@ -358,7 +359,7 @@ export function validateGameStartConfig(input: Partial<GameStartConfig> | null |
       .slice(0, GAME_START_LIMITS.avoidWordsMax)
       .map((w) => w.slice(0, GAME_START_LIMITS.avoidWordMax));
     writingStyle = {
-      toggles: (input.writingStyle.toggles || []).map((t) => trimStr(t)).filter(Boolean),
+      toggles: clampWritingStyleIds(input.writingStyle.toggles || []),
       pace,
       avoidWords,
     };

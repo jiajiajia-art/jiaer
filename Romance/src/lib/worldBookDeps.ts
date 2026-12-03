@@ -184,14 +184,18 @@ export function foldLoreFestivalsIntoWorldBook<T extends FoldableWorldContent>(c
 
 /**
  * 功能注释：玩家菜单是否可见该条目。
- * 仅显式 showInGame === true 才展示；缺省 / false 一律隐藏（旧条目默认不剧透）。
+ * 缺省常驻可见；仅 showInGame === false 隐藏。玩家自建 _player、剧情记忆 _mem 始终可见。
  */
-export function isWorldBookPlayerVisible(e: Pick<WorldBookEntry, "showInGame"> | null | undefined): boolean {
-  return e?.showInGame === true;
+export function isWorldBookPlayerVisible(
+  e: Pick<WorldBookEntry, "showInGame" | "_mem" | "_player"> | null | undefined,
+): boolean {
+  if (!e) return false;
+  if (e._mem === true || e._player === true) return true;
+  return e.showInGame !== false;
 }
 
 /**
- * 功能注释：玩家世界书列表——只含作者勾选「在游戏内展示」的条目，按 order 升序。
+ * 功能注释：玩家世界书列表——作者常驻公开 / 玩家自建 / 剧情记忆，按 order 升序。
  * 与 AI 注入的 enabled 无关：可只给玩家看、不每轮注入。
  */
 export function listPlayerVisibleWorldBook(
@@ -202,7 +206,7 @@ export function listPlayerVisibleWorldBook(
     .sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
 }
 
-/** 新条目默认壳（地点/人物可选，未挂也能保存；游戏内展示默认关） */
+/** 新条目默认壳（地点/人物可选，未挂也能保存；游戏内展示默认开 / 常驻） */
 export function blankWorldBookEntry(order = 100): WorldBookEntry {
   return {
     id: uid("wb"),
@@ -210,9 +214,21 @@ export function blankWorldBookEntry(order = 100): WorldBookEntry {
     keywords: [],
     content: "",
     enabled: true,
-    showInGame: false,
+    showInGame: true,
     mode: "keyword",
     order,
     probability: 100,
+  };
+}
+
+/** 功能注释：玩家在游戏内自建的世界书条目（可见、默认可注入） */
+export function blankPlayerWorldBookEntry(order = 100): WorldBookEntry {
+  return {
+    ...blankWorldBookEntry(order),
+    title: "我的设定",
+    showInGame: true,
+    _player: true,
+    enabled: true,
+    mode: "keyword",
   };
 }

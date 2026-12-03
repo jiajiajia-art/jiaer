@@ -287,3 +287,24 @@ export function IconVideo({ size = 20, ...p }: P) {
     </svg>
   );
 }
+export function IconList({ size = 20, ...p }: P) {
+  return (
+    <svg {...base(size, p)} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round">
+      <path d="M8 6h12M8 12h12M8 18h12M4.2 6h.01M4.2 12h.01M4.2 18h.01" />
+    </svg>
+  );
+}
+export function IconChart({ size = 20, ...p }: P) {
+  return (
+    <svg {...base(size, p)} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 19h16M7 16V9M12 16V5M17 16v-4" />
+    </svg>
+  );
+}
+export function IconCalendar({ size = 20, ...p }: P) {
+  return (
+    <svg {...base(size, p)} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round">
+      <rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M8 3.5v3M16 3.5v3M3.5 10h17" strokeLinecap="round" />
+    </svg>
+  );
+}

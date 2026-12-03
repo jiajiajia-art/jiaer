@@ -36,8 +36,10 @@ import {
 import { markAuthorPreviewReady, resetAuthorPreviewBoot } from "../lib/authorPreviewBoot.ts";
 import { PLATFORM_PLAY_START } from "../lib/platformPlay";
 import { clearAuthorPreviewSave } from "../lib/storage";
-import { markRomanceNewGameStarted, markRomanceSavePersisted } from "../lib/romanceActiveSave";
+import { getRomanceActiveSave, markRomanceNewGameStarted, markRomanceSavePersisted } from "../lib/romanceActiveSave";
+import { saveRomanceProgressForExit } from "../lib/romanceExitSave";
 import { buildOpeningPlotPrompt, DEFAULT_OPENING_DIRECTIVE, pickOpeningPromptEvents } from "../lib/openingPlotPrompt";
+import { withFontPreset } from "../lib/gameFonts";
 import { resolveLook, type LookPatch } from "../lib/plotLook";
 import { pickArrival, resolveStart, startPreset } from "../game/mapStart";
 import { spotDesc, spotName } from "../game/mapedits";
@@ -83,6 +85,7 @@ import {
   ensureSim,
   loadConfig,
   loadTheme,
+  normalizeThemeFont,
   newGame,
   saveConfig,
   saveTheme,
@@ -132,12 +135,13 @@ import { cleanLegacyNpcArtifacts, meetPerson, withNewcomers } from "../game/npcI
 import { resolveSceneCast } from "../game/stageCast";
 import { addAutoSpot, isFormalPlaceName, samePlaceName } from "../lib/newLocation";
 import { preloadPlatformAvatarPools } from "../lib/avatarPreload";
-import { assetIdForAvatarUrl, fillMissingAvatars, takenAvatarKeys } from "../game/avatarPools";
+import { assetIdForAvatarUrl, fillMissingAvatars, takenAvatarKeys, usableAvatar } from "../game/avatarPools";
 import { getWorldNpcs } from "../mods/registry";
 import { findSceneImageForNewSpot, NEW_SPOT_NO_IMAGE_EVENT } from "../lib/newLocationAsset";
 import { commitWorldBook } from "../game/worldbookPick";
 import { recordTimeline } from "../game/timeline";
-import { syncFactions, setFactionRoomPath, setFactionRepReader, factionFlag, REP_MIN, REP_MAX } from "../game/factions";
+import { syncFactions, setFactionRoomPath, setFactionRepReader, factionFlag, REP_MIN, REP_MAX, ensureSaveFactionsFromWorld } from "../game/factions";
+import { authorFactionsOf } from "../lib/authorFactions";
 import { dropFlags, estTokens, filterSegments, oocText, rulesOf, syncEngineRules } from "../game/engineRules";
 import { pathOf as factionPathOf } from "../game/roomTree";
 import { getWorldRooms as factionRooms, worldActivitiesOfRoom } from "../mods/registry";
@@ -167,6 +171,21 @@ import { GIG_POOL, STAT_LABELS, STAT_ORDER, carById, resaleValue, statMetaLabels
 import { settleSale, reviewFor, type XianyuListing } from "../game/xianyu";
 import type { AIConfig, Branch, GameState, Player, Segment, Turn, WorldRules } from "../lib/types";
 import type { Character as SimChar } from "../game/logic";
+
+/** 功能注释：作品势力表与编辑器表单同源，供旧档补齐存档阵营 */
+function worldFactionDefs() {
+  return authorFactionsOf(getWorld().content);
+}
+/** 功能注释：把作品里有、存档里没有的势力补进本局，再 sync；读档 / 开局共用 */
+function withWorldFactions<T extends GameState>(g: T): T {
+  const next = ensureSaveFactionsFromWorld(
+    g,
+    worldFactionDefs(),
+    Object.entries(PERSON_BY_ID).map(([id, p]) => ({ id, factionId: p?.factionId, factionStance: p?.factionStance })),
+  );
+  if (next !== g) syncFactions(next);
+  return next;
+}
 
 export const BRANCH_POINTS = 0; // 地点内的事件 / 拾取 / 活动都不扣行动点（只有换地点扣）
 import { GameCtx, LiveCtx, type Ctx, type Screen, type Popup, type WeekReport, type Diary } from "./gameCtx";
@@ -312,12 +331,29 @@ function scrubAffinityDeltaProse(text: string): string {
 }
 
 
-/** 功能注释：弹窗事件 / 支线演绎完后，把结果作为「上回合之后发生的事」交给下一主线回合，并留一句进记忆摘要 */
-function withSideOutcome(g: GameState, title: string, text: string): GameState {
-  const gist = text.replace(/[▶\s]+/g, " ").trim().slice(-160);
+/** 功能注释：把支线 / 点位正文压成一两句客观总结，供剧情志与主线记忆共用 */
+function summarizeSideText(title: string, text: string, changes: string[] = []): string {
+  const clean = text
+    .replace(/^▶\s*.+$/gm, "")
+    .replace(/^[^\n]{1,24}[：:]\s*/gm, "")
+    .replace(/[▶\s]+/g, " ")
+    .trim();
+  const parts = clean.split(/(?<=[。！？!?])/).map((s) => s.trim()).filter((s) => s.length >= 6);
+  let gist = parts.slice(0, 2).join("");
+  if (!gist) gist = clean.slice(0, 120);
+  gist = gist.replace(/\s+/g, " ").trim().slice(0, 140);
+  if (gist && !/[。！？!?…]$/.test(gist)) gist += "。";
+  const changeBit = changes.length ? `（${changes.slice(0, 5).join("、")}）` : "";
+  const body = `${gist}${changeBit}`.trim();
+  return body ? body.slice(0, 200) : `完成了「${title}」。`;
+}
+
+/** 功能注释：弹窗事件 / 支线演绎完后，把总结交给下一主线回合，并留一句进记忆摘要 */
+function withSideOutcome(g: GameState, title: string, summary: string): GameState {
+  const gist = summary.replace(/\s+/g, " ").trim().slice(0, 180);
   if (!gist) return g;
   const cue = `玩家刚经历了「${title}」：${gist}`;
-  const memLine = `【${title}】${gist.slice(0, 80)}`;
+  const memLine = `【${title}】${gist.slice(0, 100)}`;
   return {
     ...g,
     pendingCues: [...(g.pendingCues ?? []), cue].slice(-8),
@@ -360,6 +396,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [weekDiaryLive, setWeekDiaryLive] = useState<Record<string, string>>({});
   // 功能注释：周结算处早于周记写手定义，经 ref 转接调用
   const weekDiaryRef = useRef<((report: WeekReport, diary: Diary, changes: string[], bill: SimState["lastBill"], earned?: number) => void) | null>(null);
+  // 功能注释：周结算弹窗未关前先挂起推进叙事，点「开启新一周」再写衔接剧情
+  const pendingNarrateRef = useRef<{ fromDay: number; texts: string[]; span?: string; birthDay?: boolean } | null>(null);
   autosaveOnRef.current = autosaveOn;
   const gameRef = useRef<GameState | null>(null);
   // 数值锁：系统已结算的字段（下一次 preSettled 的 AI 回合里，AI 的 JSON 不得再改动这些项）
@@ -396,7 +434,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setCfgState(loadConfig());
     // 功能注释：暂不支持横屏——本机旧主题里的横屏一律按竖屏
-    setThemeState({ ...loadTheme(), orient: "portrait", orientLock: false });
+    const boot = loadTheme();
+    setThemeState({ ...boot, font: normalizeThemeFont(boot.font), orient: "portrait", orientLock: false });
     setAutosaveOnState(loadAutosaveOn());
     // 把旧版 localStorage 存档迁移进 localforage（一次性，静默）
     void migrateLegacySaves();
@@ -584,15 +623,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const healedNpcs = healGameNpcsNames(dropNarrationNamedNpcs(syncNpcNamesFromWorld(g0.npcs, getWorldNpcs()).npcs).npcs);
     // 功能注释：旧档局内头像是空的时，把作品里已经设好的头像补上（聊天否则只剩首字）
     const filledAv = fillMissingAvatars(healedNpcs.npcs, g0.player.avatar, g0.sim?.hero, g0.player.name);
-    const g = {
+    const g = withWorldFactions({
       ...g0,
       npcs: filledAv.npcs,
       player: filledAv.playerAvatar === g0.player.avatar && !filledAv.playerAssetId ? g0.player : { ...g0.player, avatar: filledAv.playerAvatar, ...(filledAv.playerAssetId ? { avatarAssetId: filledAv.playerAssetId } : {}) },
       playPrefs: { ...g0.playPrefs, orient: "portrait" as const },
-    };
+    });
     syncFactions(g);
     syncEngineRules(g);
-    setTheme({ ...themeRef.current, orient: "portrait", orientLock: false });
+    // 功能注释：读档进局默认竖屏 + 剧情字体霞鹜文楷；局内可再改，下次进局仍回默认
+    setTheme(withFontPreset({ ...themeRef.current, orient: "portrait", orientLock: false }, "song"));
     // 切档 5 步：① 保存当前档 ② 清内存 ③ 换 saveId ④ 读新档私有数据（快照恢复）⑤ 重渲染
     switchSave(g.id, {
       snapshot,
@@ -640,7 +680,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const memo = refreshItemMemo(s0.sim?.bag, s0.itemMemo, worldItemMemo);
       if (memo !== s0.itemMemo) s0 = { ...s0, itemMemo: memo };
     }
-    const s1 = applyFlagLife(gameRef.current, s0);
+    const s1 = withWorldFactions(applyFlagLife(gameRef.current, s0));
     const { state: s, cp } = recordTimeline(gameRef.current, s1);
     syncFactions(s);
     gameRef.current = s;
@@ -670,10 +710,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (dropped.dropped || healed.healedCount) persist({ ...cur, npcs: healed.npcs });
   }, [game?.id, (game?.npcs ?? []).map((n) => n.name).join("\0"), persist]);
 
-  // 功能注释：头像池异步到位后再补一次（固定人物与 AI 新人都按作品匹配规则补脸，避免在场条只剩首字）
+  // 功能注释：头像池到位后、以及局中新登场人物缺脸时再补（只依赖 game.id 会漏掉回合中新建的 NPC，在场条只剩「孙」这类首字）
+  const missingAvatarSig = [
+    usableAvatar(game?.player?.avatar) ? "" : "player",
+    ...(game?.npcs ?? []).filter((n) => !usableAvatar(n.avatar)).map((n) => n.id),
+  ].filter(Boolean).join("\0");
   useEffect(() => {
     const gid = game?.id;
-    if (!gid) return;
+    if (!gid || !missingAvatarSig) return;
     let alive = true;
     void preloadPlatformAvatarPools().then(() => {
       const cur = gameRef.current;
@@ -687,7 +731,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       });
     });
     return () => { alive = false; };
-  }, [game?.id, persist]);
+  }, [game?.id, missingAvatarSig, persist]);
 
   // 核心：推进一回合
   const runTurn = useCallback(
@@ -830,7 +874,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
         const fe = {
           title: missingStory ? "剧情没解析成功" : "状态没解析成功",
           text: lock?.item ? `${why}。本回合未结算，请点「重新生成」再试一次。` : `${why}。本回合未结算任何数值，请点「重新生成」。`,
-          preview: prose.slice(0, 1600) || undefined,
         };
         // 功能注释：解析失败必须醒目提醒，避免玩家把半截脏输出当成正常剧情
         try { gameToast(fe.title, "off"); } catch { /* toast 可选 */ }
@@ -1015,8 +1058,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
         let landed = next;
         if (journalMeta) {
           const text = segments.map((sg) => (sg.kind === "dialogue" ? `${sg.speaker}：${sg.text}` : sg.text)).join("\n");
-          const entry: import("../lib/types").JournalEntry = { ...journalMeta, id: uid(), ts: Date.now(), text };
-          landed = withSideOutcome({ ...next, journal: [entry, ...(next.journal ?? [])] }, journalMeta.title, text);
+          const summary = summarizeSideText(journalMeta.title, text, changes);
+          const entry: import("../lib/types").JournalEntry = {
+            ...journalMeta,
+            id: uid(),
+            ts: Date.now(),
+            text,
+            summary,
+            ...(changes.length ? { changes: [...changes] } : {}),
+          };
+          landed = withSideOutcome({ ...next, journal: [entry, ...(next.journal ?? [])] }, journalMeta.title, summary);
           // 点位事件 / 支线：持久记入 eventsFired，删剧情志也不会复活
           if ((journalMeta.kind === "spot" || journalMeta.kind === "quest") && journalMeta.srcId) {
             const key = firedKey(journalMeta.kind, journalMeta.srcId);
@@ -1081,6 +1132,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const thoughts = (step?.thoughts ?? []).filter((t) => t?.name && t?.text && presentNames.has(t.name)).map((t) => ({ name: t.name, text: t.text }));
       const sceneCast = (effectiveStep as { scene_cast?: { present?: string[]; left?: string[] } } | null)?.scene_cast
         ?? (step as { scene_cast?: { present?: string[]; left?: string[] } } | null | undefined)?.scene_cast;
+      const turnChanges = changes.map((c) => String(c ?? "").trim()).filter(Boolean);
       const aiTurn: Turn = {
         id: uid(),
         role: "ai",
@@ -1091,6 +1143,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         raw: full,
         ts: Date.now(),
         ...(thoughts.length ? { thoughts } : {}),
+        ...(turnChanges.length ? { changes: turnChanges } : {}),
         ...(sceneCast && (sceneCast.present || sceneCast.left) ? { scene_cast: sceneCast } : {}),
         ...newcomers,
       };
@@ -1172,7 +1225,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       } else {
         g.playPrefs = { ...g.playPrefs, orient: "portrait" };
       }
-      setTheme({ ...themeRef.current, orient: "portrait", orientLock: false });
+      // 功能注释：每局进游玩默认竖屏 + 剧情字体霞鹜文楷（song）；设置里可改，下次进局仍回默认
+      setTheme(withFontPreset({ ...themeRef.current, orient: "portrait", orientLock: false }, "song"));
       g = tickPlayerAge(g, 0).g; // 年龄随日历：开局当天定基准年，免得第一次推进恰好跨过生日时漏长一岁
       if (worldRules) g.worldRules = worldRules;
       // 功能注释：开局配偶/婚姻上限/姓氏等在本函数内就会读 ruleOf；必须先同步，不能等下一次渲染
@@ -1269,9 +1323,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
         const names = sf.filter((f) => joined.has(f.id)).map((f) => f.name.trim());
         g = {
           ...g,
-          // 功能注释：人物卡「所属势力」写进阵营成员表，世界书 / 立场联动 / 对话都能认出这个人属于谁
+          // 功能注释：人物卡「所属势力」写进阵营成员表，世界书 / 立场联动 / 对话都能认出这个人属于谁；立场用作者配置，缺省成员
           factions: [...baseFactions, ...sf.filter((f) => !have.has(f.id)).map((f) => {
-            const members = Object.values(PERSON_BY_ID).filter((p) => p.factionId === f.id).map((p) => ({ npc: p.id, stance: "member" as const }));
+            const members = Object.values(PERSON_BY_ID).filter((p) => p.factionId === f.id).map((p) => ({
+              npc: p.id,
+              stance: (p.factionStance === "core" || p.factionStance === "ally" ? p.factionStance : "member") as const,
+            }));
             const rooms = Array.isArray(f.rooms) ? f.rooms.filter(Boolean) : [];
             // 功能注释：势力范围随势力装进存档；局内对话、事件条件、阵营声望调价都读 Faction.rooms
             return { id: f.id, name: f.name.trim(), desc: f.desc, tags: Array.isArray(f.tags) ? f.tags : undefined, ...(members.length ? { members } : {}), ...(rooms.length ? { rooms } : {}) };
@@ -1281,6 +1338,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         };
         syncFactions(g);
       }
+      // 功能注释：开局 opts 未带齐时，仍从作品势力表补进存档，避免剧情志露出 fac_xxx
+      g = withWorldFactions(g);
       // 人物线路 · 预设主角：玩家接管这名固定人物（其余预设角色照常作为 NPC 生活）
       const route = opts?.route;
       const heroNpc = route?.hero ? g.npcs.find((n) => n.id === route.hero) : undefined;
@@ -1439,11 +1498,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
           gameRef.current = g;
           setGame(g);
           setSaveEpoch((n) => n + 1);
-          // 功能注释：新开局绑定本机自动档通道，供「返回详情 → 保存并退出」使用
+          // 功能注释：新开局绑定预选本地/云存档位（未选则本机自动档），供退出落盘使用
           markRomanceNewGameStarted(g);
         },
       });
-      if (autosaveOnRef.current) autosaveDebounced(g); // 新局立即覆盖自动存档，避免刷新后读回已结局的旧局
+      // 功能注释：按所选通道立即写入（覆盖/清空该位旧进度）；默认本机自动档仍受自动存档开关约束
+      {
+        const active = getRomanceActiveSave();
+        const isDefaultLocalAuto = !active || (active.channel === "local" && active.slotId === "autosave");
+        if (isDefaultLocalAuto) {
+          if (autosaveOnRef.current) autosaveDebounced(g);
+        } else {
+          void saveRomanceProgressForExit(g);
+        }
+      }
       // 功能注释：开幕页只播编辑器开场白；开局正文 = 地点 + 勾选「开局提示词」的固定事件 + 人际/主线；无父母设定时禁止爸妈来电模板
       const openRoom = g.sim?.room ? factionRooms()[g.sim.room] : undefined;
       pendingOpeningPromptRef.current = buildOpeningPlotPrompt({
@@ -1929,7 +1997,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     return { ...s, room: home, visited: (s.visited ?? []).includes(home) ? s.visited : [...(s.visited ?? []), home] };
   };
 
-  /* 推进手记：时间解析 + 日程 + 属性变化解析 */
+  /* 推进手记：日记正文 + 属性解析（弹窗只展示这两块） */
   const makeDiary = (a: SimState, b: SimState, days: string[], gains: string[], g: GameState | null): Diary => {
     const lim = g ? limitDays(g.timeLimit, g.startDate || startDateLabel()) : 0;
     const date = dayDateLabel(b.day);
@@ -2018,11 +2086,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     // 世界走了一拍：同处一地的 NPC 互相交换听闻（NPC↔NPC 知识流动）
     const final = nextSim.tick !== g.sim.tick && nextSim.mobs ? gossipTick(merged, nextSim.mobs, nextSim.tick ?? 0, merged.world.time).g : merged;
-    persist(syncChildNpcs(final));
+    const synced = syncChildNpcs(final);
+    persist(synced);
     // 每次确定性状态落地后，检查是否有固定事件恰好满足触发条件（时间/属性/地点/物品/关系）。
     // 微任务延后执行，避免在本次结算尚未完成时重入。
     queueMicrotask(() => runFixedRef.current?.());
-    return final;
+    return synced;
   }, [persist]);
 
   // —— 固定事件：代码判定 → 代码结算数值 → 提示词交 AI 演绎（AI 不参与是否触发的判定）——
@@ -2269,14 +2338,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const gainText = res.gains.length ? "\n" + res.gains.join(" · ") : "";
     // 功能注释：孕期第二个月察觉优先用独立弹窗标题，避免淹没在普通日结算里
     const bodyNote = `${res.dayText}${relText}`.includes("【身体异样】");
-    const birthNote = `${res.dayText}${relText}`.includes("【新生命】");
-    const dayTitle = bodyNote
-      ? "身体异样"
-      : birthNote
-        ? "新生命"
-        : res.gradeLabel
-          ? `${res.gradeLabel} · ${res.actLabel}`
-          : res.actLabel;
+    const previousChildren = new Set((prevSim.children ?? []).map((child) => child.id));
+    const newborns = (next.children ?? []).filter((child) => !previousChildren.has(child.id));
+    const birthNote = newborns.length > 0;
+    // 功能注释：普通推进弹窗标题统一为「状态日记」；孕讯等特殊事件仍用专属标题
+    const dayTitle = birthNote ? "新生命" : bodyNote ? "身体异样" : "状态日记";
     if (res.settled) {
       const tailLines = next.log.slice(-3);
       const tail = tailLines.join("\n");
@@ -2285,7 +2351,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setPopup({
         report: weekReport,
         diary,
-        title: bodyNote ? "身体异样" : birthNote ? "新生命" : `${res.gradeLabel ? res.gradeLabel + " · " : ""}第 ${prevSim.week} 周结算`,
+        title: birthNote || bodyNote ? dayTitle : "结算",
+        newborns,
         segments: [{ kind: "system", text: `${res.dayText}${gainText}\n\n${next.log.length ? tail : ""}${relEvents.filter((e) => !tailLines.includes(e)).map((e) => "\n\n" + e).join("")}` }],
         changes,
       });
@@ -2293,6 +2360,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setPopup({
         diary,
         title: dayTitle,
+        newborns,
         segments: [{ kind: "system", text: res.dayText + gainText + relText }],
         changes,
       });
@@ -2300,7 +2368,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     // 终局（两年期满 / 本局结算时限）由引擎翻页判定；endManually 自带防重入
     if (res.ended && merged) void endManuallyRef.current?.(res.ended);
     // 功能注释：日历翻过约定日 → 开一场赴约剧情（等本帧结算弹窗落地后再抢回合）
-    else queueMicrotask(() => { fireDueStoryApptsRef.current?.(); });
+    else if (!birthNote) queueMicrotask(() => { fireDueStoryApptsRef.current?.(); });
   }, [commitSim, persist]);
 
   // 过完本周：从今天一路快进到跨过周日、完成周结算（或触发终局）
@@ -2309,16 +2377,22 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (!g || busy) return;
     let cur: SimState = g.sim;
     const lim = limitDays(g.timeLimit, g.startDate || startDateLabel());
+    const texts: string[] = [];
     let res = advanceDay(cur, lim);
+    texts.push(res.dayText);
     while (!res.rolledWeek && !res.ended) {
       cur = res.next;
       res = advanceDay(cur, lim);
+      texts.push(res.dayText);
     }
     applyDayResult(g.sim, res);
+    if (res.ended) return;
+    // 功能注释：周结算报告出来后挂起叙事，等点「开启新一周」再衔接日记与前情
+    if (res.settled) pendingNarrateRef.current = { fromDay: g.sim.day, texts };
   }, [busy, applyDayResult]);
 
   // 推进后的 AI 日程叙事（数值已结算，只演绎）；跨度长时只取最近的日程摘要
-  const narrateAdvance = useCallback((fromDay: number, texts0: string[], span?: string) => {
+  const narrateAdvance = useCallback((fromDay: number, texts0: string[], span?: string, kind: "advance" | "newWeek" = "advance") => {
     if (!advanceStoryOn() || !isConfigured(cfg)) return;
     const texts = texts0.length > 14 ? [`（前略 ${texts0.length - 14} 天）`, ...texts0.slice(-14)] : texts0;
     const g = { sim: { day: fromDay } };
@@ -2329,17 +2403,35 @@ export function GameProvider({ children }: { children: ReactNode }) {
       // 功能注释：约定赴约优先于泛日程叙事，避免两场 runTurn 抢回合
       if (fireDueStoryApptsRef.current?.()) return;
       const w = now.world;
+      const daysPassed = Math.max(1, now.sim.day - g.sim.day);
+      const head = kind === "newWeek"
+        ? `【开启新一周 · 衔接叙事】上一周已结算，玩家刚开启第 ${now.sim.week} 周。请写一段约 ${advanceWords()} 字的剧情，把「状态日记」里这几天的事实与此前主线剧情自然接上，再落到新一周的此刻。`
+        : `【推进日程叙事】主角刚刚度过了${span ? `${span}（` : " "}${daysPassed} 天${span ? "）" : ""}（游戏第 ${gameDayOrdinal(g.sim.day)}～${gameDayOrdinal(now.sim.day)} 天）。请写一段约 ${advanceWords()} 字的日程叙事，串起这段时间的生活。`;
       const directive = [
-        `【推进日程叙事】主角刚刚度过了${span ? `${span}（` : " "}${now.sim.day - g.sim.day} 天${span ? "）" : ""}（游戏第 ${gameDayOrdinal(g.sim.day)}～${gameDayOrdinal(now.sim.day)} 天）。请写一段约 ${advanceWords()} 字的日程叙事，串起这段时间的生活。`,
+        head,
         `· 时间：${w.time || `第 ${now.sim.week} 周`}；地点：${w.location || "住处"}；天气：${w.weather || "请按季节与时间自拟并写入 world.weather"}。`,
-        `· 本次日程结算（数值已由系统结算完毕，只需演绎，不得改动或复述数字）：\n${texts.join("\n")}`,
-        "· 必须结合【已知记忆（前情摘要）】与各人物近况记忆，让前情自然延续；时间流逝、天气与光线要写进画面。",
-        "· 只写这段时间里发生的事，不得重复上一回合已写过的情节；结尾停在新的一天开始的时刻，并给出 3~4 个可选行动。",
+        `· 本次日程 / 状态日记要点（数值已由系统结算完毕，只需演绎，不得改动或复述数字）：\n${texts.join("\n")}`,
+        "· 必须结合【已知记忆（前情摘要）】与各人物近况记忆，让此前剧情自然延续，不要另起无关新线。",
+        kind === "newWeek"
+          ? "· 先轻轻带过日记里已发生的日子，再落回新一周开头的具体一刻；不得重复上一回合已写过的对白；结尾给出 3~4 个可选行动。不要写「第N周 + 日期 + 星期」日历戳，也不要写「新的一日从……开始」。"
+          : "· 只写这段时间里发生的事，不得重复上一回合已写过的情节；落到新一天里具体在发生的事上，并给出 3~4 个可选行动。不要写「第N周 + 日期 + 星期」日历戳，也不要写「新的一日从……开始」。",
         "· 本回合 player_changes / npc_changes 只记录叙事中新发生的变化，不得重复结算日程收益。",
       ].join("\n");
       void runTurn(now, directive, false, true);
     }, 0);
   }, [cfg, runTurn]);
+
+  // 功能注释：周结算点「开启新一周」时冲刷挂起的衔接叙事
+  const openNewWeek = useCallback(() => {
+    const p = pendingNarrateRef.current;
+    pendingNarrateRef.current = null;
+    if (!p) return;
+    if (p.birthDay && (!advanceStoryOn() || !isConfigured(cfg))) {
+      fireDueStoryApptsRef.current?.();
+      return;
+    }
+    narrateAdvance(p.fromDay, p.texts, p.span, p.birthDay ? "advance" : "newWeek");
+  }, [cfg, narrateAdvance]);
 
   // 推进一天：结算当天安排的一件事，翻页到次日
   // 推进：按创作台设定的天数逐日结算（遇周结算 / 终局即停），随后由 AI 结合时间、天气与记忆写日程叙事
@@ -2363,7 +2455,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const merged = days > 1 ? { ...res, dayText: texts.join("\n\n"), gains, cues: cues.length ? cues : undefined } : res;
     applyDayResult(g.sim, merged);
     if (merged.ended) return;
-    narrateAdvance(g.sim.day, texts);
+    // 功能注释：撞上周结算时先弹报告，叙事挂到「开启新一周」再写；普通推进立刻衔接
+    if (merged.settled) pendingNarrateRef.current = { fromDay: g.sim.day, texts };
+    else if ((merged.next.children?.length ?? 0) > (g.sim.children?.length ?? 0)) {
+      pendingNarrateRef.current = { fromDay: g.sim.day, texts, birthDay: true };
+    } else narrateAdvance(g.sim.day, texts);
   }, [busy, applyDayResult, narrateAdvance]);
   // 「推进一天」按钮：固定只过一天
   const endDayNow = useCallback(() => runDays(1), [runDays]);
@@ -2413,16 +2509,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const spanDiary = makeDiary(g.sim, cur, texts, gains, g);
     const spanReport = buildReport(cur.log, g.sim.week, weekTo, relAll.slice(-6), { grade: multi ? undefined : last.gradeLabel || undefined, act: last.actLabel, gains: multi ? [] : last.gains, span: multi ? span : undefined });
     weekDiaryRef.current?.(spanReport, spanDiary, changes, multi ? null : cur.lastBill, multi ? undefined : cur.lastCheck?.amount);
+    const previousChildren = new Set((g.sim.children ?? []).map((child) => child.id));
+    const newborns = (cur.children ?? []).filter((child) => !previousChildren.has(child.id));
     setPopup({
-      title: multi ? `${span}结算 · 第 ${g.sim.week}～${weekTo} 周` : `第 ${g.sim.week} 周结算`,
+      title: newborns.length ? "新生命" : "结算",
+      newborns,
       diary: spanDiary,
       report: spanReport,
       segments: [{ kind: "system", text: texts.slice(-3).join("\n") }],
       changes,
     });
     if (last.ended && merged) { void endManuallyRef.current?.(last.ended); return; }
-    narrateAdvance(g.sim.day, texts, span);
-  }, [busy, runDays, commitSim, narrateAdvance, persist]);
+    // 功能注释：周/月/年推进必出结算报告，叙事挂到「开启新一周」再写衔接
+    pendingNarrateRef.current = { fromDay: g.sim.day, texts, span };
+  }, [busy, runDays, commitSim, persist]);
 
   // 通告动作统一入口：执行纯引擎动作 → 提交 → 弹窗播报
   const runProjAction = useCallback((fn: (s: SimState, ...a: string[]) => { next: SimState; ok: boolean; msg: string }, title: string, ...args: string[]) => {
@@ -2779,7 +2879,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const synced = curB && curB.id === working.id && curB.phone ? { ...appliedB.next, phone: curB.phone } : appliedB.next;
     const intro = withNewcomers(working, synced, segments, step); // 支线同样：初遇即入册
     const next = intro.g;
-    const aiTurn: Turn = { id: uid(), role: "ai", segments, raw: full, ts: Date.now(), ...(intro.ids.length ? { newcomers: intro.ids } : {}) };
+    const turnChanges = changes.map((c) => String(c ?? "").trim()).filter(Boolean);
+    const aiTurn: Turn = {
+      id: uid(),
+      role: "ai",
+      segments,
+      raw: full,
+      ts: Date.now(),
+      ...(turnChanges.length ? { changes: turnChanges } : {}),
+      ...(intro.ids.length ? { newcomers: intro.ids } : {}),
+    };
     // 支线内免体力：体力锁定在入口扣除后的数值；主线选项保持不变
     persist({
       ...next,
@@ -2807,19 +2916,35 @@ export function GameProvider({ children }: { children: ReactNode }) {
     void runBranchTurn(g, input.trim(), true);
   }, [busy, runBranchTurn]);
 
-  // 结束支线：整段对话落入剧情志，一次性事件记入 eventsFired
+  // 结束支线：整段对话落入剧情志，一次性事件记入 eventsFired；形成总结回写主线
   const leaveBranch = useCallback(() => {
     const g = gameRef.current;
     if (!g?.branch || busy) return;
     const b = g.branch;
     const text = b.turns.map((t) => (t.role === "player" ? `▶ ${segText(t)}` : segText(t))).join("\n\n");
-    const entry: import("../lib/types").JournalEntry = { id: uid(), ts: Date.now(), kind: b.kind, srcId: b.srcId, title: b.title, annotation: b.annotation, seed: b.seed, location: b.location, when: b.when, text };
+    const allChanges = b.turns.flatMap((t) => t.changes ?? []).map((c) => String(c ?? "").trim()).filter(Boolean);
+    const changes = Array.from(new Set(allChanges));
+    const summary = b.turns.length ? summarizeSideText(b.title, text, changes) : "";
+    const entry: import("../lib/types").JournalEntry = {
+      id: uid(),
+      ts: Date.now(),
+      kind: b.kind,
+      srcId: b.srcId,
+      title: b.title,
+      annotation: b.annotation,
+      seed: b.seed,
+      location: b.location,
+      when: b.when,
+      text,
+      ...(summary ? { summary } : {}),
+      ...(changes.length ? { changes } : {}),
+    };
     const key = firedKey(b.kind, b.srcId);
     const fired = g.sim.eventsFired ?? [];
     const landed: GameState = { ...g, branch: undefined, journal: b.turns.length ? [entry, ...(g.journal ?? [])] : g.journal, sim: { ...g.sim, eventsFired: fired.includes(key) ? fired : [...fired, key] } };
-    // 功能注释：支线结局交回主线——下回合提示 + 记忆摘要，主线才知道刚发生过什么，场景能接上
-    const lastAi = [...b.turns].reverse().find((t) => t.role !== "player");
-    persist(b.turns.length ? withSideOutcome(landed, b.title, lastAi ? segText(lastAi) : text) : landed);
+    // 功能注释：支线总结交回主线——下回合提示 + 记忆摘要，主线才知道刚发生过什么
+    persist(b.turns.length && summary ? withSideOutcome(landed, b.title, summary) : landed);
+    if (changes.length) setLastChanges(changes);
   }, [busy, persist]);
 
   // 条件邂逅：先确定性结算数值，再把叙事种子交给 AI 演绎（落入对话框）
@@ -2955,6 +3080,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
             `## ${e.title}`,
             `> ${kindLabel(e.kind)}${e.location ? ` · ${e.location}` : ""}${e.when ? ` · ${e.when}` : ""}${e.fav ? " · ★收藏" : ""}`,
             e.annotation ? `\n*${e.annotation}*` : "",
+            e.summary ? `\n**总结**：${e.summary}` : "",
+            e.changes?.length ? `\n**变动**：${e.changes.join("、")}` : "",
             "",
             e.text || e.seed,
             "",
@@ -3773,12 +3900,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     () => ({
       cfg, setCfg, theme, setTheme, look: lookRes.look, activeLooks: lookRes.active, lookCss: lookRes.css, previewLook, lookPreview, screen, go, game, busy, lastChanges, popup, setPopup,
       startNew, loadState, submit, setPlayerAvatar, setNpcAvatar, setNpcPortrait, setRelValue, setRomanceable, setNpcDim, saveNow, regenerate, rerollTurn, rewindTo, snapIds, saveEpoch, canRetry, retryPopup, autosaveOn, setAutosaveOn, endManually, setWorldRules, setWorldBook, setMapEdits, setFixedEvents, setRandomGroups, previewFixedEvent,
-      directTurn, theaterTurn, removeTheater, meetStranger, proposeStoryAppt, confirmStoryAppt, declineStoryAppt, apptAsk, fireDueStoryAppts, branchAct, leaveBranch, setSchedule, runWeekNow, endDayNow, advanceNow, equipTitle, simVisit, simEvent, simMove, simPickup, simActOnItem, simActivity, simBuy, simAskIntel, simNegotiate, simAskOffers, simChooseArc, simConfirmDating,
+      directTurn, theaterTurn, removeTheater, meetStranger, proposeStoryAppt, confirmStoryAppt, declineStoryAppt, apptAsk, fireDueStoryAppts, branchAct, leaveBranch, setSchedule, runWeekNow, endDayNow, advanceNow, openNewWeek, equipTitle, simVisit, simEvent, simMove, simPickup, simActOnItem, simActivity, simBuy, simAskIntel, simNegotiate, simAskOffers, simChooseArc, simConfirmDating,
       projApply, projSign, projNegotiate, projPromote, projWorkday, simContact, simConfess, simIntimate, simBridge, simWedding, simDivorce, simMeetProducer, simAskProducer,
       personaDeclare, personaAct, crisisResolve, resolveBreach, buyCar, sellCar, setActiveCar, xianyuList, xianyuDelist, xianyuSell, commitGame, patchGame, retryWeekDiary, weekDiaryLive, playEventNotice, phoneExchange, meetNewcomer,
       playSpotEvent, playQuest, toggleFav, favStoryTurn, removeJournal, exportJournal,
     }),
-    [cfg, setCfg, theme, setTheme, lookRes, lookPreview, screen, go, game, busy, lastChanges, popup, startNew, loadState, submit, directTurn, theaterTurn, removeTheater, meetStranger, proposeStoryAppt, confirmStoryAppt, declineStoryAppt, apptAsk, fireDueStoryAppts, setPlayerAvatar, setNpcAvatar, setNpcPortrait, setRelValue, setRomanceable, setNpcDim, saveNow, regenerate, rerollTurn, rewindTo, snapIds, saveEpoch, canRetry, retryPopup, autosaveOn, setAutosaveOn, endManually, setWorldRules, setWorldBook, setMapEdits, setFixedEvents, setRandomGroups, previewFixedEvent, setSchedule, runWeekNow, endDayNow, advanceNow, equipTitle, simVisit, simEvent, simMove, simPickup, simActOnItem, simActivity, simBuy, simAskIntel, simNegotiate, simAskOffers, simChooseArc, simConfirmDating, projApply, projSign, projNegotiate, projPromote, projWorkday, simContact, simConfess, simIntimate, simBridge, simWedding, simDivorce, simMeetProducer, simAskProducer, personaDeclare, personaAct, crisisResolve, resolveBreach, buyCar, sellCar, setActiveCar, xianyuList, xianyuDelist, xianyuSell, commitGame, patchGame, retryWeekDiary, weekDiaryLive, playEventNotice, phoneExchange, meetNewcomer, playSpotEvent, playQuest, toggleFav, favStoryTurn, removeJournal, exportJournal],
+    [cfg, setCfg, theme, setTheme, lookRes, lookPreview, screen, go, game, busy, lastChanges, popup, startNew, loadState, submit, directTurn, theaterTurn, removeTheater, meetStranger, proposeStoryAppt, confirmStoryAppt, declineStoryAppt, apptAsk, fireDueStoryAppts, setPlayerAvatar, setNpcAvatar, setNpcPortrait, setRelValue, setRomanceable, setNpcDim, saveNow, regenerate, rerollTurn, rewindTo, snapIds, saveEpoch, canRetry, retryPopup, autosaveOn, setAutosaveOn, endManually, setWorldRules, setWorldBook, setMapEdits, setFixedEvents, setRandomGroups, previewFixedEvent, setSchedule, runWeekNow, endDayNow, advanceNow, openNewWeek, equipTitle, simVisit, simEvent, simMove, simPickup, simActOnItem, simActivity, simBuy, simAskIntel, simNegotiate, simAskOffers, simChooseArc, simConfirmDating, projApply, projSign, projNegotiate, projPromote, projWorkday, simContact, simConfess, simIntimate, simBridge, simWedding, simDivorce, simMeetProducer, simAskProducer, personaDeclare, personaAct, crisisResolve, resolveBreach, buyCar, sellCar, setActiveCar, xianyuList, xianyuDelist, xianyuSell, commitGame, patchGame, retryWeekDiary, weekDiaryLive, playEventNotice, phoneExchange, meetNewcomer, playSpotEvent, playQuest, toggleFav, favStoryTurn, removeJournal, exportJournal],
   );
 
   return (

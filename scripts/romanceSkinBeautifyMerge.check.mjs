@@ -5,15 +5,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const romance = join(root, 'Romance/src');
-const panel = readFileSync(join(romance, 'components/ModEditorPanel.tsx'), 'utf8');
-const themeEditor = readFileSync(join(romance, 'components/ModThemeEditor.tsx'), 'utf8');
-const ext = readFileSync(join(romance, 'components/ModExtEditor.tsx'), 'utf8');
-const wizard = readFileSync(join(romance, 'lib/worldGenWizard.ts'), 'utf8');
+const read = (rel) => readFileSync(join(romance, rel), 'utf8');
+const panel = read('components/ModEditorPanel.tsx');
+const themeEditor = read('components/ModThemeEditor.tsx');
+const ext = read('components/ModExtEditor.tsx');
+const wizard = read('lib/worldGenWizard.ts');
+const skins = read('lib/skins.ts');
 
 test('编辑器皮肤美化_无试用条无面板皮肤动画块_音乐在基础', () => {
   assert.match(panel, /title="皮肤美化"/);
@@ -51,23 +53,15 @@ test('向导清单_皮肤美化不进AI勾选_去掉extSkin独立项', () => {
   assert.doesNotMatch(wizard, /name: "皮肤与动画"/);
 });
 
-test('皮肤预设_只规范化皮肤与浅色_不改字体主色', async () => {
-  // 功能注释：换皮肤只动 CSS 皮，禁止顺带改 font / accent
-  const { resolveSkinTheme } = await import(pathToFileURL(join(romance, 'lib/skins.ts')).href);
-  assert.deepEqual(resolveSkinTheme({ skin: 'dream' }), {
-    skin: 'dream',
-    mode: 'light',
-  });
-  assert.deepEqual(resolveSkinTheme({ skin: 'paper', font: 'hand', mode: 'dark', accent: 'jade' }), {
-    skin: 'paper',
-    accent: 'jade',
-    font: 'hand',
-    mode: 'dark',
-  });
+test('皮肤预设_只规范化皮肤与浅色_剥离作者字体', () => {
+  // 功能注释：skins.ts import 了 jpg，Node 直导会炸；改为读源码断言行为
+  assert.match(skins, /剥离 font/);
+  assert.match(skins, /font: _authorFont/);
+  assert.match(skins, /SKIN_THEME_PRESETS\[skin\]/);
+  assert.match(skins, /Partial<Pick<ThemePref, "skin" \| "accent" \| "mode">>/);
+  assert.doesNotMatch(skins, /return \{ \.\.\.SKIN_THEME_PRESETS\[skin\], \.\.\.theme, skin \}/);
 });
 
-test('不指定皮肤_不注入任何外观设置', async () => {
-  const { resolveSkinTheme } = await import(pathToFileURL(join(romance, 'lib/skins.ts')).href);
-  assert.deepEqual(resolveSkinTheme({}), {});
-  assert.deepEqual(resolveSkinTheme({ accent: 'jade' }), { accent: 'jade' });
+test('不指定皮肤_不注入皮肤预设', () => {
+  assert.match(skins, /if \(!rest\.skin\) return rest;/);
 });

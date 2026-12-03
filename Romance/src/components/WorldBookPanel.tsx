@@ -72,8 +72,8 @@ export default function WorldBookPanel() {
             keywords: Array.isArray(x.keywords) ? x.keywords.map(String) : Array.isArray(x.key) ? x.key.map(String) : [],
             content: String(x.content ?? ""),
             enabled: x.enabled !== false && x.disable !== true,
-            // 功能注释：导入缺省隐藏，与模组编辑器导入口径一致
-            showInGame: x.showInGame === true,
+            // 功能注释：导入缺省常驻可见，与模组编辑器导入口径一致
+            showInGame: x.showInGame !== false,
             constant: !!x.constant,
             probability: typeof x.probability === "number" ? x.probability : undefined,
             ...(["keyword", "constant", "once"].includes(x.mode) ? { mode: x.mode } : {}),
@@ -203,19 +203,19 @@ export default function WorldBookPanel() {
 
               {/* 功能注释：概率 / 场合 / 有效期收进折叠，首屏不再铺满 */}
               <div className="mb-2.5"><WorldBookRules e={e} onChange={(p) => update(e.id, p)} npcs={npcOpts} rooms={roomOpts} groups={groups} /></div>
-              {/* 功能注释：玩家菜单可见性；与「启用注入」独立，默认关 */}
+              {/* 功能注释：玩家菜单可见性；与「启用注入」独立，默认常驻可见 */}
               <label className="mb-2.5 flex items-start gap-2.5 rounded-xl border border-line bg-paper-2/50 px-2.5 py-2">
                 <input
                   type="checkbox"
                   className="mt-0.5 accent-jade"
-                  checked={e.showInGame === true}
+                  checked={e.showInGame !== false}
                   onChange={(ev) => update(e.id, { showInGame: ev.target.checked })}
                   aria-label="在游戏内展示"
                 />
                 <span className="min-w-0">
                   <span className="block text-[12px] font-bold text-ink">在游戏内展示</span>
                   <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-soft">
-                    打开后玩家可在菜单「设置 → 世界书」阅读本条；剧透内容请保持关闭。
+                    默认常驻：玩家可在菜单「设置 → 世界书」阅读本条；剧透内容请关闭。
                   </span>
                 </span>
               </label>

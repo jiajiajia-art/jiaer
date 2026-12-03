@@ -83,6 +83,10 @@ export type PersonContent = {
   tags?: string[]; // 人物标签（背景故事下的小标签；优先平台内置勾选）
   /** 功能注释：所属势力 id，对应 creation.startFactions；在①基础统一配势力，人物只选归属 */
   factionId?: string;
+  /** 功能注释：成员立场（核心 / 成员 / 亲近）；开局写入阵营成员表，缺省按「成员」 */
+  factionStance?: import("../../lib/types").FactionStance;
+  /** 功能注释：锁定所属势力与立场；勾选后玩家在人脉 / 阵营面板不可改 */
+  factionLocked?: boolean;
   presentHint?: string;
   offers?: OfferSpec;
   intel?: PersonIntel[];

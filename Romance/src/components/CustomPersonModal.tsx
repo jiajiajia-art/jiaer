@@ -39,7 +39,17 @@ export default function CustomPersonModal({ onClose, onCreated }: { onClose: () 
     <Modal panelClassName="npc-tab" title="自定义人物" onClose={onClose}>
       <div className="space-y-3">
         <div className="flex items-center gap-3">
-          <Avatar src={f.avatar} name={f.name || "新"} size={64} square editable excludeAvatars={[...game.npcs.map((n) => n.avatar), game.player.avatar]} onPick={(d) => set("avatar", d)} />
+          <Avatar
+            src={f.avatar}
+            name={f.name || "新"}
+            size={64}
+            square
+            editable
+            excludeAvatars={[...game.npcs.map((n) => n.avatar), game.player.avatar]}
+            onPick={(d) => set("avatar", d)}
+            /* 功能注释：新建人物默认无头像；恢复默认清空，不重抽池图 */
+            onReset={() => set("avatar", "")}
+          />
           <div className="min-w-0 flex-1">
             <label className={label}>姓名 *</label>
             <input className={input} value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="如：沈知夏" maxLength={12} />

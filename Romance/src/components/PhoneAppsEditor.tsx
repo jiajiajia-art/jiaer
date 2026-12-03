@@ -198,7 +198,7 @@ export default function PhoneAppsEditor({
       <button
         type="button"
         onClick={() => openApp(id)}
-        className="phone-icon-in group relative flex flex-col items-center gap-1.5 bg-transparent"
+        className={`phone-icon-in group relative flex flex-col items-center gap-1.5 bg-transparent ${inDock ? "min-w-0 flex-1" : ""}`}
       >
         <AppIcon id={id} iconUrl={meta?.icon} size={56} />
         {!inDock ? (
@@ -288,7 +288,7 @@ export default function PhoneAppsEditor({
                           </div>
                         </div>
                         {dock.length > 0 ? (
-                          <div className="relative mx-[10px] mb-1.5 flex shrink-0 items-center justify-around rounded-[34px] bg-white/[0.18] px-3 py-3 ring-1 ring-inset ring-white/15 backdrop-blur-[30px]">
+                          <div className="relative mx-[10px] mb-1.5 flex shrink-0 items-center rounded-[34px] bg-white/[0.18] px-1 py-3 ring-1 ring-inset ring-white/15 backdrop-blur-[30px]">
                             {dock.map((id) => (
                               <AppTile key={id} id={id} inDock />
                             ))}

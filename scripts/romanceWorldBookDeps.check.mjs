@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  blankPlayerWorldBookEntry,
   blankWorldBookEntry,
   foldLoreFestivalsIntoWorldBook,
   isWorldBookPlayerVisible,
@@ -136,31 +137,43 @@ test('editorHubMenus_只有世界书没有详细设定节日', () => {
   assert.doesNotMatch(menus, /详细设定|节日/);
 });
 
-test('世界书游戏内可见性_缺省隐藏_显式true才进玩家列表', () => {
+test('世界书游戏内可见性_缺省常驻_显式false才隐藏', () => {
   const blank = blankWorldBookEntry(10);
-  assert.equal(blank.showInGame, false);
-  assert.equal(isWorldBookPlayerVisible(blank), false);
-  assert.equal(isWorldBookPlayerVisible({ showInGame: undefined }), false);
+  assert.equal(blank.showInGame, true);
+  assert.equal(isWorldBookPlayerVisible(blank), true);
+  assert.equal(isWorldBookPlayerVisible({ showInGame: undefined }), true);
   assert.equal(isWorldBookPlayerVisible({ showInGame: false }), false);
   assert.equal(isWorldBookPlayerVisible({ showInGame: true }), true);
+  assert.equal(isWorldBookPlayerVisible({ _mem: true }), true);
+  assert.equal(isWorldBookPlayerVisible({ _player: true }), true);
+  assert.equal(isWorldBookPlayerVisible({ showInGame: false, _mem: true }), true);
+  const playerBlank = blankPlayerWorldBookEntry(40);
+  assert.equal(playerBlank.showInGame, true);
+  assert.equal(playerBlank._player, true);
+  assert.equal(isWorldBookPlayerVisible(playerBlank), true);
 
   const list = listPlayerVisibleWorldBook([
     { id: 'a', title: '公开背景', keywords: [], content: '世界很大', enabled: true, showInGame: true, order: 20 },
     { id: 'b', title: '剧透结局', keywords: [], content: '其实是反派', enabled: true, showInGame: false, order: 10 },
     { id: 'c', title: '旧条目', keywords: [], content: '无字段', enabled: true, order: 5 },
     { id: 'd', title: '', keywords: [], content: '', enabled: true, showInGame: true, order: 1 },
+    { id: 'e', title: '关键往事', keywords: [], content: '分手了', enabled: true, _mem: true, order: 30 },
+    { id: 'f', title: '我的笔记', keywords: [], content: '记得送礼', enabled: true, _player: true, order: 15 },
   ]);
-  assert.deepEqual(list.map((e) => e.id), ['a']);
-  assert.equal(list[0].title, '公开背景');
+  // 缺省 / true / 自建 / 记忆均可见；仅显式 false 的 b 与空壳 d 排除
+  assert.deepEqual(list.map((e) => e.id), ['c', 'f', 'a', 'e']);
+  assert.equal(list[2].title, '公开背景');
 });
 
 test('作者与玩家UI_接线游戏内展示开关与菜单入口', () => {
   const modWb = read('components/ModWorldBookEditor.tsx');
   assert.match(modWb, /在游戏内展示/);
   assert.match(modWb, /showInGame/);
+  assert.match(modWb, /默认常驻/);
   const panel = read('components/WorldBookPanel.tsx');
   assert.match(panel, /在游戏内展示/);
   assert.match(panel, /showInGame/);
+  assert.match(panel, /默认常驻/);
   const shell = read('components/GameShell.tsx');
   assert.match(shell, /PlayerWorldBookPanel/);
   assert.match(shell, /listPlayerVisibleWorldBook/);
@@ -168,8 +181,10 @@ test('作者与玩家UI_接线游戏内展示开关与菜单入口', () => {
   assert.match(shell, /romaji="LORE"/);
   const player = read('components/PlayerWorldBookPanel.tsx');
   assert.match(player, /listPlayerVisibleWorldBook/);
-  assert.doesNotMatch(player, /setWorldBook/);
+  assert.match(player, /setWorldBook/);
+  assert.match(player, /blankPlayerWorldBookEntry/);
+  assert.match(player, /新增一条世界书条目/);
   const badges = read('components/WorldBookRules.tsx');
-  assert.match(badges, /showInGame === true/);
-  assert.match(badges, /游戏内/);
+  assert.match(badges, /showInGame === false/);
+  assert.match(badges, /隐藏/);
 });

@@ -188,8 +188,9 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       host: true,
-      port: process.env.FIGMA ? Number(process.env.PORT) : 5173,
-      // 功能注释：5173 被占时禁止静默改到 5174，避免 HMR WebSocket 端口错乱
+      // 功能注释：默认 5173；可用 PORT=5175 npm run dev 换端口（须与下方 HMR 同端口）
+      port: Number(process.env.PORT || 5173),
+      // 功能注释：端口被占时禁止静默改口，避免 HMR WebSocket 端口错乱
       strictPort: true,
       // 功能注释：Figma 预览环境走代理域名，使用 Vite 默认 HMR 并放行预览域名；本地开发不受影响
       ...(process.env.FIGMA
@@ -204,15 +205,15 @@ export default defineConfig(({ mode }) => {
             // 省略 host 则客户端跟当前页 hostname（127.0.0.1 / localhost）一致。
             hmr: {
               protocol: 'ws',
-              port: 5173,
-              clientPort: 5173,
+              port: Number(process.env.PORT || 5173),
+              clientPort: Number(process.env.PORT || 5173),
             },
           }),
       proxy: buildViteDevProxy(preset),
     },
     preview: {
       host: true,
-      port: 5173,
+      port: Number(process.env.PORT || 5173),
     },
     build: {
       // 功能注释：首页入口只留壳；业务页与重型依赖按 chunk 拆开，控制首屏 gzip

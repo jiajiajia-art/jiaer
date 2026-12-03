@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
+  isTalkNarrationAside,
   isTalkResultSummary,
   liveTalkText,
   mergeTalkDisplayText,
@@ -60,8 +61,22 @@ test('merge_结果句不得覆盖台词', () => {
 
 test('TalkPanel_接入talkDisplay且禁止旧300字截断', () => {
   assert.match(talkPanel, /resolveTalkDisplay/);
-  assert.match(talkPanel, /liveTalkText/);
+  assert.match(talkPanel, /faceTalkLiveText/);
   assert.match(talkPanel, /talkBubbles/);
-  assert.match(talkPanel, /禁止只用第三人称总结/);
+  assert.match(talkPanel, /禁止第三人称旁白/);
   assert.doesNotMatch(talkPanel, /\.slice\(0,\s*300\)\.split\(\\n\+\)/);
+});
+
+test('当面交谈_语气旁白与舞台调度不进气泡', () => {
+  assert.equal(isTalkNarrationAside('她语气还是平的，听不出恼。'), true);
+  assert.equal(isTalkNarrationAside('红盖头下，你只听见她又近半步。那串念珠从袖口滑出来，拨了两下，不快。'), true);
+  assert.equal(isTalkNarrationAside('「点头不算答话。我问你叫什么，你答我一声。」'), false);
+  assert.equal(isTalkNarrationAside('（轻轻点头）'), false);
+  assert.equal(isTalkNarrationAside('你还真是会挑时候，现在还有更重要的事情要办'), false);
+  const bubbles = talkBubbles([
+    '红盖头下，你只听见她又近半步。那串念珠从袖口滑出来，拨了两下，不快。',
+    '「点头不算答话。我问你叫什么，你答我一声。」',
+    '她语气还是平的，听不出恼。',
+  ].join('\n'));
+  assert.deepEqual(bubbles, ['「点头不算答话。我问你叫什么，你答我一声。」']);
 });

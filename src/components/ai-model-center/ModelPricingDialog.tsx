@@ -231,7 +231,7 @@ const ModelPricingDialog: React.FC<Props> = ({ model, onClose, onChanged, showGa
     <div className={styles.overlay} role="presentation">
       <section className={`${styles.dialog} ${model.capability === 'text' ? styles.pricingDialogWide : ''}`} role="dialog" aria-modal="true" aria-labelledby="pricing-dialog-title">
         <header className={styles.dialogHeader}>
-          <div><h3 id="pricing-dialog-title">{savedDisplayName} · 计费配置</h3><p>可自定义玩家可见线路名；计费草稿保存后可立即或定时发布。</p></div>
+          <div><h3 id="pricing-dialog-title">{savedDisplayName} · 计费配置</h3><p>改显示名不影响上游；改成本后先保存草稿，再立即或定时发布。</p></div>
           <button type="button" className={styles.iconButton} aria-label="关闭计费配置" onClick={onClose} disabled={saving}><FiX aria-hidden /></button>
         </header>
         <div className={styles.dialogBody}>
@@ -313,32 +313,38 @@ const ModelPricingDialog: React.FC<Props> = ({ model, onClose, onChanged, showGa
             <button type="button" className={styles.secondary} onClick={() => void load()}>重新加载计费配置</button>
           ) : null}
           {lifecycle ? <>
-          <div className={styles.readonly}>
+          <div className={`${styles.readonly} ${styles.statusStrip}`}>
             <div><span>{model.capability === 'text' ? '创作引擎' : model.capability === 'tts' ? '玩家端语音线路' : '玩家端生图线路'}</span><strong>
               {!model.selectable ? '模型目录设为不可选' : active ? '玩家可选' : '等待计费版本生效'}
             </strong></div>
-            <div><span>当前生效版本</span><strong>
-              {active ? `${active.versionCode} · ×${x10000ToDecimal(model.capability === 'text' ? active.rate.textMultiplierX10000 : active.rate.imageMultiplierX10000)}` : '暂无'}
+            <div><span>生效 / 待生效 / 草稿</span><strong>
+              {[
+                active
+                  ? `${active.versionCode} · ×${x10000ToDecimal(model.capability === 'text' ? active.rate.textMultiplierX10000 : active.rate.imageMultiplierX10000)}`
+                  : '生效暂无',
+                scheduledVersion?.effectiveAt
+                  ? `待生效 ${scheduledVersion.versionCode} · ${new Date(scheduledVersion.effectiveAt).toLocaleString()}`
+                  : '待生效暂无',
+                draft?.versionCode ? `草稿 ${draft.versionCode}` : '草稿暂无',
+              ].join(' · ')}
             </strong></div>
-            <div><span>待生效版本</span><strong>
-              {scheduledVersion?.effectiveAt ? `${scheduledVersion.versionCode} · ${new Date(scheduledVersion.effectiveAt).toLocaleString()}` : '暂无'}
-            </strong></div>
-            <div><span>计费草稿</span><strong>{draft?.versionCode || '暂无'}</strong></div>
           </div>
           <fieldset className={styles.pricingFields} disabled={saving}>
           {model.capability === 'text' ? (
-            <>
-              <div className={styles.readonly}><div><span>用户统一计费标准</span><strong>0.1 KK / 1,000 Token</strong></div><div><span>计费 Token</span><strong>输入 + 输出 + 缓存命中</strong></div></div>
+            lifecycle?.previewContext ? (
+              <TextPricingPreview
+                pricing={textForm}
+                onPricingChange={setTextForm}
+                context={lifecycle.previewContext}
+              />
+            ) : (
               <div className={styles.fieldGrid}>
                 <label className={styles.field}>输入真实成本（元 / 百万 Token）<input value={textForm.inputPrice} inputMode="decimal" onChange={(e) => setTextForm({ ...textForm, inputPrice: e.target.value })} /></label>
                 <label className={styles.field}>输出真实成本（元 / 百万 Token）<input value={textForm.outputPrice} inputMode="decimal" onChange={(e) => setTextForm({ ...textForm, outputPrice: e.target.value })} /></label>
                 <label className={styles.field}>缓存命中成本（元 / 百万 Token）<input value={textForm.cachedInputPrice} inputMode="decimal" onChange={(e) => setTextForm({ ...textForm, cachedInputPrice: e.target.value })} /></label>
                 <label className={styles.field}>用户价格倍率（x1 表示不加价，权益折扣在动态价之后应用）<input value={textForm.multiplier} inputMode="decimal" onChange={(e) => setTextForm({ ...textForm, multiplier: e.target.value })} /></label>
               </div>
-              {lifecycle?.previewContext ? (
-                <TextPricingPreview pricing={textForm} context={lifecycle.previewContext} />
-              ) : null}
-            </>
+            )
           ) : null}
           {model.capability === 'image' || model.capability === 'tts' ? (
             <>

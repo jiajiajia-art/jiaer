@@ -25,8 +25,10 @@ import {
 import {
   groupWritingStylePresets,
   toggleWritingStyleId,
+  writingStyleSummary,
   WRITING_PACE_OPTIONS,
   WRITING_STYLE_GROUP_LABELS,
+  WRITING_STYLE_TOGGLE_MAX,
   type WritingStylePresetGroupId,
 } from '../../../lib/galgame/writingStylePresets';
 import { writingStylePresetsApi } from '../../../api/galgame/writingStylePresets';
@@ -367,6 +369,10 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
   };
 
   const setToggle = async (id: string, on: boolean) => {
+    if (on && writingStyle.toggles.length >= WRITING_STYLE_TOGGLE_MAX && !writingStyle.toggles.includes(id)) {
+      toast.error(`文风预设最多选择 ${WRITING_STYLE_TOGGLE_MAX} 个`);
+      return;
+    }
     const next = {
       ...writingStyle,
       toggles: toggleWritingStyleId(writingStyle.toggles, id, on),
@@ -895,6 +901,18 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
             {presetLoadFailed ? <p role="alert">文风预设加载失败，请重新打开文风设定。</p>
               : presets === null ? <p role="status">正在加载文风预设…</p>
               : presets.length === 0 ? <p>暂无启用的文风预设。</p> : null}
+            {presets && presets.length > 0 ? (
+              <section className={styles.sectionBlock}>
+                <h4 className={styles.sectionTitle}>当前已选</h4>
+                <p className={styles.presetHint}>
+                  {writingStyleSummary(writingStyle.toggles, presets, '未选择')}
+                  {`（${writingStyle.toggles.length}/${WRITING_STYLE_TOGGLE_MAX}）`}
+                </p>
+                {writingStyle.toggles.length >= WRITING_STYLE_TOGGLE_MAX ? (
+                  <p className={styles.presetHint}>已达上限，关闭一项后再选其他预设。</p>
+                ) : null}
+              </section>
+            ) : null}
             {(Object.keys(presetGroups) as WritingStylePresetGroupId[])
               .filter((groupId) => presetGroups[groupId].length > 0)
               .map((groupId) => (
@@ -902,10 +920,14 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
                 <h4 className={styles.sectionTitle}>{WRITING_STYLE_GROUP_LABELS[groupId]}</h4>
                 {presetGroups[groupId].map((preset) => {
                   const on = writingStyle.toggles.includes(preset.id);
+                  const locked = !on && writingStyle.toggles.length >= WRITING_STYLE_TOGGLE_MAX;
                   return (
                     <div key={preset.id} className={styles.presetRow}>
                       <div>
-                        <div className={styles.presetLabel}>{preset.label}</div>
+                        <div className={styles.presetLabel}>
+                          {preset.label}
+                          {on ? <span className={styles.statusChipActive} style={{ marginLeft: 8, display: 'inline-block', padding: '0 6px', fontSize: 10 }}>已选</span> : null}
+                        </div>
                         {preset.hint ? <p className={styles.presetHint}>{preset.hint}</p> : null}
                       </div>
                       <button
@@ -913,7 +935,7 @@ const SystemsPanel: React.FC<SystemsPanelProps> = ({
                         className={`${styles.switch} ${on ? styles.switchOn : ''}`}
                         aria-label={preset.label}
                         aria-pressed={on}
-                        disabled={saving}
+                        disabled={saving || locked}
                         onClick={() => void setToggle(preset.id, !on)}
                       >
                         <span className={styles.switchKnob} />

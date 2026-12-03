@@ -22,7 +22,7 @@ import { isConfigured } from "../../lib/ai";
 import type { GameState } from "../../lib/types";
 import { useWorldSync, syncJson } from "./worldSync";
 import { TopBar, BottomTabs, Empty, delay, fmtDur } from "./shared";
-import { IconCallOut, IconClose, IconPhone, IconBackspace } from "./icons";
+import { IconClock, IconPhone, IconUser, IconCallOut, IconClose, IconBackspace } from "./icons";
 import { EmotionBadge, InnerOsLabel } from "../../lib/icons";
 import { emitInterrupt, logAct, rollInterrupt } from "../../game/phoneLink";
 
@@ -341,7 +341,11 @@ export default function CallApp({ onBack }: { onBack: () => void }) {
         )}
       </div>
       <BottomTabs
-        tabs={[{ id: "contacts", label: "联系人" }, { id: "keypad", label: "拨号" }, { id: "recents", label: "通话记录" }]}
+        tabs={[
+          { id: "contacts", label: "联系人", icon: <IconUser size={20} /> },
+          { id: "keypad", label: "拨号", icon: <IconPhone size={20} /> },
+          { id: "recents", label: "通话记录", icon: <IconClock size={20} /> },
+        ]}
         active={tab}
         onPick={(id) => setTab(id as typeof tab)}
       />

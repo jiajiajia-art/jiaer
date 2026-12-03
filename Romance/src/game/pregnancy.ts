@@ -3,7 +3,7 @@ import { affinityCapOf } from "../worlds/star2005/content";
  * 孕育参数由引擎写死，编辑器不开放；谁能怀、冠姓仍走「世界规则」。
  * 主角与符合生育制度的 NPC 均可受孕；NPC 自知后若好感≥90，由代码排队「下一回合孕讯」交 AI 融入。 */
 import type { GameState as SimState } from "./logic";
-import { inheritShares, ruleOf } from "./worldRules";
+import { ruleOf } from "./worldRules";
 import { feature } from "../mods/registry";
 
 /* —— 引擎固定孕育参数（不开放创作者/玩家配置）—— */
@@ -26,6 +26,7 @@ export type Pregnancy = { fatherId: string; fatherName: string; partnerGender?: 
 export type NpcPregnancy = {
   npcId: string;
   npcName: string;
+  bearerGender?: "男" | "女";
   otherId: string;
   otherName: string;
   otherGender?: "男" | "女";
@@ -35,7 +36,7 @@ export type NpcPregnancy = {
   revealDay: number;
   toldPlayer: boolean;
 };
-export type Child = { id: string; name: string; fatherId: string; fatherName?: string; birthDay: number; gender: "男" | "女"; npcId?: string; legit?: boolean /* 出生时双亲是否已婚（子嗣继承权用） */; bearerId?: string /* 生育方：缺省=主角，否则为 NPC id */ };
+export type Child = { id: string; name: string; fatherId: string; fatherName?: string; birthDay: number; gender: "男" | "女"; npcId?: string; legit?: boolean /* 出生时双亲是否已婚 */; bearerId?: string /* 生育方：缺省=主角，否则为 NPC id */; constitution?: "健康" | "偏弱"; temperament?: "安静" | "活泼" | "敏感" | "坚韧" };
 
 /** 功能注释：NPC 自知怀孕后，好感≥此值才有概率在下一回合亲口告知主角 */
 export const NPC_TELL_AFFINITY = 90;
@@ -121,6 +122,7 @@ export function rollIntimatePair(
       const entry: NpcPregnancy = {
         npcId: partnerId,
         npcName: partnerName,
+        bearerGender: partnerGender === "男" || partnerGender === "女" ? partnerGender : undefined,
         otherId: "player",
         otherName: playerName,
         otherGender: playerGender === "男" || playerGender === "女" ? playerGender : undefined,
@@ -144,6 +146,8 @@ const makeChild = (
   opts: { bearerName: string; bearerGender?: string; bearerId?: string; otherId: string; otherName: string; otherGender?: "男" | "女"; legit: boolean },
 ): Child => {
   const gender: "男" | "女" = Math.random() < 0.5 ? "男" : "女";
+  const constitution: Child["constitution"] = Math.random() < 0.88 ? "健康" : "偏弱";
+  const temperament = (["安静", "活泼", "敏感", "坚韧"] as const)[Math.floor(Math.random() * 4)];
   const sur = childSurname(opts.bearerName, opts.bearerGender, opts.otherName, opts.otherGender);
   return {
     id: `child-${s.day}-${Math.floor(Math.random() * 1e6)}`,
@@ -154,6 +158,8 @@ const makeChild = (
     gender,
     legit: opts.legit,
     bearerId: opts.bearerId,
+    constitution,
+    temperament,
   };
 };
 
@@ -168,7 +174,7 @@ export function tickPregnancy(s: SimState, motherName: string, bearerGender?: st
   const p = n.pregnancy;
   if (p) {
     const age = n.day - p.startDay;
-    if (!p.known && age >= p.revealDay) {
+    if (!p.known && age >= p.revealDay && age < gest) {
       n = { ...n, pregnancy: { ...p, known: true, knownDay: n.day } };
       const month = Math.floor(age / 30) + 1;
       notes.push(
@@ -187,7 +193,7 @@ export function tickPregnancy(s: SimState, motherName: string, bearerGender?: st
       const rel = { ...n.rel };
       if (p.fatherId) rel[p.fatherId] = Math.min(affinityCapOf(p.fatherId), (rel[p.fatherId] ?? 0) + 15);
       n = { ...n, pregnancy: null, children: [...(n.children ?? []), child], rel, stress: Math.min(100, n.stress + BIRTH_STRESS), energy: Math.min(n.energy, 30) };
-      notes.push(`【新生命】历经${gest === GESTATION_DAYS_DEFAULT ? "十月怀胎，第十月必定出生" : `约 ${Math.round(gest / 30)} 个月的孕期`}，你平安诞下一名${child.gender === "男" ? "男婴" : "女婴"}，取名「${child.name}」。另一位亲人是${p.fatherName}。依「冠姓权」，孩子姓「${child.name.slice(0, 1)}」。孩子已加入人脉与通讯录。`);
+      notes.push(`【新生命】历经${gest === GESTATION_DAYS_DEFAULT ? "十月怀胎，第十月必定出生" : `约 ${Math.round(gest / 30)} 个月的孕期`}，你平安诞下一名${child.gender === "男" ? "男婴" : "女婴"}。姓名「${child.name}」，${child.constitution}，性格倾向${child.temperament}。出生第 ${child.birthDay} 天，${child.legit ? "婚生" : "非婚生"}，另一位亲人是${p.fatherName}。依冠姓权随「${child.name.slice(0, 1)}」姓，孩子已加入人脉与通讯录。`);
       born = child;
     } else if (n.pregnancy?.known) {
       const late = age > gest * 0.65, mid = age > gest * 0.28;
@@ -205,7 +211,7 @@ export function tickPregnancy(s: SimState, motherName: string, bearerGender?: st
     if (!cur.known && age >= cur.revealDay) {
       cur = { ...cur, known: true, knownDay: n.day };
     }
-    if (cur.known && !cur.toldPlayer) {
+    if (cur.known && !cur.toldPlayer && age < gest) {
       const aff = n.rel?.[cur.npcId] ?? 0;
       if (aff >= NPC_TELL_AFFINITY && Math.random() < NPC_TELL_CHANCE) {
         cur = { ...cur, toldPlayer: true };
@@ -217,7 +223,7 @@ export function tickPregnancy(s: SimState, motherName: string, bearerGender?: st
     if (age >= gest) {
       const child = makeChild(n, {
         bearerName: cur.npcName,
-        bearerGender: undefined,
+        bearerGender: cur.bearerGender ?? (ruleOf("birth") === "male" ? "男" : undefined),
         bearerId: cur.npcId,
         otherId: cur.otherId,
         otherName: cur.otherName,
@@ -227,7 +233,7 @@ export function tickPregnancy(s: SimState, motherName: string, bearerGender?: st
       const rel = { ...n.rel };
       rel[cur.npcId] = Math.min(affinityCapOf(cur.npcId), (rel[cur.npcId] ?? 0) + 12);
       n = { ...n, children: [...(n.children ?? []), child], rel };
-      notes.push(`【新生命】${cur.npcName}历经孕期，诞下一名${child.gender === "男" ? "男婴" : "女婴"}，取名「${child.name}」。另一位亲人是${cur.otherName}。孩子已加入人脉与通讯录。`);
+      notes.push(`【新生命】${cur.npcName}历经十月孕期，诞下一名${child.gender === "男" ? "男婴" : "女婴"}。姓名「${child.name}」，${child.constitution}，性格倾向${child.temperament}。出生第 ${child.birthDay} 天，${child.legit ? "婚生" : "非婚生"}，另一位亲人是${cur.otherName}。孩子已加入人脉与通讯录。`);
       if (!born) born = child;
       continue; // 分娩后移出列表
     }
@@ -269,8 +275,7 @@ export function pregnancyPromptBlock(s: SimState | undefined): string {
   }
   lines.push(`【生育规则】${birthRuleLabel()}；${gestationDays() === GESTATION_DAYS_DEFAULT ? "怀胎十月，第十月必定出生" : `孕期约 ${gestationDays()} 天`}；子女姓氏按冠姓权「${({ father: "随父姓", mother: "随母姓", either: "父母皆可", new: "另立新姓" } as Record<string, string>)[ruleOf("surname")] ?? "随父姓"}」。孕期与分娩由系统推进；NPC 孕讯仅在出现【孕讯】提示或已告知后可写入叙事，AI 不得自行宣布怀孕或生产。`);
   if (s.children?.length) {
-    const share = inheritShares(s.children);
-    lines.push(`【子女】${s.children.map((c) => `${c.name}（${c.gender}，${childAgeLabel(c, s.day)}，另一亲${c.fatherName ?? "未知"}，${c.legit ? "婚生" : "非婚生"}，继承份额 ${Math.round((share[c.id] ?? 0) * 100)}%）`).join("、")}——继承份额由系统按「子嗣继承权」结算，叙事不得改动；子女已在人脉与通讯录中`);
+    lines.push(`【子女】${s.children.map((c) => `${c.name}（${c.gender}，${childAgeLabel(c, s.day)}，${c.constitution ?? "体质未记录"}，${c.temperament ?? "待观察"}，另一亲${c.fatherName ?? "未知"}，${c.legit ? "婚生" : "非婚生"}）`).join("、")}——子女已在人脉与通讯录中`);
   }
   return lines.length ? lines.join("\n") + "\n\n" : "";
 }
@@ -284,7 +289,7 @@ export function syncChildNpcs<G extends { sim: SimState; npcs: import("../lib/ty
   const npcs = missing.length
     ? [...g.npcs, ...missing.map((c) => ({
       id: c.id, name: c.name, age: "婴儿", identity: "你的孩子", relation: "子女", avatar: "",
-      bio: `${c.gender === "男" ? "儿子" : "女儿"}（${c.legit ? "婚生" : "非婚生"}），出生于第 ${c.birthDay} 天，另一位亲人是${c.fatherName ?? "未知"}。`,
+      bio: `${c.gender === "男" ? "儿子" : "女儿"}（${c.legit ? "婚生" : "非婚生"}），出生于第 ${c.birthDay} 天，另一位亲人是${c.fatherName ?? "未知"}。${c.constitution ? `初始体质：${c.constitution}。` : ""}${c.temperament ? `气质倾向：${c.temperament}。` : ""}` ,
       mood: "安睡", affinity: 80, dims: [], tags: ["子女"], attrs: [], affinityHistory: [], interactions: [],
       persona: { gender: c.gender },
     }))]

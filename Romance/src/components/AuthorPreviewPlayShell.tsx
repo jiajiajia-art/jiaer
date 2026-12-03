@@ -17,6 +17,7 @@ import {
   subscribeAuthorPreviewBoot,
 } from "../lib/authorPreviewBoot.ts";
 import { describeLoadReport, getLoadReport, subscribeMods } from "../mods/registry";
+import { isStaleChunkLoadErrorMessage, reloadOnceForStaleChunk } from "../lib/worldGenGenerate";
 
 function PreviewStatusCard({
   title,
@@ -81,8 +82,26 @@ class PreviewErrorBoundary extends Component<
   componentDidCatch(error: Error) {
     // 功能注释：预览内渲染错误不得被吞；打到控制台便于排查脏封面/建角数据
     console.error("[author-preview]", error);
+    // 功能注释：动态 import / 旧 chunk 失败后 React.lazy 会永久记住 rejected；仅清 state 无效，须硬刷
+    if (isStaleChunkLoadErrorMessage(error.message)) {
+      reloadOnceForStaleChunk(error);
+    }
   }
   private retry = () => {
+    const err = this.state.error;
+    if (err && isStaleChunkLoadErrorMessage(err.message)) {
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.removeItem("star:staleChunkReload");
+        } catch {
+          /* ignore */
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.set("_r", String(Date.now()));
+        window.location.replace(url.toString());
+      }
+      return;
+    }
     this.setState({ error: null });
     this.props.onRetry();
   };

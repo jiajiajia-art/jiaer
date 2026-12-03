@@ -64,6 +64,18 @@ test('Galgame_无对白选项时须收起底栏', () => {
   assert.match(css, /height:\s*0/);
 });
 
+test('Galgame_纯等待须场景居中剧情展开中', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const page = readFileSync(join(dir, '../src/page/Galgame.tsx'), 'utf8');
+  const css = readFileSync(join(dir, '../src/page/Galgame.module.css'), 'utf8');
+  assert.match(page, /showSceneStoryLoading/);
+  assert.match(page, /storyLoadingOverlay/);
+  assert.match(page, /createGame\.aiThinking/);
+  assert.match(css, /\.storyLoadingOverlay\s*\{/);
+  assert.match(css, /\.storyLoadingInner\s*\{[^}]*flex/);
+  assert.match(css, /storyAiLoader/);
+});
+
 test('useGalgameMessage_无步骤时不得回落空旁白占位', () => {
   const dir = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(dir, '../src/hooks/galgame/useGalgameMessage.ts'), 'utf8');

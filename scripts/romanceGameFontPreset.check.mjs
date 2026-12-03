@@ -48,6 +48,19 @@ test('App_应用主题时加载预设字体并挂 font class', () => {
   const app = read('Romance/src/App.tsx');
   assert.match(app, /ensureGameFontsLoaded/);
   assert.match(app, /font-\$\{look\.font \?\? "song"\}/);
+  // 功能注释：进 Romance 即拉字库，避免进局首屏回落系统黑
+  assert.match(app, /useEffect\(\(\) => \{ ensureGameFontsLoaded\(\); \}, \[\]\)/);
+});
+
+test('defaultTheme_进局默认霞鹜文楷', () => {
+  const store = read('Romance/src/lib/store.ts');
+  assert.match(store, /font:\s*"song"/);
+  assert.match(store, /normalizeThemeFont/);
+  const skins = read('Romance/src/lib/skins.ts');
+  assert.match(skins, /id:\s*"song",\s*label:\s*"霞鹜文楷"/);
+  const ctx = read('Romance/src/store/GameContext.tsx');
+  assert.match(ctx, /withFontPreset\(\{ \.\.\.themeRef\.current, orient: "portrait", orientLock: false \}, "song"\)/);
+  assert.match(skins, /剥离 font/);
 });
 
 test('GameShell_点选预设走 withFontPreset', () => {
@@ -65,9 +78,10 @@ test('CSS_每套预设同时改 serif 与 sans_对话跟套', () => {
     );
     assert.match(css, re, `font-${id} 须同时声明 --font-serif 与 --font-sans`);
   }
-  assert.match(css, /html\[data-romance\]\.font-song[\s\S]*?--font-sans:\s*'Source Han Serif SC'/);
-  assert.match(css, /html\[data-romance\]\.font-songti[\s\S]*?--font-sans:\s*'Songti SC'/);
-  assert.match(css, /html\[data-romance\]\.font-elegant[\s\S]*?--font-sans:\s*'ZCOOL XiaoWei'/);
+  assert.match(css, /html\[data-romance\]\.font-song[\s\S]*?--font-sans:\s*'LXGW WenKai'/);
+  assert.match(css, /html\[data-romance\]\.font-songti[\s\S]*?--font-sans:\s*'Noto Serif SC'/);
+  assert.match(css, /html\[data-romance\]\.font-hei[\s\S]*?--font-sans:\s*'ZCOOL KuaiLe'/);
+  assert.match(css, /html\[data-romance\]\.font-elegant[\s\S]*?--font-sans:\s*'Zhuque Fangsong'/);
   assert.match(css, /\.dlg-bubble[\s\S]*?font-family:\s*var\(--font-serif\)/);
 });
 
@@ -80,10 +94,15 @@ test('剧情字体设置只提供预设，小说正文使用剧情字体', () =>
   assert.doesNotMatch(css, /\.novel-read-card \.story-prose[^{}]*\{[^{}]*font-family:\s*var\(--font-ui\)/);
 });
 
-test('剧情字体预设仅 4 款常用可商用', async () => {
-  const skins = await import(pathToFileURL(join(root, 'Romance/src/lib/skins.ts')).href);
-  assert.equal(skins.FONTS.length, 4);
-  assert.deepEqual(skins.FONTS.map((f) => f.id), ['song', 'songti', 'hei', 'elegant']);
+test('剧情字体预设仅 4 款常用可商用', () => {
+  // 功能注释：skins.ts 会 import jpg 预览图，Node 直导会炸；改为读源码断言 id 顺序
+  const skins = read('Romance/src/lib/skins.ts');
+  const ids = [...skins.matchAll(/\{\s*id:\s*"(song|songti|hei|elegant)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, ['song', 'songti', 'hei', 'elegant']);
+  assert.match(skins, /霞鹜文楷/);
+  assert.match(skins, /典雅宋体/);
+  assert.match(skins, /圆润趣味/);
+  assert.match(skins, /朱雀仿宋/);
   const shell = read('Romance/src/components/GameShell.tsx');
   assert.match(shell, /预设 4 款/);
   assert.doesNotMatch(shell, /预设 8 款/);

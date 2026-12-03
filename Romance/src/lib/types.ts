@@ -147,9 +147,11 @@ export type Turn = {
   segments: Segment[];
   raw?: string;
   ts: number;
-  error?: { title: string; text: string; preview?: string }; // AI 请求失败的提示条（不入 prompt，可重新生成）；preview = 解析失败时已生成的正文，只供查看
+  error?: { title: string; text: string }; // AI 请求失败的提示条（不入 prompt，可重新生成）
   thoughts?: Thought[]; // 回合末尾：在场角色各自没说出口的心事
   newcomers?: string[]; // 本回合场景「初遇」人物 id：回合落地已写入 metPeople；可作变更条 / 旧名片回放
+  /** 功能注释：本回合已结算的物品 / 人物 / 属性变动条（主线与支线共用，落库可回看） */
+  changes?: string[];
   /** 功能注释：本回合场景人物（AI scene_cast 原名）；在场条 / 落座以此为准 */
   scene_cast?: { present?: string[]; left?: string[] };
 };
@@ -350,6 +352,10 @@ export type JournalEntry = {
   annotation?: string;
   seed: string;
   text?: string; // AI 演绎出的正文（触发时落库）
+  /** 功能注释：支线 / 点位结束后的一两句客观总结，回写主线记忆与下回合提示 */
+  summary?: string;
+  /** 功能注释：整段支线累计的物品 / 人物 / 属性变动 */
+  changes?: string[];
   location?: string; // 触发时所在地点名
   when?: string; // 触发时的世界时间（第几周 · 周几）
   ts: number;
@@ -780,7 +786,7 @@ export type WorldBookEntry = {
   keywords: string[]; // 触发关键词（子串命中即算）
   content: string; // 设定正文
   enabled: boolean; // 单条开关（是否参与 AI 注入）
-  /** 功能注释：是否在玩家菜单「世界书」展示；缺省 / false = 隐藏（防剧透，须作者显式打开） */
+  /** 功能注释：是否在玩家菜单「世界书」展示；缺省 / true = 常驻可见；仅显式 false 才隐藏（剧透用） */
   showInGame?: boolean;
   constant?: boolean; // 蓝灯：每回合注入。关键词为空不会因此变成蓝灯。
   order?: number; // 插入顺序/优先级（越小越靠前、越受重视），缺省 100
@@ -795,6 +801,8 @@ export type WorldBookEntry = {
   group?: string; // 互斥组：同组只注入一条（已在有效期内的优先，其次检索得分最高的）
   weight?: number; // 检索权重（缺省 100）：得分 = 命中关键词长度 × 权重 / 100，长词优先
   _mem?: boolean; // 由剧情记忆自动写入的关键往事（玩家可改可删）
+  /** 功能注释：玩家在菜单「世界书」自建的条目（可改可删；默认对玩家可见） */
+  _player?: boolean;
 };
 /* 小剧场：番外短剧（存档内收藏，可回看 / 重演 / 删除） */
 export type TheaterPiece = { id: string; title: string; topic?: string; format?: string; html?: string; cast: string[]; prose: string; summary: string; day: number; time?: string; ts: number };

@@ -331,11 +331,11 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
 
   return (
     <div className="world-gen-shell world-gen-editor wg-play-create mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden px-3 py-3 sm:px-5">
-      <header className="wg-play-head">
+      <header className="wg-play-head wg-cpa-head">
         <button type="button" className="world-gen-back" onClick={leave}>
           ← 返回
         </button>
-        <h1 className="world-gen-title" title="使用平台玩法 SDK 生成玩法，不会改人物和地点">对话生成玩法</h1>
+        <h1 className="world-gen-title truncate" title="使用平台玩法 SDK 生成玩法，不会改人物和地点">对话生成玩法</h1>
       </header>
       {notice ? (
         <p className="mb-2 rounded-xl border border-jade/40 bg-jade/10 px-3 py-2 text-[12px] text-jade" role="status">
@@ -446,26 +446,28 @@ export default function PlayModCreateShell({ onClose }: { onClose: () => void })
           </button>
         </div>
       ) : null}
-      <ModWorkshop
-        key={editTarget?.mod.id || "new"}
-        target={editTarget ?? undefined}
-        forceMode="play"
-        hideModeSwitch
-        embedInShell
-        livePreview
-        onEdit={() => {
-          /* 平台入口以对话为主；手改仍可在保存后进模组库 */
-        }}
-        onClose={(savedName, savedMod) => {
-          if (savedName && savedMod) {
-            setLastMod(savedMod);
-            // 功能注释：不再保存即自动上传——必须先由作者添加预览图
-            setNotice(`已保存「${savedName}」。添加至少 ${PREVIEW_MIN} 张预览图后上传（不扣织梦豆），再点「提交审核」。`);
-            return;
-          }
-          leave();
-        }}
-      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ModWorkshop
+          key={editTarget?.mod.id || "new"}
+          target={editTarget ?? undefined}
+          forceMode="play"
+          hideModeSwitch
+          embedInShell
+          livePreview
+          onEdit={() => {
+            /* 平台入口以对话为主；手改仍可在保存后进模组库 */
+          }}
+          onClose={(savedName, savedMod) => {
+            if (savedName && savedMod) {
+              setLastMod(savedMod);
+              // 功能注释：不再保存即自动上传——必须先由作者添加预览图
+              setNotice(`已保存「${savedName}」。添加至少 ${PREVIEW_MIN} 张预览图后上传（不扣织梦豆），再点「提交审核」。`);
+              return;
+            }
+            leave();
+          }}
+        />
+      </div>
     </div>
   );
 }

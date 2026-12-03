@@ -31,15 +31,15 @@ test('App_PlayScreens不再挂载Cover开始菜单', () => {
   assert.match(app, /returnHref \? <PlayerPlayChrome returnHref=\{returnHref\} \/>/);
 });
 
-test('CharacterCreate_禁止返回封面文案_作者预览可退出_正式游玩先选开局方式', () => {
+test('CharacterCreate_禁止返回封面文案_作者预览可退出_正式游玩消费详情handoff', () => {
   const create = src('components/CharacterCreate.tsx');
   assert.doesNotMatch(create, /返回封面/);
   assert.match(create, /requestAuthorPreviewEnd/);
   assert.match(create, /退出预览/);
-  // 功能注释：正式 play 先进开局方式选择，再进人设或 ContinueSavePicker 读档
-  assert.match(create, /PlayEntryChoice/);
+  // 功能注释：正式进局存档在详情页选完；此处消费 handoff，兜底仍可用 ContinueSavePicker
+  assert.doesNotMatch(create, /PlayEntryChoice/);
+  assert.match(create, /takeRomancePlayHandoff/);
   assert.match(create, /ContinueSavePicker/);
-  assert.match(create, /读取存档|onLoadSave/);
 });
 
 test('Ending_再来一局进建角不进封面', () => {

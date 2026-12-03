@@ -32,6 +32,18 @@ test('shouldCollapsePlayPanel_生成中即使无消息也不得收起', () => {
   }), false);
 });
 
+test('shouldCollapsePlayPanel_场景居中加载时可在无liveStep等待时收起', () => {
+  assert.equal(shouldCollapsePlayPanel({
+    waiting: true,
+    allowCollapseForSceneLoading: true,
+  }), true);
+  assert.equal(shouldCollapsePlayPanel({
+    waiting: true,
+    hasLiveStep: true,
+    allowCollapseForSceneLoading: true,
+  }), false);
+});
+
 test('shouldCollapsePlayPanel_文本模式与历史不收起', () => {
   assert.equal(shouldCollapsePlayPanel({ isTextMode: true }), false);
   assert.equal(shouldCollapsePlayPanel({ showHistory: true }), false);

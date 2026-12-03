@@ -1,4 +1,5 @@
 /* 首页「主线」卡：只读创作者配的 storylines，不用引擎推的排日程/通告/推进日子。 */
+import { configuredConds } from "../game/safeConds.ts";
 import type { FixedCond, QuestState, Storyline } from "./types";
 
 export type HomeMainQuest = {
@@ -141,7 +142,8 @@ export function homeMainQuest(s: QuestSrc, lines: Storyline[] | undefined, today
       done: prog.done,
       total: prog.total,
       progress: prog.progress,
-      conds: Array.isArray(node.conds) ? node.conds : [],
+      // 功能注释：未选齐的脏条件（如空 MOD 配置）不塞给任务页，避免玩家看见「未选 MOD」
+      conds: configuredConds(Array.isArray(node.conds) ? node.conds : []),
     };
   }
   return null;

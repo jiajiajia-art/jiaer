@@ -21,11 +21,22 @@ test("Segments_shows_ParseMessNotice", () => {
   assert.match(src, /本回合解析异常/);
 });
 
-test("ErrorBanner_parse_fail_is_alert_with_preview", () => {
+test("ErrorBanner_parse_fail_is_alert_without_raw_preview", () => {
   const src = read("Romance/src/components/StoryTab.tsx");
+  const home = read("Romance/src/components/HomeTab.tsx");
+  const css = read("Romance/src/index.css");
   assert.match(src, /role="alert"/);
-  assert.match(src, /查看已生成片段/);
+  // 功能注释：解析失败用完整小对话框（头/文/底栏按钮），禁止旧居中留白大卡；文字跟设置·剧情字体
   assert.match(src, /parseFail/);
+  assert.match(src, /w-full items-center justify-center/);
+  assert.match(src, /scene-story-font/);
+  assert.match(src, /story-error-dialog/);
+  assert.match(css, /story-error-dialog/);
+  assert.match(css, /--font-serif/);
+  assert.doesNotMatch(src, /story-error-soft|softEmpty|min-h-\[min\(3/);
+  assert.doesNotMatch(home, /softEmpty|story-error-soft|min-h-\[min\(3/);
+  assert.doesNotMatch(src, /查看已生成片段/);
+  assert.doesNotMatch(src, /收起已生成片段/);
 });
 
 test("GameContext_toasts_on_parse_fail", () => {

@@ -36,11 +36,11 @@ export function useConfirm(): [(message: string, opts?: ConfirmOpts) => Promise<
 }
 
 export type TripleConfirmChoice = "save" | "discard" | "cancel";
-type TripleOpts = { title?: string; save?: string; discard?: string; cancel?: string };
+type TripleOpts = { title?: string; save?: string; discard?: string };
 type TriplePending = TripleOpts & { message: string; resolve: (v: TripleConfirmChoice) => void };
 
 /**
- * 功能注释：三选一确认（保存并退出 / 不保存退出 / 取消），用于返回作品详情。
+ * 功能注释：退出确认（保存并退出 / 不保存退出）；点 X / 遮罩仍回 cancel。
  * 用法：const [ask, el] = useTripleConfirm(); const c = await ask("是否要保存？");
  */
 export function useTripleConfirm(): [
@@ -61,16 +61,13 @@ export function useTripleConfirm(): [
   };
   const el = p ? (
     <Modal panelClassName="ui-dialog-game" title={p.title ?? "请确认"} onClose={() => close("cancel")} heavyBackdrop>
-      <p className="whitespace-pre-line text-[13.5px] leading-relaxed text-ink">{p.message}</p>
-      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" onClick={() => close("cancel")} className="ui-btn ui-btn-sm">
-          {p.cancel ?? "取消"}
-        </button>
-        <button type="button" onClick={() => close("discard")} className="ui-btn ui-btn-sm">
-          {p.discard ?? "不保存退出"}
-        </button>
-        <button type="button" autoFocus onClick={() => close("save")} className="ui-btn ui-btn-sm ui-btn-primary">
+      <p className="whitespace-pre-line text-[14px] leading-relaxed text-ink">{p.message}</p>
+      <div className="mt-5 flex flex-col gap-2.5">
+        <button type="button" autoFocus onClick={() => close("save")} className="ui-btn ui-btn-lg ui-btn-block ui-btn-primary">
           {p.save ?? "保存并退出"}
+        </button>
+        <button type="button" onClick={() => close("discard")} className="ui-btn ui-btn-lg ui-btn-block">
+          {p.discard ?? "不保存退出"}
         </button>
       </div>
     </Modal>

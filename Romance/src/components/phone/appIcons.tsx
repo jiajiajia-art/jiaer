@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import sheet from "../../assets/app-icons.webp";
 import { isAncientComm } from "../../lib/commSkin";
 import sheet2 from "../../assets/app-icons-2.webp";
+import sheet3 from "../../assets/app-icons-3.webp";
 
 // 每块贴图各自一个渐变，需保证 id 唯一（模块初始化时递增即可）
 let gseq = 0;
@@ -28,18 +29,34 @@ function Tile({ children, from = "#3a3a3c", to = "#161617" }: { from?: string; t
   );
 }
 
-/* 「传讯」古风标识：朱砂底上一卷半展的信笺，金丝绳系结，卷面三行墨字 */
-const CHUANXUN_ICON = (
-  <Tile from="#c4473a" to="#7d1f18" angle={150}>
-    <rect x="15" y="16" width="28" height="27" rx="1.5" fill="#f6ead0" />
-    <rect x="12" y="13.5" width="34" height="4.5" rx="2.25" fill="#e2c48a" stroke="#8a5a22" strokeWidth="0.9" />
-    <rect x="12" y="41" width="34" height="4.5" rx="2.25" fill="#e2c48a" stroke="#8a5a22" strokeWidth="0.9" />
-    <path d="M34.5 21.5v15M29 21.5v15M23.5 21.5v10" stroke="#3a2a1a" strokeWidth="1.6" strokeLinecap="round" />
-    <rect x="18" y="33" width="5" height="5" rx="0.6" fill="#b5322a" />
-    <path d="M44 29c3 1.2 4.5 3.2 4 6.2M44 29c2.6-.6 4.6.2 5.6 2" stroke="#f2c96b" strokeWidth="1.3" strokeLinecap="round" fill="none" />
-    <circle cx="44" cy="29" r="1.6" fill="#f2c96b" />
-  </Tile>
-);
+/* 用户提供的萌系图标图集：按格裁切（CSS 雪碧图），向内多裁一圈，避免露出原图圆角外的底色 */
+const SHEETS = {
+  a: { src: sheet, size: "427% 427%", xs: [8.4, 50, 91.6], ys: [4.8, 46.4, 88.3] },
+  b: { src: sheet2, size: "394% 394%", xs: [7.6, 50, 92.3], ys: [5.5, 47.6, 89.5] },
+  /* 2×2：邮箱 / 阅读 / 电话 / 传讯（小兔子）；多裁一圈，避免圆角外黑底露边 */
+  c: { src: sheet3, size: "262% 262%", xs: [7.2, 92.8], ys: [7.2, 92.8] },
+};
+function Sprite({ col, row, set = "a", backgroundColor = "transparent" }: { col: number; row: number; set?: keyof typeof SHEETS; backgroundColor?: string }) {
+  const { src, size, xs, ys } = SHEETS[set];
+  // 功能注释：sheet3 原图带圆角外黑边，略放大铺满 ios-icon，底色兜住裁切缝
+  const fillHard = set === "c";
+  return (
+    <span
+      aria-hidden
+      className={`block h-full w-full bg-transparent ${fillHard ? "scale-[1.12]" : ""}`}
+      style={{
+        backgroundColor,
+        backgroundImage: `url(${src})`,
+        backgroundSize: size,
+        backgroundPosition: `${xs[col]}% ${ys[row]}%`,
+        backgroundRepeat: "no-repeat",
+      }}
+    />
+  );
+}
+
+/* 「传讯」古风标识：小兔子 + 朱砂卷轴（雪碧图 sheet3） */
+const CHUANXUN_ICON = <Sprite set="c" col={1} row={1} backgroundColor="#f2a3a8" />;
 
 export const APP_ICON: Record<string, ReactNode> = {
   read: (
@@ -242,27 +259,6 @@ export const APP_ICON: Record<string, ReactNode> = {
   ),
 };
 
-/* 用户提供的 3×3 萌系图标图集：按格裁切（CSS 雪碧图），向内多裁一圈，避免露出原图圆角外的底色 */
-const SHEETS = {
-  a: { src: sheet, size: "427% 427%", xs: [8.4, 50, 91.6], ys: [4.8, 46.4, 88.3] },
-  b: { src: sheet2, size: "394% 394%", xs: [7.6, 50, 92.3], ys: [5.5, 47.6, 89.5] },
-};
-function Sprite({ col, row, set = "a", backgroundColor = "transparent" }: { col: number; row: number; set?: keyof typeof SHEETS; backgroundColor?: string }) {
-  const { src, size, xs, ys } = SHEETS[set];
-  return (
-    <span
-      aria-hidden
-      className="block h-full w-full bg-transparent"
-      style={{
-        backgroundColor,
-        backgroundImage: `url(${src})`,
-        backgroundSize: size,
-        backgroundPosition: `${xs[col]}% ${ys[row]}%`,
-        backgroundRepeat: "no-repeat",
-      }}
-    />
-  );
-}
 /* 功能注释：wechat 已用 getter（古风传讯 / 现代绿信），不可再 Object.assign 覆盖 */
 Object.assign(APP_ICON, {
   campus: <Sprite col={1} row={0} />,
@@ -282,4 +278,7 @@ Object.assign(APP_ICON, {
   pomodoro: <Sprite set="b" col={0} row={2} />,
   notes: <Sprite set="b" col={1} row={2} />,
   tv: <Sprite set="b" col={2} row={2} />,
+  mail: <Sprite set="c" col={0} row={0} backgroundColor="#8ec4ff" />,
+  read: <Sprite set="c" col={1} row={0} backgroundColor="#ffb56e" />,
+  call: <Sprite set="c" col={0} row={1} backgroundColor="#7ed9a4" />,
 });

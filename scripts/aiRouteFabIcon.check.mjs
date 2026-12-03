@@ -30,4 +30,7 @@ test('RomanceHost_开场页也会挂AiRouteFab', () => {
   const host = readFileSync(join(root, 'src/page/RomanceHost.tsx'), 'utf8');
   assert.match(host, /AiRouteFab/);
   assert.match(host, /s === 'game' \|\| s === 'opening'/);
+  // 功能注释：人设/开局方式（create）不挂悬浮球，避免压住「下一步」底栏
+  assert.match(host, /\{inGame \? <AiRouteFab \/> : null\}/);
+  assert.doesNotMatch(host, /isPlayerPlay \|\| inGame/);
 });

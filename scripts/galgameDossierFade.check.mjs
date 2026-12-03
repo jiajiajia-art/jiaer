@@ -25,12 +25,14 @@ test('PlayPanelShell_人物笺立绘高度自适应', () => {
   assert.match(css, /max-height:\s*min\(88dvh/);
 });
 
-test('Galgame_场景底缘须柔化渐隐', () => {
+test('Galgame_对白底栏不得铺半透明黑栏', () => {
   const css = read('src/page/Galgame.module.css');
-  // 功能注释：padding-top 保留渐隐带，但勿过大叠出短文空档
+  // 功能注释：padding-top 保留抬升，但勿过大叠出短文空档；底栏背景须透明
+  const block = css.match(/\.gameContentWrapper\s*\{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(css, /\.gameContentWrapper\s*\{[\s\S]*?padding-top:\s*2\.75rem/);
-  assert.match(css, /data-play-skin='paper'[\s\S]*?rgba\(\s*230,\s*216,\s*193,\s*0\s*\)/);
-  assert.doesNotMatch(css, /rgba\(230,216,193,\.2\)\s*100%/);
+  assert.match(block, /background:\s*transparent/);
+  assert.doesNotMatch(block, /linear-gradient\(to top/);
+  assert.doesNotMatch(css, /data-play-skin='paper'[\s\S]*?\.gameContentWrapper\s*\{[^}]*linear-gradient/);
 });
 
 test('Galgame_对话框高度须随内容收缩并设上限', () => {

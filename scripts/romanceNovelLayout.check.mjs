@@ -59,16 +59,27 @@ test('TopbarView_剧情模式头像与状态同行且主线点开任务弹窗', 
   // 日/行动/金钱并成 novelMetrics，与头像、菜单同一行
   assert.match(tb, /novelProfile\}[\s\S]*?\{novelMetrics\}[\s\S]*?\{novelMenu/);
   assert.doesNotMatch(novelBlock, /weekLabel|第\$\{/);
-  // 功能注释：主线行展示标题；点开派发任务弹窗，不再本地折叠
+  // 功能注释：主线行展示标题；点开派发任务弹窗；整块顶栏可折叠（非只折主线行）
   // 主线标题优先步骤名，其次线路名
   assert.match(tb, /const questTitle = questStep \|\| questLine \|\| "暂无主线目标"/);
   assert.match(tb, /data\.questLineName\?\.trim\(\)/);
   assert.match(tb, /data\.questStep\?\.trim\(\)/);
   assert.match(tb, /openQuest\(\)/);
   assert.match(tb, /aria-label="打开任务主线"/);
+  assert.match(tb, /aria-label="折叠顶栏"/);
+  assert.match(tb, /aria-label="展开顶栏"/);
+  assert.match(tb, /topbarCollapsed/);
+  assert.match(tb, /xh_topbar_collapsed/);
+  // 功能注释：折叠细栏仍显示游戏名、日期与 pin 主属性
+  assert.match(tb, /app-topbar-collapsed/);
+  assert.match(tb, /collapsedTitle/);
+  assert.match(tb, /collapsedDate/);
+  assert.match(tb, /collapsedAttrs/);
+  assert.match(tb, /heroAttrs/);
   assert.doesNotMatch(tb, /setQuestOpen/);
-  // 主线进度是细条加百分比，不再用 rounded-full bg-line 胶囊
-  assert.match(tb, /h-0\.5 min-w-0 flex-1 overflow-hidden rounded-sm bg-jade\/12/);
+  assert.doesNotMatch(tb, /折叠主线条|展开主线条|xh_novel_quest_collapsed/);
+  // 主线进度是细条加百分比
+  assert.match(tb, /h-0\.5 min-w-0 flex-1 overflow-hidden rounded-full bg-jade\/12/);
   assert.match(tb, /\{pct\}%/);
   // 小说排版不硬编码 mock 粉色
   assert.doesNotMatch(tb.slice(tb.indexOf('novelLayout && !compact'), tb.indexOf('} else {')), /#f[0-9a-f]{5}|pink|rose-|#e8d/i);

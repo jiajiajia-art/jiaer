@@ -69,8 +69,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
-    /* 功能注释：垫一层与对话框同系的底，正文上滚时不从姓名缝里透出来 */
-    background: var(--play-dialogue-panel-bg, color-mix(in srgb, var(--color-shadow) 72%, transparent));
+    /* 功能注释：无黑栏时姓名区也不垫半透底，只靠人名芯片本身可读 */
+    background: transparent;
     padding-bottom: 0.1rem;
     z-index: 2;
     position: relative;

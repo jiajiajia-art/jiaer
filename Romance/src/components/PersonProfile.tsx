@@ -2,12 +2,12 @@ import { npcFactionOf, setNpcFaction, syncFactions } from "../game/factions";
 import { useState, type ReactNode } from "react";
 import { relOf } from "../game/relations";
 import { canRomance, romanceFixedOff, isFamilyNpc, hasPartner, ROMANCE_ARCS, arcView } from "../game/logic";
-import { romanticCapOf, MOVIE_TITLES, creditsOf, companyMeta, type FamilyRef } from "../worlds/star2005/content";
+import { romanticCapOf, MOVIE_TITLES, creditsOf, companyMeta } from "../worlds/star2005/content";
 import { ageLabel, birthdayLabel, moodLine, ownField } from "@/lib/npcIdentity";
 import { useGame } from "../store/gameCtx";
 import { Avatar, Chip, Modal } from "./ui";
 import { feature, LIVE_PERSON_BY_ID as PERSON_BY_ID, worldPersonById as profileOf } from "../mods/registry";
-import { IconExternal, IconHeart, IconPencil, IconVolume } from "../lib/icons";
+import { IconHeart, IconPencil, IconVolume } from "../lib/icons";
 import { speakOut, voiceOf } from "./phone/screenShare";
 import { bridgeEnabled, bridgeModes, bridgePerDay, type BridgeMode } from "../game/bridge";
 import Wedding from "./Wedding";
@@ -23,6 +23,7 @@ import {
   ProfileGroup,
   ProfileRelations,
   ProfileTabs,
+  RelRefChips,
   affiliationOf,
   relationRefsOf,
   ProfileMemory,
@@ -87,43 +88,6 @@ function NpcBridge({ pid, name }: { pid: string; name: string }) {
   );
 }
 
-function RelRefChips({ refs }: { refs: FamilyRef[] }) {
-  const { game } = useGame();
-  if (!refs.length || !game) return null;
-  return (
-    <span className="flex flex-wrap justify-center gap-1">
-      {refs.map((r, i) => {
-        const label = r.note ? `${r.name}（${r.note}）` : r.name;
-        if (r.id === "__player__") {
-          return (
-            <button
-              key={i}
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent("star:navtab", { detail: "sim" }))}
-              className="rounded-sm border border-dashed border-jade/50 px-1.5 py-0.5 text-[11px] text-jade transition hover:bg-jade/10"
-            >
-              {label} <IconExternal size={10} />
-            </button>
-          );
-        }
-        const target = r.id ? (game.npcs.find((n) => n.id === r.id) || (game.sim.npcs ?? []).find((n) => n.id === r.id)) : undefined;
-        return target ? (
-          <button
-            key={i}
-            type="button"
-            onClick={() => openPerson(target.id)}
-            className="rounded-sm border border-dashed border-jade/50 px-1.5 py-0.5 text-[11px] text-jade transition hover:bg-jade/10"
-          >
-            {label} <IconExternal size={10} />
-          </button>
-        ) : (
-          <span key={i} className="rounded-sm border border-dashed border-line px-1.5 py-0.5 text-[11px] text-ink-soft">{label}</span>
-        );
-      })}
-    </span>
-  );
-}
-
 /**
  * 功能注释：人物档案弹窗主体——上下两块，色/描边/圆角一律读皮肤变量。
  * 上：头像 + 名 + 可攻略 + 身份标签 + 爱慕/好感 + 心境气泡；下：资料 / 情感 页签。
@@ -147,7 +111,11 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
   const avatar = known ? n?.avatar : undefined;
   const bio = ownField(n, "bio", n?.persona?.text?.trim() || profile?.bio || wp?.bio);
   const affil = affiliationOf(n?.identity) || (n?.identity || (star ? companyMeta(star.companyId).name : undefined) || wp?.role);
-  const tags = [gender, affil, age, n ? birthdayLabel(n) : undefined].filter(Boolean) as string[];
+  // 功能注释：身份作副标题；年龄+生日合成一枚芯片，避免顶栏标签过碎
+  const birthday = n ? birthdayLabel(n) : undefined;
+  const ageBirth = [age, birthday].filter(Boolean).join(" · ");
+  const tags = [gender, ageBirth || undefined].filter(Boolean) as string[];
+  const compactCard = showEncounterAvatar;
   // 功能注释：所属势力只读作者在人物卡选的真实势力，不从身份文字推断
   const fac = npcFactionOf(pid, wp?.factionId);
   const catchphrase = known ? wp?.catchphrase?.trim() : undefined;
@@ -214,16 +182,18 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
   const works = profile?.works?.map((x) => x.trim()).filter(Boolean) ?? (star ? [...new Set((star.works ?? []).map((w) => MOVIE_TITLES[w % MOVIE_TITLES.length]))] : []);
   const creditList = creditsOf(pid);
 
+  const avatarSize = compactCard ? 56 : 72;
+
   return (
-    <div className={`space-y-2.5 rounded-[var(--radius-ui-lg)] border border-line bg-paper p-3.5 shadow-[var(--shadow-ui)] ${dead ? "opacity-80" : ""}`}>
+    <div className={`rounded-[var(--radius-ui-lg)] border border-line bg-paper shadow-[var(--shadow-ui)] ${compactCard ? "space-y-2 p-3" : "space-y-2.5 p-3.5"} ${dead ? "opacity-80" : ""}`}>
       {/* ═══ 上块：人物卡 ═══ */}
       <section>
-        <div className="flex items-start gap-3.5">
-          <div className={`flex h-[72px] w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-ui)] border border-line bg-paper-2 ${dead ? "grayscale" : ""}`}>
+        <div className={`flex items-start ${compactCard ? "gap-2.5" : "gap-3.5"}`}>
+          <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-ui)] border border-line bg-paper-2 ${dead ? "grayscale" : ""}`} style={{ width: avatarSize, height: avatarSize }}>
             <Avatar
               src={avatar}
               name={nm}
-              size={72}
+              size={avatarSize}
               editable={Boolean(n) && !dead}
               onPick={n && !dead ? (dataUrl) => setNpcAvatar(pid, dataUrl) : undefined}
               uploadDirectly={!showEncounterAvatar}
@@ -231,15 +201,15 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
             />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="min-w-0 truncate font-serif text-[22px] font-black leading-tight text-ink">{nm}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className={`min-w-0 truncate font-serif font-black leading-tight text-ink ${compactCard ? "text-[18px]" : "text-[22px]"}`}>{nm}</p>
               {dead ? (
                 <Chip tone="danger">已故</Chip>
               ) : romanceFixed ? (
                 <Chip>{family ? "亲情" : "恒不可攻略"}</Chip>
               ) : (
-                <label className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-bold text-ink">
-                  <IconHeart width={13} height={13} className={romanceOn ? "text-coral" : "text-ink-soft"} aria-hidden />
+                <label className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-ink">
+                  <IconHeart width={12} height={12} className={romanceOn ? "text-coral" : "text-ink-soft"} aria-hidden />
                   <span>可攻略</span>
                   <button
                     type="button"
@@ -248,9 +218,9 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
                     aria-label="可攻略"
                     disabled={romanceOn && bound}
                     onClick={toggleRomance}
-                    className={`relative h-5 w-9 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${romanceOn ? "bg-coral" : "bg-line"}`}
+                    className={`relative h-4 w-7 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${romanceOn ? "bg-coral" : "bg-line"}`}
                   >
-                    <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-paper shadow transition-transform ${romanceOn ? "translate-x-4" : ""}`} />
+                    <span className={`absolute left-0.5 top-0.5 h-3 w-3 rounded-full bg-paper shadow transition-transform ${romanceOn ? "translate-x-3" : ""}`} />
                   </button>
                 </label>
               )}
@@ -267,10 +237,12 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
                 </button>
               )}
             </div>
+            {/* 功能注释：身份作副标题，不再单独占一枚长芯片 */}
+            {affil ? <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">{affil}</p> : null}
             {/* 功能注释：常用语——名字下方一句口头禅，点小喇叭用该人物音色朗读 */}
             {catchphrase && (
-              <div className="mt-1 flex min-w-0 items-center gap-1.5">
-                <p className="min-w-0 truncate text-[12.5px] italic text-ink-soft">「{catchphrase}」</p>
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                <p className="min-w-0 truncate text-[12px] italic text-ink-soft">「{catchphrase}」</p>
                 <button
                   type="button"
                   onClick={() => speakOut(catchphrase, gender, pid, n?.persona?.ttsVoice || voiceOf(pid))}
@@ -281,36 +253,47 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
                 </button>
               </div>
             )}
-            {/* 功能注释：作品有势力时显示并允许玩家自由修改；改动写进存档，对话 / 事件条件 / 资料同步生效 */}
+            {/* 功能注释：作品有势力时显示所属；作者锁定则只读，否则玩家可改，改动写进存档 */}
             {factionList.length > 0 && (
-              <label className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-ink-soft">
+              <label className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-soft">
                 <span className="shrink-0 font-semibold">所属势力</span>
-                <select
-                  value={fac?.id ?? ""}
-                  aria-label="所属势力"
-                  onChange={(e) => {
-                    const next = setNpcFaction(game, pid, e.target.value || null);
-                    syncFactions(next);
-                    commitGame(next);
-                  }}
-                  className={`min-w-0 max-w-[12rem] truncate rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${fac ? "border-jade/40 bg-jade/10 text-jade" : "border-line bg-paper-2 text-ink-soft"}`}
-                >
-                  <option value="">无所属</option>
-                  {factionList.map((f) => <option key={f.id} value={f.id}>{f.name || "（未命名势力）"}</option>)}
-                </select>
+                {wp?.factionLocked ? (
+                  <span
+                    aria-label="所属势力（已锁定）"
+                    title="创作者已锁定，不可修改"
+                    className={`min-w-0 max-w-[12rem] truncate rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${fac ? "border-jade/40 bg-jade/10 text-jade" : "border-line bg-paper-2 text-ink-soft"}`}
+                  >
+                    {fac?.name?.trim() || "无所属"}
+                    <span className="ml-1 text-[10px] font-medium opacity-70">锁</span>
+                  </span>
+                ) : (
+                  <select
+                    value={fac?.id ?? ""}
+                    aria-label="所属势力"
+                    onChange={(e) => {
+                      const next = setNpcFaction(game, pid, e.target.value || null);
+                      syncFactions(next);
+                      commitGame(next);
+                    }}
+                    className={`min-w-0 max-w-[12rem] truncate rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${fac ? "border-jade/40 bg-jade/10 text-jade" : "border-line bg-paper-2 text-ink-soft"}`}
+                  >
+                    <option value="">无所属</option>
+                    {factionList.map((f) => <option key={f.id} value={f.id}>{f.name || "（未命名势力）"}</option>)}
+                  </select>
+                )}
               </label>
             )}
             {tags.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <div className="mt-1 flex flex-wrap gap-1">
                 {tags.map((t) => (
-                  <span key={t} className="rounded-full border border-line bg-paper-2 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft">
+                  <span key={t} className="rounded-full border border-line bg-paper-2 px-2 py-px text-[10.5px] font-medium text-ink-soft">
                     {t}
                   </span>
                 ))}
               </div>
             )}
             {!dead && (
-              <div className="mt-2.5 space-y-0.5 border-t border-line/70 pt-2">
+              <div className={`border-t border-line/70 ${compactCard ? "mt-1.5 space-y-0 pt-1.5" : "mt-2.5 space-y-0.5 pt-2"}`}>
                 <BondMeterRow
                   label="友好"
                   value={aff}
@@ -318,6 +301,8 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
                   min={-100}
                   max={100}
                   bipolar
+                  compact={compactCard}
+                  glyph="leaf"
                   onChange={(v) => setRelValue(pid, "friendship", v)}
                 />
                 {romanceOn ? (
@@ -327,11 +312,13 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
                     pct={(rom / cap) * 100}
                     min={0}
                     max={cap}
+                    compact={compactCard}
+                    glyph="heart"
                     onChange={(v) => setRelValue(pid, "romantic", v)}
                   />
                 ) : (
-                  <div className="flex items-center gap-2 py-1 text-[12px] text-ink-soft">
-                    <span className="w-8 shrink-0 font-bold text-ink">爱慕</span>
+                  <div className={`flex items-center gap-2 text-ink-soft ${compactCard ? "py-0.5 text-[11px]" : "py-1 text-[12px]"}`}>
+                    <span className={`shrink-0 font-bold text-ink ${compactCard ? "w-7" : "w-8"}`}>爱慕</span>
                     <span>{romanceFixed ? (family ? "亲情 · 家人" : "子女亲情") : "不可攻略"}</span>
                   </div>
                 )}
@@ -341,9 +328,9 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
         </div>
         {/* 功能注释：心境挂在头像卡下方用气泡展示，不塞进情感页底部 */}
         {mood && !dead && (
-          <div className="relative mt-2.5">
-            <span className="absolute -top-1.5 left-7 h-3 w-3 rotate-45 border-l border-t border-line bg-paper-2" aria-hidden />
-            <p className="relative rounded-[var(--radius-ui)] border border-line bg-paper-2 px-3 py-2 text-[12.5px] leading-relaxed text-ink/85">
+          <div className={`relative ${compactCard ? "mt-1.5" : "mt-2.5"}`}>
+            <span className={`absolute rotate-45 border-l border-t border-line bg-paper-2 ${compactCard ? "-top-1 left-6 h-2.5 w-2.5" : "-top-1.5 left-7 h-3 w-3"}`} aria-hidden />
+            <p className={`relative rounded-[var(--radius-ui)] border border-line bg-paper-2 leading-relaxed text-ink/85 ${compactCard ? "px-2.5 py-1.5 text-[12px]" : "px-3 py-2 text-[12.5px]"}`}>
               {mood}
             </p>
           </div>
@@ -353,13 +340,14 @@ export default function PersonProfile({ pid, name, known = true, encounterLabel 
       {/* ═══ 下块：资料 / 情感 ═══ */}
       <section>
         <ProfileTabs
+          compact={compactCard}
           tabs={[
             {
               id: "info",
               label: "资料",
               body: (
                 <div>
-                  <ProfileBio bio={bio} />
+                  <ProfileBio bio={bio} compact={compactCard} />
                   {/* 功能注释：人物档案不再展示「个人能力」栏；年龄/身份/人设等改动统一走顶部「编辑」 */}
                   {(creditList.length > 0 || works.length > 0) && (
                     <ProfileGroup title={profile?.worksLabel?.trim() || "代表作"}>

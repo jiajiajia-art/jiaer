@@ -217,7 +217,13 @@ export function filterWorldGenCondsByRefs(raw: unknown, refs: WorldGenRefIds, fl
     const key = asTrimmedString(row.key);
     if (kind === "time" || kind === "date" || kind === "clock") out.push(row);
     else if (kind === "event" && refs.eventIds.has(key)) out.push(row);
-    else {
+    else if (kind === "npcFaction" || kind === "factionTerritory") {
+      // 功能注释：这两种条件用 faction 字段而非 key；势力表对不上则丢弃，避免剧情志露出 fac_xxx
+      const faction = asTrimmedString(row.faction) || key;
+      if (flags.allowFaction && faction && refs.factionIds.has(faction)) {
+        out.push({ ...row, kind, faction });
+      }
+    } else {
       const next = normalizeRefRow(row, refs, flags, kind === "visited" ? "visited" : "location");
       if (next) out.push(next);
     }

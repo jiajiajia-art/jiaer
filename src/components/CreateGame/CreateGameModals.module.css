@@ -52,6 +52,19 @@
     line-height: 1.6;
 }
 
+.createTypeModalDesc p {
+    margin: 0;
+}
+
+.createTypeModalDesc p + p,
+.createTypeModalDesc p + ul {
+    margin-top: 8px;
+}
+
+.createTypeModalDesc ul + p {
+    margin-top: 8px;
+}
+
 .createTypeOptions {
     display: flex;
     flex-direction: column;

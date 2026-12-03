@@ -1,16 +1,44 @@
 /* App Store 可下载的实用小组件：番茄钟 / 闹钟时钟 / 计算器 / 备忘录 / 天气。全部真实可用，纯本地。 */
 import { loadData, saveData } from "../../lib/saveScope";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useGame } from "../../store/gameCtx";
 import { useGameNow } from "./Widgets";
 import { weekdayName, dayParts } from "../../game/logic";
-import { IconPlus, IconClose, IconClock, IconSun, IconSearch } from "./icons";
+import { IconPlus, IconClose, IconClock, IconSun, IconSearch, IconGift, IconStar } from "./icons";
 import { IconChevronDown, IconChevronUp } from "../../lib/icons";
 import { liveTerm as T } from "../../mods/live";
-import KkStudio, { KkPlayerApps } from "./studio/KkStudio";
-import { takeKkStudioRequest } from "./studio/kkPlayer";
+import { phoneStudioSkinVars } from "../../lib/skins";
+import KkStudio, { AppGlyph, KkPlayerApps, originLine } from "./studio/KkStudio";
+import {
+  livePlayerKkName,
+  livePlayerKkSummary,
+  takeKkStudioRequest,
+  usePlayerKkApps,
+} from "./studio/kkPlayer";
 import { pickTodayFeaturedIds } from "../../lib/appStoreToday";
 import { Lightbox } from "./shared";
+import storeCoverKkappWorkshop from "../../assets/store-covers/kkapp-workshop.jpg";
+
+/** 功能注释：作品详情跟设置皮肤；phone-os 锁色由 phoneStudioSkinVars 从 html 抄回 */
+function useAppDetailSkinStyle(): CSSProperties {
+  const { look } = useGame();
+  return useMemo(
+    () => ({
+      ...phoneStudioSkinVars(),
+      ["--ad-bg" as string]: "color-mix(in srgb, var(--paper) 72%, white)",
+      ["--ad-card" as string]: "color-mix(in srgb, var(--paper-2) 88%, white)",
+      ["--ad-accent" as string]: "var(--coral)",
+      ["--ad-accent-soft" as string]: "color-mix(in srgb, var(--coral) 16%, var(--paper))",
+      ["--ad-accent-deep" as string]: "var(--jade-deep)",
+      ["--ad-line" as string]: "color-mix(in srgb, var(--coral) 28%, var(--line))",
+      ["--ad-ink" as string]: "var(--ink)",
+      ["--ad-muted" as string]: "var(--ink-soft)",
+      background: "var(--ad-bg)",
+      color: "var(--ad-ink)",
+    }),
+    [look.skin, look.accent],
+  );
+}
 
 export type StoreItem = {
   id: string;
@@ -34,7 +62,7 @@ export type StoreItem = {
   authorAvatar?: string;
 };
 
-/** 功能注释：详情简介去重——副标题已展示 tagline，正文不再叠同句；story/desc 相同只留一句 */
+/** 功能注释：详情简介去重——副标题已展示 tagline，正文不再叠同句；story/desc 相同只留一句；体积改在元信息行展示，不塞进正文 */
 function buildAppBlurb(d: StoreItem): string {
   const tagline = String(d.tagline || "").trim();
   const seen = new Set<string>();
@@ -46,9 +74,7 @@ function buildAppBlurb(d: StoreItem): string {
     parts.push(t);
   }
   if (!parts.length && tagline) parts.push(tagline);
-  let text = parts.join("\n\n") || "暂无简介";
-  if (d.size && /\d/.test(d.size)) text += `\n\n安装包约 ${d.size}`;
-  return text;
+  return parts.join("\n\n") || "暂无简介";
 }
 
 export type IconApp = { id: string; label: string; node: ReactNode };
@@ -69,7 +95,7 @@ function IconsTabGlyph() {
   );
 }
 
-/* —— 应用商店：仿 Apple App Store（今天 / App / 图标 / 搜索 四 Tab + 底部标签栏） —— */
+/* —— 应用商店：仿 Apple App Store（今天 / App / 图标 三 Tab；搜索并入 App 页顶） —— */
 export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, iconApps, iconOverrides, onSetIcon }: {
   onBack: () => void; catalog: StoreItem[]; installed: Set<string>;
   onInstall: (id: string) => void; onOpen: (id: string) => void;
@@ -83,13 +109,19 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
   const [jump] = useState(takeKkStudioRequest);
   const [studio, setStudio] = useState(!!jump);
   const [studioInit, setStudioInit] = useState(jump ?? undefined);
-  // 功能注释：设置/其它页请求打开 kkapp 工坊
+  // 功能注释：设置等入口请求开工坊；一律盖在商店里打开，禁止跳路由
   useEffect(() => {
-    const h = () => { const r = takeKkStudioRequest(); setStudioInit(r ?? undefined); setStudio(true); };
+    const h = () => {
+      const r = takeKkStudioRequest();
+      if (r) setStudioInit(r);
+      else setStudioInit({ create: true });
+      setStudio(true);
+    };
     window.addEventListener("kkstudio:open", h);
     return () => window.removeEventListener("kkstudio:open", h);
   }, []);
-  const openStudio = () => { setStudioInit(undefined); setStudio(true); };
+  // 功能注释：进工坊先看本机草稿列表；没有稿才新建，避免每次点「今天」都开空白稿像「退出就没了」
+  const openStudio = () => { setStudioInit({}); setStudio(true); };
   const { game } = useGame();
 
   const pickIcon = (id: string, f: File | undefined) => {
@@ -114,22 +146,35 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
     }, 160);
   };
 
-  const Pill = ({ id, kind }: { id: string; kind?: "app" | "widget" }) => {
+  const Pill = ({ id, kind, tone = "ios" }: { id: string; kind?: "app" | "widget"; tone?: "ios" | "soft" }) => {
     const dl = downloading[id];
-    const cls = "shrink-0 whitespace-nowrap rounded-full bg-[#e9e9ef] px-5 py-1.5 text-[13px] font-bold text-[#0a84ff]";
-    if (installed.has(id)) return <button onClick={(e) => { e.stopPropagation(); onOpen(id); }} className={cls}>{kind === "widget" ? "已添加" : "打开"}</button>;
+    const soft = tone === "soft";
+    // 功能注释：soft 跟设置皮肤 accent；ios 仍用系统蓝（列表 Tab）
+    const cls = soft
+      ? "shrink-0 whitespace-nowrap rounded-full px-5 py-1.5 text-[13px] font-bold"
+      : "shrink-0 whitespace-nowrap rounded-full bg-[#e9e9ef] px-5 py-1.5 text-[13px] font-bold text-[#0a84ff]";
+    const softStyle = soft
+      ? {
+          background: "color-mix(in srgb, var(--ad-accent, var(--coral)) 22%, var(--ad-card, var(--paper-2)))",
+          color: "var(--ad-accent-deep, var(--jade-deep))",
+          boxShadow: "0 1px 0 color-mix(in srgb, var(--ad-accent, var(--coral)) 18%, transparent)",
+        } as CSSProperties
+      : undefined;
+    const ring = soft ? "color-mix(in srgb, var(--coral) 35%, var(--line))" : "#dcdce2";
+    const accent = soft ? "var(--ad-accent, var(--coral))" : "#0a84ff";
+    if (installed.has(id)) return <button onClick={(e) => { e.stopPropagation(); onOpen(id); }} className={cls} style={softStyle}>{kind === "widget" ? "已添加" : "打开"}</button>;
     if (dl != null) return (
       <span className="relative flex h-8 w-8 items-center justify-center">
-        <svg width="30" height="30" className="-rotate-90"><circle cx="15" cy="15" r="12" fill="none" stroke="#dcdce2" strokeWidth="2.5" /><circle cx="15" cy="15" r="12" fill="none" stroke="#0a84ff" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={2 * Math.PI * 12} strokeDashoffset={2 * Math.PI * 12 * (1 - dl)} /></svg>
-        <span className="absolute h-2.5 w-2.5 rounded-[1px] bg-[#0a84ff]" />
+        <svg width="30" height="30" className="-rotate-90"><circle cx="15" cy="15" r="12" fill="none" stroke={ring} strokeWidth="2.5" /><circle cx="15" cy="15" r="12" fill="none" stroke={accent} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={2 * Math.PI * 12} strokeDashoffset={2 * Math.PI * 12 * (1 - dl)} /></svg>
+        <span className="absolute h-2.5 w-2.5 rounded-[1px]" style={{ background: accent }} />
       </span>
     );
-    return <button onClick={(e) => { e.stopPropagation(); getIt(id); }} className={cls}>获取</button>;
+    return <button onClick={(e) => { e.stopPropagation(); getIt(id); }} className={cls} style={softStyle}>获取</button>;
   };
 
-  /* App 列表行 */
+  /* App 列表行：左右留白，图标不贴边 */
   const Row = ({ item }: { item: StoreItem }) => (
-    <div role="button" tabIndex={0} onClick={() => setDetail(item)} className="flex cursor-pointer items-center gap-3 py-2.5 transition active:opacity-60">
+    <div role="button" tabIndex={0} onClick={() => setDetail(item)} className="flex cursor-pointer items-center gap-3 px-4 py-2.5 transition active:opacity-60">
       <span className="ios-icon block h-[58px] w-[58px] shrink-0 overflow-hidden">{item.icon}</span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-semibold text-ink">{item.label}</p>
@@ -144,16 +189,15 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
 
   const results = catalog.filter((c) => !q || c.label.includes(q) || c.tagline.includes(q) || c.cat.includes(q));
 
-  /* App 详情页：仿真 iOS App Store 产品页 */
+  /* App 详情页：作品详情产品页（对齐 Moku 排布；色板跟设置皮肤，列表 Tab 仍 iOS 风） */
   if (detail) {
     return (
       <AppDetail
         item={detail}
         catalog={catalog}
-        pill={<Pill id={detail.id} kind={detail.kind} />}
+        pill={<Pill id={detail.id} kind={detail.kind} tone="soft" />}
         onBack={() => setDetail(null)}
         onOpenItem={setDetail}
-        backLabel={tab === "today" ? "今天" : tab === "search" ? "搜索" : "App"}
       />
     );
   }
@@ -169,9 +213,8 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
             storeNow={storeNow}
             onBack={onBack}
             onOpen={(item) => setDetail(item)}
-            onCreate={openStudio}
-            onInstallUser={onInstall}
             onOpenUser={onOpen}
+            onCreate={openStudio}
             Pill={Pill}
           />
         )}
@@ -179,32 +222,52 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
         {tab === "apps" && (
           <div>
             <StoreHeader title="App" kicker="当前作品已装上的应用" onClose={onBack} />
-            {/* 功能注释：App 页只列当前作品已装平台应用，行内显示作者名 */}
-            <p className="px-4 pb-0 pt-3 text-[18px] font-bold text-ink">已安装</p>
-            <div className="mx-4 divide-y divide-black/[0.06]">
-              {catalog.filter((c) => c.core && installed.has(c.id)).length === 0 ? (
-                <button
-                  type="button"
-                  className="w-full py-10 text-center text-[14px] font-semibold text-[#0a84ff]"
-                  onClick={() => setTab("today")}
-                >
-                  去应用商店安装
-                </button>
-              ) : (
-                catalog.filter((c) => c.core && installed.has(c.id)).map((item) => <Row key={item.id} item={item} />)
-              )}
+            {/* 功能注释：原底部「搜索」Tab 并入 App 页顶；有关键词时只显示命中结果 */}
+            <div className="px-4 pb-1 pt-1">
+              <div className="flex items-center gap-1.5 rounded-[10px] bg-black/[0.06] px-2.5 py-2 text-[15px] text-ink-soft">
+                <IconSearch size={17} />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="游戏、App 及更多内容" className="w-full bg-transparent outline-none placeholder:text-ink-soft/70" />
+                {q && <button type="button" onClick={() => setQ("")} className="text-ink-soft" aria-label="清空搜索"><IconClose size={16} /></button>}
+              </div>
             </div>
-            <p className="px-4 pb-0 pt-4 text-[18px] font-bold text-ink">效率与实用工具</p>
-            <div className="mx-4 divide-y divide-black/[0.06]">
-              {catalog.filter((c) => !c.core && c.kind !== "widget").map((item) => <Row key={item.id} item={item} />)}
-            </div>
-            <p className="px-4 pb-0 pt-4 text-[18px] font-bold text-ink">桌面美化小组件</p>
-            <p className="px-4 text-[12.5px] text-ink-soft">添加后出现在主屏首页顶部，可放照片、便签、时钟、音乐</p>
-            <div className="mx-4 divide-y divide-black/[0.06]">
-              {catalog.filter((c) => c.kind === "widget").map((item) => <Row key={item.id} item={item} />)}
-            </div>
-            <KkPlayerApps variant="list" installed={installed} onInstall={onInstall} onOpenHome={onOpen} />
-            <StoreEndHint />
+            {q.trim() ? (
+              <>
+                <div className="mt-1 divide-y divide-black/[0.06]">
+                  {results.length === 0 && <p className="px-4 py-10 text-center text-[13px] text-ink-soft">没有找到「{q}」相关内容</p>}
+                  {results.map((item) => <Row key={item.id} item={item} />)}
+                </div>
+                <StoreEndHint />
+              </>
+            ) : (
+              <>
+                {/* 功能注释：App 页只列当前作品已装平台应用，行内显示作者名 */}
+                <p className="px-4 pb-0 pt-3 text-[18px] font-bold text-ink">已安装</p>
+                <div className="divide-y divide-black/[0.06]">
+                  {catalog.filter((c) => c.core && installed.has(c.id)).length === 0 ? (
+                    <button
+                      type="button"
+                      className="w-full py-10 text-center text-[14px] font-semibold text-[#0a84ff]"
+                      onClick={() => setTab("today")}
+                    >
+                      去应用商店安装
+                    </button>
+                  ) : (
+                    catalog.filter((c) => c.core && installed.has(c.id)).map((item) => <Row key={item.id} item={item} />)
+                  )}
+                </div>
+                <p className="px-4 pb-0 pt-4 text-[18px] font-bold text-ink">效率与实用工具</p>
+                <div className="divide-y divide-black/[0.06]">
+                  {catalog.filter((c) => !c.core && c.kind !== "widget").map((item) => <Row key={item.id} item={item} />)}
+                </div>
+                <p className="px-4 pb-0 pt-4 text-[18px] font-bold text-ink">桌面美化小组件</p>
+                <p className="px-4 text-[12.5px] text-ink-soft">添加后出现在主屏首页顶部，可放照片、便签、时钟、音乐</p>
+                <div className="divide-y divide-black/[0.06]">
+                  {catalog.filter((c) => c.kind === "widget").map((item) => <Row key={item.id} item={item} />)}
+                </div>
+                <KkPlayerApps installed={installed} onInstall={onInstall} onOpenHome={onOpen} />
+                <StoreEndHint />
+              </>
+            )}
           </div>
         )}
 
@@ -233,50 +296,24 @@ export function AppStoreApp({ onBack, catalog, installed, onInstall, onOpen, ico
             <StoreEndHint />
           </div>
         )}
-
-        {tab === "search" && (
-          <div>
-            <StoreHeader title="搜索" onClose={onBack} />
-            <div className="px-4">
-              <div className="flex items-center gap-1.5 rounded-[10px] bg-black/[0.06] px-2.5 py-2 text-[15px] text-ink-soft">
-                <IconSearch size={17} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="游戏、App 及更多内容" className="w-full bg-transparent outline-none placeholder:text-ink-soft/70" />
-                {q && <button onClick={() => setQ("")} className="text-ink-soft"><IconClose size={16} /></button>}
-              </div>
-            </div>
-            <div className="mx-4 mt-2 divide-y divide-black/[0.06]">
-              {results.length === 0 && <p className="py-10 text-center text-[13px] text-ink-soft">没有找到「{q}」相关内容</p>}
-              {results.map((item) => <Row key={item.id} item={item} />)}
-            </div>
-            <StoreEndHint />
-          </div>
-        )}
       </div>
 
-      <StoreTabBar active={tab} onChange={setTab} />
-      {/* 功能注释：kkapp 工坊入口；打开时盖住商店 */}
-      {!studio && (
-        <button
-          type="button"
-          onClick={openStudio}
-          aria-label="打开 kkapp 工坊"
-          className="absolute bottom-[4.6rem] right-3 z-30 rounded-full bg-[#0a84ff] px-4 py-2 text-[12.5px] font-bold text-white shadow-[0_8px_24px_rgba(10,132,255,.35)] transition active:scale-95"
-        >
-          做应用
-        </button>
-      )}
-      {studio && (
+      <StoreTabBar active={tab} onChange={(t) => { setTab(t); if (t !== "apps") setQ(""); }} />
+      {/* 功能注释：kkapp 工坊由「今天」卡片或外部 kkstudio:open 打开，盖住商店 */}
+      {studio ? (
         <KkStudio
-          key={studioInit?.id ?? "list"}
+          key={studioInit?.id ?? (studioInit?.create ? "create" : "list")}
           initialId={studioInit?.id}
+          startFresh={!!studioInit?.create && !studioInit?.id}
           onClose={() => setStudio(false)}
           developer={game?.player.name ?? ""}
         />
-      )}
+      ) : null}
     </div>
   );
 }
 /**
- * 功能注释：「今天」精选——按生涯日种子从「未装且非 widget」抽最多 3 张；空态不回填全目录。
+ * 功能注释：「今天」推荐——本局已上架 kkapp + 按生涯日从「未装且非 widget」抽最多 3 个；不做单独「自己做的」卡。
  */
 function TodayFeatured({
   catalog,
@@ -284,9 +321,8 @@ function TodayFeatured({
   storeNow,
   onBack,
   onOpen,
-  onCreate,
-  onInstallUser,
   onOpenUser,
+  onCreate,
   Pill,
 }: {
   catalog: StoreItem[];
@@ -294,13 +330,13 @@ function TodayFeatured({
   storeNow: Date;
   onBack: () => void;
   onOpen: (item: StoreItem) => void;
-  onCreate: () => void;
-  onInstallUser: (id: string) => void;
   onOpenUser: (id: string) => void;
+  onCreate: () => void;
   Pill: (props: { id: string; kind?: "app" | "widget" }) => ReactNode;
 }) {
   const { game } = useGame();
   const careerDay = Number(game?.sim?.day ?? 0) || 0;
+  const playerApps = usePlayerKkApps().filter((a) => a.status === "listed" || !!a.publishedSpec);
   const featuredIds = useMemo(
     () => pickTodayFeaturedIds(catalog, installed, careerDay, 3),
     [catalog, installed, careerDay],
@@ -308,56 +344,86 @@ function TodayFeatured({
   const featured = featuredIds
     .map((id) => catalog.find((c) => c.id === id))
     .filter((x): x is StoreItem => !!x);
+  const empty = !playerApps.length && !featured.length;
 
   return (
     <div>
       <StoreHeader title="今天" kicker={storeNow.toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "long" })} onClose={onBack} />
-      <div className="space-y-4 px-4 pt-2">
-        <button
-          type="button"
-          onClick={onCreate}
-          className="flex w-full flex-col items-start gap-1 overflow-hidden rounded-[18px] bg-gradient-to-br from-[#e8f3ff] to-[#f3fff8] p-4 text-left shadow-[0_2px_20px_rgba(0,0,0,0.08)] ring-1 ring-[#0a84ff]/15 transition active:scale-[0.98]"
-        >
-          <span className="text-[12px] font-bold uppercase tracking-widest text-[#0a84ff]">kkapp 工坊</span>
-          <span className="text-[20px] font-extrabold leading-tight text-[#1b2a41]">做自己的小手机应用</span>
-          <span className="text-[12.5px] leading-relaxed text-[#5b6b80]">对话生成 kkapp 页面，上架后获取到主屏。</span>
-        </button>
-        <KkPlayerApps variant="today" installed={installed} onInstall={onInstallUser} onOpenHome={onOpenUser} />
-        {featured.length === 0 ? (
-          <p className="py-10 text-center text-[14px] text-ink-soft">今天没有新推荐</p>
-        ) : (
-          featured.map((item) => (
-            <div key={item.id} role="button" tabIndex={0} onClick={() => onOpen(item)} className="cursor-pointer transition active:scale-[0.98] overflow-hidden rounded-[18px] bg-white shadow-[0_2px_20px_rgba(0,0,0,0.1)] ring-1 ring-black/[0.04]">
-              <div className="relative h-52">
-                {item.cover ? (
-                  <img src={item.cover} alt={item.label} className="h-full w-full object-cover" loading="lazy" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-[#f2f2f7] text-[48px] text-ink-soft/40">{item.icon}</div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-transparent" />
-                <div className="absolute left-4 top-3 text-white drop-shadow">
-                  <p className="text-[12px] font-bold uppercase tracking-widest text-white/85">{item.label}</p>
-                  <p className="mt-0.5 max-w-[70%] text-[24px] font-extrabold leading-tight">{item.tagline || item.desc}</p>
-                </div>
+      {/* 功能注释：今天页跟普通商店列表同级——工坊一条、推荐分行；本局应用混进推荐，不另开区块 */}
+      <button
+        type="button"
+        onClick={onCreate}
+        className="mx-4 mt-1 flex cursor-pointer items-center gap-3 rounded-[14px] bg-[#f2f2f7] px-3 py-2.5 text-left transition active:opacity-70"
+      >
+        <img
+          src={storeCoverKkappWorkshop}
+          alt=""
+          className="h-[52px] w-[52px] shrink-0 rounded-[12px] object-cover"
+          loading="lazy"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-semibold text-ink">kkapp 工坊</p>
+          <p className="truncate text-[12.5px] text-ink-soft">在手机里对话生成，可切预览</p>
+        </div>
+        <span className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#0a84ff]">进入</span>
+      </button>
+      <p className="px-4 pb-0 pt-4 text-[18px] font-bold text-ink">今日推荐</p>
+      {empty ? (
+        <p className="py-10 text-center text-[14px] text-ink-soft">今天没有新推荐</p>
+      ) : (
+        <div className="divide-y divide-black/[0.06]">
+          {playerApps.map((a) => (
+            <div
+              key={a.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => { if (installed.has(a.id)) onOpenUser(a.id); }}
+              className="flex cursor-pointer items-center gap-3 px-4 py-2.5 transition active:opacity-60"
+            >
+              <AppGlyph a={a} size={58} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-semibold text-ink">{livePlayerKkName(a)}</p>
+                <p className="truncate text-[12.5px] text-ink-soft">
+                  {livePlayerKkSummary(a) || "本局游戏内制作的 kkapp"}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-ink-soft/80">
+                  {originLine(a)}{a.version ? ` · v${a.version}` : ""}
+                </p>
               </div>
-              <div className="flex items-center gap-3 px-3.5 py-3">
-                <span className="ios-icon block h-14 w-14 shrink-0 overflow-hidden">{item.icon}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-bold text-ink">{item.label}</p>
-                  <p className="truncate text-[12.5px] text-ink-soft">{item.tagline}</p>
-                </div>
-                <Pill id={item.id} kind={item.kind} />
-              </div>
+              <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                <Pill id={a.id} />
+              </span>
             </div>
-          ))
-        )}
-        <StoreEndHint />
-      </div>
+          ))}
+          {featured.map((item) => (
+            <div
+              key={item.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => onOpen(item)}
+              className="flex cursor-pointer items-center gap-3 px-4 py-2.5 transition active:opacity-60"
+            >
+              <span className="ios-icon block h-[58px] w-[58px] shrink-0 overflow-hidden">{item.icon}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-semibold text-ink">{item.label}</p>
+                <p className="truncate text-[12.5px] text-ink-soft">{item.tagline}</p>
+                <p className="mt-0.5 truncate text-[11px] text-ink-soft/80">
+                  {[item.cat, item.authorName].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                <Pill id={item.id} kind={item.kind} />
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <StoreEndHint />
     </div>
   );
 }
 
-/* —— 应用商店顶部：大标题 + 灰色副标 + 右侧圆形关闭（四个 Tab 共用同一版式） —— */
+/* —— 应用商店顶部：大标题 + 灰色副标 + 右侧圆形关闭（各 Tab 共用同一版式） —— */
 function StoreHeader({ title, kicker, onClose }: { title: string; kicker?: string; onClose: () => void }) {
   return (
     <header className="flex items-end justify-between gap-3 px-4 pb-2 pt-4">
@@ -373,12 +439,11 @@ function StoreHeader({ title, kicker, onClose }: { title: string; kicker?: strin
 }
 
 /* —— 应用商店底部标签栏：毛玻璃底 + 选中蓝色，独立封装便于复用 —— */
-type StoreTab = "today" | "apps" | "icons" | "search";
+type StoreTab = "today" | "apps" | "icons";
 const STORE_TABS: { id: StoreTab; label: string; icon: ReactNode }[] = [
   { id: "today", label: "今天", icon: <IconSun size={22} /> },
   { id: "apps", label: "App", icon: <AppsTabGlyph /> },
   { id: "icons", label: "图标", icon: <IconsTabGlyph /> },
-  { id: "search", label: "搜索", icon: <IconSearch size={22} /> },
 ];
 function StoreTabBar({ active, onChange }: { active: StoreTab; onChange: (t: StoreTab) => void }) {
   return (
@@ -785,43 +850,65 @@ function StoreEndHint() {
   );
 }
 
-/** 功能注释：详情只展示真实字段；开发者可点进工坊页；预览可放大；简介去重，底部不再重复开发者行 */
+/** 功能注释：作品详情——色板跟设置皮肤；标签贴在应用名下，布局「头图信息卡 → 预览 → 介绍卡」 */
 function AppDetail({
   item: d,
   catalog,
   pill,
   onBack,
   onOpenItem,
-  backLabel,
 }: {
   item: StoreItem;
   catalog: StoreItem[];
   pill: ReactNode;
   onBack: () => void;
   onOpenItem: (item: StoreItem) => void;
-  backLabel: string;
 }) {
+  const skinStyle = useAppDetailSkinStyle();
   const [scrolled, setScrolled] = useState(false);
   const [more, setMore] = useState(false);
+  const [blurbClamped, setBlurbClamped] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [devOpen, setDevOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const blurbRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     ref.current?.scrollTo({ top: 0 });
     setMore(false);
+    setBlurbClamped(false);
     setScrolled(false);
     setPreview(null);
     setDevOpen(false);
   }, [d.id]);
+
   const developer = String(d.authorName || "").trim();
   const authorFace = String(d.authorAvatar || "").trim();
-  const strip: Array<{ k: string; v: ReactNode; sub: string }> = [];
-  if (d.cat) strip.push({ k: "类别", v: d.cat, sub: "" });
-  if (d.size && /\d/.test(d.size)) strip.push({ k: "大小", v: d.size.replace(/\s*MB/i, ""), sub: "MB" });
   const previewImgs = (d.covers?.length ? d.covers : [d.cover]).map((u) => String(u || "").trim()).filter(Boolean);
   const blurb = buildAppBlurb(d);
-  const blurbLong = blurb.length > 90 || blurb.includes("\n");
-
+  useEffect(() => {
+    if (more) return;
+    const el = blurbRef.current;
+    if (!el) return;
+    const measure = () => setBlurbClamped(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [blurb, more, d.id]);
+  const rating = Number.isFinite(d.rating) && d.rating > 0 ? Math.min(5, Math.max(0, d.rating)) : 0;
+  const ratingLabel = rating > 0 ? rating.toFixed(1) : "";
+  const sizeLabel = d.size && /\d/.test(d.size) ? d.size.trim() : "";
+  const tags = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of [d.cat, d.kicker]) {
+      const t = String(raw || "").trim();
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      out.push(t);
+    }
+    return out;
+  }, [d.cat, d.kicker]);
   if (devOpen && developer) {
     return (
       <DeveloperPage
@@ -834,93 +921,170 @@ function AppDetail({
     );
   }
 
+  const sectionCard: CSSProperties = {
+    background: "var(--ad-card)",
+    boxShadow: "0 0 0 1px var(--ad-line), 0 10px 24px -18px color-mix(in srgb, var(--ad-ink) 28%, transparent)",
+  };
+
   return (
-    <div className="relative flex h-full flex-col bg-white">
-      <div className={`z-10 flex h-11 shrink-0 items-center justify-between px-2 transition-colors ${scrolled ? "border-b border-black/[0.08] bg-[#f9f9f9]/90 backdrop-blur" : "bg-white"}`}>
-        <button type="button" onClick={onBack} className="flex items-center text-[17px] text-[#0a84ff]">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5-7 7 7 7" /></svg>
-          {backLabel}
+    <div className="relative flex h-full flex-col" style={skinStyle}>
+      <div
+        className={`z-10 flex h-11 shrink-0 items-center gap-2 px-3.5 transition-colors ${scrolled ? "border-b backdrop-blur" : ""}`}
+        style={scrolled ? { borderColor: "var(--ad-line)", background: "color-mix(in srgb, var(--ad-bg) 92%, transparent)" } : undefined}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-full"
+            style={{ background: "var(--ad-accent-soft)", color: "var(--ad-accent)" }}
+          >
+            <IconGift size={14} />
+          </span>
+          <h2 className="truncate text-[15px] font-semibold tracking-tight">作品详情</h2>
+          <span className={`ios-icon ml-0.5 block h-6 w-6 overflow-hidden rounded-[7px] transition-all duration-200 ${scrolled ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+            {d.icon}
+          </span>
+        </div>
+        <div className={`shrink-0 scale-90 transition-opacity duration-200 ${scrolled ? "opacity-100" : "pointer-events-none opacity-0"}`}>{pill}</div>
+        <button
+          type="button"
+          onClick={onBack}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition active:scale-95"
+          style={{ background: "var(--ad-accent-soft)", color: "var(--ad-accent-deep)" }}
+          aria-label="关闭"
+        >
+          <IconClose size={16} />
         </button>
-        <span className={`ios-icon block h-7 w-7 overflow-hidden transition-all duration-200 ${scrolled ? "opacity-100" : "translate-y-2 opacity-0"}`}>{d.icon}</span>
-        <div className={`min-w-[64px] text-right transition-opacity duration-200 ${scrolled ? "opacity-100" : "pointer-events-none opacity-0"}`}>{pill}</div>
       </div>
 
-      <div ref={ref} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 120)} className="flex-1 overflow-y-auto pb-10">
-        <div className="flex gap-4 px-4 pt-1">
-          <span className="ios-icon block h-[100px] w-[100px] shrink-0 overflow-hidden rounded-[26px] ring-1 ring-black/[0.06]">{d.icon}</span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <p className="text-[21px] font-semibold leading-tight tracking-tight text-ink">{d.label}</p>
-            <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-ink-soft">{d.tagline}</p>
-            <div className="mt-auto flex items-center justify-between">
-              <div className="flex flex-col items-start gap-1">
-                {pill}
-                {developer ? (
-                  <button
-                    type="button"
-                    onClick={() => setDevOpen(true)}
-                    className="flex max-w-full items-center gap-1.5 rounded-md pl-0.5 pr-1 py-0.5 text-left transition active:opacity-60"
-                    aria-label={`查看开发者 ${developer}`}
-                  >
-                    <span className="grid h-5 w-5 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e9e9ef] text-[10px] font-semibold text-ink-soft ring-1 ring-black/[0.06]">
-                      {authorFace
-                        ? <img src={authorFace} alt="" className="h-full w-full object-cover" />
-                        : developer.slice(0, 1)}
-                    </span>
-                    <span className="truncate text-[12px] font-medium text-[#0a84ff]">{developer}</span>
-                  </button>
+      <div ref={ref} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 72)} className="flex-1 overflow-y-auto pb-8">
+        {/* 头图信息卡：图标 + 标题/副标/评分体积 + 获取 */}
+        <div className="px-3.5 pt-1">
+          <div className="rounded-[22px] p-3" style={sectionCard}>
+            <div className="flex gap-3">
+              <span
+                className="ios-icon block h-[86px] w-[86px] shrink-0 overflow-hidden rounded-[22px]"
+                style={{ boxShadow: "0 0 0 1px var(--ad-line), 0 8px 18px -12px color-mix(in srgb, var(--ad-ink) 35%, transparent)" }}
+              >
+                {d.icon}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <p className="truncate text-[19px] font-bold leading-tight tracking-tight">{d.label}</p>
+                {tags.length > 0 ? (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                        style={{
+                          background: "var(--ad-accent-soft)",
+                          color: "var(--ad-accent-deep)",
+                          boxShadow: "0 0 0 1px color-mix(in srgb, var(--ad-accent) 16%, transparent)",
+                        }}
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
                 ) : null}
-                <span className="pl-1 text-[9px] text-ink-soft/70">免费 · 无 App 内购买</span>
+                {d.tagline ? (
+                  <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug" style={{ color: "var(--ad-muted)" }}>{d.tagline}</p>
+                ) : null}
+                {(rating > 0 || sizeLabel) ? (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]" style={{ color: "var(--ad-muted)" }}>
+                    {rating > 0 ? (
+                      <span className="inline-flex items-center gap-0.5" style={{ color: "var(--ad-accent)" }} aria-label={`评分 ${ratingLabel}`}>
+                        {Array.from({ length: 5 }, (_, i) => (
+                          <span key={i} style={{ color: i < Math.round(rating) ? "var(--ad-accent)" : "color-mix(in srgb, var(--ad-accent) 22%, var(--ad-card))" }}>
+                            <IconStar size={11} filled={i < Math.round(rating)} />
+                          </span>
+                        ))}
+                        <span className="ml-0.5 font-semibold tabular-nums" style={{ color: "var(--ad-ink)" }}>{ratingLabel}</span>
+                      </span>
+                    ) : null}
+                    {rating > 0 && sizeLabel ? <span aria-hidden style={{ color: "var(--ad-line)" }}>·</span> : null}
+                    {sizeLabel ? <span className="tabular-nums">{sizeLabel}</span> : null}
+                  </div>
+                ) : null}
+                <div className="mt-auto flex items-end justify-between gap-2 pt-2.5">
+                  {developer ? (
+                    <button
+                      type="button"
+                      onClick={() => setDevOpen(true)}
+                      className="flex min-w-0 max-w-[58%] items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-left transition active:opacity-70"
+                      style={{ background: "color-mix(in srgb, var(--ad-accent-soft) 75%, transparent)" }}
+                      aria-label={`查看开发者 ${developer}`}
+                    >
+                      <span
+                        className="grid h-5 w-5 shrink-0 place-items-center overflow-hidden rounded-full text-[10px] font-semibold"
+                        style={{ background: "var(--ad-accent-soft)", color: "var(--ad-accent-deep)", boxShadow: "0 0 0 1px var(--ad-line)" }}
+                      >
+                        {authorFace ? <img src={authorFace} alt="" className="h-full w-full object-cover" /> : developer.slice(0, 1)}
+                      </span>
+                      <span className="truncate text-[11.5px] font-medium" style={{ color: "var(--ad-ink)" }}>{developer}</span>
+                    </button>
+                  ) : <span />}
+                  <div className="shrink-0">{pill}</div>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        {strip.length > 0 ? (
-          <div className="mt-5 border-y border-black/[0.08]">
-            <div className="flex overflow-x-auto py-3 [scrollbar-width:none]">
-              {strip.map((x, i) => (
-                <div key={x.k} className={`flex w-[104px] shrink-0 flex-col items-center gap-1 px-2 text-center ${i ? "border-l border-black/[0.1]" : ""}`}>
-                  <p className="w-full truncate text-[10px] font-semibold uppercase tracking-wide text-ink-soft/60">{x.k}</p>
-                  <div className="flex h-6 items-center text-[20px] font-bold text-ink-soft/80">{x.v}</div>
-                  {x.sub ? <div className="w-full truncate text-[11px] text-ink-soft/60">{x.sub}</div> : null}
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
+        {/* 竖向预览横滑：封面素材统一 3:4 竖版 */}
         {previewImgs.length > 0 ? (
-          <>
-            <div className="flex items-baseline justify-between px-4 pb-2 pt-5">
-              <p className="text-[21px] font-bold tracking-tight text-ink">预览</p>
+          <div className="mt-3.5">
+            <div className="mb-1.5 flex items-baseline justify-between px-4">
+              <p className="text-[12.5px] font-semibold" style={{ color: "var(--ad-muted)" }}>预览</p>
+              <p className="text-[11px]" style={{ color: "color-mix(in srgb, var(--ad-muted) 75%, transparent)" }}>左右滑动 · 点开大图</p>
             </div>
-            <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 [scrollbar-width:none]">
+            <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3.5 pt-0.5 pb-1 [scrollbar-width:none]">
               {previewImgs.map((src) => (
                 <button
                   key={src}
                   type="button"
                   onClick={() => setPreview(src)}
-                  className="relative aspect-[4/3] w-[48%] shrink-0 snap-start overflow-hidden rounded-[14px] bg-[#f2f2f7] ring-1 ring-black/[0.08] transition active:opacity-85"
+                  className="relative aspect-[3/4] w-[46%] shrink-0 snap-start overflow-hidden rounded-[18px] transition active:scale-[0.985]"
+                  style={{
+                    background: "var(--ad-card)",
+                    boxShadow: "0 0 0 1px var(--ad-line), 0 12px 22px -16px color-mix(in srgb, var(--ad-ink) 40%, transparent)",
+                  }}
                   aria-label="查看预览大图"
                 >
-                  <img src={src} alt="" className="h-full w-full object-cover object-center" />
+                  <img src={src} alt="" className="h-full w-full object-cover object-top" />
                 </button>
               ))}
             </div>
-            <div className="mx-4 mt-4 h-px bg-black/[0.1]" />
-          </>
+          </div>
         ) : null}
 
-        <div className="px-4 pt-4 pb-2">
-          <p className="mb-1.5 text-[21px] font-bold tracking-tight text-ink">简介</p>
-          <p className={`whitespace-pre-line text-[14px] leading-[1.55] text-ink/90 ${more ? "" : "line-clamp-3"}`}>
-            {blurb}
-          </p>
-          {!more && blurbLong ? (
-            <button type="button" onClick={() => setMore(true)} className="mt-0.5 text-[14px] font-medium text-[#0a84ff]">更多</button>
-          ) : null}
+        {/* 玩法介绍卡 */}
+        <div className="mt-3.5 px-3.5">
+          <div className="rounded-[18px] px-3.5 py-3" style={sectionCard}>
+            <p className="mb-1.5 text-[12.5px] font-semibold tracking-wide" style={{ color: "var(--ad-muted)" }}>玩法介绍</p>
+            <p
+              ref={blurbRef}
+              className={`whitespace-pre-line text-[13.5px] leading-[1.7] ${more ? "" : "line-clamp-4"}`}
+              style={{ color: "color-mix(in srgb, var(--ad-ink) 92%, transparent)" }}
+            >
+              {blurb}
+            </p>
+            {blurbClamped || more ? (
+              <button
+                type="button"
+                onClick={() => setMore((v) => !v)}
+                className="mt-2 inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-semibold transition active:scale-95"
+                style={{ background: "var(--ad-accent-soft)", color: "var(--ad-accent-deep)" }}
+                aria-expanded={more}
+              >
+                {more ? "收起" : "展开更多"}
+              </button>
+            ) : null}
+          </div>
         </div>
-        <StoreEndHint />
+
+        <div className="mt-2">
+          <StoreEndHint />
+        </div>
       </div>
       {preview ? <Lightbox src={preview} onClose={() => setPreview(null)} /> : null}
     </div>

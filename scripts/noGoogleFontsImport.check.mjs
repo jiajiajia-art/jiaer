@@ -62,12 +62,20 @@ test('本地游戏字体包存在且无外链', () => {
   const cssPath = join(ROOT, 'public/fonts/game/fonts.css');
   assert.equal(existsSync(cssPath), true);
   const css = readFileSync(cssPath, 'utf8');
+  assert.match(css, /LXGW WenKai/);
+  assert.match(css, /Noto Serif SC/);
   assert.match(css, /ZCOOL KuaiLe/);
+  assert.match(css, /zhuque\/zhuque-fangsong\.css/);
+  // 功能注释：须覆盖 100–900，否则 font-weight:400/700 的名单与正文会回退系统黑
+  assert.match(css, /font-family:\s*"LXGW WenKai"[\s\S]*?font-weight:\s*100 900/);
+  assert.match(css, /font-family:\s*"Noto Serif SC"[\s\S]*?font-weight:\s*100 900/);
   assert.match(css, /Ma Shan Zheng/);
   assert.match(css, /Pixelify Sans/);
   assert.match(css, /Baloo 2/);
   assert.doesNotMatch(css, /https?:\/\//);
   for (const name of [
+    'LXGWWenKai-Medium.woff2',
+    'NotoSerifSC-Regular-CN.woff2',
     'ZCOOLKuaiLe-Regular.woff',
     'ZCOOLXiaoWei-Regular.woff',
     'MaShanZheng-Regular.woff',
@@ -77,6 +85,7 @@ test('本地游戏字体包存在且无外链', () => {
     'VT323-Regular.woff',
     'Baloo2-Bold.woff',
     'Baloo2-ExtraBold.woff',
+    'zhuque/zhuque-fangsong.css',
   ]) {
     assert.equal(existsSync(join(ROOT, 'public/fonts/game', name)), true, `缺少 ${name}`);
   }

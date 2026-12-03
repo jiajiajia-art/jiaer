@@ -323,6 +323,11 @@ export type ModContent = ContentSlots & {
   theme?: ModTheme; // 界面风格：进入本世界时套用的默认皮肤 / 主题色 / 字体 / 深浅色
   worldRules?: WorldRuleDim[];
   prompt?: PromptFragments;
+  /**
+   * 功能注释：创作者默认文风预设 id（最多 3 个）。
+   * 新开局写入存档 writingStyleIds；玩家仍可在设置里改。
+   */
+  defaultWritingStyleIds?: string[];
   /** @deprecated 编辑器已移除统一术语表；保留字段以兼容旧模组读取；页签显示名仍可由底栏编辑器同步写入 tab* 键 */
   terms?: Terminology;
   /** 底栏页签：顺序 / 改名 / 显隐（新局写入存档 navTabs；与 terms.tab* 同步） */

@@ -30,6 +30,7 @@ const PlayBootLoading: React.FC<PlayBootLoadingProps> = ({
   const [coverFailed, setCoverFailed] = useState(false);
   const showCover = Boolean(coverSrc) && !coverFailed;
   const indeterminate = !failed && progress.mode === 'indeterminate';
+  const percentValue = Math.round(Math.max(0, Math.min(100, progress.percent)));
   const label = failed
     ? (failedMessage?.trim() || t('common.fullPageLoading.loadGameFailed'))
     : t('common.fullPageLoading.loadingGame');
@@ -57,7 +58,14 @@ const PlayBootLoading: React.FC<PlayBootLoadingProps> = ({
       </div>
 
       <div className={styles.dock}>
-        <p className={styles.label}>{label}</p>
+        <div className={`${styles.meta}${failed ? ` ${styles.metaFailed}` : ''}`}>
+          <p className={styles.label}>{label}</p>
+          {!failed ? (
+            <span className={styles.percent} aria-hidden="true">
+              {percentValue}%
+            </span>
+          ) : null}
+        </div>
         {failed ? (
           <button
             type="button"
@@ -74,9 +82,9 @@ const PlayBootLoading: React.FC<PlayBootLoadingProps> = ({
             className={`${styles.track}${indeterminate ? ` ${styles.trackIndeterminate}` : ''}`}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={indeterminate ? undefined : Math.round(progress.percent)}
+            aria-valuenow={indeterminate ? undefined : percentValue}
             role="progressbar"
-            aria-label={label}
+            aria-label={`${label} ${percentValue}%`}
           >
             <div
               className={`${styles.fill}${indeterminate ? ` ${styles.fillIndeterminate}` : ''}`}

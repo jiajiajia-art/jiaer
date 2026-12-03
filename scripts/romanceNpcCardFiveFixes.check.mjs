@@ -75,4 +75,13 @@ test('sanitizeModStrings_清除失效势力绑定', () => {
   const src = read('lib/sanitizeModStrings.ts');
   assert.match(src, /sanitizeNpcFactionId/);
   assert.match(src, /失效势力/);
+  assert.match(src, /factionStance/);
+  assert.match(src, /factionLocked/);
+});
+
+test('PersonProfile_锁定所属时只读展示', () => {
+  const profile = read('components/PersonProfile.tsx');
+  assert.match(profile, /factionLocked/);
+  assert.match(profile, /所属势力（已锁定）/);
+  assert.match(profile, /创作者已锁定，不可修改/);
 });

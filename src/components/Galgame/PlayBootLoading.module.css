@@ -54,13 +54,42 @@
     max(1.25rem, env(safe-area-inset-left, 0px));
 }
 
+.meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.metaFailed {
+  justify-content: center;
+}
+
+.metaFailed .label {
+  flex: 0 1 auto;
+  text-align: center;
+}
+
 .label {
   margin: 0;
+  flex: 1 1 auto;
   color: color-mix(in srgb, #fff 92%, transparent);
   font-size: 0.95rem;
   font-weight: 650;
   letter-spacing: 0.04em;
-  text-align: center;
+  text-align: left;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+
+.percent {
+  flex: 0 0 auto;
+  min-width: 2.75rem;
+  color: color-mix(in srgb, #fff 88%, transparent);
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  text-align: right;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
 }
 

@@ -70,7 +70,8 @@ test('homeMainQuest_定日事件之前显示等待日期', () => {
 test('HomeTab_主线条点开quest面板_作者预览不重复_也不写地点说明', () => {
   assert.match(home, /homeMainQuest/);
   assert.match(home, /star:navtab[\s\S]*quest|detail:\s*"quest"/);
-  assert.match(home, />主线</);
+  // 功能注释：开局几天显示「眼下」，之后显示「主线」
+  assert.match(home, /early \? "眼下" : "主线"/);
   assert.match(home, /q\.stepName/);
   assert.match(home, /isAuthorPreview\(\)/);
   assert.match(home, /!isNovel && !isAuthorPreview\(\)/);
@@ -86,4 +87,24 @@ test('StoryQuestPanel_本章目标不再用引擎nextStep', () => {
   assert.match(quest, /homeMainQuest/);
   assert.doesNotMatch(quest, /nextStep\(/);
   assert.doesNotMatch(quest, /排好本周日程/);
+  assert.match(quest, /configuredConds/);
+});
+
+test('homeMainQuest_未选MOD配置条件不出现在完成条件', () => {
+  const lines = [{
+    id: 'main1',
+    name: '侯门吃瓜',
+    nodes: [{
+      id: 'n1',
+      name: '金丝雀入笼',
+      conds: [
+        { kind: 'event', key: 'meet' },
+        { kind: 'modCfg', mod: '', key: '', op: 'eq', value: 1 },
+        { kind: 'modCfg', mod: 'stamina-demo', key: 'hard', op: 'eq', value: 1 },
+      ],
+    }],
+  }];
+  const q = lib.homeMainQuest({ flags: {}, clockMin: 480, day: 0 }, lines);
+  assert.equal(q?.stepName, '金丝雀入笼');
+  assert.deepEqual(q?.conds.map((c) => c.kind + ':' + (c.key || c.mod || '')), ['event:meet', 'modCfg:hard']);
 });

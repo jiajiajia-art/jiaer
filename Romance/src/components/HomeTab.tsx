@@ -24,7 +24,7 @@ import TalkPanel from "./TalkPanel";
 import { isAncientComm, weddingTerm } from "../lib/commSkin";
 import { pregWeeks } from "../game/pregnancy";
 import { wxResolve } from "../game/phone";
-import { Segments, LiveNarration, Thoughts, ErrorBanner, sameTurnError, TurnActions, useStoryScroll } from "./StoryTab";
+import { Segments, LiveNarration, Thoughts, ErrorBanner, sameTurnError, TurnActions, ChangeChips, useStoryScroll } from "./StoryTab";
 import { introState, meetPerson } from "../game/npcIntro";
 import { findNpc } from "../lib/npcIdentity";
 import { shownAvatar } from "../game/avatarPools";
@@ -35,7 +35,9 @@ import { HeartMeter, Modal, Chip, Avatar } from "./ui";
 import PersonProfile from "./PersonProfile";
 import Wedding from "./Wedding";
 import NpcResumeModal from "./NpcResumeModal";
-import { IconCalendar, IconCheck, IconChevronRight, IconExternal, IconEye, IconHeart, IconMessage, IconPin, IconScroll, IconSpark, IconSparkle, IconWand, IconDrama, IconForward, IconHourglass, StarRating } from "../lib/icons";
+import AiImageGen, { type AiImageGenPhase } from "./AiImageGen";
+import { buildNpcAvatarPromptParts, NPC_AVATAR_GEN_SIZE } from "../lib/editorImagePrompts";
+import { IconCalendar, IconCheck, IconChevronRight, IconExternal, IconEye, IconHeart, IconImage, IconMessage, IconPin, IconScroll, IconSpark, IconSparkle, IconWand, IconDrama, IconForward, IconHourglass, StarRating } from "../lib/icons";
 import {
   directionHint,
   mapNodeState,
@@ -407,7 +409,7 @@ function CityMap({ s, onPick }: { s: SimState; onPick: (id: string) => void; wid
   };
 
   return (
-    <div className="city-map-stage relative flex min-h-0 w-full flex-1 flex-col overflow-hidden border-b border-line">
+    <div className="city-map-stage relative flex min-h-0 w-full flex-1 flex-col overflow-hidden">
       {/* 多底图切换 */}
       {sheets.length > 1 && (
         <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-paper/95 p-1 shadow-lg backdrop-blur-md">
@@ -565,21 +567,61 @@ function PersonCard({ name, known: met, named, encounterLabel, active, onClick, 
   );
 }
 
-/* 线下见面弹窗：五颗心表示关系值（满 / 半 / 空） */
-/* 线下见面弹窗：互动选项卡片（图标 + 文案 + 右箭头） */
-/* 功能注释：highlight 跟皮肤主色 jade，避免紫皮里再冒一块 coral/平台红 */
-function MeetOption({ icon: Icon, label, onClick, disabled, active, highlight }: { icon?: (p: { width?: number; height?: number; className?: string }) => React.ReactNode; label: string; onClick: () => void; disabled?: boolean; active?: boolean; highlight?: boolean }) {
+/* 线下见面：乙游式右下角动作——清透线框 + 线性图标 */
+function MeetOption({ icon: Icon, label, onClick, disabled, active, highlight }: { icon?: (p: { width?: number; height?: number; className?: string; strokeWidth?: number }) => React.ReactNode; label: string; onClick: () => void; disabled?: boolean; active?: boolean; highlight?: boolean }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-expanded={active}
-      className={`flex min-w-0 items-center gap-3 rounded-[14px] border px-3 py-2.5 text-left transition hover:border-jade/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${active || highlight ? "border-jade bg-jade/10" : "border-line bg-paper"}`}>
-      {Icon && (
-        <span className={`flex size-7 shrink-0 items-center justify-center rounded-[8px] border ${highlight ? "border-jade/40 bg-jade/10 text-jade" : "border-line bg-paper-2 text-ink-soft"}`}>
-          <Icon width={14} height={14} />
-        </span>
-      )}
-      <span className={`min-w-px flex-1 truncate text-[13px] font-medium ${highlight ? "text-jade" : "text-ink"}`}>{label}</span>
-      <IconChevronRight width={14} height={14} aria-hidden className={`shrink-0 text-ink-soft transition-transform duration-200 ${active ? "rotate-90" : ""}`} />
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-expanded={active}
+      className={`flex min-w-[7.5rem] max-w-[11rem] items-center gap-2 rounded-full border px-3 py-2 text-left shadow-[0_6px_18px_-12px_rgba(40,20,40,0.45)] backdrop-blur-[8px] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${
+        active || highlight
+          ? "border-jade/45 bg-paper/90 text-jade-deep"
+          : "border-white/55 bg-paper/75 text-ink hover:border-jade/35 hover:bg-paper/90"
+      }`}
+    >
+      {Icon ? <span className="shrink-0 text-current opacity-80"><Icon width={15} height={15} strokeWidth={1.6} /></span> : null}
+      <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold tracking-wide">{label}</span>
     </button>
+  );
+}
+
+/* 功能注释：见面页「生图」——复用 AiImageGen，生成结果写回该人物头像（立绘底图同源） */
+function MeetAvatarGenModal({
+  name,
+  current,
+  appearance,
+  onPick,
+  onClose,
+}: {
+  name: string;
+  current?: string;
+  appearance?: Parameters<typeof buildNpcAvatarPromptParts>[0];
+  onPick: (url: string) => void;
+  onClose: () => void;
+}) {
+  const [phase, setPhase] = useState<AiImageGenPhase>("edit");
+  const parts = buildNpcAvatarPromptParts(appearance ?? {});
+  return (
+    <Modal
+      title={phase === "done" ? `「${name}」形象 · 生成结果` : `AI 生成「${name}」形象`}
+      onClose={onClose}
+      locked={phase === "busy"}
+      panelClassName="ui-dialog-compact"
+    >
+      <AiImageGen
+        bare
+        size={NPC_AVATAR_GEN_SIZE}
+        placeholder="描述形象：性别、年龄感、发型、面容、衣着、表情……"
+        initialParts={parts.subject ? parts : buildNpcAvatarPromptParts({ appearancePrompt: "面容清晰，表情自然" })}
+        initialRefs={current ? [current] : undefined}
+        autoRun={false}
+        autoApply={false}
+        onPhaseChange={setPhase}
+        onPick={onPick}
+      />
+    </Modal>
   );
 }
 
@@ -915,7 +957,7 @@ function LocationHero({ s, spots, activeKey, onOpenMap, onGo, fill, novelCard, b
 // 功能注释：无剧情选项时的行动灵感改由 lib/actionIdeas.buildActionIdeas 按当前地点 / 在场人物 / 主线生成，禁止写死他作品人名
 
 export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
-  const { game, busy, popup, look: theme, commitGame, patchGame, submit, directTurn, theaterTurn, simMove, simVisit, simEvent, simChooseArc, simConfirmDating, simPickup, simActivity, simBuy, simConfess, simIntimate, simWedding, simAskIntel, playSpotEvent, playEventNotice, meetNewcomer } = useGame();
+  const { game, busy, popup, look: theme, commitGame, patchGame, submit, directTurn, theaterTurn, simMove, simVisit, simEvent, simChooseArc, simConfirmDating, simPickup, simActivity, simBuy, simConfess, simIntimate, simWedding, simAskIntel, playSpotEvent, playEventNotice, meetNewcomer, setNpcAvatar } = useGame();
   const landscape = theme.orient === "landscape";
   const [input, setInput] = useState("");
   const [ideasOpen, setIdeasOpen] = useState(false);
@@ -1075,11 +1117,12 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
   // 玩家在此点位自建的剧情事件（一次性事件触发后隐去；已收进剧情志的按 srcId 判定）
   const spotEvents = spotEventsOf(game, room, firedOf(game, "spot"));
   // 当前被点选的人物（点石牌弹出行动条：交谈/洽谈/打听/端详）
-  // 前缀须覆盖行动条里所有子面板（含接洽通告 gigs / 档案 dossier / 情感线 arc），否则点开即被当成关闭
+  // 前缀须覆盖行动条里所有子面板（含资料 bio / 接洽通告 gigs / 档案 dossier / 情感线 arc），否则点开即被当成关闭
   const activePid = openId && /^(menu|bio|intel|parley|gigs|dossier|wedding|arc):/.test(openId) ? openId.slice(openId.indexOf(":") + 1) : null;
   /* 在场人物：在剧情下方展示头像和当前称呼。 */
+  /* 功能注释：名标跟设置·剧情字体（--font-serif），与正文/地点条同一套，避免竖屏 app-root 回落成平台 --font-ui */
   const peopleUnderStory = people.length > 0 ? (
-    <div className="mt-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none]" aria-label="在场人物">
+    <div className="scene-story-font mt-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none]" aria-label="在场人物">
       {people.map((p) => {
         const active = activePid === p.id;
         const met = (s.metPeople ?? []).includes(p.id);
@@ -1448,10 +1491,13 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
     <div className="flex h-full flex-col" data-novel-play={isNovel ? "1" : undefined}>
       {/* 上半：场景 + 星城舆图（占据剩余空间，独立滚动） */}
       {/* 看场景时上半只占内容高度，余下空间留给对话框；看地图时地图占满 */}
-      <div className={`story-scene-scroll flex min-h-0 flex-1 flex-col ${novelFill && !showMap ? "overflow-hidden" : "overflow-y-auto"}`}>
+      {/* 功能注释：开地图时顶贴顶栏、底贴导航，去掉内边距与圆角留白（不要留空 / 紧凑一些） */}
+      <div className={`story-scene-scroll flex min-h-0 flex-1 flex-col ${novelFill && !showMap ? "overflow-hidden" : showMap ? "overflow-hidden" : "overflow-y-auto"}`}>
         <div className={novelFill && !showMap
           ? "relative flex min-h-0 w-full flex-1 flex-col"
-          : `mx-auto flex w-full min-h-0 flex-1 flex-col space-y-5 ${landscape && !showMap ? "max-w-none px-3 py-3" : landscape && showMap ? "max-w-5xl px-4 py-5" : "max-w-2xl px-4 py-3"}`}>
+          : showMap
+            ? `mx-auto flex h-full min-h-0 w-full flex-1 flex-col ${landscape ? "max-w-5xl" : ""}`
+            : `mx-auto flex w-full min-h-0 flex-1 flex-col space-y-5 ${landscape ? "max-w-none px-3 py-3" : "max-w-2xl px-4 py-3"}`}>
           {/* ═══ 当前场景（纯文字 MUD 控制台，直接铺在纸面上） ═══ */}
           <section className="relative flex min-h-0 flex-1 flex-col">
             {/* 待办：悬而未决的事件线（违约追责 / 危机 / 通告截止 / 透支 / 孕期），保证每条线都有可见的后续；情感线由玩家自己去推进，不在这里催 */}
@@ -1462,15 +1508,25 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
             {!showMap && !isNovel && !isAuthorPreview() && (() => {
               const q = homeMainQuest(s, getWorldStorylines(), dayDateLabel(s.day ?? 0), getWorldEventDates());
               if (!q) return null;
+              // 功能注释：开局几天内把主线卡展成「眼下要做」，避免只剩一行标题、玩家仍不知道点哪里
+              const early = (s.day ?? 0) <= 2 && (q.done ?? 0) === 0;
               return (
                 <button
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent("star:navtab", { detail: "quest" }))}
-                  className={`mb-2 flex w-full items-center gap-2 rounded-xl border border-line/70 bg-paper/90 px-3 py-2 text-left shadow-sm transition hover:border-coral/40 ${novelFill ? "pointer-events-auto" : ""}`}
+                  className={`mb-2 w-full rounded-xl border border-line/70 bg-paper/90 px-3 py-2 text-left shadow-sm transition hover:border-coral/40 ${novelFill ? "pointer-events-auto" : ""} ${early ? "border-coral/35 bg-gradient-to-br from-coral/[0.07] to-paper/95" : ""}`}
                 >
-                  <span className="shrink-0 rounded-full bg-coral px-2 py-0.5 text-[10px] font-black tracking-[0.14em] text-white">主线</span>
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{q.stepName}</span>
-                  <span aria-hidden className="shrink-0 text-[12px] text-ink-soft">›</span>
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 rounded-full bg-coral px-2 py-0.5 text-[10px] font-black tracking-[0.14em] text-white">{early ? "眼下" : "主线"}</span>
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{q.stepName}</span>
+                    <span aria-hidden className="shrink-0 text-[12px] text-ink-soft">›</span>
+                  </div>
+                  {early && (q.stepDesc || q.lineName) ? (
+                    <p className="mt-1 line-clamp-2 pl-[2.6rem] text-[11.5px] leading-relaxed text-ink-soft">
+                      {q.stepDesc || `推进「${q.lineName}」`}
+                      {q.waitLabel ? ` · ${q.waitLabel}` : ""}
+                    </p>
+                  ) : null}
                 </button>
               );
             })()}
@@ -1506,9 +1562,9 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
               );
             })()}
             </div>
-            <div className={novelFill && !showMap ? "relative min-h-0 flex-1" : landscape && !showMap ? "flex min-h-0 flex-1 flex-col" : showMap ? "-mx-4 -mt-3 -mb-3 flex min-h-0 flex-1 flex-col sm:-mx-6" : "flex min-h-0 flex-col"}>
+            <div className={novelFill && !showMap ? "relative min-h-0 flex-1" : landscape && !showMap ? "flex min-h-0 flex-1 flex-col" : showMap ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-col"}>
               {showMap ? (
-                <div data-tour="map" className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-t-[18px] shadow-[0_-8px_28px_-18px_rgba(40,20,30,0.35)]">
+                <div data-tour="map" className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden">
                   <div className="pointer-events-none absolute inset-x-3 top-2 z-30 flex items-center justify-between gap-2">
                       <button
                         type="button"
@@ -1563,6 +1619,7 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
                               }
                               if (t.error) {
                                 if (sameTurnError(t.error, sceneTurns[i + 1]?.error)) return null;
+                                // 功能注释：解析失败也走普通提示条，不再居中留白大卡
                                 return <ErrorBanner key={t.id} error={t.error} />;
                               }
                               return (
@@ -1573,6 +1630,8 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
                                   <Segments segments={t.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} overlay={!isNovel} plain={isNovel} />
                                   {/* 功能注释：小说内容卡不展示「心事」块，避免打断正文；游戏模式仍保留 */}
                                   {!isNovel && <Thoughts thoughts={t.thoughts} npcs={game.npcs} />}
+                                  {/* 功能注释：主线回合也展示物品 / 人物 / 属性变动解析条 */}
+                                  <ChangeChips changes={t.changes} />
                                   <TurnActions turnId={t.id} latest={t.id === [...game.story].reverse().find((x) => x.role === "ai" && !x.error)?.id} />
                                 </div>
                               );
@@ -1619,7 +1678,8 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
       </div>
 
       {/* ═══ 底部输入坞：与 MudChrome 同底贴合；小说模式去掉第二层玻璃阴影，避免底栏看起来「怪」 ═══ */}
-      <div data-tour="story" data-dstyle={theme.dialogStyle ?? "soft"}
+      {/* 功能注释：开地图时不渲染空坞，避免顶栏↔底栏之间再留一截空白 */}
+      {!showMap && <div data-tour="story" data-dstyle={theme.dialogStyle ?? "soft"}
         className={`relative z-10 flex shrink-0 flex-col text-ink ${isNovel
           ? "border-t border-line/50 bg-paper-2/92 px-3 pb-1.5 pt-2 backdrop-blur-xl"
           : "mx-4 mb-3 mt-2 sm:mx-auto sm:w-[calc(100%-2rem)] sm:max-w-2xl"}`}>
@@ -1690,120 +1750,214 @@ export default function HomeTab({ viewedDay }: { viewedDay?: number } = {}) {
               const intel = known ? intelOf(s, p.id) : [];
               // 情感线这一段：只在与 TA 当面、时机到了且今天还没经历过一段时出现
               const arcNow = arcMomentHere(s, room, p.id, game.npcs);
+              const meetNpc = game.npcs.find((npc) => npc.id === p.id);
+              const meetEnc = String(meetNpc?.encounterLabel || "").trim();
+              const meetLabel = known
+                ? p.name
+                : (meetEnc && meetEnc !== "陌生人" && !/^陌生/.test(meetEnc) ? meetEnc : p.name);
+              const meetAvatar = shownAvatar(
+                { id: p.id, name: p.name, avatar: meetNpc?.avatar, avatarVariant: meetNpc?.avatarVariant, age: meetNpc?.age, gender: meetNpc?.persona?.gender },
+                { peers: game.npcs },
+              );
+              const meetAff = meetNpc?.affinity ?? s.rel?.[p.id] ?? 0;
+              const meetRom = relOf(s, p.id).romantic;
+              const meetCap = romanticCapOf(p.id) || 100;
+              const meetRole = meetNpc?.identity || p.role || "";
+              const showSheet = openId === `bio:${p.id}`;
+              const meetTitle = isAncientComm() ? "当面相见" : "线下见面";
               return (
-                <Modal panelClassName="ui-dialog-game" key={p.id} title={isAncientComm() ? "当面相见" : "线下见面"} onClose={() => setOpenId(null)}>
-                <div className="relative">
-                  <PersonProfile
-                    pid={p.id}
-                    name={p.name}
-                    known={known}
-                    showEncounterAvatar
-                    encounterLabel={game.npcs.find((npc) => npc.id === p.id)?.encounterLabel || undefined}
-                  >
-                  {/* 互动区 */}
-                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="互动">
-                      {!known && (
-                        <MeetOption
-                          icon={IconSpark}
-                          label="结识"
-                          highlight
-                          disabled={busy}
-                          onClick={() => {
-                            if (busy) return;
-                            setOpenId(null);
-                            meetNewcomer(p.id);
-                          }}
-                        />
+                <Modal
+                  panelClassName="ui-dialog-game ui-dialog-meet"
+                  hideHead
+                  key={p.id}
+                  title={meetTitle}
+                  onClose={() => setOpenId(null)}
+                >
+                  <div className="relative">
+                    {/* 功能注释：乙游结构——立绘占满一屏，名字在左下，动作浮在右下 */}
+                    <div className="relative aspect-[3/4] max-h-[min(72vh,680px)] w-full overflow-hidden bg-paper-2">
+                      {meetAvatar ? (
+                        <img src={meetAvatar} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />
+                      ) : (
+                        <div className="absolute inset-0 grid place-items-center bg-gradient-to-b from-paper to-paper-2">
+                          <span className="font-serif text-[72px] font-black text-ink-soft/35">{meetLabel.slice(0, 1)}</span>
+                        </div>
                       )}
-                      <MeetOption icon={IconMessage} label={isAncientComm() ? "交谈" : "对话"} disabled={busy} onClick={() => setTalkWith({ pid: p.id, name: p.name, role: p.role })} />
-                      {known && (
-                        <>
-                          <MeetOption icon={IconScroll} label="履历" active={openId === `dossier:${p.id}`}
-                            onClick={() => setOpenId(openId === `dossier:${p.id}` ? `menu:${p.id}` : `dossier:${p.id}`)} />
-                          {feature("relationsPlay") && (
-                            <MeetOption icon={IconHeart} label="表白" disabled={busy}
-                              onClick={() => { setOpenId(null); simConfess(p.id, p.name); }} />
+                      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-t from-black/55 via-black/20 to-transparent" />
+                      <button
+                        type="button"
+                        aria-label="关闭"
+                        onClick={() => setOpenId(null)}
+                        className="absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full border border-white/45 bg-paper/70 text-ink backdrop-blur-md transition hover:bg-paper/90"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                          <path d="M6 6l12 12M18 6 6 18" />
+                        </svg>
+                      </button>
+                      <div className="absolute bottom-0 left-0 right-0 z-10 flex items-end justify-between gap-3 p-3.5 pb-4">
+                        <div className="min-w-0 flex-1 text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.45)]">
+                          <p className="truncate font-serif text-[22px] font-black tracking-wide">{meetLabel}</p>
+                          {meetRole ? <p className="mt-0.5 truncate text-[12px] text-white/80">{meetRole}</p> : null}
+                          {known ? (
+                            <div className="mt-2 space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="w-7 shrink-0 text-[10.5px] font-semibold text-white/75">友好</span>
+                                <HeartMeter pct={((meetAff + 100) / 200) * 100} glyph="leaf" color="var(--jade)" size={12} />
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="w-7 shrink-0 text-[10.5px] font-semibold text-white/75">爱慕</span>
+                                <HeartMeter pct={(meetRom / meetCap) * 100} glyph="heart" size={12} />
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="mt-2 text-[11.5px] text-white/75">尚未结识</p>
                           )}
-                          <MeetOption icon={IconHeart} label="亲密" disabled={busy}
-                            onClick={() => { setOpenId(null); simIntimate(p.id, p.name); }} />
-                          {feature("relationsPlay") && (
-                            <MeetOption icon={IconHeart} label={weddingTerm()} disabled={busy}
-                              onClick={() => { setOpenId(null); simWedding(p.id); }} />
+                        </div>
+                        <div className="flex max-h-[58%] shrink-0 flex-col items-end gap-1.5 overflow-y-auto [scrollbar-width:none]" role="group" aria-label="互动">
+                          {!known && (
+                            <MeetOption
+                              icon={IconSpark}
+                              label="结识"
+                              highlight
+                              disabled={busy}
+                              onClick={() => {
+                                if (busy) return;
+                                setOpenId(null);
+                                meetNewcomer(p.id);
+                              }}
+                            />
                           )}
-                        </>
-                      )}
-                      {/* 查看 / 接洽通告属于「事业经营包」：未启用时不出现，避免关掉扩展包仍能接单 */}
-                      {known && feature("career") && isManager(p.id) && (
-                        <MeetOption icon={IconScroll} label={`查看${T("gig")}`} active={openId === `parley:${p.id}`}
-                          onClick={() => setOpenId(openId === `parley:${p.id}` ? `menu:${p.id}` : `parley:${p.id}`)} />
-                      )}
-                      {/* 接洽通告：当面查看 TA 手上的通告（内容/男女主配/角色/固定档期）并就地交涉接单 */}
-                      {known && feature("career") && PERSON_BY_ID[p.id]?.offers && (
-                        <MeetOption icon={IconCalendar} label={`接洽${T("gig")}`} active={openId === `gigs:${p.id}`}
-                          onClick={() => setOpenId(openId === `gigs:${p.id}` ? `menu:${p.id}` : `gigs:${p.id}`)} />
-                      )}
-                      {/* 功能注释：只有作者给该人物写了可打听情报才出现，避免任何人物都有「打听」 */}
-                      {known && intel.length > 0 && (
-                        <MeetOption icon={IconEye} label="打听" active={openId === `intel:${p.id}`}
-                          onClick={() => setOpenId(openId === `intel:${p.id}` ? `menu:${p.id}` : `intel:${p.id}`)} />
-                      )}
-                      {/* 条件邂逅：仅在与 TA 同处一地、且年岁/性格/关系达标时才出现 */}
-                      {encounters.filter((e) => e.personId === p.id).map((e) => (
-                        <MeetOption key={e.id} icon={IconSpark} label={`邂逅 · ${e.label}`} highlight disabled={busy} onClick={() => { if (!busy) simEvent(e.id); }} />
-                      ))}
-                      {arcNow && (
-                        <MeetOption icon={IconHeart} label={arcNow.stage ? `情感线 · ${arcNow.stage.name}` : "确认关系"} highlight active={openId === `arc:${p.id}`} disabled={busy}
-                          onClick={() => setOpenId(openId === `arc:${p.id}` ? `menu:${p.id}` : `arc:${p.id}`)} />
-                      )}
-                    </div>
-                  </PersonProfile>
-
-                  {/* 展开的子面板在按钮网格下方，自动滚入视野，免得点了「打听 / 通告」以为没反应 */}
-                  {openId && openId !== `menu:${p.id}` && openId !== `dossier:${p.id}` && openId !== `wedding:${p.id}` && <span key={openId} aria-hidden ref={(el) => { el?.nextElementSibling?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }} />}
-                  {openId === `dossier:${p.id}` && <NpcResumeModal pid={p.id} name={p.name} onClose={() => setOpenId(`menu:${p.id}`)} />}
-                  {openId === `wedding:${p.id}` && (
-                    <Modal panelClassName="ui-dialog-game" title={weddingTerm()} onClose={() => setOpenId(`menu:${p.id}`)}>
-                      <Wedding pid={p.id} name={p.name} onWedding={() => setOpenId(null)} />
-                    </Modal>
-                  )}
-                  {/* 情感线：固定分支、确定性结算（不交给 AI 自由发挥），选完关掉行动条，结果由「情感线推进」弹窗呈现 */}
-                  {openId === `arc:${p.id}` && arcNow && (
-                    <div className="mt-2.5 border-l border-coral/40 pl-3">
-                      <p className="text-[14px] font-bold text-ink">{arcNow.stage ? `第 ${arcNow.stage.id} 段 · ${arcNow.stage.name}` : `和${p.name}确认关系`}</p>
-                      <p className="mt-0.5 text-[12px] text-ink-soft">{arcNow.stage ? `${p.name}就在眼前——你会怎么做？` : `火候到了。确认后获得专属状态「${arcNow.buff}」。`}</p>
-                      <div className="mt-2 space-y-2">
-                        {arcNow.stage ? arcNow.stage.choices.map((c, i) => (
-                          <button key={i} type="button" disabled={busy} onClick={() => { if (!busy) { setOpenId(null); simChooseArc(p.id, i); } }}
-                            className="block w-full rounded-xl border border-dashed border-line p-3 text-left transition hover:border-coral hover:bg-coral/5 disabled:cursor-not-allowed disabled:opacity-50">
-                            <p className="text-[14px] font-medium text-ink">{c.label}</p>
-                            <p className="mt-0.5 text-[12px] text-ink-soft">→ {c.result}</p>
-                          </button>
-                        )) : (
-                          <button type="button" disabled={busy} onClick={() => { if (!busy) { setOpenId(null); simConfirmDating(p.id); } }}
-                            className="w-full rounded-xl border border-dashed border-coral bg-coral/10 py-3 text-sm font-semibold text-coral transition hover:bg-coral/20 disabled:cursor-not-allowed disabled:opacity-50">确认交往</button>
-                        )}
+                          <MeetOption icon={IconMessage} label={isAncientComm() ? "交谈" : "对话"} disabled={busy} onClick={() => setTalkWith({ pid: p.id, name: p.name, role: p.role })} />
+                          {known && (
+                            <>
+                              <MeetOption
+                                icon={IconScroll}
+                                label="资料"
+                                active={showSheet}
+                                onClick={() => setOpenId(showSheet ? `menu:${p.id}` : `bio:${p.id}`)}
+                              />
+                              <MeetOption icon={IconScroll} label="履历" active={openId === `dossier:${p.id}`}
+                                onClick={() => setOpenId(openId === `dossier:${p.id}` ? `menu:${p.id}` : `dossier:${p.id}`)} />
+                              <MeetOption
+                                icon={IconImage}
+                                label="生图"
+                                active={openId === `gen:${p.id}`}
+                                onClick={() => setOpenId(openId === `gen:${p.id}` ? `menu:${p.id}` : `gen:${p.id}`)}
+                              />
+                              {feature("relationsPlay") && (
+                                <MeetOption icon={IconHeart} label="表白" disabled={busy}
+                                  onClick={() => { setOpenId(null); simConfess(p.id, p.name); }} />
+                              )}
+                              <MeetOption icon={IconHeart} label="亲密" disabled={busy}
+                                onClick={() => { setOpenId(null); simIntimate(p.id, p.name); }} />
+                              {feature("relationsPlay") && (
+                                <MeetOption icon={IconHeart} label={weddingTerm()} disabled={busy}
+                                  onClick={() => { setOpenId(null); simWedding(p.id); }} />
+                              )}
+                            </>
+                          )}
+                          {known && feature("career") && isManager(p.id) && (
+                            <MeetOption icon={IconScroll} label={`查看${T("gig")}`} active={openId === `parley:${p.id}`}
+                              onClick={() => setOpenId(openId === `parley:${p.id}` ? `menu:${p.id}` : `parley:${p.id}`)} />
+                          )}
+                          {known && feature("career") && PERSON_BY_ID[p.id]?.offers && (
+                            <MeetOption icon={IconCalendar} label={`接洽${T("gig")}`} active={openId === `gigs:${p.id}`}
+                              onClick={() => setOpenId(openId === `gigs:${p.id}` ? `menu:${p.id}` : `gigs:${p.id}`)} />
+                          )}
+                          {known && intel.length > 0 && (
+                            <MeetOption icon={IconEye} label="打听" active={openId === `intel:${p.id}`}
+                              onClick={() => setOpenId(openId === `intel:${p.id}` ? `menu:${p.id}` : `intel:${p.id}`)} />
+                          )}
+                          {encounters.filter((e) => e.personId === p.id).map((e) => (
+                            <MeetOption key={e.id} icon={IconSpark} label={`邂逅 · ${e.label}`} highlight disabled={busy} onClick={() => { if (!busy) simEvent(e.id); }} />
+                          ))}
+                          {arcNow && (
+                            <MeetOption icon={IconHeart} label={arcNow.stage ? `情感线 · ${arcNow.stage.name}` : "确认关系"} highlight active={openId === `arc:${p.id}`} disabled={busy}
+                              onClick={() => setOpenId(openId === `arc:${p.id}` ? `menu:${p.id}` : `arc:${p.id}`)} />
+                          )}
+                        </div>
                       </div>
                     </div>
-                  )}
-                  {openId === `intel:${p.id}` && known && intel.length > 0 && <IntelAsk pid={p.id} name={p.name} role={p.role} intel={intel} />}
-                  {openId === `parley:${p.id}` && known && feature("career") && isManager(p.id) && (
-                    <div className="mt-2.5 border-l border-coral/40 pl-3">
-                      <ProducerParley pid={p.id} name={p.name} />
-                    </div>
-                  )}
-                  {openId === `gigs:${p.id}` && known && feature("career") && PERSON_BY_ID[p.id]?.offers && (
-                    <div className="mt-2.5 border-l border-jade/40 pl-3">
-                      <GigBoard pid={p.id} name={p.name} />
-                    </div>
-                  )}
-                </div>
+
+                    {showSheet ? (
+                      <div className="max-h-[42vh] overflow-y-auto border-t border-line px-3 py-3">
+                        <PersonProfile
+                          pid={p.id}
+                          name={p.name}
+                          known={known}
+                          showEncounterAvatar
+                          encounterLabel={meetNpc?.encounterLabel || undefined}
+                        />
+                      </div>
+                    ) : null}
+
+                    {openId && openId !== `menu:${p.id}` && openId !== `dossier:${p.id}` && openId !== `wedding:${p.id}` && openId !== `bio:${p.id}` && openId !== `gen:${p.id}` && (
+                      <span key={openId} aria-hidden ref={(el) => { el?.nextElementSibling?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }} />
+                    )}
+                    {openId === `dossier:${p.id}` && <NpcResumeModal pid={p.id} name={p.name} onClose={() => setOpenId(`menu:${p.id}`)} />}
+                    {openId === `gen:${p.id}` && (
+                      <MeetAvatarGenModal
+                        name={meetLabel}
+                        current={meetAvatar || undefined}
+                        appearance={{
+                          gender: meetNpc?.persona?.gender ?? PERSON_BY_ID[p.id]?.gender,
+                          age: meetNpc?.age ?? PERSON_BY_ID[p.id]?.age,
+                          appearancePrompt: PERSON_BY_ID[p.id]?.appearancePrompt,
+                          bio: meetNpc?.bio ?? PERSON_BY_ID[p.id]?.bio,
+                          role: meetNpc?.identity || p.role || PERSON_BY_ID[p.id]?.role,
+                        }}
+                        onPick={(url) => {
+                          setNpcAvatar(p.id, url);
+                          setOpenId(`menu:${p.id}`);
+                        }}
+                        onClose={() => setOpenId(`menu:${p.id}`)}
+                      />
+                    )}
+                    {openId === `wedding:${p.id}` && (
+                      <Modal panelClassName="ui-dialog-game" title={weddingTerm()} onClose={() => setOpenId(`menu:${p.id}`)}>
+                        <Wedding pid={p.id} name={p.name} onWedding={() => setOpenId(null)} />
+                      </Modal>
+                    )}
+                    {openId === `arc:${p.id}` && arcNow && (
+                      <div className="border-t border-line px-3.5 py-3">
+                        <p className="text-[14px] font-bold text-ink">{arcNow.stage ? `第 ${arcNow.stage.id} 段 · ${arcNow.stage.name}` : `和${p.name}确认关系`}</p>
+                        <p className="mt-0.5 text-[12px] text-ink-soft">{arcNow.stage ? `${p.name}就在眼前——你会怎么做？` : `火候到了。确认后获得专属状态「${arcNow.buff}」。`}</p>
+                        <div className="mt-2 space-y-2">
+                          {arcNow.stage ? arcNow.stage.choices.map((c, i) => (
+                            <button key={i} type="button" disabled={busy} onClick={() => { if (!busy) { setOpenId(null); simChooseArc(p.id, i); } }}
+                              className="block w-full rounded-xl border border-dashed border-line p-3 text-left transition hover:border-coral hover:bg-coral/5 disabled:cursor-not-allowed disabled:opacity-50">
+                              <p className="text-[14px] font-medium text-ink">{c.label}</p>
+                              <p className="mt-0.5 text-[12px] text-ink-soft">→ {c.result}</p>
+                            </button>
+                          )) : (
+                            <button type="button" disabled={busy} onClick={() => { if (!busy) { setOpenId(null); simConfirmDating(p.id); } }}
+                              className="w-full rounded-xl border border-dashed border-coral bg-coral/10 py-3 text-sm font-semibold text-coral transition hover:bg-coral/20 disabled:cursor-not-allowed disabled:opacity-50">确认交往</button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {openId === `intel:${p.id}` && known && intel.length > 0 && (
+                      <div className="border-t border-line px-3 py-2">
+                        <IntelAsk pid={p.id} name={p.name} role={p.role} intel={intel} />
+                      </div>
+                    )}
+                    {openId === `parley:${p.id}` && known && feature("career") && isManager(p.id) && (
+                      <div className="border-t border-line px-3.5 py-3">
+                        <ProducerParley pid={p.id} name={p.name} />
+                      </div>
+                    )}
+                    {openId === `gigs:${p.id}` && known && feature("career") && PERSON_BY_ID[p.id]?.offers && (
+                      <div className="border-t border-line px-3.5 py-3">
+                        <GigBoard pid={p.id} name={p.name} />
+                      </div>
+                    )}
+                  </div>
                 </Modal>
               );
             })}
 
-        {/* 功能注释：大地图打开时只看地图选地点，不显示自定义输入与剧情选项 */}
         {!showMap && actionInput}
-      </div>
+      </div>}
 
       {/* ═══ 移动确认 ═══ */}
       {pending && plan && (() => {

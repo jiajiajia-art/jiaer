@@ -800,7 +800,17 @@ const StGameCreate: React.FC = () => {
       <Navbar beforeLeaveAction={runBeforeLeaveAction} />
       <div className={styles.main}>
         <div className={styles.headerRow}>
-          <h2>{t('stGameCreate.pageTitle')}</h2>
+          <div className={styles.titleBlock}>
+            <button
+              type="button"
+              className={styles.backBtn}
+              aria-label={t('stGameCreate.backAria')}
+              onClick={() => runBeforeLeaveAction(() => nav('/create/new'))}
+            >
+              ← {t('common.back')}
+            </button>
+            <h2>{t('stGameCreate.pageTitle')}</h2>
+          </div>
           <nav className={styles.stepper} aria-label={t('stGameCreate.stepperAriaLabel')}>
             {stepItems.map((item, index) => {
               const active = item.key === stepKey;

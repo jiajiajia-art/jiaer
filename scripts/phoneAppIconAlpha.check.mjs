@@ -35,7 +35,7 @@ function pngHasAlpha(buf) {
   return buf.includes(Buffer.from('tRNS'));
 }
 
-for (const name of ['app-icons', 'app-icons-2']) {
+for (const name of ['app-icons', 'app-icons-2', 'app-icons-3']) {
   test(`雪碧图_${name}_webp_须声明alpha通道`, () => {
     const rel = `Romance/src/assets/${name}.webp`;
     assert.ok(existsSync(join(root, rel)), `${rel} 缺失`);
@@ -59,6 +59,7 @@ test('Sprite_须显式transparent背景避免白底', () => {
   assert.match(src, /backgroundColor\s*=\s*["']transparent["']/);
   assert.match(src, /app-icons\.webp/);
   assert.match(src, /app-icons-2\.webp/);
+  assert.match(src, /app-icons-3\.webp/);
 });
 
 test('phone-icon-in_须强制按钮透明底', () => {

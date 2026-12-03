@@ -39,6 +39,8 @@ export type PlatformPlayCompleteOpts = {
   tools?: PlatformPlayToolDef[];
   /** 功能注释：计费溯源功能点（见 lib/aiTrace.ts） */
   feature?: string;
+  /** 功能注释：请求开启思维链时透传；后端 / 线路不支持则忽略 */
+  reasoningEffort?: "none" | "low" | "high" | "max";
 };
 
 export type PlatformPlayToolCall = { name: string; args: unknown; raw: string };
@@ -48,6 +50,8 @@ export type PlatformPlayCompleteResult = {
   pointsDeducted: number;
   remainingPoints?: number;
   tool_calls?: PlatformPlayToolCall[];
+  /** 功能注释：模型思维链（若平台返回） */
+  reasoning?: string;
 };
 
 function requireAuthToken(): string {
@@ -97,6 +101,9 @@ export async function completePlayViaPlatform(
               tool_choice: "auto",
             }
           : {}),
+        ...(opts.reasoningEffort && opts.reasoningEffort !== "none"
+          ? { reasoningEffort: opts.reasoningEffort, enable_thinking: true }
+          : {}),
         ...aiRouteBody("text"),
         ...aiTraceBody("text", { feature: opts.feature }),
       }),
@@ -109,6 +116,9 @@ export async function completePlayViaPlatform(
         text?: string;
         pointsDeducted?: number;
         remainingPoints?: number;
+        reasoning?: string;
+        reasoning_content?: string;
+        thinking?: string;
         tool_calls?: Array<{ function?: { name?: string; arguments?: string }; name?: string; arguments?: string }>;
       };
       message?: string;
@@ -133,6 +143,9 @@ export async function completePlayViaPlatform(
     }
 
     const text = String(json?.data?.text || "").trim();
+    const reasoning = String(
+      json?.data?.reasoning || json?.data?.reasoning_content || json?.data?.thinking || "",
+    ).trim();
     const rawCalls = Array.isArray(json?.data?.tool_calls) ? json.data.tool_calls : [];
     const tool_calls: PlatformPlayToolCall[] = rawCalls.map((c) => {
       const raw = String(c?.function?.arguments ?? c?.arguments ?? "");
@@ -158,7 +171,13 @@ export async function completePlayViaPlatform(
       remainingRaw == null || !Number.isFinite(Number(remainingRaw))
         ? undefined
         : Math.max(0, Math.floor(Number(remainingRaw)));
-    return { text, pointsDeducted, remainingPoints, ...(tool_calls.length ? { tool_calls } : {}) };
+    return {
+      text,
+      pointsDeducted,
+      remainingPoints,
+      ...(tool_calls.length ? { tool_calls } : {}),
+      ...(reasoning ? { reasoning } : {}),
+    };
   } catch (e) {
     if ((e as { name?: string })?.name === "AbortError") {
       throw new DOMException("已取消", "AbortError");

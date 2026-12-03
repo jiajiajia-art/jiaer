@@ -1,14 +1,35 @@
 /**
  * 功能注释：Romance / 主站展示字体本地包。
  * 禁止 fonts.googleapis.com / fonts.loli.net；部署随 public/ 同源提供。
- * 预设 4 款：宋/黑走系统栈；雅致(ZCOOL XiaoWei)·圆体(ZCOOL KuaiLe) 本地 OFL。
+ * 预设 4 款（均可商用 OFL）：
+ *   song=霞鹜文楷 · songti=典雅宋体(Noto Serif SC 简中子集) ·
+ *   hei=圆润趣味(ZCOOL KuaiLe) · elegant=朱雀仿宋(分片 woff2)
  * 其余 woff 仅兼容旧存档 brush/hand/cursive/pixel，新预设不再露出。
  */
+
+@import "./zhuque/zhuque-fangsong.css";
+
+/* 功能注释：正文/名单常用 font-weight:400|700，须覆盖区间，否则会回退成系统黑体，看起来和设置预览不一致 */
+@font-face {
+  font-family: "LXGW WenKai";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./LXGWWenKai-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Noto Serif SC";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./NotoSerifSC-Regular-CN.woff2") format("woff2");
+}
 
 @font-face {
   font-family: "ZCOOL KuaiLe";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 100 900;
   font-display: swap;
   src: url("./ZCOOLKuaiLe-Regular.woff") format("woff");
 }
@@ -16,7 +37,7 @@
 @font-face {
   font-family: "ZCOOL XiaoWei";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 100 900;
   font-display: swap;
   src: url("./ZCOOLXiaoWei-Regular.woff") format("woff");
 }

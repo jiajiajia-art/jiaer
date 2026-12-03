@@ -1047,7 +1047,8 @@ export const getWorldBookSeed = () => getWorld().content.worldBook.map((e) => ({
 export const getWorldRuleDims = () => {
   const dims = getWorld().content.worldRules;
   if (!Array.isArray(dims) || !dims.length) return WORLD_RULE_DIMS;
-  const ok = dims.map(normalizeWorldRuleDim).filter((d): d is WorldRuleDim => !!d);
+  // 功能注释：已下线「子嗣继承权」；旧模组 / 脏数据若仍带 inherit，直接丢弃，避免开局页再现
+  const ok = dims.map(normalizeWorldRuleDim).filter((d): d is WorldRuleDim => !!d && d.id !== "inherit");
   if (!ok.length) return WORLD_RULE_DIMS;
   // 功能注释：AI 常把读心/案件等叙事规则整表顶掉恋爱生育；社会维始终保留，同 id 可覆盖，额外维追加
   const stdIds = new Set(WORLD_RULE_DIMS.map((d) => d.id));

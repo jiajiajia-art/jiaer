@@ -8,7 +8,8 @@ import { Chip, HeartMeter, Modal } from "./ui";
 import { useGame } from "../store/gameCtx";
 import { kbOf, type KbMem } from "../game/npcKnowledge";
 import { gameTimeLabel } from "../game/phone";
-import { relationsOf } from "../game/relNet";
+import { PLAYER_REF, relationsOf } from "../game/relNet";
+import { openPerson } from "../lib/openPerson";
 import type { GameState } from "../lib/types";
 import type { Credit, FamilyRef } from "../worlds/star2005/content";
 
@@ -62,7 +63,7 @@ export function StatBars({ stats }: { stats?: Record<string, number> | null }) {
   );
 }
 
-/** 功能注释：人物卡内爱慕/好感行——左名称、中心形+进度条、右数值；颜色读皮肤变量 */
+/** 功能注释：人物卡内爱慕/好感行——左名称、中进度条、右数值；compact 去掉五心/五叶、行高更矮 */
 export function BondMeterRow({
   label,
   value,
@@ -71,6 +72,8 @@ export function BondMeterRow({
   min = 0,
   max = 100,
   bipolar = false,
+  compact = false,
+  glyph = "heart",
 }: {
   label: string;
   value: number;
@@ -80,6 +83,9 @@ export function BondMeterRow({
   max?: number;
   /** 双向条：以中点为 0，正值向右填充、负值向左填充（用于可为负的好感） */
   bipolar?: boolean;
+  compact?: boolean;
+  /** heart=爱慕红心；leaf=友好绿叶 */
+  glyph?: "heart" | "leaf";
 }) {
   const p = Math.max(0, Math.min(100, pct));
   const neg = bipolar && value < 0;
@@ -87,19 +93,28 @@ export function BondMeterRow({
     ? { left: `${Math.min(50, p)}%`, width: `${Math.abs(p - 50)}%` }
     : { left: 0, width: `${p}%` };
   const clamp = (v: number) => Math.max(min, Math.min(max, v));
+  const meterColor = neg ? "var(--ink-soft)" : glyph === "leaf" ? "var(--jade)" : "var(--coral)";
   return (
-    <div className="flex items-center gap-2 py-1">
-      <span className="w-8 shrink-0 text-[12px] font-bold text-ink">{label}</span>
-      <HeartMeter pct={bipolar ? Math.abs(p - 50) * 2 : p} color={neg ? "var(--ink-soft)" : "var(--coral)"} track="color-mix(in srgb, var(--line) 80%, transparent)" size={13} />
-      <div className="relative h-4 min-w-0 flex-1">
-        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-ink/15">
+    <div className={`flex items-center gap-1.5 ${compact ? "py-0.5" : "py-1"}`}>
+      <span className={`shrink-0 font-bold text-ink ${compact ? "w-7 text-[11px]" : "w-8 text-[12px]"}`}>{label}</span>
+      {!compact && (
+        <HeartMeter
+          pct={bipolar ? Math.abs(p - 50) * 2 : p}
+          color={meterColor}
+          track="color-mix(in srgb, var(--line) 80%, transparent)"
+          size={13}
+          glyph={glyph}
+        />
+      )}
+      <div className={`relative min-w-0 flex-1 ${compact ? "h-3.5" : "h-4"}`}>
+        <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden rounded-full bg-ink/15 ${compact ? "h-1" : "h-1.5"}`}>
           <div className={`absolute inset-y-0 rounded-full ${neg ? "bg-ink-soft" : "bg-coral"}`} style={fillStyle} />
           {bipolar && <span aria-hidden className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-ink/35" />}
         </div>
         <span
           aria-hidden
-          className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-paper shadow-[0_0_0_2px_var(--coral)]"
-          style={{ left: `${p}%`, ...(neg ? { boxShadow: "0 0 0 2px var(--ink-soft)" } : null) }}
+          className={`pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-paper ${compact ? "h-2.5 w-2.5 shadow-[0_0_0_1.5px_var(--coral)]" : "h-3 w-3 shadow-[0_0_0_2px_var(--coral)]"}`}
+          style={{ left: `${p}%`, ...(neg ? { boxShadow: compact ? "0 0 0 1.5px var(--ink-soft)" : "0 0 0 2px var(--ink-soft)" } : null) }}
         />
         {onChange && (
           <input
@@ -114,7 +129,7 @@ export function BondMeterRow({
           />
         )}
       </div>
-      <span className={`w-9 shrink-0 text-right text-[13px] font-bold tabular-nums ${neg ? "text-ink-soft" : "text-ink"}`}>{value}</span>
+      <span className={`shrink-0 text-right font-bold tabular-nums ${compact ? "w-7 text-[12px]" : "w-9 text-[13px]"} ${neg ? "text-ink-soft" : "text-ink"}`}>{value}</span>
     </div>
   );
 }
@@ -223,7 +238,7 @@ export function ProfileRow({ label, children }: { label: string; children?: Reac
 export function ProfileGroup({ title, children, compact = false }: { title: string; children: ReactNode; compact?: boolean }) {
   return (
     <section className="mb-0">
-      <p className="mb-0 px-0.5 text-[13px] font-bold tracking-wide text-ink">{title}</p>
+      <p className="mb-1.5 px-0.5 text-[13px] font-bold tracking-wide text-ink">{title}</p>
       {compact ? children : <div className="rounded-[var(--radius-ui)] border border-line bg-paper-2/80 px-3 py-1.5 shadow-[var(--shadow-ui)]">{children}</div>}
     </section>
   );
@@ -248,7 +263,8 @@ export function ProfileBasics({ values }: { values: Partial<Record<BasicKey, Rea
 }
 
 /* 情感关系：人物档案固定三列——现任伴侣 / 父母 / 子女；颜色与圆角读皮肤变量。
- * 父母分三态：明确设定的人物 / 明确设定没有父母（noParents）/ 未设定（「未知」）；其余空列「暂无记录」。 */
+ * 父母分三态：明确设定的人物 / 明确设定没有父母（noParents）/ 未设定（「未知」）；其余空列「暂无记录」。
+ * compact：主角档案等窄栏用更矮行高与分隔线，避免空态撑出大块留白。 */
 const NO_RELATION = "暂无记录";
 const EMOTION_COLS: { key: RelationKey; label: string }[] = [
   { key: "现任", label: "现任伴侣" },
@@ -258,16 +274,20 @@ const EMOTION_COLS: { key: RelationKey; label: string }[] = [
 export function ProfileRelations({ values, noParents, compact = false }: { values: Partial<Record<RelationKey, ReactNode>>; noParents?: boolean; compact?: boolean }) {
   return (
     <section className="mb-0">
-      <p className="mb-0 text-[13px] font-bold text-ink">情感关系</p>
-      <div className={`grid grid-cols-3 gap-2 rounded-[var(--radius-ui)] border border-line bg-paper px-1 ${compact ? "py-1" : "py-2.5"} shadow-[var(--shadow-ui)]`}>
+      <p className={`font-bold text-ink ${compact ? "mb-1 text-[12px]" : "mb-1.5 text-[13px]"}`}>情感关系</p>
+      <div
+        className={`grid grid-cols-3 divide-x divide-line/70 overflow-hidden rounded-[var(--radius-ui-sm)] border border-line/80 bg-paper-2/70 ${
+          compact ? "py-1.5" : "py-2"
+        }`}
+      >
         {EMOTION_COLS.map(({ key, label }) => {
           const empty = isEmpty(values[key]);
           const none = key !== "父母" ? NO_RELATION : noParents ? "无（已明确设定）" : "未知";
           return (
-            <div key={key} className={`flex ${compact ? "min-h-[40px] gap-0.5" : "min-h-[52px] gap-1"} flex-col items-center justify-center px-1.5 text-center`}>
-              <span className="text-[11px] font-semibold text-ink-soft">{label}</span>
-              <span className="min-w-0 break-words text-[12.5px] font-bold leading-snug text-ink">
-                {empty ? <span className="font-normal text-ink-soft">{none}</span> : values[key]}
+            <div key={key} className={`flex flex-col items-center justify-center px-1.5 text-center ${compact ? "min-h-[36px] gap-0.5" : "min-h-[44px] gap-1"}`}>
+              <span className={`font-semibold tracking-wide text-ink-soft ${compact ? "text-[10.5px]" : "text-[11px]"}`}>{label}</span>
+              <span className={`min-w-0 break-words font-bold leading-snug text-ink ${compact ? "text-[12px]" : "text-[12.5px]"}`}>
+                {empty ? <span className="font-normal text-ink-soft/80">{none}</span> : values[key]}
               </span>
             </div>
           );
@@ -277,7 +297,52 @@ export function ProfileRelations({ values, noParents, compact = false }: { value
   );
 }
 
-/* 情感关系汇总（人脉详情 / 场景人物资料 / 艺人资料共用）：统一取自人物关系网（game/relNet）。
+/** 功能注释：情感关系可点人名——主角跳档案，其他人开人脉详情；onNavigate 可顺带关掉当前弹窗 */
+export function RelRefChips({ refs, onNavigate }: { refs: FamilyRef[]; onNavigate?: () => void }) {
+  const { game } = useGame();
+  if (!refs.length || !game) return null;
+  return (
+    <span className="flex flex-wrap justify-center gap-1">
+      {refs.map((r, i) => {
+        const label = r.note ? `${r.name}（${r.note}）` : r.name;
+        if (r.id === PLAYER_REF || r.id === "__player__") {
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => {
+                onNavigate?.();
+                window.dispatchEvent(new CustomEvent("star:navtab", { detail: "sim" }));
+              }}
+              className="rounded px-1 py-px text-[11px] font-semibold text-jade underline-offset-2 transition hover:underline"
+            >
+              {label}
+            </button>
+          );
+        }
+        const target = r.id ? (game.npcs.find((n) => n.id === r.id) || (game.sim.npcs ?? []).find((n) => n.id === r.id)) : undefined;
+        return target ? (
+          <button
+            key={i}
+            type="button"
+            onClick={() => {
+              onNavigate?.();
+              openPerson(target.id);
+            }}
+            className="inline-flex items-center gap-0.5 rounded px-1 py-px text-[11px] font-semibold text-jade underline-offset-2 transition hover:underline"
+          >
+            {label}
+            <IconExternal size={9} />
+          </button>
+        ) : (
+          <span key={i} className="rounded px-1 py-px text-[11px] text-ink-soft">{label}</span>
+        );
+      })}
+    </span>
+  );
+}
+
+/* 情感关系汇总（人脉详情 / 场景人物资料 / 艺人资料 / 主角档案共用）：统一取自人物关系网（game/relNet）。
  * 不按姓氏或常识猜人；身份原文点名了花名册里的配偶时，现任伴侣与身份对齐。noParents = 明确设定了没有父母（区别于「未知」）。 */
 export { PLAYER_REF } from "../game/relNet";
 export function relationRefsOf(game: GameState | null | undefined, pid: string): Record<RelationKey, FamilyRef[]> & { noParents: boolean } {
@@ -341,12 +406,20 @@ export function ProfileHero({ name, sub, avatar, avatarSrc, tags, dim, children,
 }
 
 /* 人物简介：左竖线引文（外貌性格）+ 虚线框（身世背景） */
-export function ProfileBio({ bio, story }: { bio?: string; story?: string }) {
+export function ProfileBio({ bio, story, compact = false }: { bio?: string; story?: string; compact?: boolean }) {
   if (!bio && !story) return null;
   return (
-    <div className="mb-4 space-y-3">
-      {bio && <p className="story-prose border-l-[3px] border-coral/70 pl-3 text-[14px] leading-[1.85] text-ink/90">{bio}</p>}
-      {story && <p className="rounded-xl border-2 border-dashed border-coral/35 bg-paper-2/70 px-3.5 py-3 text-[13px] leading-[1.8] text-ink/85">{story}</p>}
+    <div className={compact ? "mb-2 space-y-2" : "mb-4 space-y-3"}>
+      {bio && (
+        <p className={`story-prose border-l-[3px] border-coral/70 pl-3 text-ink/90 ${compact ? "text-[13px] leading-[1.7]" : "text-[14px] leading-[1.85]"}`}>
+          {bio}
+        </p>
+      )}
+      {story && (
+        <p className={`rounded-xl border-2 border-dashed border-coral/35 bg-paper-2/70 text-ink/85 ${compact ? "px-3 py-2 text-[12.5px] leading-[1.7]" : "px-3.5 py-3 text-[13px] leading-[1.8]"}`}>
+          {story}
+        </p>
+      )}
     </div>
   );
 }
@@ -543,7 +616,7 @@ export function StatEditor({ label, hint, tone, value, min, max, step = 5, onCha
 
 
 /* 人物资料分页签：资料 / 情感……选中色读皮肤 --coral，圆角读 --radius-ui */
-export function ProfileTabs({ tabs }: { tabs: { id: string; label: string; body: ReactNode }[] }) {
+export function ProfileTabs({ tabs, compact = false }: { tabs: { id: string; label: string; body: ReactNode }[]; compact?: boolean }) {
   const list = tabs.filter((t) => t.body);
   const [cur, setCur] = useState(list[0]?.id);
   const active = list.find((t) => t.id === cur) ?? list[0];
@@ -551,7 +624,7 @@ export function ProfileTabs({ tabs }: { tabs: { id: string; label: string; body:
     <div>
       <div
         role="tablist"
-        className="sticky top-12 z-[5] mb-3 flex gap-1 rounded-[var(--radius-ui)] border border-line bg-paper-2 p-1 shadow-[var(--shadow-ui)]"
+        className={`sticky top-12 z-[5] flex gap-1 rounded-[var(--radius-ui)] border border-line bg-paper-2 shadow-[var(--shadow-ui)] ${compact ? "mb-2 p-0.5" : "mb-3 p-1"}`}
       >
         {list.map((t) => {
           const on = active?.id === t.id;
@@ -562,7 +635,7 @@ export function ProfileTabs({ tabs }: { tabs: { id: string; label: string; body:
               role="tab"
               aria-selected={on}
               onClick={() => setCur(t.id)}
-              className={`flex-1 rounded-[var(--radius-ui-sm)] py-1.5 text-[13px] font-bold tracking-wide transition ${
+              className={`flex-1 rounded-[var(--radius-ui-sm)] font-bold tracking-wide transition ${compact ? "py-1 text-[12.5px]" : "py-1.5 text-[13px]"} ${
                 on ? "bg-coral text-paper shadow-sm" : "text-ink hover:bg-ink/[0.04]"
               }`}
             >

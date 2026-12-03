@@ -233,6 +233,9 @@ test('PlayBootLoading_封面失败走默认底', () => {
   assert.match(src, /coverFailed/);
   assert.match(src, /coverFallback/);
   assert.match(src, /trackIndeterminate/);
+  assert.match(src, /percentValue/);
+  assert.match(src, /styles\.percent/);
   assert.match(css, /z-index:\s*320/);
   assert.match(css, /playBootBarSlide/);
+  assert.match(css, /\.percent\s*\{/);
 });

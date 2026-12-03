@@ -1,4 +1,4 @@
-import { loadData, saveData, loadGlobal, saveGlobal } from "../lib/saveScope";
+import { loadData, saveData, loadGlobal, saveGlobal, removeData, getCurrentSaveId } from "../lib/saveScope";
 import { commTerm, isAncientComm } from "../lib/commSkin";
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useGame } from "../store/gameCtx";
@@ -27,6 +27,25 @@ import IncomingCall from "./phone/IncomingCall";
 import { logAppOpen, mailUnread } from "../game/phoneLink";
 import { useGameNow, renderWidget, isWidget, DEFAULT_WIDGET_SIZE, SHAPE_RADIUS, SHAPE_LABEL, nextShape, nextSize, type WidgetSize, type WidgetShape } from "./phone/Widgets";
 import { APP_ICON } from "./phone/appIcons";
+import storeCoverNotes from "../assets/store-covers/notes.jpg";
+import storeCoverNotes2 from "../assets/store-covers/notes-2.jpg";
+import storeCoverBosspin from "../assets/store-covers/bosspin.jpg";
+import storeCoverCloudmusic from "../assets/store-covers/cloudmusic.jpg";
+import storeCoverWeibo from "../assets/store-covers/weibo.jpg";
+import storeCoverXhs from "../assets/store-covers/xhs.jpg";
+import storeCoverWechat from "../assets/store-covers/wechat.jpg";
+import storeCoverTicket from "../assets/store-covers/ticket.jpg";
+import storeCoverRead from "../assets/store-covers/read.jpg";
+import storeCoverXianyu from "../assets/store-covers/xianyu.jpg";
+import storeCoverPeek from "../assets/store-covers/peek.jpg";
+import storeCoverWeather from "../assets/store-covers/weather.jpg";
+import storeCoverPomodoro from "../assets/store-covers/pomodoro.jpg";
+import storeCoverClock from "../assets/store-covers/clock.jpg";
+import storeCoverCalculator from "../assets/store-covers/calculator.jpg";
+import storeCoverSms from "../assets/store-covers/sms.jpg";
+import storeCoverCall from "../assets/store-covers/call.jpg";
+import storeCoverMail from "../assets/store-covers/mail.jpg";
+import storeCoverVideo from "../assets/store-covers/video.jpg";
 import { phoneAppAllowed, worldPhoneAppsCfg, worldPhoneHomeWallpaper, entertainmentPlayOn } from "../mods/registry";
 import { applyCommsBrandText, resolveCommsBrand, type CommsBrand } from "../lib/commsSkin";
 import { useCommsBrand } from "./phone/commsBrand";
@@ -42,7 +61,7 @@ import {
 } from "../lib/platformApps";
 import PlatformTypeApp from "./phone/PlatformTypeApp";
 import KkAppRenderer from "./phone/KkAppRenderer";
-import { getPlayerKkApp, isPlayerKkAppId, usePlayerKkApps } from "./phone/studio/kkPlayer";
+import { getPlayerKkApp, isPlayerKkAppId, livePlayerKkName, livePlayerKkSpec, usePlayerKkApps } from "./phone/studio/kkPlayer";
 
 /* 仿真手机外壳：状态栏 + 主屏应用网格 + 应用路由。
  * 各应用各自封装在 src/components/phone/<App>.tsx 里，此处只负责编排。 */
@@ -59,21 +78,20 @@ const CORE: AppMeta[] = [
   { id: "bosspin", label: "老板直聘" }, { id: "xianyu", label: "咸鱼" }, { id: "peek", label: "视监" }, { id: "couple", label: "情侣空间" },
   { id: "appstore", label: "应用商店" }, { id: "settings", label: "设置" },
 ];
-/* 应用商店可下载组件 */
-const SC = (id: string) => `https://images.unsplash.com/photo-${id}?w=680&h=440&fit=crop&auto=format&q=75`;
+/* 应用商店可下载组件；封面用本地二次元「应用内截图」风图，避免外链 Unsplash 发灰发白 */
 const STORE: StoreItem[] = [
-  { id: "pomodoro", label: "番茄钟", tagline: "专注 25 分钟，科学休息", desc: "把拖延，切成一颗颗番茄", kicker: "本日 App", get story() { return entertainmentPlayOn() ? "开机前先定一颗番茄：25 分钟只做一件事，铃响就起身走走。片场等戏的碎片时间，也能背完一段台词。" : "先定一颗番茄：25 分钟只做一件事，铃响就起身走走。"; }, icon: APP_ICON.pomodoro, cat: "效率", rating: 4.9, size: "3.2 MB", cover: SC("1516414447565-b14be0adf13e") },
-  { id: "clock", label: "时钟闹钟", get tagline() { return `走时表盘 + ${T("gig")}闹钟`; }, get desc() { return `别再睡过头错过早班${T("gig")}`; }, kicker: "我们喜爱的 App", get story() { return `指针表盘走时到秒，多组闹钟随手开关。给明早六点的定妆${T("gig")}设一个，铃响时它真的会响。`; }, icon: APP_ICON.clock, cat: "实用工具", rating: 4.8, size: "2.1 MB", cover: SC("1495364141860-b0d03eccd065") },
-  { id: "notes", label: "备忘录", get tagline() { return entertainmentPlayOn() ? "台词、灵感、待办随手记" : "灵感、待办随手记"; }, desc: "灵感来时，立刻记下", kicker: "编辑精选", get story() { return entertainmentPlayOn() ? "深夜想到的角色小传、明天要带的证件、导演随口的一句要求——打开即写，本地留存，不怕忘。" : "明天要办的事、忽然想到的一句话——打开即写，本地留存，不怕忘。"; }, icon: APP_ICON.notes, cat: "效率", rating: 4.8, size: "1.9 MB", cover: SC("1517842645767-c639042777db") },
-  { id: "calculator", label: "计算器", get tagline() { return entertainmentPlayOn() ? "片酬分成随手算" : "随手就算"; }, desc: "经典键位，随手就算", kicker: "实用工具", get story() { return entertainmentPlayOn() ? `经纪抽成、${T("gig")}费、打车报销……四则运算一步到位，键位手感一如熟悉的那台。` : "账单、报销、随手一算，四则运算一步到位。"; }, icon: APP_ICON.calculator, cat: "实用工具", rating: 4.7, size: "1.4 MB", cover: SC("1554224155-6726b3ff858f") },
-  { id: "weather", label: "天气", get tagline() { return `${T("city")}天气与一周预报`; }, get desc() { return `出门${T("gig")}，先看天`; }, kicker: "生活方式", get story() { return `外景在即，先看${T("city")}这一周的阴晴。今日实时天气与一周走势，一屏尽览。`; }, icon: APP_ICON.weather, cat: "生活", rating: 4.6, size: "2.6 MB", cover: SC("1504608524841-42fe6f032b4b") },
+  { id: "pomodoro", label: "番茄钟", tagline: "专注 25 分钟，科学休息", desc: "把拖延，切成一颗颗番茄", kicker: "本日 App", get story() { return entertainmentPlayOn() ? "开机前先定一颗番茄：25 分钟只做一件事，铃响就起身走走。片场等戏的碎片时间，也能背完一段台词。" : "先定一颗番茄：25 分钟只做一件事，铃响就起身走走。"; }, icon: APP_ICON.pomodoro, cat: "效率", rating: 4.9, size: "3.2 MB", cover: storeCoverPomodoro },
+  { id: "clock", label: "时钟闹钟", get tagline() { return `走时表盘 + ${T("gig")}闹钟`; }, get desc() { return `别再睡过头错过早班${T("gig")}`; }, kicker: "我们喜爱的 App", get story() { return `指针表盘走时到秒，多组闹钟随手开关。给明早六点的定妆${T("gig")}设一个，铃响时它真的会响。`; }, icon: APP_ICON.clock, cat: "实用工具", rating: 4.8, size: "2.1 MB", cover: storeCoverClock },
+  { id: "notes", label: "备忘录", get tagline() { return entertainmentPlayOn() ? "台词、灵感、待办随手记" : "灵感、待办随手记"; }, desc: "灵感来时，立刻记下", kicker: "编辑精选", get story() { return entertainmentPlayOn() ? "深夜想到的角色小传、明天要带的证件、导演随口的一句要求——打开即写，本地留存，不怕忘。" : "明天要办的事、忽然想到的一句话——打开即写，本地留存，不怕忘。"; }, icon: APP_ICON.notes, cat: "效率", rating: 4.8, size: "1.9 MB", cover: storeCoverNotes, covers: [storeCoverNotes, storeCoverNotes2] },
+  { id: "calculator", label: "计算器", get tagline() { return entertainmentPlayOn() ? "片酬分成随手算" : "随手就算"; }, desc: "经典键位，随手就算", kicker: "实用工具", get story() { return entertainmentPlayOn() ? `经纪抽成、${T("gig")}费、打车报销……四则运算一步到位，键位手感一如熟悉的那台。` : "账单、报销、随手一算，四则运算一步到位。"; }, icon: APP_ICON.calculator, cat: "实用工具", rating: 4.7, size: "1.4 MB", cover: storeCoverCalculator },
+  { id: "weather", label: "天气", get tagline() { return `${T("city")}天气与一周预报`; }, get desc() { return `出门${T("gig")}，先看天`; }, kicker: "生活方式", get story() { return `外景在即，先看${T("city")}这一周的阴晴。今日实时天气与一周走势，一屏尽览。`; }, icon: APP_ICON.weather, cat: "生活", rating: 4.6, size: "2.6 MB", cover: storeCoverWeather },
   // 桌面美化小组件
-  { id: "w-hero-clock", kind: "widget", label: "大字号时钟横幅", tagline: "整行大字号日期与时间", desc: "把时间放在你想要的位置", kicker: "桌面美化", story: "谁说时间一定在最顶端？这是你的手机。大字号日期时钟横幅，随手拖到任意位置，或干脆收起来。", icon: APP_ICON.clock, cat: "美化", rating: 4.9, size: "0.4 MB", cover: SC("1501139083538-0139583c060f") },
-  { id: "w-photo", kind: "widget", label: "照片卡片", tagline: "上传照片，点亮桌面", desc: "把你的高光时刻放上桌面", kicker: "桌面美化", story: "上传一张自己的照片或喜欢的海报，桌面立刻不一样。点按卡片随时更换，配一句专属文案。", icon: APP_ICON.moments, cat: "美化", rating: 4.9, size: "0.8 MB", cover: SC("1524504388940-b1c1722653e1") },
-  { id: "w-note", kind: "widget", label: "便签卡片", tagline: "桌面速记待办清单", desc: "把今日行程贴在桌面", kicker: "桌面美化", get story() { return `暖黄色的便签卡，写下今天的${T("gig")}与心情，回到桌面一眼就能看到。`; }, icon: APP_ICON.notes, cat: "美化", rating: 4.7, size: "0.6 MB", cover: SC("1517842645767-c639042777db") },
-  { id: "w-clock", kind: "widget", label: "时钟卡片", tagline: "桌面大字号时钟", desc: "时间，一眼即见", kicker: "桌面美化", get story() { return `深色大时钟卡，日期与秒数一并呈现，赶${T("gig")}时抬眼就知道还剩多久。`; }, icon: APP_ICON.clock, cat: "美化", rating: 4.6, size: "0.5 MB", cover: SC("1495364141860-b0d03eccd065") },
-  { id: "w-music", kind: "widget", label: "音乐卡片", tagline: "桌面迷你播放器", desc: "在桌面控制云音乐", kicker: "桌面美化", story: "无需打开 App，在桌面就能看到正在播放的曲目并暂停 / 切歌，与云音乐实时同步。", icon: APP_ICON.cloudmusic, cat: "美化", rating: 4.8, size: "0.7 MB", cover: SC("1470225620780-dba8ba36b745") },
-  { id: "w-wallet", kind: "widget", label: "钱包卡片", tagline: "余额一眼可见", desc: "绑定世界里的货币", kicker: "桌面美化", story: "金币、灵石还是微信零钱？点按卡片就能把钱包绑到世界观里的任意货币属性，购物、打赏、红包、转账都自动记账。", icon: APP_ICON.wechat, cat: "美化", rating: 4.8, size: "0.3 MB", cover: SC("1579758258316-57081bac8ea8") },
+  { id: "w-hero-clock", kind: "widget", label: "大字号时钟横幅", tagline: "整行大字号日期与时间", desc: "把时间放在你想要的位置", kicker: "桌面美化", story: "谁说时间一定在最顶端？这是你的手机。大字号日期时钟横幅，随手拖到任意位置，或干脆收起来。", icon: APP_ICON.clock, cat: "美化", rating: 4.9, size: "0.4 MB", cover: storeCoverClock },
+  { id: "w-photo", kind: "widget", label: "照片卡片", tagline: "上传照片，点亮桌面", desc: "把你的高光时刻放上桌面", kicker: "桌面美化", story: "上传一张自己的照片或喜欢的海报，桌面立刻不一样。点按卡片随时更换，配一句专属文案。", icon: APP_ICON.moments, cat: "美化", rating: 4.9, size: "0.8 MB", cover: storeCoverXhs },
+  { id: "w-note", kind: "widget", label: "便签卡片", tagline: "桌面速记待办清单", desc: "把今日行程贴在桌面", kicker: "桌面美化", get story() { return `暖黄色的便签卡，写下今天的${T("gig")}与心情，回到桌面一眼就能看到。`; }, icon: APP_ICON.notes, cat: "美化", rating: 4.7, size: "0.6 MB", cover: storeCoverNotes },
+  { id: "w-clock", kind: "widget", label: "时钟卡片", tagline: "桌面大字号时钟", desc: "时间，一眼即见", kicker: "桌面美化", get story() { return `深色大时钟卡，日期与秒数一并呈现，赶${T("gig")}时抬眼就知道还剩多久。`; }, icon: APP_ICON.clock, cat: "美化", rating: 4.6, size: "0.5 MB", cover: storeCoverClock },
+  { id: "w-music", kind: "widget", label: "音乐卡片", tagline: "桌面迷你播放器", desc: "在桌面控制云音乐", kicker: "桌面美化", story: "无需打开 App，在桌面就能看到正在播放的曲目并暂停 / 切歌，与云音乐实时同步。", icon: APP_ICON.cloudmusic, cat: "美化", rating: 4.8, size: "0.7 MB", cover: storeCoverCloudmusic },
+  { id: "w-wallet", kind: "widget", label: "钱包卡片", tagline: "余额一眼可见", desc: "绑定世界里的货币", kicker: "桌面美化", story: "金币、灵石还是微信零钱？点按卡片就能把钱包绑到世界观里的任意货币属性，购物、打赏、红包、转账都自动记账。", icon: APP_ICON.wechat, cat: "美化", rating: 4.8, size: "0.3 MB", cover: storeCoverWechat },
 ];
 /* 点按组件 → 打开对应 App（照片卡片自带点按换图，不跳转） */
 const WIDGET_TARGET: Record<string, AppId> = { "w-hero-clock": "clock" as AppId, "w-clock": "clock" as AppId, "w-note": "notes" as AppId, "w-music": "cloudmusic" as AppId, "w-wallet": "wechat" as AppId };
@@ -95,22 +113,22 @@ const LABEL = BUILTIN_LABEL;
 /* 不可删除项：应用商店（唯一能装回其它应用的入口）+ 原始时间横幅（只能移动位置，不能删） */
 const PROTECTED = new Set(["appstore", "w-hero-clock"]);
 const APP_IDS = new Set([...CORE.map((c) => c.id), ...STORE.filter((s) => s.kind !== "widget").map((s) => s.id)]);
-/* 旧官方应用封面回退（图标改由平台表 icon 字段驱动） */
+/* 旧官方应用封面回退（图标改由平台表 icon 字段驱动；封面为二次元「应用内截图」本地图） */
 const CORE_META: Record<string, [tagline: string, desc: string, cat: string, story: string, cover: string]> = {
-  wechat: ["聊天、朋友圈、钱包", "和圈内人保持联络", "社交", "私聊、群聊与朋友圈都在这里。谁先回你消息，谁的朋友圈又暗戳戳在说什么，一刷就知道。", SC("1611162617213-7d7a39e9b1d7")],
-  get sms(): [string, string, string, string, string] { return entertainmentPlayOn() ? ["短信与通知", `${T("gig")}、快递与那条没署名的短信`, "通讯", `经纪公司的${T("gig")}、剧组的集合时间、银行的入账提醒，还有熟人发来的短信，都汇到这里。`, SC("1512941937669-90a1b58e7e9c")] : ["短信与通知", "快递与那条没署名的短信", "通讯", "银行的入账提醒、快递与运营商通知，还有熟人发来的短信，都汇到这里。", SC("1512941937669-90a1b58e7e9c")]; },
-  call: ["通话记录与拨号", "未接来电，往往最要紧", "通讯", "拨给想见的人，翻看未接来电和留言。每通电话都记在通话记录里。", SC("1523966211575-eb4a01e7dd51")],
-  weibo: ["热搜、话题与博文", "今天，谁又上了热搜", "社交", "冲浪热榜随剧情实时更新。点进话题，看媒体、路人和圈内人怎么说你。", SC("1611162616475-46b635cb6868")],
-  get xhs(): [string, string, string, string, string] { return entertainmentPlayOn() ? ["种草笔记与穿搭", "红毯造型，先来这里抄作业", "生活", "造型、探店、试镜心得，一页页翻下去，也许会看到关于你的那篇。", SC("1483985988355-763728e1935b")] : ["种草笔记与穿搭", "想买的、想去的，先记在这里", "生活", "穿搭、探店、随手笔记，一页页翻下去。", SC("1483985988355-763728e1935b")]; },
-  ticket: ["演出、首映与展览购票", "首映礼的票，抢到了吗", "生活", "演唱会、话剧、电影首映、展览，选好场次和票档就能下单，票会收进票夹。", SC("1501281668745-f7f57925c3b4")],
-  cloudmusic: ["音乐、歌词与榜单", "片尾曲一响，就想起那场戏", "音乐", "能播放的歌单、滚动歌词和热评。剧里的插曲、她唱的 OST，都在榜上。", SC("1470225620780-dba8ba36b745")],
-  get bosspin(): [string, string, string, string, string] { return [`试镜、${T("gig")}与招募`, "下一个角色，在这里等你", "事业", "剧组选角、品牌代言、综艺招募。投递之后，和对方 HR 直接聊。", SC("1521737604893-d14cc237f11d")]; },
-  xianyu: ["二手闲置交易", "旧礼服，也有人在等", "购物", "卖掉闲置的礼服和道具，也能逛集市，淘到和剧情有关的小东西。", SC("1556742049-0cfed4f6a45d")],
-  peek: ["偷看 TA 的手机", "TA 的手机里，藏着什么", "社交", "选一个人，看看 TA 的聊天、搜索记录、备忘录和相册。TA 对你的真实态度，可能就写在里面。", SC("1512428559087-560fa5ceab42")],
-  read: ["小说、随笔与连载", "圈内人的书，也在这里", "阅读", "书城随剧情上新：圈内人物的随笔自传、以你为原型的同人连载。读到喜欢的章节，可以直接打赏作者，余额走手机钱包。", SC("1512820790803-83ca734da794")],
-  video: ["视频、弹幕与直播", "今天的名场面，有人剪好了", "娱乐", "刷推荐流、发弹幕、给喜欢的 UP 主充电；直播间也在这里，打赏同样从手机钱包扣款。", SC("1611162616475-46b635cb6868")],
-  mail: ["来信、通知与回信", "有些话，适合写成一封信", "通讯", "角色的来信、平台通知与合作邀约都寄到这里。写给 TA 的信，TA 会在之后的剧情里择机回复。", SC("1634562876572-5abe57afcceb")],
-  settings: ["壁纸、机身与通用", "把小手机调成你喜欢的样子", "工具", "更换壁纸、机身外壳配色，查看储存空间与游戏内时间。", SC("1511707171634-5f897ff02aa9")],
+  wechat: ["聊天、朋友圈、钱包", "和圈内人保持联络", "社交", "私聊、群聊与朋友圈都在这里。谁先回你消息，谁的朋友圈又暗戳戳在说什么，一刷就知道。", storeCoverWechat],
+  get sms(): [string, string, string, string, string] { return entertainmentPlayOn() ? ["短信与通知", `${T("gig")}、快递与那条没署名的短信`, "通讯", `经纪公司的${T("gig")}、剧组的集合时间、银行的入账提醒，还有熟人发来的短信，都汇到这里。`, storeCoverSms] : ["短信与通知", "快递与那条没署名的短信", "通讯", "银行的入账提醒、快递与运营商通知，还有熟人发来的短信，都汇到这里。", storeCoverSms]; },
+  call: ["通话记录与拨号", "未接来电，往往最要紧", "通讯", "拨给想见的人，翻看未接来电和留言。每通电话都记在通话记录里。", storeCoverCall],
+  weibo: ["热搜、话题与博文", "今天，谁又上了热搜", "社交", "冲浪热榜随剧情实时更新。点进话题，看媒体、路人和圈内人怎么说你。", storeCoverWeibo],
+  get xhs(): [string, string, string, string, string] { return entertainmentPlayOn() ? ["种草笔记与穿搭", "红毯造型，先来这里抄作业", "生活", "造型、探店、试镜心得，一页页翻下去，也许会看到关于你的那篇。", storeCoverXhs] : ["种草笔记与穿搭", "想买的、想去的，先记在这里", "生活", "穿搭、探店、随手笔记，一页页翻下去。", storeCoverXhs]; },
+  ticket: ["演出、首映与展览购票", "首映礼的票，抢到了吗", "生活", "演唱会、话剧、电影首映、展览，选好场次和票档就能下单，票会收进票夹。", storeCoverTicket],
+  cloudmusic: ["音乐、歌词与榜单", "片尾曲一响，就想起那场戏", "音乐", "能播放的歌单、滚动歌词和热评。剧里的插曲、她唱的 OST，都在榜上。", storeCoverCloudmusic],
+  get bosspin(): [string, string, string, string, string] { return [`试镜、${T("gig")}与招募`, "下一个角色，在这里等你", "事业", "剧组选角、品牌代言、综艺招募。投递之后，和对方 HR 直接聊。", storeCoverBosspin]; },
+  xianyu: ["二手闲置交易", "旧礼服，也有人在等", "购物", "卖掉闲置的礼服和道具，也能逛集市，淘到和剧情有关的小东西。", storeCoverXianyu],
+  peek: ["偷看 TA 的手机", "TA 的手机里，藏着什么", "社交", "选一个人，看看 TA 的聊天、搜索记录、备忘录和相册。TA 对你的真实态度，可能就写在里面。", storeCoverPeek],
+  read: ["小说、随笔与连载", "圈内人的书，也在这里", "阅读", "书城随剧情上新：圈内人物的随笔自传、以你为原型的同人连载。读到喜欢的章节，可以直接打赏作者，余额走手机钱包。", storeCoverRead],
+  video: ["视频、弹幕与直播", "今天的名场面，有人剪好了", "娱乐", "刷推荐流、发弹幕、给喜欢的 UP 主充电；直播间也在这里，打赏同样从手机钱包扣款。", storeCoverVideo],
+  mail: ["来信、通知与回信", "有些话，适合写成一封信", "通讯", "角色的来信、平台通知与合作邀约都寄到这里。写给 TA 的信，TA 会在之后的剧情里择机回复。", storeCoverMail],
+  settings: ["壁纸、机身与通用", "把小手机调成你喜欢的样子", "工具", "更换壁纸、机身外壳配色，查看储存空间与游戏内时间。", storeCoverWechat],
 };
 /** 功能注释：平台应用 → 商店条目；作者进 authorName；简介优先用内置文案，避免 summary 三处重复 */
 function platformToStoreItem(app: PlatformApp): StoreItem {
@@ -119,7 +137,7 @@ function platformToStoreItem(app: PlatformApp): StoreItem {
   const previewUrls = (app.previews || [])
     .map((p) => resolvePlatformAppIconUrl(p))
     .filter(Boolean);
-  const cover = previewUrls[0] || meta?.[4] || SC("1516414447565-b14be0adf13e");
+  const cover = previewUrls[0] || meta?.[4] || storeCoverPomodoro;
   const author = app.authorName || app.authorId || "作者";
   const authorAvatar = app.authorAvatar ? resolvePlatformAppIconUrl(app.authorAvatar) : "";
   const summary = String(app.summary || "").trim();
@@ -226,13 +244,14 @@ function loadLook(): LookSlice {
     customWallpaper: parsed.customWallpaper,
     wallpaperUserSet: !!parsed.wallpaperUserSet || (parsed.wallpaper === "custom" && !!parsed.customWallpaper),
     brightness: parsed.brightness ?? base.brightness,
-    dark: parsed.dark ?? base.dark,
+    // 功能注释：手机深色模式已下线；旧存档里的 dark 一律忽略
+    dark: false,
     frameColor: parsed.frameColor ?? base.frameColor,
     showFrame: parsed.showFrame ?? base.showFrame,
     iconOverrides: (parsed.iconOverrides && typeof parsed.iconOverrides === "object") ? parsed.iconOverrides : {},
     lookV2: parsed.lookV2,
   };
-  if (!parsed.lookV2) { look.showFrame = true; look.dark = false; look.lookV2 = true; }
+  if (!parsed.lookV2) { look.showFrame = true; look.lookV2 = true; }
   return look;
 }
 
@@ -268,7 +287,7 @@ function persistPrefs(next: PhonePrefs) {
     customWallpaper: next.customWallpaper,
     wallpaperUserSet: next.wallpaperUserSet,
     brightness: next.brightness,
-    dark: next.dark,
+    dark: false,
     dnd: next.dnd,
     haptics: next.haptics,
     frameColor: next.frameColor,
@@ -315,6 +334,37 @@ const APP_CHROME: Record<AppId, Chrome> = {
 const sizeOf = (sizes: Record<string, WidgetSize>, id: string): WidgetSize => sizes[id] ?? DEFAULT_WIDGET_SIZE[id] ?? "sm";
 const shapeOf = (shapes: Record<string, WidgetShape>, id: string): WidgetShape => shapes[id] ?? "rounded";
 
+/** 功能注释：各应用在存档里的私有玩法键；卸载时清掉，主线 / 关系 / NPC 聊天不动 */
+const APP_PLAY_KEYS: Record<string, string[]> = {
+  pomodoro: ["star2005.phone.pomodoro"],
+  clock: ["star2005.phone.alarms"],
+  notes: ["star2005.phone.memos"],
+  cloudmusic: ["star2005.phone.music.likes"],
+  bosspin: ["bosspin.role"],
+  peek: ["star2005.peek.v3"],
+  read: ["read.state"],
+  video: ["video.state"],
+  xhs: ["xhs.cart"],
+};
+/** 清除当前存档里某前缀的私有键（如 uapp.appId.） */
+const removeScopedPrefix = (prefix: string) => {
+  const saveId = getCurrentSaveId();
+  if (!saveId) return;
+  const full = `${saveId}_${prefix}`;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(full)) localStorage.removeItem(key);
+    }
+  } catch { /* 忽略 */ }
+};
+const clearPhoneAppPlayData = (id: string) => {
+  for (const key of APP_PLAY_KEYS[id] ?? []) removeData(key);
+  removeData(`star2005.phone.mem.${id}`);
+  removeData(`star2005.phone.feed.${id}`);
+  removeScopedPrefix(`uapp.${id}.`);
+};
+
 /* 手机内固定 iOS 字体与配色，不随游戏主题（深色 / 纸张风）变化 */
 const IOS_VARS = {
   "--ink": "#181818",
@@ -355,7 +405,10 @@ function PhoneInner() {
     || STORE.some((item) => item.kind !== "widget" && item.id === id)
     || (id !== "bosspin" && publishedIds.has(id))
     || (isPlayerKkAppId(id) && !!playerKkById.get(id));
-  platformNameLookup = (id) => byId.get(id)?.name || playerKkById.get(id)?.name;
+  platformNameLookup = (id) => {
+    const kk = playerKkById.get(id);
+    return byId.get(id)?.name || (kk ? livePlayerKkName(kk) : undefined);
+  };
   platformIconLookup = (id) => {
     const icon = byId.get(id)?.icon;
     if (icon) return resolvePlatformAppIconUrl(icon);
@@ -379,10 +432,11 @@ function PhoneInner() {
     // 功能注释：玩家 kkapp 走 KkAppRenderer
     if (isPlayerKkAppId(a)) {
       const kk = playerKkById.get(a) || getPlayerKkApp(a);
-      patchGame((g) => logAppOpen(g, a, kk?.name || appLabel(a)));
+      patchGame((g) => logAppOpen(g, a, (kk ? livePlayerKkName(kk) : "") || appLabel(a)));
       setPlatformFocus(null);
       setPlatformMissing(false);
       setApp(a);
+      window.dispatchEvent(new Event("star:phone-app-opened"));
       return;
     }
     const plat = byId.get(a);
@@ -395,6 +449,7 @@ function PhoneInner() {
       setPlatformMissing(false);
       // 功能注释：有 legacyUi 走现成专用页；否则按 type 打开通用内容页
       setApp((legacy || `platform:${plat.type || "browse"}`) as AppId);
+      window.dispatchEvent(new Event("star:phone-app-opened"));
       return;
     }
     // 已装但平台记录没了 → 应用不可用
@@ -402,11 +457,13 @@ function PhoneInner() {
       setPlatformFocus(null);
       setPlatformMissing(true);
       setApp("platform:missing");
+      window.dispatchEvent(new Event("star:phone-app-opened"));
       return;
     }
     setPlatformFocus(null);
     setPlatformMissing(false);
     setApp(a);
+    window.dispatchEvent(new Event("star:phone-app-opened"));
   };
   const back = () => {
     setApp(null);
@@ -438,7 +495,12 @@ function PhoneInner() {
   ];
   // 其它应用请求跳转（如设置 → 应用商店 kkapp 工坊）
   useEffect(() => {
-    const h = (e: Event) => { const id = (e as CustomEvent<string>).detail; if (id) setApp(id as AppId); };
+    const h = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (!id) return;
+      setApp(id as AppId);
+      window.dispatchEvent(new Event("star:phone-app-opened"));
+    };
     window.addEventListener("phone:open-app", h);
     return () => window.removeEventListener("phone:open-app", h);
   }, []);
@@ -514,7 +576,7 @@ function PhoneInner() {
     const playerApp = isPlayerKkAppId(id) ? playerKkById.get(id) : undefined;
     if (!item && !playerApp) return;
     const isWidget = WIDGET_IDS.has(id);
-    const label = item?.label || playerApp?.name || id;
+    const label = item?.label || (playerApp ? livePlayerKkName(playerApp) : "") || id;
     updatePrefs((cur) => {
       const layout = cur.layout.includes(id) ? cur.layout : [...cur.layout, id];
       return isWidget
@@ -525,28 +587,56 @@ function PhoneInner() {
     if (prefs.haptics && "vibrate" in navigator) navigator.vibrate?.(15);
   };
   const removeItem = (id: string) => {
+    const icons = { ...prefs.iconOverrides }; delete icons[id];
     if (WIDGET_IDS.has(id)) {
       const sizes = { ...prefs.widgetSizes }; delete sizes[id];
-      updatePrefs({ widgets: prefs.widgets.filter((x) => x !== id), layout: prefs.layout.filter((x) => x !== id), widgetSizes: sizes });
-    } else {
-      updatePrefs({ installed: prefs.installed.filter((x) => x !== id), layout: prefs.layout.filter((x) => x !== id) });
+      const shapes = { ...prefs.widgetShapes }; delete shapes[id];
+      updatePrefs({
+        widgets: prefs.widgets.filter((x) => x !== id),
+        layout: prefs.layout.filter((x) => x !== id),
+        widgetSizes: sizes,
+        widgetShapes: shapes,
+        iconOverrides: icons,
+      });
+      return;
     }
+    clearPhoneAppPlayData(id);
+    // 功能注释：kkapp 一次性 / 冷却记在存档 flags 里，卸载时清掉，重装从初始状态开始
+    if (isPlayerKkAppId(id) || (!APP_IDS.has(id) && id !== "settings" && id !== "appstore")) {
+      patchGame((g) => {
+        const flags = g.sim?.flags;
+        if (!flags) return g;
+        const prefix = `kkapp:${id}:`;
+        let changed = false;
+        const next = { ...flags };
+        for (const key of Object.keys(next)) {
+          if (key.startsWith(prefix)) { delete next[key]; changed = true; }
+        }
+        return changed ? { ...g, sim: { ...g.sim!, flags: next } } : g;
+      });
+    }
+    updatePrefs({
+      installed: prefs.installed.filter((x) => x !== id),
+      layout: prefs.layout.filter((x) => x !== id),
+      iconOverrides: icons,
+    });
   };
   // 供「图标」个性化页使用（已安装的应用及其默认图标）
   const iconApps: IconApp[] = prefs.installed.map((id) => {
     const plat = byId.get(id);
     const playerApp = playerKkById.get(id);
+    const kkName = playerApp ? livePlayerKkName(playerApp) : "";
     const iconUrl = plat?.icon
       ? resolvePlatformAppIconUrl(plat.icon)
       : (playerApp?.icon || "");
     const col = playerApp && /^#[0-9a-f]{6}$/i.test(playerApp.color) ? playerApp.color : "#232323";
     return {
       id,
-      label: brandAppName(id, plat?.name || playerApp?.name || appLabel(id)),
+      label: brandAppName(id, plat?.name || kkName || appLabel(id)),
       node: iconUrl
         ? <img src={iconUrl} alt="" className="h-full w-full object-cover" />
         : (APP_ICON[id] ?? (playerApp
-          ? <span className="flex h-full w-full items-center justify-center font-bold text-white" style={{ background: col }}>{(playerApp.name || "?").charAt(0)}</span>
+          ? <span className="flex h-full w-full items-center justify-center font-bold text-white" style={{ background: col }}>{(kkName || "?").charAt(0)}</span>
           : null)),
     };
   });
@@ -569,7 +659,6 @@ function PhoneInner() {
           {/* 功能注释：浅色壁纸/浅色应用顶栏用深色字；主屏再加顶晕，避免时间与信号糊掉。
               真机整屏（无仿真边框）必须吃 safe-area-inset-top，否则状态栏/返回键会与系统时间、灵动岛重叠 */}
           <div
-            data-tour="phone-guide"
             className={`relative z-10 flex shrink-0 items-center justify-between px-8 pb-1 pt-[max(0.875rem,env(safe-area-inset-top))] text-[14.5px] font-semibold tracking-[-0.01em] ${statusOnLight ? "text-black/85" : "text-white"}`}
             style={chrome ? { background: chrome.top } : undefined}
           >
@@ -590,6 +679,20 @@ function PhoneInner() {
                   <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
                 </svg>
               )}
+              {sync.available && (
+                <button
+                  data-tour="phone-sync"
+                  onClick={doSync}
+                  disabled={sync.busy}
+                  aria-label="联动世界剧情刷新"
+                  title="联动世界剧情刷新"
+                  className={`-my-1 grid h-6 w-6 place-items-center rounded-full ${statusOnLight ? "bg-black/[0.08] active:bg-black/15" : "bg-white/15 active:bg-white/30"}`}
+                >
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={sync.busy ? "animate-spin" : ""}>
+                    <path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" />
+                  </svg>
+                </button>
+              )}
             </span>
             <button
               onClick={() => { setApp(null); setLocked(true); }}
@@ -597,14 +700,6 @@ function PhoneInner() {
               title="点按锁屏"
               className="dynamic-island absolute left-1/2 top-[max(0.625rem,calc(env(safe-area-inset-top)+0.25rem))] z-[1] h-[26px] w-[92px] -translate-x-1/2" />
             <div className="relative flex items-center gap-1.5">
-              {sync.available && (
-                <button onClick={doSync} disabled={sync.busy} aria-label="联动世界剧情刷新" title="联动世界剧情刷新"
-                  className={`-my-1 mr-0.5 grid h-6 w-6 place-items-center rounded-full ${statusOnLight ? "bg-black/[0.08] active:bg-black/15" : "bg-white/15 active:bg-white/30"}`}>
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={sync.busy ? "animate-spin" : ""}>
-                    <path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" />
-                  </svg>
-                </button>
-              )}
               <SignalBars />
               <WifiGlyph />
               <BatteryGlyph />
@@ -661,7 +756,7 @@ function PhoneInner() {
                   <PlatformTypeApp app={platformFocus} unavailable={platformMissing || !platformFocus} onBack={back} />
                 )}
                 {playerKkFocus && (
-                  <KkAppRenderer appId={playerKkFocus.id} name={playerKkFocus.name} spec={playerKkFocus.spec} onBack={back} />
+                  <KkAppRenderer appId={playerKkFocus.id} name={livePlayerKkName(playerKkFocus)} spec={livePlayerKkSpec(playerKkFocus)} onBack={back} />
                 )}
                 {app && isPlayerKkAppId(app) && !playerKkFocus && (
                   <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#f7f8fa] px-6 text-center">
@@ -698,10 +793,10 @@ function PhoneInner() {
           )}
           {locked && <LockScreen previews={previews} onOpenChat={() => { setLocked(false); openApp("wechat" as AppId); }} dnd={prefs.dnd} notices={[["wechat", commsBrand.appName, unreadTotal, "条新消息"], ["sms", "信息", smsUnread, "条未读短信"], ["call", "电话", missedCalls, "个未接来电"]]} wallpaper={wp.css} radius={screenRadius} onUnlock={() => setLocked(false)} />}
 
-          {(prefs.brightness < 1 || prefs.dark) && (
+          {prefs.brightness < 1 && (
             <div
               className={`pointer-events-none absolute inset-0 z-50 transition-opacity ${screenRadius}`}
-              style={{ background: prefs.dark ? "rgba(6,10,20,1)" : "rgba(0,0,0,1)", opacity: (1 - prefs.brightness) * 0.7 + (prefs.dark ? 0.12 : 0) }}
+              style={{ background: "rgba(0,0,0,1)", opacity: (1 - prefs.brightness) * 0.7 }}
             />
           )}
 
@@ -801,6 +896,7 @@ function HomeIndicator({ active, light, onHome }: { active: boolean; light: bool
   const end = () => { if (start.current != null && dy < -24) onHome(); start.current = null; setDy(0); };
   return (
     <div
+      data-tour={active ? "phone-home-bar" : undefined}
       role="button" aria-label="上滑回到主屏" aria-disabled={!active}
       onPointerDown={(e) => { if (!active) return; start.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); }}
       onPointerMove={(e) => { if (start.current != null) setDy(Math.max(-60, Math.min(0, e.clientY - start.current))); }}
@@ -824,6 +920,7 @@ function HomeGrid({ layout, installed, widgets, widgetSizes, widgetShapes, iconO
 }) {
   const [edit, setEdit] = useState(false);
   const [iconEditing, setIconEditing] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const present = new Set([...installed, ...widgets]);
   // 底部 Dock：固定四个常用应用（已安装才显示），不再出现在主屏网格里
@@ -884,9 +981,17 @@ function HomeGrid({ layout, installed, widgets, widgetSizes, widgetShapes, iconO
     onDragEnd: endDrag,
   });
   const RemoveBtn = ({ id }: { id: string }) => (
-    <span onClick={(e) => { e.stopPropagation(); onRemove(id); setOrder((o) => o.filter((x) => x !== id)); }}
+    <span onClick={(e) => { e.stopPropagation(); setPendingRemove(id); }}
       className="absolute -left-1.5 -top-1.5 z-10 flex h-[20px] w-[20px] items-center justify-center rounded-full bg-black/70 text-[13px] font-bold text-white shadow ring-1 ring-white/20">−</span>
   );
+  const confirmRemove = () => {
+    const id = pendingRemove;
+    if (!id) return;
+    onRemove(id);
+    setOrder((o) => o.filter((x) => x !== id));
+    setPendingRemove(null);
+    setEdit(false);
+  };
 
   const [, setBrokenTick] = useState(0);
   const AppTile = ({ id, i, inDock }: { id: string; i: number; inDock?: boolean }) => {
@@ -897,8 +1002,9 @@ function HomeGrid({ layout, installed, widgets, widgetSizes, widgetShapes, iconO
     return (
       <button
         {...dragProps(id)} {...holdProps}
+        data-tour={id === "appstore" && !inDock ? "phone-appstore" : undefined}
         onClick={(e) => { if (edit) { e.stopPropagation(); if (!moved.current) setIconEditing(id); return; } if (!moved.current) onOpen(id as AppId); }}
-        className={`phone-icon-in group relative flex flex-col items-center gap-1.5 bg-transparent ${edit ? "phone-jiggle" : ""}`}
+        className={`phone-icon-in group relative flex flex-col items-center gap-1.5 bg-transparent ${inDock ? "min-w-0 flex-1" : ""} ${edit ? "phone-jiggle" : ""}`}
         style={{ animationDelay: edit ? undefined : `${Math.min(i, 12) * 12}ms` }}
       >
         <span className="relative block">
@@ -958,13 +1064,17 @@ function HomeGrid({ layout, installed, widgets, widgetSizes, widgetShapes, iconO
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/15 to-transparent" />
       {edit && (
         <div className="px-6 pb-2 pt-6 text-center text-white drop-shadow">
-          <p className="text-[12px] font-medium text-white/85">拖动排序 · 点应用改图标 · 组件调大小 / 形状 · 点角标删除 · 左右翻页 · 空白处完成</p>
+          <p className="text-[12px] font-medium text-white/85">拖动排序 · 点应用改图标 · 组件调大小 / 形状 · 点角标卸载（会提示） · 左右翻页 · 空白处完成</p>
         </div>
       )}
 
-      {/* 横向翻页容器 */}
-      <div ref={scroller} onScroll={onScroll}
-        className="phone-pages relative flex flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden">
+      {/* 横向翻页容器；data-tour 供手机主屏新手引导高亮 */}
+      <div
+        ref={scroller}
+        onScroll={onScroll}
+        data-tour="phone-home"
+        className="phone-pages relative flex flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
+      >
         {pages.map((ids, pi) => (
           <div key={pi} className="phone-pages h-full w-full shrink-0 snap-center overflow-y-auto px-[22px] pt-2">
             <div className="grid grid-cols-4 justify-items-center gap-x-3 gap-y-2 pb-4 [grid-auto-flow:row_dense] [grid-auto-rows:78px]">
@@ -990,9 +1100,12 @@ function HomeGrid({ layout, installed, widgets, widgetSizes, widgetShapes, iconO
         )}
       </div>
 
-      {/* Dock：毛玻璃托盘 + 四个常用应用，无文字标签 */}
+      {/* Dock：毛玻璃托盘 + 常用应用均分铺满，无文字标签、两侧不留空 */}
       {dock.length > 0 && (
-        <div className="relative mx-[10px] mb-1.5 flex items-center justify-around rounded-[34px] bg-white/[0.18] px-3 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_30px_-12px_rgba(0,0,0,0.35)] ring-1 ring-inset ring-white/15 backdrop-blur-[30px] backdrop-saturate-[1.8]">
+        <div
+          data-tour="phone-dock"
+          className="relative mx-[10px] mb-1.5 flex items-center rounded-[34px] bg-white/[0.18] px-1 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_30px_-12px_rgba(0,0,0,0.35)] ring-1 ring-inset ring-white/15 backdrop-blur-[30px] backdrop-saturate-[1.8]"
+        >
           {dock.map((id, i) => <AppTile key={id} id={id} i={i} inDock />)}
         </div>
       )}
@@ -1022,17 +1135,73 @@ function HomeGrid({ layout, installed, widgets, widgetSizes, widgetShapes, iconO
                 r.readAsDataURL(f);
               }} />
             <button onClick={() => fileRef.current?.click()}
-              className="mt-5 w-full rounded-xl bg-white/10 py-3 text-[15px] font-medium text-white transition active:bg-white/[0.06]">
+              className="mt-5 w-full rounded-xl bg-white/10 py-3 text-[15px] font-medium text-white transition active:bg-white/5">
               从相册选择图片
             </button>
             {iconOverrides?.[iconEditing] && (
               <button onClick={() => { onSetIcon(iconEditing, null); setIconEditing(null); }}
-                className="mt-2 w-full rounded-xl bg-white/10 py-3 text-[15px] font-medium text-[#ff6b6b] transition active:bg-white/[0.06]">
+                className="mt-2 w-full rounded-xl bg-white/10 py-3 text-[15px] font-medium text-[#ff6b6b] transition active:bg-white/5">
                 恢复默认图标
               </button>
             )}
             <button onClick={() => setIconEditing(null)}
-              className="mt-2 w-full rounded-xl bg-white/[0.06] py-3 text-[15px] text-white/70">取消</button>
+              className="mt-2 w-full rounded-xl bg-white/5 py-3 text-[15px] text-white/70">取消</button>
+          </div>
+        </div>
+      )}
+
+      {/* 卸载确认：长按编辑后点角标，先提示再清数据 */}
+      {pendingRemove && (
+        <div
+          className="absolute inset-0 z-[80] flex items-center justify-center bg-black/45 px-8"
+          onClick={(e) => { e.stopPropagation(); setPendingRemove(null); }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[280px] overflow-hidden rounded-[14px] bg-white/95 text-center shadow-[0_12px_40px_rgba(0,0,0,0.28)] backdrop-blur-xl"
+          >
+            {isWidget(pendingRemove) ? (
+              <>
+                <div className="px-4 pb-3.5 pt-5">
+                  <p className="text-[17px] font-semibold leading-snug text-black">移除「{appLabel(pendingRemove)}」？</p>
+                  <p className="mt-2 text-[13px] leading-relaxed text-[#3c3c43]">组件会从桌面拿掉，可随时在应用商店重新添加。</p>
+                </div>
+                <div className="grid grid-cols-2 border-t border-zinc-200">
+                  <button type="button" onClick={() => setPendingRemove(null)}
+                    className="border-r border-zinc-200 py-[11px] text-[17px] font-normal text-[#007aff] active:bg-zinc-100">
+                    取消
+                  </button>
+                  <button type="button" onClick={confirmRemove}
+                    className="py-[11px] text-[17px] font-semibold text-[#ff3b30] active:bg-zinc-100">
+                    移除
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="px-4 pb-3.5 pt-5">
+                  <p className="text-[17px] font-semibold leading-snug text-black">卸载「{appLabel(pendingRemove)}」？</p>
+                  <p className="mt-2 text-[13px] leading-relaxed text-[#3c3c43]">
+                    将从桌面移除，并
+                    <span className="font-semibold text-[#ff3b30]">清除当前剧本存档内的玩法数据</span>
+                    （应用内笔记、对局进度、自定义记录等）。此操作不可恢复；重新安装会从初始状态开始。
+                  </p>
+                  <p className="mt-2 text-[12px] leading-relaxed text-[#8e8e93]">
+                    剧本主线进度、人物关系与 NPC 聊天不受影响。
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 border-t border-zinc-200">
+                  <button type="button" onClick={() => setPendingRemove(null)}
+                    className="border-r border-zinc-200 py-[11px] text-[17px] font-normal text-black active:bg-zinc-100">
+                    取消
+                  </button>
+                  <button type="button" onClick={confirmRemove}
+                    className="py-[11px] text-[17px] font-semibold text-[#ff3b30] active:bg-zinc-100">
+                    清除数据并卸载
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

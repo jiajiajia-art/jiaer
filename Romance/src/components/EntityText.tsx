@@ -11,12 +11,76 @@ import { getWorldItems, getWorldLocations, getWorldMap, useMods, worldItemById }
 
 type EntityType = "person" | "loc" | "item";
 type EntityRef = { type: EntityType; id: string };
+export type NarrationCueKind = EntityType | "value" | "note";
+export type NarrationCue = {
+  key: string;
+  label: string;
+  kind: NarrationCueKind;
+  ref?: EntityRef;
+};
 
 const TYPE_STYLE: Record<EntityType, { color: string }> = {
   person: { color: "var(--char)" },
   loc: { color: "var(--jade)" },
   item: { color: "var(--gold)" },
 };
+
+/** 功能注释：旁白下方解析条——人物靛 / 地点青 / 物件金 / 数值珊瑚 / 线索灰 */
+const CUE_STYLE: Record<NarrationCueKind, { tag: string; color: string }> = {
+  person: { tag: "人物", color: "var(--char)" },
+  loc: { tag: "地点", color: "var(--jade)" },
+  item: { tag: "物件", color: "var(--gold)" },
+  value: { tag: "数值", color: "var(--coral)" },
+  note: { tag: "线索", color: "var(--ink-soft)" },
+};
+
+const BRACKET_CUE = /[\[【]([^\[\]【】\n]{1,24})[\]】]/g;
+const VALUE_CUE_GROUP = /[（(【\[]([^（）()】\[]*?(?:\d|¥)[^（）()】\]]*)[）)】\]]/g;
+
+function guessCueKind(name: string): NarrationCueKind {
+  if (/院|堂|阁|楼|房|府|庄|街|巷|园|殿|宫|门|桥|寺|观|坞|斋|轩|厅|室|坞|跨院|正院|偏院/.test(name)) return "loc";
+  if (/氏|夫人|公子|小姐|姑娘|爷|嬷嬷|太太|王爷|世子|侯|公|伯|妃|嫔|宫女|太监|侍卫|闺蜜/.test(name)) return "person";
+  if (/箱|匣|信|书|钥|簪|钗|令|牌|符|帖|银|票|契|册|玉|镜|扇|衣|裙|裳|嫁妆/.test(name)) return "item";
+  return "note";
+}
+
+/** 功能注释：从旁白抽出方括号实体、括号内带数字的数值组，供正文下方分色条展示；不把「辰时三刻」等正文时辰词当成数值 */
+export function collectNarrationCues(text: string, lookup: Map<string, EntityRef>): NarrationCue[] {
+  const raw = String(text ?? "");
+  if (!raw.trim()) return [];
+  const seen = new Set<string>();
+  const out: NarrationCue[] = [];
+  const push = (cue: NarrationCue) => {
+    const id = `${cue.kind}:${cue.label}`;
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(cue);
+  };
+
+  for (const m of raw.matchAll(BRACKET_CUE)) {
+    const label = m[1].replace(/\s+/g, "").trim();
+    if (label.length < 2 || /^\d+$/.test(label)) continue;
+    const ref = lookup.get(label);
+    push({
+      key: `b:${label}`,
+      label,
+      kind: ref?.type ?? guessCueKind(label),
+      ref: ref ?? undefined,
+    });
+  }
+
+  for (const m of raw.matchAll(VALUE_CUE_GROUP)) {
+    for (const part of m[1].split(/[、，,；;·•|｜]/)) {
+      const label = part.trim();
+      if (!label || !/\d|¥/.test(label)) continue;
+      // 功能注释：纯实体方括号已在上面收过，这里只留带数值的条目
+      if (/^[\[【][^\]】]+[\]】]$/.test(label)) continue;
+      push({ key: `v:${label}`, label, kind: "value" });
+    }
+  }
+
+  return out;
+}
 
 /* 静态名录（地点/物品在内容池里恒定） */
 /* 地点 / 物品随生效世界变化：按需读取，不在模块加载期求值 */
@@ -36,12 +100,19 @@ const EntityCtx = createContext<(ref: EntityRef) => void>(() => {});
 type EntityLexicon = { re: RegExp | null; lookup: Map<string, EntityRef> };
 const EntityLexiconCtx = createContext<EntityLexicon>({ re: null, lookup: new Map() });
 
-function buildEntityLexicon(npcs: { id: string; name?: string }[] | undefined): EntityLexicon {
+function buildEntityLexicon(npcs: { id: string; name?: string; aliases?: string[] }[] | undefined): EntityLexicon {
   const npcList = Array.isArray(npcs) ? npcs : [];
-  const people = npcList.filter((n) => namedEnough(n.name)).map((n) => ({ name: n.name as string, type: "person" as const, id: n.id }));
-  const all = [...people, ...locEntries(), ...itemEntries()];
   const map = new Map<string, EntityRef>();
-  for (const e of all) if (!map.has(e.name)) map.set(e.name, { type: e.type, id: e.id });
+  for (const n of npcList) {
+    if (namedEnough(n.name) && !map.has(n.name)) map.set(n.name, { type: "person", id: n.id });
+    // 功能注释：别名也进名录，旁白「[王氏]」才能点到档案
+    for (const a of n.aliases ?? []) {
+      if (namedEnough(a) && !map.has(a)) map.set(a, { type: "person", id: n.id });
+    }
+  }
+  for (const e of [...locEntries(), ...itemEntries()]) {
+    if (!map.has(e.name)) map.set(e.name, { type: e.type, id: e.id });
+  }
   const names = [...map.keys()].sort((a, b) => b.length - a.length);
   if (names.length === 0) return { re: null, lookup: map };
   return { re: new RegExp(names.map(escapeRe).join("|"), "g"), lookup: map };
@@ -199,6 +270,64 @@ function LocDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
 export function useOpenEntity() {
   return useContext(EntityCtx);
+}
+
+/** 功能注释：旁白解析条复用同一份人物/地点/物品名录 */
+export function useEntityLexicon() {
+  return useContext(EntityLexiconCtx);
+}
+
+/** 功能注释：旁白下方分色解析条——只展示，不打断正文阅读 */
+export function NarrationCueBar({ text, className }: { text: string; className?: string }) {
+  const open = useOpenEntity();
+  const { lookup } = useEntityLexicon();
+  const cues = useMemo(() => collectNarrationCues(text, lookup), [text, lookup]);
+  if (!cues.length) return null;
+  return (
+    <div className={`flex flex-wrap gap-1.5 ${className ?? ""}`} role="list" aria-label="剧情解析">
+      {cues.map((cue) => {
+        const meta = CUE_STYLE[cue.kind];
+        const style = {
+          color: meta.color,
+          borderColor: `color-mix(in srgb, ${meta.color} 32%, transparent)`,
+          background: `color-mix(in srgb, ${meta.color} 9%, transparent)`,
+        };
+        const body = (
+          <>
+            <span className="shrink-0 opacity-70">{meta.tag}</span>
+            <span className="min-w-0 truncate">{cue.label}</span>
+          </>
+        );
+        if (cue.ref) {
+          const ref = cue.ref;
+          return (
+            <button
+              key={cue.key}
+              type="button"
+              role="listitem"
+              data-cue={cue.kind}
+              onClick={() => open(ref)}
+              className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-lg border px-2 py-0.5 text-[11.5px] font-semibold leading-snug transition hover:brightness-110"
+              style={style}
+            >
+              {body}
+            </button>
+          );
+        }
+        return (
+          <span
+            key={cue.key}
+            role="listitem"
+            data-cue={cue.kind}
+            className="inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-0.5 text-[11.5px] font-semibold leading-snug"
+            style={style}
+          >
+            {body}
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 /* 把一段文字按实体名录切分，命中处渲染成带色 + 细下划线的可点选 token。 */

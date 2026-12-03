@@ -132,8 +132,9 @@ test('platformApps_前端契约与创作入口', () => {
   assert.doesNotMatch(create, /<Navbar\s*\/>/);
   assert.doesNotMatch(create, /<MobileBottomNav/);
   assert.doesNotMatch(createType, /title=["']创作应用["']/);
-  assert.match(createType, /title=["']手机应用["']/);
-  assert.match(createType, /\/create\/app/);
+  // 功能注释：创作游戏二级已去掉「手机应用」卡片，入口改到局内 kkapp 工坊；路由仍保留 /create/app
+  assert.match(createType, /kkapp 工坊/);
+  assert.match(createType, /手机应用/);
   assert.match(app, /\/create\/app/);
   assert.match(app, /CreatePlatformApp/);
 });

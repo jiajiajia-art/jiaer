@@ -26,7 +26,7 @@ test('TopbarView_状态行上移且点开任务主线', () => {
 test('GameShell_quest事件打开剧情志弹窗', () => {
   const shell = read('components/GameShell.tsx');
   assert.match(shell, /star:quest-open/);
-  assert.match(shell, /dest === "quest"[\s\S]{0,80}setQuestOpen\(true\)/);
+  assert.match(shell, /dest === "quest"[\s\S]{0,220}setQuestOpen\(true\)/);
 });
 
 test('StoryTab_叠图旁白有半透明底_对白气泡不改', () => {

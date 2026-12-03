@@ -35,11 +35,14 @@ test('npcEditor_标签选择器与代表作按玩法显示', () => {
   assert.doesNotMatch(panel, /placeholder="人物标签，用顿号或逗号分隔/);
   assert.match(picker, /PLATFORM_NPC_TAGS\.map/);
   assert.match(picker, /自定义标签/);
-  // 势力不再单独成 Section；人物卡仍选所属势力
+  // 势力不再单独成 Section；人物卡仍选所属势力，并可配立场与锁定
   assert.doesNotMatch(panel, /<Section[^>]*title="势力"/);
   assert.match(panel, /aria-label="所属势力（可选）"/);
   assert.match(panel, /所属势力/);
   assert.match(panel, /factionId/);
+  assert.match(panel, /factionStance/);
+  assert.match(panel, /factionLocked/);
+  assert.match(panel, /锁定所属（玩家不可改）/);
   assert.match(panel, /onMergeNpcs/);
   // 人物性别：建角字段选项的分段选择；生日为真实月/日字段
   assert.match(panel, /normalizeGenderOptions/);
@@ -84,4 +87,6 @@ test('npcEditor_世界生成人物契约含完整资料校验', () => {
 test('npcEditor_PersonContent含factionId', () => {
   const content = readFileSync(join(romance, 'worlds/star2005/content.ts'), 'utf8');
   assert.match(content, /factionId\?:/);
+  assert.match(content, /factionStance\?:/);
+  assert.match(content, /factionLocked\?:/);
 });

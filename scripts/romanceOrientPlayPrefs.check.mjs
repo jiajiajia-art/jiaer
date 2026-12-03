@@ -44,7 +44,7 @@ test('CharacterCreate_建角不展示方向_开局偏好仍带竖屏', () => {
 test('startNew_强制竖屏写入theme与playPrefs', () => {
   const ctx = read('store/GameContext.tsx');
   assert.match(ctx, /orient: "portrait"/);
-  assert.match(ctx, /setTheme\(\{ \.\.\.themeRef\.current, orient: "portrait", orientLock: false \}\)/);
+  assert.match(ctx, /withFontPreset\(\{ \.\.\.themeRef\.current, orient: "portrait", orientLock: false \}, "song"\)/);
   assert.match(ctx, /playPrefs = \{ \.\.\.opts\.playPrefs, orient: "portrait" \}/);
   // 禁止再按建角 landscape 直接开局
   assert.doesNotMatch(ctx, /opts\.playPrefs\.orient === "landscape"/);

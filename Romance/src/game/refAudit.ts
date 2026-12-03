@@ -53,6 +53,7 @@ function condRefs(conds: FixedCond[] | undefined, from: string, at: string, out:
       case "location": case "visited": out.push({ kind: "location", id: c.key, from, at }); break;
       case "event": out.push({ kind: "event", id: c.key, from, at }); break;
       case "faction": out.push({ kind: "faction", id: c.key, from, at }); break;
+      case "npcFaction": case "factionTerritory": out.push({ kind: "faction", id: c.faction, from, at }); break;
       case "quest": out.push({ kind: "quest", id: c.key, from, at }); break;
       case "side": out.push({ kind: "side", id: c.key, from, at }); break;
       case "flag": case "flagSet": out.push({ kind: "flag", id: c.key, from, at }); break;

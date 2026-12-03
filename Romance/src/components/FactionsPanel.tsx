@@ -6,7 +6,7 @@ import type { Faction, FactionStance } from "../lib/types";
 import { useGame } from "../store/gameCtx";
 import { AuditBadge, AuditBar, AuditList, KwInput, EmptyState, ScopeBanner, auditDomId, useConfirm } from "./EditorKit";
 import { auditGame, issuesAt } from "../game/refAudit";
-import { LIVE_LOCATIONS as LOCATIONS } from "../mods/registry";
+import { LIVE_LOCATIONS as LOCATIONS, LIVE_PERSON_BY_ID as PERSON_BY_ID } from "../mods/registry";
 import { STANCE_LABEL, STANCE_SPILL, factionFlag, factionLoreOnly, repOf, repPriceMult, repTier, syncFactions, REP_MIN, REP_MAX } from "../game/factions";
 
 const uid = () => `fa_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -72,17 +72,42 @@ export default function FactionsPanel() {
                 <div>
                   <p className="mb-1 text-[11px] font-bold text-ink-soft">成员与立场</p>
                   <div className="space-y-1.5">
-                    {members.map((m, i) => (
+                    {members.map((m, i) => {
+                      const locked = !!PERSON_BY_ID[m.npc]?.factionLocked;
+                      return (
                       <div key={m.npc} className="flex items-center gap-2 rounded-lg bg-paper/50 px-2 py-1.5 text-[12.5px]">
-                        <span className="min-w-0 flex-1 truncate text-ink">{game.npcs.find((n) => n.id === m.npc)?.name ?? m.npc}</span>
-                        <select className={sel} value={m.stance} onChange={(e) => patch(f.id, { members: members.map((x, j) => (j === i ? { ...x, stance: e.target.value as FactionStance } : x)) })}>
+                        <span className="min-w-0 flex-1 truncate text-ink">{game.npcs.find((n) => n.id === m.npc)?.name ?? m.npc}{locked ? " ·锁" : ""}</span>
+                        <select
+                          className={sel}
+                          value={m.stance}
+                          disabled={locked}
+                          aria-label={locked ? "成员立场（已锁定）" : "成员立场"}
+                          onChange={(e) => patch(f.id, { members: members.map((x, j) => (j === i ? { ...x, stance: e.target.value as FactionStance } : x)) })}
+                        >
                           {(Object.keys(STANCE_LABEL) as FactionStance[]).map((k) => <option key={k} value={k}>{STANCE_LABEL[k]}{lore ? "" : `（波及 ${STANCE_SPILL[k] * 100}%）`}</option>)}
                         </select>
-                        <button onClick={() => patch(f.id, { members: members.filter((_, j) => j !== i) })} className="px-1 text-[12px] font-bold text-danger" aria-label="移出阵营"><IconClose size={14} /></button>                      </div>
-                    ))}
-                    <select className={sel} value="" onChange={(e) => e.target.value && patch(f.id, { members: [...members, { npc: e.target.value, stance: "member" }] })}>
+                        <button
+                          onClick={() => { if (!locked) patch(f.id, { members: members.filter((_, j) => j !== i) }); }}
+                          disabled={locked}
+                          className="px-1 text-[12px] font-bold text-danger disabled:cursor-not-allowed disabled:opacity-40"
+                          aria-label={locked ? "移出阵营（已锁定）" : "移出阵营"}
+                        ><IconClose size={14} /></button>
+                      </div>
+                      );
+                    })}
+                    <select
+                      className={sel}
+                      value=""
+                      onChange={(e) => {
+                        const npc = e.target.value;
+                        if (!npc) return;
+                        const raw = PERSON_BY_ID[npc]?.factionStance;
+                        const stance: FactionStance = raw === "core" || raw === "ally" ? raw : "member";
+                        patch(f.id, { members: [...members, { npc, stance }] });
+                      }}
+                    >
                       <option value="">＋ 加入成员…</option>
-                      {game.npcs.filter((n) => !ids.has(n.id)).map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+                      {game.npcs.filter((n) => !ids.has(n.id) && !PERSON_BY_ID[n.id]?.factionLocked).map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
                     </select>
                   </div>
                 </div>

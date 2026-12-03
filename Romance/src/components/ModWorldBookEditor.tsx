@@ -32,8 +32,8 @@ function normalize(raw: unknown): WorldBookEntry[] {
       keywords,
       content,
       enabled: e.enabled !== false && e.disable !== true,
-      // 功能注释：导入未写 showInGame 时默认隐藏，避免旧条目突然对玩家可见
-      showInGame: e.showInGame === true,
+      // 功能注释：导入未写 showInGame 时默认常驻可见；仅显式 false 隐藏
+      showInGame: e.showInGame !== false,
       constant: Boolean(e.constant),
       order: Number(e.order ?? 100) || 100,
       probability: Math.min(100, Math.max(0, Number(e.probability ?? 100))),
@@ -135,19 +135,19 @@ export default function ModWorldBookEditor({ value, onChange, open, setOpen, npc
                   <textarea className={inp} rows={3} value={body} onChange={(x) => set(e.id, { content: x.target.value })} placeholder="写清身份、性格、关系与禁忌，建议 3～5 句能独立读懂" />
                 </label>
                 <p className="text-right text-[10.5px] text-ink-soft">{body.length} 字</p>
-                {/* 功能注释：与 AI 注入开关独立；默认关，作者显式打开后玩家菜单才能看到 */}
+                {/* 功能注释：与 AI 注入开关独立；默认常驻可见，剧透再关掉 */}
                 <label className="flex items-start gap-2.5 rounded-xl border border-line bg-paper-2/50 px-2.5 py-2">
                   <input
                     type="checkbox"
                     className="mt-0.5 accent-jade"
-                    checked={e.showInGame === true}
+                    checked={e.showInGame !== false}
                     onChange={(x) => set(e.id, { showInGame: x.target.checked })}
                     aria-label="在游戏内展示"
                   />
                   <span className="min-w-0">
                     <span className="block text-[12px] font-bold text-ink">在游戏内展示</span>
                     <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-soft">
-                      打开后，玩家可在菜单「设置 → 世界书」阅读本条标题与正文；涉及剧透请保持关闭。
+                      默认常驻：玩家可在菜单「设置 → 世界书」阅读本条；涉及剧透请关闭。
                     </span>
                   </span>
                 </label>

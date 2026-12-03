@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 import styles from './AiRouteSheet.module.css';
 import RechargeModal from '../Purchase/RechargeModal';
 import CurrencyIcon from '../CurrencyIcon';
+import AiRouteBrandIcon from './AiRouteBrandIcon';
 import payApi from '../../api/pay/payApi';
 import type { PayOrderRequest } from '../../api/pay/pay.type';
 import { auth } from '../../api/account/authApi';
@@ -39,13 +40,6 @@ function RouteCurrencyIcons({ route, className }: { route: Pick<AiRouteOption, '
 }
 
 const MODE_LABEL: Record<AiRouteBillingMode, string> = { per_token: '按量扣费', per_call: '按次扣费' };
-
-/** 功能注释：分组图标没有图片时，用名称首字 + 稳定色相的徽记 */
-function hueOf(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
-  return h;
-}
 
 function fmtPrice(v: number): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
@@ -165,12 +159,21 @@ const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload, 
       >
         <span className={styles.grabber} aria-hidden="true" />
         <header className={styles.head}>
-          <div>
-            <h2 id="ai-route-sheet-title" className={styles.title}>AI 线路 <span className={styles.titleEn}>ROUTE</span></h2>
-            <p className={styles.subtitle}>选择剧情模型与计费方式，切换后从下一次生成开始生效</p>
+          <div className={styles.headMain}>
+            <span className={styles.headBadge} aria-hidden="true">
+              <img
+                src={`${import.meta.env.BASE_URL}data/assets/funloom_icon.png`}
+                alt=""
+                draggable={false}
+              />
+            </span>
+            <div>
+              <h2 id="ai-route-sheet-title" className={styles.title}>AI 线路 <span className={styles.titleEn}>ROUTE</span></h2>
+              <p className={styles.subtitle}>选择剧情模型与计费方式，切换后从下一次生成开始生效</p>
+            </div>
           </div>
           <button type="button" className={styles.close} onClick={close} aria-label="关闭">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </header>
 
@@ -205,10 +208,19 @@ const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload, 
         {/* 功能注释：折叠分组时仍需知道当前线路；单价/倍率明细只在列表项展示，此处不重复 */}
         {active && (
           <div className={styles.current}>
+            <AiRouteBrandIcon className={styles.currentIcon} group={active.group} name={active.name} src={active.groupIcon} />
             <span className={styles.currentDot} aria-hidden="true" />
             <span className={styles.currentLabel}>正在使用</span>
             <span className={styles.currentName}>{active.name}</span>
             {!selectedId && <span className={styles.chipSoft}>平台默认</span>}
+            {/* 功能注释：刷新入口挪到当前线路条右侧，避免和底部说明挤在一起 */}
+            <button type="button" className={styles.refreshBtn} onClick={onReload} aria-label="刷新线路">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.6-6.4" />
+                <path d="M21 3v6h-6" />
+              </svg>
+              刷新线路
+            </button>
           </div>
         )}
 
@@ -234,15 +246,11 @@ const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload, 
             return (
               <div key={g.name} className={`${styles.group} ${isOpen ? styles.groupOpen : ''}`}>
                 <button type="button" className={styles.groupHead} onClick={() => toggleGroup(g.name)} aria-expanded={isOpen}>
-                  {g.icon ? (
-                    <img className={styles.groupIcon} src={g.icon} alt="" />
-                  ) : (
-                    <span className={styles.groupMono} style={{ '--hue': hueOf(g.name) } as React.CSSProperties} aria-hidden="true">{g.name.slice(0, 1)}</span>
-                  )}
+                  <AiRouteBrandIcon className={styles.groupIcon} group={g.name} src={g.icon} />
                   <span className={styles.groupName}>{g.name}</span>
                   {hasPicked && !isOpen && <span className={styles.groupPicked}>已选</span>}
                   <span className={styles.groupCount}>{g.items.length}</span>
-                  <svg className={styles.chev} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+                  <svg className={styles.chev} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
                 </button>
                 {isOpen && (
                   <div className={styles.groupBody}>
@@ -260,7 +268,12 @@ const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload, 
                           className={`${styles.route} ${on ? styles.routeOn : ''}`}
                           onClick={() => setPick(r.id)}
                         >
-                          <span className={styles.radio} aria-hidden="true" />
+                          <span className={`${styles.radio} ${on ? styles.radioOn : ''}`} aria-hidden="true">
+                            {on ? (
+                              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5 10 17.5 19 7.5" /></svg>
+                            ) : null}
+                          </span>
+                          <AiRouteBrandIcon className={styles.routeIcon} group={g.name} name={r.name} src={r.groupIcon} />
                           <span className={styles.routeMain}>
                             <span className={styles.routeTitle}>
                               <span className={styles.routeName}>{r.name}</span>
@@ -304,7 +317,6 @@ const AiRouteSheet: React.FC<Props> = ({ routes, selectedId, onClose, onReload, 
           })}
           <p className={styles.note}>
             实际扣费 = 用量计价 × 倍率；切换后从下一次生成生效。
-            <button type="button" className={styles.linkBtn} onClick={onReload}>刷新线路</button>
           </p>
         </div>
 

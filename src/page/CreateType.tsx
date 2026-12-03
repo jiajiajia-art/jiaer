@@ -11,7 +11,6 @@ import {
   MdOutlineMovie,
   MdSportsEsports,
   MdAutoAwesome,
-  MdOutlineApps,
 } from 'react-icons/md';
 import { IoChevronForward } from 'react-icons/io5';
 import toast from 'react-hot-toast';
@@ -387,7 +386,7 @@ const CreateType: React.FC = () => {
               disabled={createBlocked}
               onClick={() => void handleSelectGameType('txt')}
             />
-            {/* 功能注释：创作游戏先开二级（游戏世界 / 手机应用 / 玩法 Mod）；「创作应用」不再并列 */}
+            {/* 功能注释：创作游戏二级只留游戏世界 / 玩法 Mod；手机应用改在局内小手机「kkapp 工坊」创建 */}
             <TypeOptionRow
               title={t('createGame.romanceMode')}
               badge="new"
@@ -462,9 +461,9 @@ const CreateType: React.FC = () => {
                 {t('createGame.romanceMode')}
               </div>
             </div>
-            {/* 功能注释：SDK 归平台维护；创作者只交世界草稿 / 玩法包 / 应用草稿，入口说明不得暗示自有 SDK */}
+            {/* 功能注释：本弹层只开世界/玩法；说明只交代两者用途，手机应用入口在局内「今天」kkapp 工坊 */}
             <div className={styles.createTypeModalDesc}>
-              选择要创作的类型。游戏世界走现有逻辑。玩法 Mod 和手机应用用对话生成，都运行在平台 SDK 上。
+              游戏世界用来做这部作品的人、地、设定和主线。玩法 Mod 用来往世界上叠加玩法（新地点、游戏内页面、已有玩法格子的数据等）。手机应用请到局内小手机「应用商店 · 今天」的 kkapp 工坊创建。
             </div>
             <div className={`${styles.createTypeOptions} ${pageStyles.romanceSubOptions}`}>
               <TypeOptionRow
@@ -477,25 +476,6 @@ const CreateType: React.FC = () => {
                   void startRomanceWorldDraft();
                 }}
               />
-              <TypeOptionRow
-                title="手机应用"
-                disabled={creatingWorld}
-                badge={creatorActivated === false ? 'locked' : undefined}
-                badgeText={creatorActivated === false ? '锁定' : undefined}
-                hint="对话生成应用草稿，审核通过后上架，供游戏世界里的手机安装。用平台 SDK。"
-                icon={MdOutlineApps}
-                thumbClass={styles.createTypeOptionThumbCustom}
-                onClick={() => {
-                  if (creatorActivated === false) {
-                    openCreatorLockedGate();
-                    return;
-                  }
-                  if (creatorActivated == null) return;
-                  setRomanceSubOpen(false);
-                  navigate('/create/app');
-                }}
-              />
-              {/* 功能注释：「我的玩法 Mod」与「玩法 Mod」重复，已从创作入口移除；玩法 Mod 排在手机应用下面 */}
               <TypeOptionRow
                 title="玩法 Mod"
                 disabled={creatingWorld || PLAY_MOD_CREATE_LOCKED}

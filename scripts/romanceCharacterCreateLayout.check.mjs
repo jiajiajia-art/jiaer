@@ -50,8 +50,8 @@ test('CharacterCreate_重掷用IconDiceDuo且属性标题可整组重掷', () =>
 });
 
 test('CharacterCreate_基本信息与属性间距收紧', () => {
-  // 功能注释：人设页字段多，间距收成 space-y-1.5，禁止再回到宽松的 space-y-3
-  assert.match(create, /who: <div className="space-y-1\.5"/);
+  // 功能注释：人设页字段多，间距收成 space-y-1，禁止再回到宽松的 space-y-3
+  assert.match(create, /who: <div className="space-y-1"/);
   assert.doesNotMatch(create, /who: <div className="space-y-3"/);
 });
 
@@ -65,7 +65,7 @@ test('CharacterCreate_底栏走Modal.footer禁止sticky盖住属性', () => {
 });
 
 test('CharacterCreate_有封面时顶栏出血渐隐到纸色', () => {
-  // 功能注释：封面顶图贴上缘、向下溶入正文；无封面仍走实底 head-bar
+  // 功能注释：封面顶图贴上缘、高度克制不抢表单，仅底部溶入正文；禁止早段粉洗成空；无封面仍走实底 head-bar
   assert.match(create, /worldCoverImageUrl/);
   assert.match(create, /data-create-hero="1"/);
   assert.match(create, /hideHead=\{showCoverHero\}/);
@@ -73,6 +73,12 @@ test('CharacterCreate_有封面时顶栏出血渐隐到纸色', () => {
   assert.match(css, /\.ui-dialog\.ui-dialog-create\.ui-dialog-create--cover/);
   assert.match(css, /\.ui-dialog\.ui-dialog-create \.create-hero-shade/);
   assert.match(css, /linear-gradient\(\s*180deg/);
+  const hero = rule('.ui-dialog.ui-dialog-create .create-hero');
+  assert.match(hero, /min-height:\s*clamp\(96px,\s*24vw,\s*128px\)/);
+  assert.doesNotMatch(hero, /260px/);
+  const shade = rule('.ui-dialog.ui-dialog-create .create-hero-shade');
+  assert.match(shade, /transparent\s+36%/);
+  assert.doesNotMatch(shade, /transparent\s+26%/);
 });
 
 test('CharacterCreate_世界规则在开局第二页且标题去掉自设', () => {
@@ -82,8 +88,8 @@ test('CharacterCreate_世界规则在开局第二页且标题去掉自设', () =
   assert.doesNotMatch(create, /title="世界规则"/);
   assert.match(create, /stepRules/);
   assert.match(create, /\{ k: "setup", label: "开局" \}/);
-  assert.match(create, /setup: <div className="space-y-3">\{needSigning && stepSign\}\{stepFactions\}\{stepEndless\}\{stepRules\}<\/div>/);
-  assert.match(create, /who: <div className="space-y-1\.5">\{stepWho\}<\/div>/);
+  assert.match(create, /setup: <div className="space-y-2\.5">\{needSigning && stepSign\}\{stepFactions\}\{stepEndless\}\{stepRules\}<\/div>/);
+  assert.match(create, /who: <div className="space-y-1">\{stepWho\}<\/div>/);
   assert.match(create, /\$\{formTitle\} · \$\{step\.label\}/);
   assert.match(create, /replace\(\/\\s\*·\\s\*自设\\s\*\$\/u/);
   assert.doesNotMatch(create, /aria-current=\{on \? "step"/);

@@ -391,7 +391,7 @@ function PeekAppLive({ onBack }: { onBack: () => void }) {
     return (
       <button
         onClick={() => { if (off) { flash(online ? (busy ? "正在读取…" : "还没读到，点右上角刷新") : "需要接入 AI 才能推演"); return; } setApp(id); setChatIdx(null); }}
-        className={`group relative flex flex-col items-center gap-1.5 ${off ? "opacity-45 grayscale" : ""}`}
+        className={`group relative flex flex-col items-center gap-1.5 ${dock ? "min-w-0 flex-1" : ""} ${off ? "opacity-45 grayscale" : ""}`}
       >
         <span className="relative block">
           <span className="relative block h-[58px] w-[58px] overflow-hidden rounded-[14px] shadow-[0_2px_6px_rgba(0,0,0,0.18)] transition-transform duration-150 group-active:scale-90 group-active:brightness-90">{ICON[id]}</span>
@@ -425,8 +425,8 @@ function PeekAppLive({ onBack }: { onBack: () => void }) {
           </div>
         </div>
         {tip && <div className="pointer-events-none absolute inset-x-0 bottom-28 z-20 flex justify-center"><span className="rounded-full bg-black/75 px-3.5 py-1.5 text-[12px]">{tip}</span></div>}
-        {/* Dock：毛玻璃底座，常用的真实记录类应用 */}
-        <div className="relative mx-3 mb-2 flex shrink-0 justify-around rounded-[28px] bg-white/18 px-3 py-3 backdrop-blur-2xl">
+        {/* Dock：毛玻璃底座，图标均分铺满 */}
+        <div className="relative mx-3 mb-2 flex shrink-0 items-center rounded-[28px] bg-white/18 px-1 py-3 backdrop-blur-2xl">
           {DOCK.map((id) => <AppIcon key={id} id={id} dock />)}
         </div>
         <button onClick={() => setLocked(true)} className="relative mx-auto mb-2 shrink-0 text-[11px] text-white/50">锁屏</button>

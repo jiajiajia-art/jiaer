@@ -72,6 +72,20 @@ test('npcEditor_所属势力下拉只在作品建了势力时出现', () => {
   assert.match(panel, /aria-label="所属势力（可选）"/);
   assert.match(panel, /<option value="">所属势力（可选）<\/option>/);
   assert.match(panel, /sanitizeNpcFactionId\(e\.target\.value, startFactionIds\)/);
+  // 创作者可配成员立场并锁死所属，局内玩家不可改
+  assert.match(panel, /aria-label="成员立场"/);
+  assert.match(panel, /aria-label="锁定所属势力与立场"/);
+  assert.match(panel, /factionLocked/);
+  assert.match(panel, /sanitizeNpcFactionStance/);
+});
+
+test('sanitizeNpcFactionStance_只认核心成员亲近', async () => {
+  const m = await import(pathToFileURL(join(romance, 'lib/personName.ts')).href);
+  assert.equal(m.sanitizeNpcFactionStance('core'), 'core');
+  assert.equal(m.sanitizeNpcFactionStance('member'), 'member');
+  assert.equal(m.sanitizeNpcFactionStance('ally'), 'ally');
+  assert.equal(m.sanitizeNpcFactionStance('boss'), undefined);
+  assert.equal(m.sanitizeNpcFactionStance(''), undefined);
 });
 
 test('worldGen_人物姓名软校验与卡片数值剥离', () => {

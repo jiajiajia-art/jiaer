@@ -8,12 +8,12 @@ import { romancePortalRoot } from "../lib/romancePortalRoot";
 import { commPromptHint, isAncientComm } from "../lib/commSkin";
 import { useGame } from "../store/gameCtx";
 import { Avatar } from "./ui";
-import { IconClose, IconSend } from "../lib/icons";
+import { IconChevronLeft, IconClose, IconSend } from "../lib/icons";
 import { streamChat, complete, isConfigured, mapSpotBlock } from "../lib/ai";
 import { affinityOf, kbBlock, kbOf, toNpcPov, recentStoryBlock, remember, romanceBlock, toneCue } from "../game/npcKnowledge";
 import { applyChatEffects, gameTimeLabel, ensurePhone, wxApply, wxRelation, wxResolve } from "../game/phone";
 import { grantTalkItems, notifyTalkLoot, type TalkLootItem } from "../game/talkLoot";
-import { liveTalkText, resolveTalkDisplay, talkBubbles } from "../game/talkDisplay";
+import { faceTalkLiveText, isTalkNarrationAside, resolveTalkDisplay, talkBubbles } from "../game/talkDisplay";
 import { noteContactDay, relOf } from "../game/relations";
 import { meetPerson } from "../game/npcIntro";
 import { apPerTalk, tripPoints } from "../game/mud";
@@ -64,7 +64,8 @@ friend状态：既可以当面【对话】，也可以随时用${contact}联系�
 · 动作神态用全角括号，只写一两个具体的小动作（拢了拢衣袖、把杯子推过来），别写成大段旁白，也别写心理独白。
 · 玩家消息括号里的神态和动作是你当面观察到的举止，可以据此回应；玩家若要接东西、请你帮忙、一起做事，优先用当面动作接住，必要时再配 items_give / act。
 · 回复长短随情绪变化：可以只有一个字，也可以多说几句；想连着说几句时，用换行分成 1~3 条，像当面一句接一句地讲。
-· reply 必须是你当面说出口的话或括号里的小动作；禁止只写第三人称「是否同意${contact}」的结果摘要来代替台词。是否同意/拒绝/搁置只写在 wx 字段，系统会另行提示玩家。
+· reply 必须是你当面说出口的话或括号里的小动作；台词优先用「」包住。禁止第三人称旁白、舞台调度、语气点评（如「她语气还是平的，听不出恼」「你只听见她又近半步」）——这些不是对话，不要写进 reply，也不要写在 JSON 前。
+· 禁止只写第三人称「是否同意${contact}」的结果摘要来代替台词。是否同意/拒绝/搁置只写在 wx 字段，系统会另行提示玩家。
 · 严禁提到好感度、心情值等任何数值或游戏术语；严禁"作为……我""总之""希望你……"这类 AI 腔。
 · 只输出一行 JSON，JSON 前不要另写总结或旁白。
 ${ancient ? `${commPromptHint()} 言谈、称谓与举止须符合本世界的时代与人物身份。` : ""}`;
@@ -134,9 +135,9 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
       let tThink = 0, tFirst = 0, chunks = 0;
       const sec = (t: number) => ((t - t0) / 1000).toFixed(1);
       const out = await streamChat(withPlaySampling(cfg, "dialogue"), [
-        { role: "system", content: `${talkSystem(contact, ancient, rank)}\n\n你现在扮演「${name}」（${persona}）。你与玩家${known ? "已经认识" : "还不认识"}，当前${contact}联系状态：${r}。${bondBlock}${romance ? `\n${romance}` : ""}${spotCtx ? `\n\n${spotCtx}` : ""}\n\n${kbBlock(g0, pid)}\n\n${recentStoryBlock(g0)}\n\n只输出 JSON：{"mode":"talk|perfunctory|ignore","reply":"你当面说出口的话或括号动作（须保留说话过程，禁止只用第三人称总结是否同意${contact}；ignore 时留空）","wx":"agree|reject|shelve 或省略","memo":"用你的第一人称，把这一轮交谈概括成一句记忆（≤30字，只记事实与约定，不写动作神态）","love":0,"favor":0,"act":"可选：本轮共同做的一件事","items_give":[{"name":"交到主角手里的物品","desc":"外观或来源"}] }。wx 只在你真正做出决定时输出；未收到申请（non_friend）时不要输出 wx。love 是爱慕变化（-2~3），favor 是好感小幅变化（-2~2），普通寒暄都省略；家人或不可攻略不写 love。没有递物就省略 items_give，没有共事就省略 act。` },
+        { role: "system", content: `${talkSystem(contact, ancient, rank)}\n\n你现在扮演「${name}」（${persona}）。你与玩家${known ? "已经认识" : "还不认识"}，当前${contact}联系状态：${r}。${bondBlock}${romance ? `\n${romance}` : ""}${spotCtx ? `\n\n${spotCtx}` : ""}\n\n${kbBlock(g0, pid)}\n\n${recentStoryBlock(g0)}\n\n只输出 JSON：{"mode":"talk|perfunctory|ignore","reply":"你当面说出口的话或括号动作（台词用「」；禁止语气旁白/舞台调度；禁止只用第三人称总结是否同意${contact}；ignore 时留空）","wx":"agree|reject|shelve 或省略","memo":"用你的第一人称，把这一轮交谈概括成一句记忆（≤30字，只记事实与约定，不写动作神态）","love":0,"favor":0,"act":"可选：本轮共同做的一件事","items_give":[{"name":"交到主角手里的物品","desc":"外观或来源"}] }。wx 只在你真正做出决定时输出；未收到申请（non_friend）时不要输出 wx。love 是爱慕变化（-2~3），favor 是好感小幅变化（-2~2），普通寒暄都省略；家人或不可攻略不写 love。没有递物就省略 items_give，没有共事就省略 act。` },
         { role: "user", content: `【当前】${gameTimeLabel(g0)}，地点：${g0.world?.location || g0.sim.room || "此地"}\n主角：${g0.player.name}（${g0.player.identity}）\n【本次当面交谈】\n${history || "（刚开口）"}\n${applying ? `（玩家当面提出：${invitation} 你已收到${contact}请求，状态为 pending。reply 里先写出你当面说的话/反应，再在 wx 里写决定；不要让 reply 只剩「同意/拒绝/搁置」结果句。）` : "（请回应玩家最后一句）"}` },
-      ], (_d, full) => { chunks++; if (!tFirst) tFirst = performance.now(); setThinking(false); setLive(liveTalkText(full)); }, undefined, (full) => { if (!tThink) tThink = performance.now(); setThinking(true); setThinkText(full); });
+      ], (_d, full) => { chunks++; if (!tFirst) tFirst = performance.now(); setThinking(false); setLive(faceTalkLiveText(full)); }, undefined, (full) => { if (!tThink) tThink = performance.now(); setThinking(true); setThinkText(full); });
       const tEnd = performance.now();
       setDiag(`${cfg.model || "未知模型"} · ${tThink ? `思考 ${sec(tThink)}s 起 · ` : ""}首字 ${tFirst ? sec(tFirst) : "-"}s · 共 ${sec(tEnd)}s · ${chunks} 段${cfg.stream && chunks <= 2 ? "（接口未真正流式）" : ""}`);
       setLive("");
@@ -147,7 +148,7 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
       const ignored = !p || p.mode === "ignore" || !display;
       if (ignored) add.push({ who: "sys", text: "对方并没有打算搭理你。" });
       else {
-        // 换行即分句：像真人一样一句接一句；上限放宽，避免大段旁白被砍成结果句
+        // 换行即分句：像真人一样一句接一句；滤掉第三人称旁白，只留台词与括号神态
         talkBubbles(display).forEach((t) => add.push({ who: "npc", text: t }));
         // 记忆只存一句摘要：优先用模型给的 memo；缺省时去掉动作描写、截短兜底（用完整 display，不丢说话过程）
         const memo = (p?.memo?.trim() || `她说「${playerLine.trim().slice(0, 16)}」，我回「${display.replace(/[（(][^）)]*[）)]/g, "").replace(/\s+/g, "").slice(0, 18)}」`).slice(0, 40);
@@ -168,8 +169,9 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
           if (dLove) add.push({ who: "sys", text: `${name} 对你的爱慕 ${dLove > 0 ? "+" : ""}${dLove}`, hint: true });
           if (dAff) add.push({ who: "sys", text: `${name} 对你的好感 ${dAff > 0 ? "+" : ""}${dAff}`, hint: true });
         }
+        // 功能注释：act 只展示共同做过的事；语气旁白误写入时不进聊天气泡
         const act = typeof p?.act === "string" ? p.act.trim().slice(0, 80) : "";
-        if (act) add.push({ who: "sys", text: act });
+        if (act && !isTalkNarrationAside(act)) add.push({ who: "sys", text: act });
         const loot = grantTalkItems(g, Array.isArray(p?.items_give) ? (p.items_give as TalkLootItem[]) : undefined);
         if (loot.gained.length) {
           g = loot.next;
@@ -259,26 +261,33 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
         className="ui-sheet ui-dialog ui-dialog-game talk-panel animate-pop"
         data-letter={ancient || undefined}
       >
-        {/* 顶部：只留头像 + 姓名，心境弱化为一行小字 */}
-        <header className="flex items-center gap-3 border-b border-line/50 px-4 py-3.5 sm:px-5">
-          <Avatar src={npc?.avatar || undefined} name={name} size={42} square editable={false} />
+        {/* 顶部：返回 + 头像 + 姓名/心境；返回/关闭都结束交谈（不再在底部重复） */}
+        <header className="flex items-center gap-2 border-b border-line/50 px-3 py-3 sm:gap-2.5 sm:px-5">
+          <button
+            type="button"
+            onClick={end}
+            aria-label="返回"
+            title="返回"
+            className="ui-icon-btn shrink-0"
+          >
+            <IconChevronLeft width={18} height={18} strokeWidth={2.2} />
+          </button>
+          <Avatar src={npc?.avatar || undefined} name={name} size={40} square editable={false} />
           <div className="min-w-0 flex-1">
-            <h3 className="truncate font-serif text-[16px] font-bold leading-tight text-ink">{name}</h3>
-            {mood && <p className="mt-1 line-clamp-2 text-xs leading-snug text-ink-soft" title={mood}>{mood}</p>}
+            <h3 className="truncate font-serif text-[15.5px] font-bold leading-tight text-ink">{name}</h3>
+            {mood && <p className="mt-0.5 line-clamp-1 text-[11.5px] leading-snug text-ink-soft" title={mood}>{mood}</p>}
           </div>
-          <button onClick={end} aria-label={closingLabel} className="ui-icon-btn shrink-0">
+          <button type="button" onClick={end} aria-label={closingLabel} className="ui-icon-btn shrink-0">
             <IconClose />
           </button>
         </header>
 
         {/* 对话消息流 */}
-        <div className="ui-dialog-body dialogue-scroll w-full space-y-2.5 px-4 py-5 sm:px-6">
+        <div className="ui-dialog-body dialogue-scroll w-full space-y-2.5 px-4 py-4 sm:px-6">
           {lines.length === 0 && !busy && (
-            <div className="talk-opening rounded-xl border border-line/70 bg-paper/45 px-4 py-5 text-center">
-              <p className="text-[13px] leading-relaxed text-ink-soft">
-                {ancient ? "你上前与" : "你走到 "}<b className="font-semibold text-ink">{name}</b>{ancient ? "相见。" : " 面前。"}
-              </p>
-            </div>
+            <p className="talk-opening px-1 py-2 text-center text-[12.5px] leading-relaxed text-ink-soft">
+              {ancient ? "你上前与" : "你走到 "}<b className="font-semibold text-ink">{name}</b>{ancient ? "相见。" : " 面前。"}
+            </p>
           )}
 
           {lines.map((l, i) => {
@@ -331,34 +340,36 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
           <div ref={endRef} />
         </div>
 
-        {/* 底部一体式输入与快捷操作栏（单层胶囊，杜绝双层描边） */}
-        <footer className="border-t border-line/60 bg-paper-2/85 px-4 pb-3.5 pt-2.5 sm:px-5">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {rel !== "friend" && (
-                <button
-                  type="button"
-                  onClick={applyWx}
-                  disabled={rel === "pending" || busy}
-                  title={rel === "pending" ? pendingLabel : undefined}
-                  className="inline-flex items-center gap-1 rounded-full border border-jade/35 bg-jade/[0.08] px-3 py-1 text-[11.5px] font-semibold text-jade-deep transition hover:bg-jade/15 disabled:opacity-45"
-                >
-                  {rel !== "pending" && <span aria-hidden="true">＋</span>}
-                  <span>{rel === "pending" ? pendingLabel : "添加联系"}</span>
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={end}
-              className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-paper/80 px-3 py-1 text-[11.5px] font-medium text-ink-soft transition hover:border-coral/45 hover:text-coral"
-            >
-              <span>{closingLabel}</span>
-            </button>
+        {/* 底部：联系/互动/神态合成一条快捷轨 + 输入栏；结束交谈只留顶栏关闭 */}
+        <footer className="border-t border-line/55 bg-paper-2/85 px-3.5 pb-3 pt-2 sm:px-5">
+          <div className="talk-quick mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {rel !== "friend" && (
+              <button
+                type="button"
+                onClick={applyWx}
+                disabled={rel === "pending" || busy}
+                title={rel === "pending" ? pendingLabel : undefined}
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-jade/35 bg-jade/[0.08] px-2.5 py-1 text-[11px] font-semibold text-jade-deep transition hover:bg-jade/15 disabled:opacity-45"
+              >
+                {rel !== "pending" && <span aria-hidden="true">＋</span>}
+                <span>{rel === "pending" ? pendingLabel : "添加联系"}</span>
+              </button>
+            )}
+            {(ancient ? INTERACTS_ANCIENT : INTERACTS_MODERN).map((act) => (
+              <button
+                key={act}
+                type="button"
+                disabled={busy}
+                onClick={() => sayText(`（${act}）`)}
+                className="inline-flex shrink-0 rounded-full border border-line/70 bg-paper/70 px-2.5 py-1 text-[11px] font-medium text-ink-soft transition hover:border-jade/35 hover:text-jade-deep disabled:opacity-50"
+              >
+                {act}
+              </button>
+            ))}
           </div>
 
           {gesturesOpen && (
-            <div id={gesturesId} role="group" aria-label="神态与动作" className="mb-2 flex flex-wrap gap-1.5 rounded-xl border border-line bg-paper p-2">
+            <div id={gesturesId} role="group" aria-label="神态" className="talk-quick mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {GESTURES.map((gesture) => (
                 <button
                   key={gesture}
@@ -369,35 +380,27 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
                     setGesturesOpen(false);
                     inputRef.current?.focus();
                   }}
-                  className="rounded-full border border-line px-2.5 py-1 text-[12px] text-ink hover:border-jade hover:text-jade disabled:opacity-50"
+                  className="inline-flex shrink-0 rounded-full border border-jade/25 bg-jade/[0.06] px-2.5 py-1 text-[11px] text-jade-deep transition hover:bg-jade/12 disabled:opacity-50"
                 >
                   {gesture}
                 </button>
               ))}
             </div>
           )}
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {(ancient ? INTERACTS_ANCIENT : INTERACTS_MODERN).map((act) => (
-              <button
-                key={act}
-                type="button"
-                disabled={busy}
-                onClick={() => sayText(`（${act}）`)}
-                className="rounded-full border border-jade/30 bg-jade/[0.06] px-2.5 py-1 text-[11.5px] font-medium text-jade-deep transition hover:bg-jade/12 disabled:opacity-50"
-              >
-                {act}
-              </button>
-            ))}
-          </div>
+
           <div className="talk-composer flex items-center gap-1.5 p-1.5">
             <button
               type="button"
               aria-expanded={gesturesOpen}
               aria-controls={gesturesOpen ? gesturesId : undefined}
-              aria-label="选择神态与动作"
+              aria-label="选择神态"
               disabled={busy}
               onClick={() => setGesturesOpen((open) => !open)}
-              className="h-8 shrink-0 rounded-full border border-line px-2.5 text-[12px] font-semibold text-jade-deep hover:bg-jade/10 disabled:opacity-50"
+              className={`h-8 shrink-0 rounded-full border px-2.5 text-[12px] font-semibold transition disabled:opacity-50 ${
+                gesturesOpen
+                  ? "border-jade/45 bg-jade/10 text-jade-deep"
+                  : "border-line text-jade-deep hover:bg-jade/10"
+              }`}
             >
               神态
             </button>
@@ -434,17 +437,44 @@ export default function TalkPanel({ pid, name, role, onClose }: { pid: string; n
 const BUBBLE = "max-w-[78%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[13.5px] leading-[1.7]";
 const NPC_BUBBLE = "border border-line/70 bg-paper/95 text-ink shadow-[0_4px_14px_-8px_rgba(30,20,35,0.12)]";
 
-/* 括号里的肢体语言 / 神态（全角或半角括号）渲染为灰色，台词保持正文色 */
+/* 当面气泡分色：说出口的话（「」『』“…”）保持正文色；旁白解析 / 括号神态用灰色。
+ * 无引号时：长段第三人称描写按旁白灰显，短句口语仍作台词。 */
+const TALK_QUOTE_RE = /(「[^「」]*」|『[^『』]*』|“[^“”]*”)/g;
+function isTalkSpeech(part: string): boolean {
+  if (/^[「『]/.test(part)) return true;
+  if (/^“/.test(part) && /”$/.test(part)) return part.length > 4; // “腾”等拟声仍按旁白
+  return false;
+}
+function looksLikeTalkNarration(text: string): boolean {
+  const bare = text.replace(/[（(][^）)]*[）)]/g, "").replace(/\s+/g, "").trim();
+  if (!bare) return true; // 只剩括号神态
+  if (/(?:他|她)(?:正|在|把|将|看|听|笑|点|递|站|坐|走|望|抬|低|皱|拢|转|放|退|捏|立|没|随)/.test(bare)) return true;
+  return bare.length >= 40; // 当面旁白常见长段客观描写
+}
 function Gesture({ text }: { text: string }) {
+  const parts = text.split(TALK_QUOTE_RE).filter(Boolean);
+  const hasSpeech = parts.some(isTalkSpeech);
+  if (!hasSpeech) {
+    const narr = looksLikeTalkNarration(text);
+    return (
+      <>
+        {text.split(/([（(][^（）()]*[）)])/).map((part, i) =>
+          /^[（(].*[）)]$/.test(part) || narr ? (
+            <span key={i} className="text-ink-soft">{part}</span>
+          ) : (
+            part
+          ),
+        )}
+      </>
+    );
+  }
   return (
     <>
-      {text.split(/([（(][^（）()]*[）)])/).map((part, i) =>
-        /^[（(].*[）)]$/.test(part) ? (
-          <span key={i} className="italic text-ink-soft/70">
-            {part}
-          </span>
+      {parts.map((part, i) =>
+        isTalkSpeech(part) ? (
+          <span key={i}>{part}</span>
         ) : (
-          part
+          <span key={i} className="text-ink-soft">{part}</span>
         ),
       )}
     </>

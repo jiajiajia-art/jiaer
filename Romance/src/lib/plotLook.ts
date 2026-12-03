@@ -67,7 +67,7 @@ const L: Record<string, Record<string, string>> = {
   mode: { auto: "跟随系统", light: "浅色", dark: "深色" },
   skin: { cute: "蜜桃金粉", dream: "薰衣星梦", paper: "素笺暖阳", bloody: "血色" },
   accent: { fuchsia: "星紫", plum: "酒红", rose: "蜜桃", gold: "流金", cyan: "海蓝", jade: "墨绿", coral: "朱红", ink: "黛黑" },
-  font: { song: "思源宋", songti: "书宋", hei: "黑体", elegant: "雅致" },
+  font: { song: "文楷", songti: "典雅宋", hei: "圆趣", elegant: "仿宋" },
   sceneTone: { none: "原色", warm: "暖阳", cool: "清冷", dusk: "黄昏", vintage: "旧胶片", mono: "黑白" },
   dialogStyle: { soft: "柔光卡片", avg: "AVG 对话条", letter: "信笺", glass: "磨砂玻璃", minimal: "极简" },
   bubbleStyle: { frost: "磨砂气泡", solid: "实色气泡", outline: "描边气泡", comic: "漫画气泡", plain: "无框气泡" },

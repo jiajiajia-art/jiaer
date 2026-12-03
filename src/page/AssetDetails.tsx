@@ -435,7 +435,7 @@ const AssetDetails: React.FC<{ embedded?: boolean; onClose?: () => void }> = ({ 
                                         <span className={styles.balanceLabel}>{t('assetDetails.points')}</span>
                                     </div>
                                     <div className={styles.balanceValueRow}>
-                                        <span className={styles.balanceValue}>{points}</span>
+                                        <span className={styles.balanceValue}>{formatKk(points)}</span>
                                         <div className={styles.balanceActions}>
                                             <button
                                                 type="button"

@@ -48,16 +48,15 @@ export default function RomanceHost({ RomanceApp }: { RomanceApp: ComponentType 
   const updateUser = useAuthStore((s) => s.updateUser);
   const [rechargeOpen, setRechargeOpen] = useState(false);
   const [rechargeTab, setRechargeTab] = useState<'diamonds' | 'membership'>('membership');
-  // 功能注释：玩家进局 / 审核预览显示 AI 线路悬浮球；创作编辑器本体不显示，Studio 预览靠 romance:screen
+  // 功能注释：仅 game / opening 挂 AI 线路悬浮球；人设与开局方式页不挂，避免压住底栏主按钮
   const { search } = useLocation();
   const q = new URLSearchParams(search);
   const fileId = String(q.get('fileId') || '').trim();
-  const isPlayerPlay = !!fileId && (q.get('play') === '1' || q.get('reviewPreview') === '1');
-  // 功能注释：对话生成玩法 / 生成世界创作壳默认不挂悬浮球；进入试玩（screen=game）时仍显示
+  // 功能注释：对话生成玩法 / 生成世界创作壳不计正式游玩时长
   const isCreatorShell = q.get('createPlayMod') === '1' || q.get('createPlayMod') === 'true'
     || q.get('createWorld') === '1' || q.get('createWorld') === 'true'
     || q.get('worldGen') === '1' || q.get('worldGen') === 'true';
-  // 功能注释：局内 game / opening 都要用 AI，开幕页也挂悬浮球；含编辑器 Studio 预览
+  // 功能注释：局内 game / opening 都要用 AI，开幕页也挂悬浮球；含编辑器 Studio 预览；create 不挂
   const [inGame, setInGame] = useState(() => {
     const s = (window as unknown as { __romanceScreen?: string }).__romanceScreen;
     return s === 'game' || s === 'opening';
@@ -136,7 +135,7 @@ export default function RomanceHost({ RomanceApp }: { RomanceApp: ComponentType 
       }}
     >
       <RomanceApp />
-      {(isPlayerPlay || inGame) && (!isCreatorShell || inGame) && <AiRouteFab />}
+      {inGame ? <AiRouteFab /> : null}
       <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
       <RechargeModal
         isOpen={rechargeOpen}

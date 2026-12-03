@@ -1,4 +1,4 @@
-/* 行囊物件「查看」：有自带 HTML 则直接渲染；否则按上下文生成文书并缓存。 */
+/* 行囊物件「查看」：有自带内容则直接渲染；否则按上下文生成细看页并缓存。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useGame } from "../store/gameCtx";
@@ -16,7 +16,7 @@ export default function ItemDocView({
   itemId: string;
   name: string;
   desc?: string;
-  /** 功能注释：物品自带展开 HTML（宣传单/信件等），优先于 AI 生成 */
+  /** 功能注释：物品自带展开内容（宣传单/信件等），优先于 AI 生成 */
   html?: string;
   onClose: () => void;
 }) {
@@ -51,7 +51,7 @@ export default function ItemDocView({
       const latest = gameRef.current ?? g;
       commitGame({ ...latest, itemDocs: { ...(latest.itemDocs ?? {}), [itemId]: nextHtml } });
     } catch (e) {
-      const msg = e instanceof Error && e.message ? e.message : "文书生成失败，请重试";
+      const msg = e instanceof Error && e.message ? e.message : "生成失败，请重试";
       setErr(msg);
       setHtml("");
       toast.error(msg.includes("重试") ? msg : `${msg}。请点「重试」再试一次`);
@@ -88,7 +88,7 @@ export default function ItemDocView({
         </div>
         <div className="ui-dialog-body flex min-h-0 flex-1 flex-col px-3 pb-3 pt-2">
           {busy && !html && (
-            <p className="py-10 text-center text-[13px] text-ink-soft">正在生成可展开的 HTML 版式…</p>
+            <p className="py-10 text-center text-[13px] text-ink-soft">正在生成…</p>
           )}
           {err && !busy && (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-8 text-center">

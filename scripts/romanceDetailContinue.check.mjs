@@ -43,8 +43,10 @@ test('GameDetail_有档时优先继续游戏并提供开始新游戏', () => {
   assert.match(src, /handleRomanceStartNew/);
   assert.match(src, /gameDetail\.continueGame/);
   assert.match(src, /gameDetail\.startNewGame/);
-  assert.match(src, /launchRomancePlay\(['"]continue['"]\)/);
-  assert.match(src, /launchRomancePlay\(['"]new['"]\)/);
+  assert.match(src, /RomanceDetailSavePicker/);
+  assert.match(src, /writeRomancePlayHandoff/);
+  assert.match(src, /openRomanceSavePicker/);
+  assert.match(src, /launchRomancePlay\(kind === ['"]new['"] \? ['"]new['"] : ['"]continue['"]\)/);
   assert.match(src, /buildRomanceFormalPlayPath/);
   // 功能注释：正式进局必须走 Formal；Creator 仅允许出现在注释对照里
   assert.match(src, /navigate\(buildRomanceFormalPlayPath/);
@@ -75,19 +77,38 @@ test('ContinueSavePicker_本地云存档分栏读取', () => {
   const src = read('Romance/src/components/ContinueSavePicker.tsx');
   assert.match(src, /本地存档/);
   assert.match(src, /云存档/);
-  assert.match(src, /cloudList|cloudGet/);
+  assert.match(src, /cloudList|cloudGet|cloudListWithQuota/);
   assert.match(src, /listSaves/);
   assert.doesNotMatch(src, /syncCloudSaves\(\)/);
 });
 
-test('CharacterCreate_正式进局先选开局方式再读档或建角', () => {
+test('ContinueSavePicker_开新局已有档可读取空位可开新', () => {
+  const src = read('Romance/src/components/ContinueSavePicker.tsx');
+  assert.match(src, /mode === ["']new["']|isNew/);
+  assert.match(src, /onSelectNew/);
+  assert.match(src, /读取/);
+  assert.match(src, /在此开新/);
+  assert.doesNotMatch(src, /清空开新/);
+  assert.match(src, /选择开局存档/);
+});
+
+test('CharacterCreate_正式进局消费详情handoff不再选开局方式', () => {
   const src = read('Romance/src/components/CharacterCreate.tsx');
-  assert.match(src, /PlayEntryChoice/);
+  assert.doesNotMatch(src, /PlayEntryChoice/);
+  assert.match(src, /takeRomancePlayHandoff/);
   assert.match(src, /ContinueSavePicker/);
   assert.match(src, /entryPhase/);
   assert.match(src, /loadState/);
-  // 功能注释：不再靠 continue=1 自动弹读档；统一先选新开/读取
-  assert.doesNotMatch(src, /playIntent === ["']continue["']/);
+  assert.match(src, /markRomanceNewGameTarget/);
+  assert.match(src, /parseRomancePlayIntent/);
+});
+
+test('GameDetail_剧本详情页打开存档选择', () => {
+  const src = read('src/page/GameDetail.tsx');
+  assert.match(src, /RomanceDetailSavePicker/);
+  assert.match(src, /writeRomancePlayHandoff/);
+  assert.match(src, /openRomanceSavePicker\(['"]load['"]\)/);
+  assert.match(src, /openRomanceSavePicker\(['"]new['"]\)/);
 });
 
 test('退出前三选一_按通道保存不强制打开存档管理', () => {
@@ -97,7 +118,6 @@ test('退出前三选一_按通道保存不强制打开存档管理', () => {
   assert.match(chrome, /保存并退出/);
   assert.doesNotMatch(chrome, /是否先保存/);
   const shell = read('Romance/src/components/GameShell.tsx');
-  assert.match(shell, /useTripleConfirm/);
-  assert.match(shell, /saveRomanceProgressForExit/);
+  assert.doesNotMatch(shell, /返回作品详情/);
   assert.doesNotMatch(shell, /是否先保存/);
 });

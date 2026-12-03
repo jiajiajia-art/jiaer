@@ -466,13 +466,13 @@ export default function XhsApp({ onBack }: { onBack: () => void }) {
               <div className="flex-1"><p className="text-[16px] font-bold tabular-nums text-ink">{savedNotes.length}</p><p className="text-ink-soft">收藏</p></div>
             </div>
           </div>
-          <div className="mt-2 flex items-center gap-1.5 bg-white px-4 py-2 text-[13px] font-semibold text-ink">我的笔记 · {myNotes.length}</div>
-          <MiniGrid list={myNotes} empty="还没有发布笔记，点底部「+」写一篇吧。" />
-          {/* 收藏夹 */}
-          <div className="mt-2 flex items-center gap-1.5 bg-white px-4 py-2 text-[13px] font-semibold text-ink">
-            <IconStar size={15} style={{ color: "#f5a623" }} /> 我的收藏
+          {/* 功能注释：主页只留「我的笔记」；收藏仍可在笔记详情右下角操作，数字在上方统计行展示 */}
+          <div className="mt-2 bg-white">
+            <div className="flex items-center border-b border-black/[0.06] px-4 py-2.5 text-[13px] font-semibold text-ink">
+              我的笔记 · {myNotes.length}
+            </div>
+            <MiniGrid list={myNotes} empty="还没有发布笔记，点底部「+」写一篇吧。" />
           </div>
-          <MiniGrid list={savedNotes} empty="还没有收藏。翻到喜欢的笔记，点右下「收藏」就会出现在这里。" />
         </div>
         {Toast}
         {NavBar}

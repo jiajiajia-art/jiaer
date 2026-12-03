@@ -3,12 +3,14 @@ import { splitStateRepair } from "../lib/liveStatus";
 import { rulesOf } from "../game/engineRules";
 import { useGame, useLive } from "../store/gameCtx";
 import type { Npc, Segment, Thought, Turn } from "../lib/types";
-import { Avatar } from "./ui";
-import { IconAlert, IconChevronDown, IconPencil, IconRefresh, IconSend, IconSparkle, IconStar, IconThought, IconUndo, IconWallet } from "../lib/icons";
+import { Avatar, changeChipTone, groupTurnChanges, type TurnChangeGroupKey } from "./ui";
+import { IconAlert, IconChevronDown, IconFlag, IconGift, IconPencil, IconRefresh, IconSend, IconSparkle, IconStar, IconThought, IconUndo, IconWallet } from "../lib/icons";
+export { changeChipTone };
 import { useConfirm } from "./EditorKit";
 import { gameToast } from "../lib/gameToast";
-import { EntityText } from "./EntityText";
+import { EntityText, NarrationCueBar } from "./EntityText";
 import { looksGarbled, looksLikeParseMess, looksTruncatedNarrative, repairSegments, proseToSegments } from "../lib/ai";
+import { parseProseMarkup } from "../lib/proseMarkup";
 import { sanitizeSystemTip } from "../lib/stepParse";
 import { findNpc } from "../lib/npcIdentity";
 import { stageNpcIdsFromTurn } from "../game/stageCast";
@@ -206,22 +208,30 @@ function StatText({ text }: { text: string }) {
 
 /* 单条剧情片段的呈现：旁白（左竖线斜体）/ 系统日志（终端风格居中）/ 人物对话（头像+气泡）。
  * tightTop 用于让连续的系统日志相互收紧。 */
-/* 旁白内「动作 / 台词」分色：
- * 「」『』= 说出口的话；“…”仅当内文够长才当台词。
- * “腾”这类一两字拟声/强调仍按旁白，避免被 story-speech 加深色后看起来像加粗。 */
-const QUOTE_RE = /(「[^「」]*」|“[^“”]*”|『[^『』]*』)/g;
-function isSpokenQuote(p: string): boolean {
-  if (/^[「『]/.test(p)) return true;
-  if (/^“/.test(p) && /”$/.test(p)) return p.length > 4; // “腾”=3，不当台词
-  return false;
-}
+/* 旁白内联标记：
+ * '…' / 「…」→ 物品高亮；"…" / “…”→ 对话（结束后换行）；*…*→ 动作/心理斜体；其余→叙述。
+ * 段落空行保留；动作不单独成行。 */
 function ProseWithSpeech({ text }: { text: string }) {
-  const parts = text.split(QUOTE_RE).filter(Boolean);
+  const paras = useMemo(() => parseProseMarkup(text), [text]);
+  if (!paras.length) return <StatText text={text} />;
   return (
     <>
-      {parts.map((p, i) =>
-        isSpokenQuote(p) ? <span key={i} className="story-speech"><EntityText text={p} /></span> : <span key={i} className="story-action"><StatText text={p} /></span>,
-      )}
+      {paras.map((tokens, pi) => (
+        <span key={pi} className="story-para">
+          {pi > 0 ? <><br /><br /></> : null}
+          {tokens.map((t, ti) => {
+            const key = `${pi}-${ti}`;
+            const body =
+              t.kind === "item" ? <span className="story-item"><EntityText text={t.text} /></span>
+              : t.kind === "dialogue" ? <span className="story-speech"><EntityText text={t.text} /></span>
+              : t.kind === "action" ? <em className="story-em">{t.text}</em>
+              : <StatText text={t.text} />;
+            return t.breakAfter
+              ? <span key={key}>{body}<br /></span>
+              : <span key={key}>{body}</span>;
+          })}
+        </span>
+      ))}
     </>
   );
 }
@@ -246,20 +256,25 @@ function SegmentView({ s, npcs, tightTop, cont, player, overlay, plain }: {
 }) {
   // 功能注释：叠图半透明底；小说内容卡=普通段落；其它纸面旁白保留竖线装饰
   // 功能注释：旁白字号跟设置 --story-font-size / dialogDiy，禁止写死 text-[Npx]；中文不斜体
-  if (s.kind === "narration")
-    return overlay ? (
-      <p className="story-prose story-narration-panel rounded-xl px-3 py-2 leading-[1.85] tracking-[0.015em]">
-        <ProseWithSpeech text={s.text} />
-      </p>
-    ) : plain ? (
-      <p className="story-prose whitespace-pre-line leading-[1.8] tracking-[0.02em] text-[color:var(--story-ink)]">
-        <ProseWithSpeech text={s.text} />
-      </p>
-    ) : (
+  // 功能注释：方括号实体 / 括号数值解析到正文下方，分色展示
+  if (s.kind === "narration") return overlay ? (
+    <div className="space-y-1.5">
+      <p className="story-prose story-narration-panel rounded-xl px-3 py-2 leading-[1.85] tracking-[0.015em]"><ProseWithSpeech text={s.text} /></p>
+      <NarrationCueBar text={s.text} className="px-0.5" />
+    </div>
+  ) : plain ? (
+    <p className="story-prose whitespace-pre-line leading-[1.8] tracking-[0.02em] text-[color:var(--story-ink)]">
+      <ProseWithSpeech text={s.text} />
+      <NarrationCueBar text={s.text} className="px-0.5" />
+    </p>
+  ) : (
+    <div className="space-y-1.5">
       <p className="story-prose relative pl-3 leading-[1.85] tracking-[0.015em] text-ink/88 before:pointer-events-none before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[2px] before:rounded-full before:bg-gradient-to-b before:from-jade/35 before:via-coral/25 before:to-transparent">
         <ProseWithSpeech text={s.text} />
       </p>
-    );
+      <NarrationCueBar text={s.text} className="pl-3" />
+    </div>
+  );
   if (s.kind === "system")
     return (
       plain ? (
@@ -359,6 +374,64 @@ export function Thoughts({ thoughts, npcs }: { thoughts?: Thought[]; npcs: Npc[]
   );
 }
 
+/** 功能注释：结算条展示文案——物品去掉「获得物品：」前缀，人物好感保留人名 */
+function settleLabel(raw: string, group: TurnChangeGroupKey): string {
+  const s = raw.trim();
+  if (group === "item") {
+    return s.replace(/^获得物品\s*[:：]?\s*/, "").replace(/^失去物品\s*[:：]?\s*/, "失去 ").replace(/^获得「/, "「").trim() || s;
+  }
+  return s;
+}
+
+/** 功能注释：本回合结算——清透线框 + 线性图标，主线 / 支线 / 弹窗共用 */
+export function ChangeChips({ changes }: { changes?: string[] | null }) {
+  const list = (changes ?? []).map((c) => String(c ?? "").trim()).filter(Boolean);
+  const groups = groupTurnChanges(list);
+  if (!groups.length) return null;
+  return (
+    <div
+      className="mt-2.5 rounded-xl border border-line/45 bg-paper/35 px-3 py-2 backdrop-blur-[6px]"
+      role="region"
+      aria-label="本回合结算"
+    >
+      <div className="mb-1.5 flex items-center gap-1.5 text-ink-soft/90">
+        <IconFlag width={12} height={12} className="shrink-0 opacity-70" strokeWidth={1.6} aria-hidden />
+        <span className="text-[11px] font-semibold tracking-[0.14em]">本回合结算</span>
+      </div>
+      <div className="space-y-1.5">
+        {groups.map((g) => (
+          <div key={g.key} className="flex items-start gap-2" role="list" aria-label={g.label}>
+            <span className="w-8 shrink-0 pt-1 text-[10.5px] font-medium leading-none text-ink-soft/80">{g.label}</span>
+            <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+              {g.items.map((c, i) => {
+                const tone = changeChipTone(c);
+                const label = settleLabel(c, g.key);
+                const itemGain = g.key === "item" && /获得/.test(c);
+                return (
+                  <span
+                    key={`${g.key}-${c}-${i}`}
+                    role="listitem"
+                    title={c}
+                    className={`inline-flex max-w-full items-center gap-1 rounded-md border bg-transparent px-2 py-0.5 text-[11.5px] font-medium leading-snug ${
+                      tone === "coral" ? "border-coral/35 text-coral"
+                        : tone === "danger" ? "border-danger/35 text-danger"
+                          : tone === "gold" ? "border-gold/40 text-[color:var(--gold)]"
+                            : "border-jade/35 text-jade-deep"
+                    }`}
+                  >
+                    {itemGain ? <IconGift width={11} height={11} className="shrink-0 opacity-75" strokeWidth={1.6} aria-hidden /> : null}
+                    <span className="min-w-0 truncate">{label}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** AI 请求失败提示条：右侧「重新生成」从失败前快照原样重跑（不重复扣点、不重复插入玩家气泡） */
 /** 本段出场人物：台词 / 正文点名 /「结识·初遇」，点按查看人物资料 */
 export function CastRow({ segments: raw, changes = [], npcs, onOpen }: { segments: Segment[]; changes?: string[]; npcs: Npc[]; onOpen?: () => void }) {
@@ -392,57 +465,66 @@ export function sameTurnError(
   return !!a && !!b && a.title === b.title && a.text === b.text;
 }
 
-export function ErrorBanner({ error }: { error: { title: string; text: string; preview?: string } }) {
+export function ErrorBanner({ error }: { error: { title: string; text: string } }) {
   const { regenerate, busy } = useGame();
-  const [showPreview, setShowPreview] = useState(false);
   const blob = `${error.title}\n${error.text}`;
   const beanShort = /织梦豆|积分不足|额度不足/.test(blob);
   const loginNeed = /重新登录|登录状态/.test(blob);
-  // 功能注释：解析失败必须醒目提醒玩家，并允许展开已生成片段核对
-  const parseFail = /解析|状态块|状态没|剧情没/.test(blob);
-  const preview = error.preview?.trim();
+  // 功能注释：解析失败做成完整小对话框（头/文/底栏按钮），不占大块留白
+  const parseFail = /解析|状态块|状态没|剧情没|剧情重复/.test(blob);
+  if (parseFail) {
+    return (
+      <div
+        role="alert"
+        className="scene-story-font story-error-dialog overflow-hidden rounded-[var(--radius-ui-lg)] border border-line/80 bg-paper shadow-[0_8px_22px_-16px_rgba(60,30,40,0.45)]"
+      >
+        <div className="flex items-start gap-2.5 px-3 pb-0.5 pt-2.5">
+          <span
+            className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-coral/12 text-coral ring-1 ring-coral/18"
+            aria-hidden
+          >
+            <IconAlert width={15} height={15} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold leading-snug tracking-wide text-ink">{error.title}</p>
+            <p className="mt-1 text-[12px] leading-snug text-ink-soft">{error.text}</p>
+          </div>
+        </div>
+        <div className="mt-2 border-t border-line/70 bg-paper-2/55 px-3 py-1.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => regenerate()}
+            className="diy-btn inline-flex w-full items-center justify-center gap-1 rounded-full border border-transparent bg-gradient-to-r from-[var(--jade)] to-[var(--coral)] px-2.5 py-1.5 text-[12px] font-semibold text-white shadow-[0_6px_14px_-12px_color-mix(in_srgb,var(--coral)_50%,transparent)] transition hover:brightness-110 disabled:opacity-50"
+          >
+            <IconRefresh width={12} height={12} aria-hidden />
+            {busy ? "重新生成中…" : loginNeed ? "登录后重试" : "重新生成"}
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       role="alert"
-      className={`rounded-[var(--radius-ui)] border px-3 py-2.5 ${
-        beanShort ? "border-coral/25 bg-coral/[0.06]"
-          : parseFail ? "border-danger/35 bg-danger/[0.07]"
-          : "border-line/70 bg-paper-2/70"
+      className={`scene-story-font rounded-[var(--radius-ui)] border px-3 py-2.5 ${
+        beanShort ? "border-coral/25 bg-coral/[0.06]" : "border-line/70 bg-paper-2/70"
       }`}
     >
       <div className="flex items-center gap-2.5">
         <span
           className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
-            beanShort ? "bg-coral/15 text-coral"
-              : parseFail ? "bg-danger/15 text-danger"
-              : "bg-jade/12 text-jade"
+            beanShort ? "bg-coral/15 text-coral" : "bg-jade/12 text-jade"
           }`}
           aria-hidden
         >
           {beanShort ? <IconWallet width={15} height={15} /> : <IconAlert width={15} height={15} />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className={`text-[13px] font-bold leading-tight ${parseFail ? "text-danger" : "text-ink"}`}>{error.title}</p>
+          <p className="text-[13px] font-semibold leading-tight text-ink">{error.title}</p>
           <p className="mt-0.5 text-[11.5px] leading-snug text-ink-soft">{error.text}</p>
         </div>
       </div>
-      {preview ? (
-        <div className="mt-2 pl-[42px]">
-          <button
-            type="button"
-            className="text-[11.5px] font-semibold text-ink-soft underline-offset-2 hover:text-ink hover:underline"
-            onClick={() => setShowPreview((v) => !v)}
-            aria-expanded={showPreview}
-          >
-            {showPreview ? "收起已生成片段" : "查看已生成片段"}
-          </button>
-          {showPreview ? (
-            <pre className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line/60 bg-paper px-2.5 py-2 text-[11.5px] leading-relaxed text-ink-soft">
-              {preview}
-            </pre>
-          ) : null}
-        </div>
-      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-[42px]">
         {beanShort ? (
           <>
@@ -770,7 +852,7 @@ export default function StoryTab() {
                   <SpeakerAvatar name={game.player.name} src={game.player.avatar || undefined} />
                 </div>
               );
-            // 功能注释：连续相同错误只留最后一张
+            // 功能注释：连续相同错误只留最后一张；解析失败也走普通提示条
             if (t.error) {
               if (sameTurnError(t.error, game.story[idx + 1]?.error)) return null;
               return <ErrorBanner key={t.id} error={t.error} />;
@@ -782,7 +864,8 @@ export default function StoryTab() {
               <div key={t.id} className={`animate-pop ${tight ? "-mt-4" : ""}`}>
                 <Segments segments={t.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} />
                 <Thoughts thoughts={t.thoughts} npcs={game.npcs} />
-                <CastRow segments={t.segments} npcs={game.npcs} />
+                <ChangeChips changes={t.changes} />
+                <CastRow segments={t.segments} changes={t.changes} npcs={game.npcs} />
                 {!isSysTurn(t) && <TurnActions turnId={t.id} latest={t.id === lastAiId} />}
               </div>
             );

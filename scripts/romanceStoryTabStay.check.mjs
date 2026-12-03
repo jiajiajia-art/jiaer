@@ -51,6 +51,15 @@ test('safeConds_缺conds时旧写法会炸_新写法不炸', async () => {
   assert.deepEqual(mod.asCondList(undefined), []);
   assert.deepEqual(mod.asCondList(null), []);
   assert.deepEqual(mod.asCondList([{ kind: 'flag', key: 'x', op: 'gte', value: 1 }]).map((c) => c.kind), ['flag']);
+  assert.equal(mod.condConfigured({ kind: 'modCfg', mod: '', key: '', op: 'eq', value: 1 }), false);
+  assert.equal(mod.condConfigured({ kind: 'modCfg', mod: 'stamina-demo', key: 'hard', op: 'eq', value: 1 }), true);
+  assert.deepEqual(
+    mod.configuredConds([
+      { kind: 'event', key: 'meet' },
+      { kind: 'modCfg', mod: '', key: '', op: 'eq', value: 1 },
+    ]).map((c) => c.kind),
+    ['event'],
+  );
   const groups = mod.asCondGroups([{ id: 'g1', match: 'all' }, { id: 'g2', match: 'any', conds: [{ kind: 'time' }] }]);
   assert.deepEqual(groups[0].conds, []);
   assert.equal(groups[1].conds.length, 1);

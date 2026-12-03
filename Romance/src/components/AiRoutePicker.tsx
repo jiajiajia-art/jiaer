@@ -74,12 +74,12 @@ export default function AiRoutePicker({
 
   if (compact) {
     return (
-      <label className="flex items-center gap-2 text-[11.5px] text-ink-soft">
+      <label className="flex items-center gap-2 px-0.5 text-[11.5px] text-ink-soft">
         <span className="shrink-0 font-bold">{label}</span>
         <select
           value={current?.id ?? ""}
           onChange={(e) => select(e.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2 py-1 text-[12px] text-ink outline-none focus:border-jade"
+          className="min-w-0 flex-1 rounded-full border border-line bg-paper px-2.5 py-1.5 text-[12px] text-ink outline-none focus:border-jade"
         >
           {routes.map((r) => (
             <option key={r.id} value={r.id} disabled={r.available === false}>

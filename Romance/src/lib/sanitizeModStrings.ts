@@ -4,6 +4,7 @@ import { asNonEmptyTrimmed, asTrimmedString } from "./asTrimmedString.ts";
 import { normalizeRuleBranches } from "./gameRuleShape.ts";
 import { normalizeStartMetList } from "./normalizeStartMet.ts";
 import { sanitizeNpcFactionId } from "./personName.ts";
+import { authorFactionIds } from "./authorFactions.ts";
 
 /** 功能注释：模组 JSON 里常见「应为字符串」的字段名；AI 常写成对象/数字 */
 const STRING_FIELD_KEYS = new Set([
@@ -49,6 +50,8 @@ const ARRAY_FIELD_KEYS = new Set([
   "tiers", "publicRandom", "stylePacks", "looksTiers", "fameTiers",
   // 功能注释：开局势力 / 手机扩展 / 依赖常被 AI 写成对象；必须进清洗，否则预览建角 flatMap/展开仍炸
   "startFactions", "phoneAppsExtra", "dependencies",
+  // 功能注释：创作者默认文风预设 id 列表
+  "defaultWritingStyleIds",
 ]);
 
 function coerceArray(raw: unknown): unknown[] {
@@ -134,7 +137,7 @@ export function unwrapRoomRow(raw: unknown): Record<string, unknown> | null {
  */
 function deepCoerceContent(value: unknown, keyHint = ""): unknown {
   if (Array.isArray(value)) {
-    if (["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom", "stylePacks"].includes(keyHint)) {
+    if (["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom", "stylePacks", "defaultWritingStyleIds"].includes(keyHint)) {
       return coerceStringList(value) ?? [];
     }
     return value.map((row) => deepCoerceContent(row));
@@ -223,7 +226,7 @@ function deepCoerceContent(value: unknown, keyHint = ""): unknown {
     }
     if (ARRAY_FIELD_KEYS.has(k)) {
       const arr = coerceArray(v);
-      const stringLists = new Set(["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom", "stylePacks", "audioRefs", "platformAudioRefs", "musicOrder", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "phoneAppsExtra", "dependencies"]);
+      const stringLists = new Set(["keywords", "tags", "roam", "works", "childNames", "options", "paragraphs", "publicRandom", "stylePacks", "audioRefs", "platformAudioRefs", "musicOrder", "parentJobs", "identityOpts", "backgroundOpts", "klassOpts", "phoneAppsExtra", "dependencies", "defaultWritingStyleIds"]);
       out[k] = stringLists.has(k)
         ? (coerceStringList(arr) ?? [])
         : arr.map((row) => deepCoerceContent(row, k === "gradeDims" ? "gradeDim" : ""));
@@ -293,26 +296,32 @@ export function ensureRoomSceneDescs(rooms: ModContent["rooms"] | Record<string,
   }
 }
 
-/** 功能注释：所属势力只能绑当前作品 startFactions；失效 id（如 faction-royal）一律清空 */
+/** 功能注释：所属势力只能绑作品里有名字的势力；失效 / 未命名 id 一律清空；立场随归属校验 */
 function healNpcFactionRefs(content: ModContent, fixes: string[]): void {
-  const factionIds = new Set(
-    (Array.isArray(content.creation?.startFactions) ? content.creation!.startFactions! : [])
-      .map((f) => (f && typeof f === "object" ? String((f as { id?: string }).id ?? "").trim() : ""))
-      .filter(Boolean),
-  );
+  const factionIds = authorFactionIds(content);
   if (!Array.isArray(content.npcs)) return;
   for (const n of content.npcs) {
     if (!n || typeof n !== "object") continue;
-    const rawFac = (n as { factionId?: unknown }).factionId;
-    if (rawFac == null || rawFac === "") continue;
-    const cleaned = sanitizeNpcFactionId(rawFac, factionIds);
-    if (!cleaned) {
-      const label = (typeof n.name === "string" && n.name.trim()) || n.id || "?";
+    const row = n as { name?: string; id?: string; factionId?: unknown; factionStance?: unknown; factionLocked?: unknown };
+    const rawFac = row.factionId;
+    const cleaned = rawFac == null || rawFac === "" ? undefined : sanitizeNpcFactionId(rawFac, factionIds);
+    if (rawFac != null && rawFac !== "" && !cleaned) {
+      const label = (typeof row.name === "string" && row.name.trim()) || row.id || "?";
       fixes.push(`已清除人物「${label}」的失效势力绑定`);
       delete (n as { factionId?: string }).factionId;
-    } else if (cleaned !== String(rawFac).trim()) {
+      delete (n as { factionStance?: string }).factionStance;
+    } else if (cleaned && cleaned !== String(rawFac).trim()) {
       (n as { factionId?: string }).factionId = cleaned;
     }
+    if (!cleaned) {
+      if ((n as { factionStance?: string }).factionStance != null) delete (n as { factionStance?: string }).factionStance;
+    } else {
+      const stance = row.factionStance === "core" || row.factionStance === "member" || row.factionStance === "ally" ? row.factionStance : undefined;
+      if (stance) (n as { factionStance?: string }).factionStance = stance;
+      else delete (n as { factionStance?: string }).factionStance;
+    }
+    if (row.factionLocked) (n as { factionLocked?: boolean }).factionLocked = true;
+    else delete (n as { factionLocked?: boolean }).factionLocked;
   }
 }
 

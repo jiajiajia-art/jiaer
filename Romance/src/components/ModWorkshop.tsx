@@ -18,7 +18,6 @@ import { OFFICIAL_PLATFORM_APP_IDS, installedPlatformAppIds } from "../lib/phone
 import { asModArray } from "../lib/asModArray";
 import { PLAY_MOD_FORBIDDEN_FIELDS, PLAY_MOD_SDK_VERSION, forbiddenFieldLabels, markBaseOverrides, sanitizeConflictIds, stripForbiddenPlayFields } from "../mods/playModGuard";
 import {
-  AiModelBillingBadge,
   AssistantMsg,
   ChangeCard,
   ChatThread,
@@ -31,6 +30,14 @@ import {
   type ChatChange,
   type GenView,
 } from "./CodexChat";
+import {
+  ASK_CREATOR_TOOL_NAME,
+  CREATOR_SPEECH_RULE,
+  askCreatorToolForRomance,
+  parseAskCreatorChoices,
+  stripCreatorAssistantSpeech,
+  type CreatorAskChoices,
+} from "../lib/creatorAssistantSpeech";
 
 /** 功能注释：对话合并后立刻补缺 id / 身份占位姓名，避免顶栏长期红字「缺少 id」且保存按钮灰掉 */
 function healWorkshopDraft(mod: Mod): Mod {
@@ -58,6 +65,7 @@ type Turn = {
   ms?: number;
   failed?: boolean;
   changes?: ChatChange[];
+  choices?: CreatorAskChoices;
 };
 type Content = Record<string, unknown>;
 
@@ -80,6 +88,21 @@ const LS_OF: Record<Mode, string> = { world: "mod-workshop-draft-v1", play: "mod
 const loadSaved = (mode: Mode): { draft: Mod; turns: Turn[] } | null => {
   const v = loadGlobal<any>(LS_OF[mode], null); return v?.draft?.content ? v : null;
 };
+
+/**
+ * 功能注释：「改已有 / 草稿起点」可选玩法包。
+ * 排除已并入游戏本体的兼容空包、娱乐圈八维演示包；作者自己的叠加包始终保留。
+ */
+const PLAY_BASE_EXCLUDE = new Set([
+  "pack-pregnancy", // 孕育已进本体
+  "pack-relations", // 表白/婚礼/牵线已进本体
+  "titles-plus", // 依赖娱乐圈八维，不适合作通用起点
+  "stamina-demo",
+]);
+
+function playAddonBases(mods: Mod[]): Mod[] {
+  return mods.filter((m) => m.kind === "addon" && !PLAY_BASE_EXCLUDE.has(m.id));
+}
 
 /** 草稿过大时给 AI 结构摘要，避免截断出残缺 JSON 误导模型 */
 function draftContext(d: Mod): string {
@@ -158,10 +181,13 @@ ${PLAY_FIELDS}
 当前草稿：
 ${draftContext(draft)}
 
+${CREATOR_SPEECH_RULE}
+
 回复规则：
-1. 先用中文简短说明本轮改动了哪些玩法、还想追问什么（不超过 150 字）。
-2. 然后输出一个 \`\`\`json 代码块：{"manifest":{"name":"","description":"","id":"小写英文id"},"content":{...本轮新增或修改的字段}}。数组条目必须带 id；删除条目用 content 外的 "remove":{"字段名":["id"]}。
-3. 首轮优先做一个可试玩的循环，写清触发条件、玩家操作、结算效果和后续机会。先定义新增属性，再在同一轮提交引用它的规则。只在缺失信息会改变核心机制时追问，追问时不提交补丁。数值以各属性自己的 min~max 为准。`;
+1. 可见正文简短说明本轮改动了哪些玩法、还想追问什么（不超过 80 字）；禁止写工具名或思考过程。
+2. 有改动时输出一个 \`\`\`json 代码块：{"manifest":{"name":"","description":"","id":"小写英文id"},"content":{...本轮新增或修改的字段}}。数组条目必须带 id；删除条目用 content 外的 "remove":{"字段名":["id"]}。
+3. 首轮优先做一个可试玩的循环，写清触发条件、玩家操作、结算效果和后续机会。先定义新增属性，再在同一轮提交引用它的规则。数值以各属性自己的 min~max 为准；不要假设每个世界观都有金钱或压力。
+4. 只有缺失信息会改变核心机制时才追问：调用 ${ASK_CREATOR_TOOL_NAME}（question + options），正文只留一句问话，且本轮不要提交补丁。`;
 
 const SYS = (draft: Mod) => `你是文字模拟游戏编辑器的模组设计师，帮助创作者用对话做「世界观模组」。
 模组是纯 JSON 数据，引擎读取它来替换题材。结构参考模板（字段均可省略）：
@@ -178,11 +204,12 @@ ${attrPromptSpec(collectAttrSpecs(draft.content.customAttrs))}
 ${PLAY_FIELDS}
 当前草稿（已有内容，修改时只输出变化的部分）：
 ${draftContext(draft)}
+${CREATOR_SPEECH_RULE}
 
 回复规则：
-1. 先用中文简短说明你做了什么、还想追问创作者什么（不超过 150 字）。
-2. 然后输出一个 \`\`\`json 代码块，形如 {"manifest":{"name":"","description":"","id":"小写英文id"},"content":{...本轮新增或修改的字段}}。数组条目需带 id，同 id 会替换旧条目；要删除条目时在 content 外加 "remove":{"字段名":["id"]}。
-3. 若本轮只是追问、没有改动，可以不输出代码块。所有 id 用小写英文/数字/-_。`;
+1. 可见正文简短说明你做了什么、还想追问什么（不超过 80 字）；禁止写工具名或思考过程。
+2. 有改动时输出一个 \`\`\`json 代码块，形如 {"manifest":{"name":"","description":"","id":"小写英文id"},"content":{...本轮新增或修改的字段}}。数组条目需带 id，同 id 会替换旧条目；要删除条目时在 content 外加 "remove":{"字段名":["id"]}。
+3. 只追问时调用 ${ASK_CREATOR_TOOL_NAME}（question + options），不要输出代码块。所有 id 用小写英文/数字/-_。`;
 
 function mergeContent(base: ModContent, patch: Record<string, unknown>): ModContent {
   const out: Record<string, unknown> = { ...base };
@@ -227,7 +254,8 @@ const PATCH_TOOL: ToolDef = {
     },
   },
 };
-const TOOL_RULE = "\n\n若接口支持工具调用：请改为调用 apply_mod_patch 提交改动（参数即上面的 manifest / content / remove），正文只写说明，不要再输出 json 代码块。";
+const ASK_TOOL = askCreatorToolForRomance();
+const TOOL_RULE = `\n\n若接口支持工具调用：有改动时调用 apply_mod_patch（参数即上面的 manifest / content / remove）；只追问时调用 ${ASK_CREATOR_TOOL_NAME}（question + options）。可见正文只写短说明，不要输出工具名、思考过程或 json 代码块。`;
 
 function patchFromText(raw: string): Patch | "bad" | null {
   const m = raw.match(/```(?:json)?\s*([\s\S]*?)```/) ?? raw.match(/```(?:json)?\s*([\s\S]*)$/);
@@ -272,7 +300,7 @@ function applyPatch(draft: Mod, p: Patch | "bad" | null, baseContent?: Content):
   return { ...draft, id, name: mf.name || draft.name, description: mf.description ?? draft.description, content, ...(conflictsWith?.length ? { conflictsWith } : { conflictsWith: undefined }) };
 }
 
-const visible = (t: string) => t.replace(/```(?:json)?[\s\S]*?```/g, "").trim();
+const visible = (t: string) => stripCreatorAssistantSpeech(t.replace(/```(?:json)?[\s\S]*?```/g, ""));
 
 const nOf = (v: unknown) => (Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : 0);
 function tally(m: Mod): [string, number][] {
@@ -405,13 +433,23 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
     try {
       const msgs: ChatMsg[] = [{ role: "system", content: play ? PLAY_SYS(draft, baseName, baseAttrs, baseContent) : SYS(draft) }, ...hist.slice(-10).map((x) => ({ role: x.role, content: x.text }))];
       msgs[0] = { ...msgs[0], content: msgs[0].content + TOOL_RULE };
-      let r = await completeWithTools(cfg, msgs, [PATCH_TOOL]);
+      let r = await completeWithTools(cfg, msgs, [PATCH_TOOL, ASK_TOOL]);
       const pick = (x: typeof r): Patch | "bad" | null => {
         const c = x.calls.find((k) => k.name === PATCH_TOOL.name);
         if (c) return checkedPatch(c.args);
         return patchFromText(x.text);
       };
       let patch = pick(r);
+      const askChoices = parseAskCreatorChoices(r.calls.map((c) => ({ name: c.name, args: c.args })));
+      if (askChoices && (!patch || patch === "bad")) {
+        setTurns([...hist, {
+          role: "assistant",
+          text: visible(r.text) || askChoices.question,
+          choices: askChoices,
+          ms: Date.now() - t0,
+        }]);
+        return;
+      }
       // 补丁格式坏了：把错误回给模型，让它自我修正一次
       if (patch === "bad") {
         const fix: ChatMsg[] = [...msgs, { role: "assistant", content: r.text || "（调用了 apply_mod_patch，但参数不是合法 JSON）" }, { role: "user", content: "上一次提交的补丁不是合法 JSON，无法合并。请重新提交同样的改动，保证 JSON 完整、无注释、无尾逗号。" }];
@@ -561,7 +599,7 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
     </label>
   ) : null;
 
-  /* 平台「对话生成玩法」：Codex 对话壳 + 真实 apply_mod_patch / 玩法 SDK */
+  /* 平台「对话生成玩法」：对齐手机应用创作页气泡对话 + 真实 apply_mod_patch / 玩法 SDK */
   if (embedInShell) {
     return (
       <Wrap modal={!!target} onClose={back} className="min-h-0 flex-1">
@@ -569,12 +607,12 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
         <div className="wg-play-bar">
           <div className="wg-play-bar-fields">
             {worldSelect}
-            {!target && mods.some((m) => m.kind === "addon") ? (
+            {!target && playAddonBases(mods).length ? (
               <label className="wg-play-field text-[11px] text-ink-soft">
                 <span className="shrink-0">改已有</span>
                 <select className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2 py-1 text-[11.5px] text-ink outline-none focus:border-jade" value="" disabled={busy} onChange={(e) => loadBase(e.target.value)}>
                   <option value="">当前草稿</option>
-                  {mods.filter((m) => m.kind === "addon").map((m) => <option key={m.id} value={m.id}>「{m.name}」</option>)}
+                  {playAddonBases(mods).map((m) => <option key={m.id} value={m.id}>「{m.name}」</option>)}
                 </select>
               </label>
             ) : null}
@@ -589,57 +627,82 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
           <div className="rounded-2xl border border-gold/50 bg-gold/10 px-3 py-2.5 text-[12px]">需要接入 AI：请先在菜单「AI 配置」里接入模型，再回来对话生成。</div>
         ) : null}
 
-        <ViewSwitch value={genView} onChange={setGenView} labels={{ chat: "AI 对话", preview: "实时预览" }} />
+        <ViewSwitch value={genView} onChange={setGenView} />
 
         {genView === "chat" ? (
           <div className="codex-ui flex min-h-0 flex-1 flex-col gap-2.5">
             <div className="flex items-center gap-2.5 px-1">
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-medium leading-snug text-ink">玩法助手</p>
-                <p className="wg-play-assist-sub mt-0.5 text-xs text-ink-soft">
-                  {busy
-                    ? "正在调用玩法 SDK 写补丁…"
-                    : rounds
-                      ? `已对话 ${rounds} 轮 · 每轮经 apply_mod_patch 合并进草稿`
-                      : `用平常说话加玩法；绑在「${baseName}」上，不改人物和地点`}
+                <p className="mt-0.5 truncate text-xs text-ink-soft">
+                  {rounds ? `已对话 ${rounds} 轮 · 绑在「${baseName}」` : "用平常说话加玩法，不改人物和地点；效果去「实时预览」看"}
                 </p>
               </div>
-              <div className="shrink-0"><AiModelBillingBadge mode="personal" /></div>
+              {!!turns.length && !busy && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn-sm ui-btn-ghost shrink-0 px-2.5"
+                  onClick={async () => {
+                    if (await confirm("清空草稿和对话，重新开始？", { ok: "重新开始" })) {
+                      setDraft(blank(mode, defaultPlayBase));
+                      setTurns([]);
+                      setInput("");
+                      setErr("");
+                    }
+                  }}
+                >
+                  新对话
+                </button>
+              )}
             </div>
             <ChatThread
-              className="min-h-0 flex-1 rounded-2xl border border-line bg-paper/40 px-2"
+              className="min-h-0 flex-1"
               tick={`${turns.length}:${busy}:${started}`}
               empty={!turns.length && !busy ? (
                 <Suggestions
-                  title="想加什么样的玩法？"
-                  hint="点一条起步，或直接打字。AI 只会写玩法补丁（属性 / 头衔 / 日程 / 事件…），不会改世界里的人物和地点。"
+                  title="想加什么玩法？"
+                  hint={`绑在「${baseName}」上，点一步起步或直接描述。`}
                   items={playQuick}
-                  onPick={(p) => { setInput(p); }}
+                  onPick={(ask) => void send(ask)}
                 />
               ) : undefined}
             >
-              {turns.map((t, i) => t.role === "user" ? (
-                <UserMsg key={i} text={t.text} />
-              ) : (
-                <div key={i} className="space-y-1.5">
-                  {t.ms !== undefined ? <WorkLine running={false} label={t.failed ? "未写入" : "已合并"} ms={t.ms} /> : null}
-                  <AssistantMsg text={t.text} failed={t.failed || t.bad}>
-                    {!!t.changes?.length && (
-                      <ChangeCard
-                        title={t.patch ? `已写入 ${t.changes.length} 项` : `变更 ${t.changes.length} 项`}
-                        changes={t.changes}
-                        action={t.files?.length ? (
-                          <button type="button" className="text-[11px] font-semibold text-jade" onClick={() => { setGenView("preview"); setSideTab("assets"); }}>
-                            看文件 ›
-                          </button>
-                        ) : undefined}
-                      />
-                    )}
-                    {t.bad ? <p className="text-[11px] text-danger">这轮补丁解析失败，草稿未改。可以说「请重新提交完整补丁」。</p> : null}
-                  </AssistantMsg>
-                </div>
-              ))}
-              {busy ? <WorkLine running label="正在思考并调用 apply_mod_patch" start={started} /> : null}
+              {turns.map((t, i) => {
+                const isLast = i === turns.length - 1;
+                const ask = t.role === "assistant" && isLast && !busy ? t.choices : undefined;
+                if (t.role === "user") return <UserMsg key={i} text={t.text} />;
+                return (
+                  <div key={i} className="space-y-1.5">
+                    {t.ms !== undefined && <WorkLine running={false} label={t.failed || t.bad ? "未写入" : "已完成"} ms={t.ms} />}
+                    <AssistantMsg text={visible(t.text) || "（已更新草稿）"} failed={t.bad || t.failed}>
+                      {!!t.changes?.length ? (
+                        <ChangeCard
+                          title={t.patch ? `已写入 ${t.changes.length} 项` : `变更 ${t.changes.length} 项`}
+                          changes={t.changes}
+                          action={t.files?.length ? (
+                            <button type="button" className="text-[11px] font-semibold text-jade" onClick={() => { setGenView("preview"); setSideTab("assets"); }}>
+                              看文件 ›
+                            </button>
+                          ) : undefined}
+                        />
+                      ) : null}
+                      {t.bad ? (
+                        <p className="text-[11px] text-danger">这轮补丁解析失败，草稿未改。可以说「请重新提交完整补丁」。</p>
+                      ) : null}
+                      {ask?.options?.length ? (
+                        <div className="flex flex-wrap gap-1.5" data-ask-choices="1">
+                          {ask.options.map((opt) => (
+                            <button key={opt} type="button" className="codex-chip" disabled={!ai} onClick={() => void send(opt)}>
+                              {opt}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </AssistantMsg>
+                  </div>
+                );
+              })}
+              {busy ? <WorkLine running label="正在改草稿…" start={started} /> : null}
             </ChatThread>
             {err ? (
               <div className="flex items-center justify-between gap-2 rounded-[var(--radius-ui-sm)] border border-danger/25 bg-danger/5 px-3 py-2 text-xs text-danger">
@@ -647,23 +710,34 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
                 {lastFailed ? <button type="button" className={btn} onClick={() => void send(lastFailed)}>重试</button> : null}
               </div>
             ) : null}
-            <div className="wg-play-dock shrink-0">
-              <Composer
-                value={input}
-                onChange={setInput}
-                onSend={() => void send(input)}
-                busy={busy}
-                canStop={false}
-                disabled={!ai}
-                placeholder={ai ? (rounds ? "继续说，比如「头衔再难一点」「再加一条崩溃事件」…" : "描述想加的玩法…") : "需要先接入 AI"}
-                tools={<PlusMenu title="玩法起步" items={playQuick} onPick={setInput} disabled={busy || !ai} showLabel />}
-              />
-              <p className="wg-play-dock-hint">
-                <span>Enter 发送</span>
-                <span>Shift + Enter 换行</span>
-                <span>写入当前玩法草稿</span>
-              </p>
-            </div>
+            <Composer
+              value={input}
+              onChange={setInput}
+              onSend={() => void send(input)}
+              busy={busy}
+              disabled={!ai}
+              placeholder={ai ? (rounds ? "继续说，比如「头衔再难一点」…" : "描述想加的玩法…") : "需要先接入 AI"}
+              tools={(
+                <>
+                  <PlusMenu title="玩法步骤" items={playQuick} onPick={(ask) => void send(ask)} disabled={busy || !ai} showLabel />
+                  <button
+                    type="button"
+                    className="codex-chip text-danger"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (turns.length > 0 && !(await confirm("清空草稿和对话，重新开始？", { ok: "重新开始" }))) return;
+                      setDraft(blank(mode, defaultPlayBase));
+                      setTurns([]);
+                      setInput("");
+                      setErr("");
+                    }}
+                  >
+                    重来
+                  </button>
+                </>
+              )}
+            />
+            <p className="px-1 text-[10.5px] text-ink-soft/80">Enter 发送 · Shift + Enter 换行 · 写入当前玩法草稿</p>
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
@@ -736,7 +810,7 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
           草稿起点
           <select className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2 py-1 text-[12px] text-ink outline-none focus:border-jade" value="" onChange={(e) => loadBase(e.target.value)}>
             <option value="">新建空白草稿</option>
-            {mods.filter((m) => (play ? m.kind === "addon" : true)).map((m) => <option key={m.id} value={m.id}>改造「{m.name}」</option>)}
+            {(play ? playAddonBases(mods) : mods).map((m) => <option key={m.id} value={m.id}>改造「{m.name}」</option>)}
           </select>
         </label>
       )}
@@ -816,6 +890,15 @@ export default function ModWorkshop({ onEdit, onClose, target, forceMode, hideMo
                 </div>
               )}
               {t.bad && <p className="mt-1 text-[10.5px] text-danger">这轮的数据格式没能解析，草稿未改动。可以回复「数据格式有误，请重新输出完整 JSON」。</p>}
+              {t.choices?.options?.length ? (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {t.choices.options.map((opt) => (
+                    <button key={opt} type="button" disabled={busy || !ai} className="rounded-full border border-jade/30 bg-jade/10 px-2.5 py-1 text-[11.5px] font-semibold text-jade disabled:opacity-40" onClick={() => void send(opt)}>
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
         ))}

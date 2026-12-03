@@ -32,9 +32,19 @@ import { asModArray } from "../lib/asModArray";
 import PathRouteMap from "./PathRouteMap";
 import { pathRouteNodes } from "../lib/pathRoute";
 import { WorldRuleCards } from "./WorldRulesPanel";
-import ContinueSavePicker from "./ContinueSavePicker";
-import PlayEntryChoice from "./PlayEntryChoice";
+import ContinueSavePicker, { type ContinueSavePickerMode } from "./ContinueSavePicker";
+import {
+  clearRomanceNewGameTarget,
+  markRomanceCloudSaveLoaded,
+  markRomanceLocalSaveLoaded,
+  markRomanceNewGameTarget,
+} from "../lib/romanceActiveSave";
+import { parseRomancePlayIntent } from "../lib/romanceDetailPlay";
+import { takeRomancePlayHandoff } from "../lib/romancePlayHandoff";
+import { cloudGet } from "../lib/cloudSaves";
+import { getSlot, setStorageGameFileId } from "../lib/storage";
 import { resolveRomancePlayMode } from "../lib/platformRomancePlay";
+import type { GameState } from "../lib/types";
 
 /** 功能注释：锁定图标统一走 Lucide；open=true 时略透明表示「未锁」。 */
 function LockGlyph({ open, className }: { open?: boolean; className?: string }) {
@@ -55,24 +65,24 @@ const FIELD_ICONS: Record<string, typeof IconUser> = {
 };
 
 /* 建角分组卡：一组相关字段放一张卡，标题 + 一句说明；titleAction 放标题行右侧（如属性整组重掷）
- * 功能注释：内边距与字段间距偏紧——人设页字段多，宽松会显得空；不要在右上角再垫模糊色块 */
+ * 功能注释：人设字段多，分区间距再收一档，避免「标题—输入」之间留白过多 */
 function Card({ title, desc, titleAction, children }: { title?: string; desc?: ReactNode; titleAction?: ReactNode; children: ReactNode }) {
   return (
     /* 功能注释：建角分区不再套描边卡片框，只留轻分隔，避免整页「被框起来」 */
-    <section className="create-card relative py-0.5">
+    <section className="create-card relative py-0">
       {title && (
-        <div className="mb-1">
-          <div className="flex items-center gap-2">
-            <h3 className="flex min-w-0 flex-1 items-center gap-2 text-[13.5px] font-black tracking-[0.04em] text-ink">
-              <span aria-hidden className="h-3.5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[var(--coral)] to-[var(--jade)] shadow-[0_0_10px_color-mix(in_srgb,var(--coral)_35%,transparent)]" />
+        <div className="mb-0.5">
+          <div className="flex items-center gap-1.5">
+            <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] font-black tracking-[0.04em] text-ink">
+              <span aria-hidden className="h-3 w-0.5 shrink-0 rounded-full bg-gradient-to-b from-[var(--coral)] to-[var(--jade)] shadow-[0_0_10px_color-mix(in_srgb,var(--coral)_35%,transparent)]" />
               {title}
             </h3>
             {titleAction}
           </div>
-          {desc && <p className="mt-0.5 text-[11.5px] leading-snug text-ink-soft">{desc}</p>}
+          {desc && <p className="mt-0.5 text-[11px] leading-snug text-ink-soft">{desc}</p>}
         </div>
       )}
-      <div className="space-y-1.5">{children}</div>
+      <div className="space-y-1">{children}</div>
     </section>
   );
 }
@@ -97,12 +107,16 @@ const TONE: Record<string, { text: string; ring: string; soft: string }> = {
 
 export default function CharacterCreate() {
   const { startNew, loadState } = useGame();
-  // 功能注释：正式 play=1 先进开局方式选择；作者预览仍直接进人设
+  // 功能注释：正式进局由作品详情页选好存档；此处只消费 handoff / URL 兜底，不再二次选开局
   const playFileId = resolveRomancePlayMode().fileId;
   const previewing = isAuthorPreview();
   const formalPlay = !!playFileId && !previewing;
-  const [entryPhase, setEntryPhase] = useState<"choice" | "create" | "load">(() => (formalPlay ? "choice" : "create"));
+  const [entryPhase, setEntryPhase] = useState<"create" | "load">("create");
   const [savePickerOpen, setSavePickerOpen] = useState(false);
+  const [savePickerMode, setSavePickerMode] = useState<ContinueSavePickerMode>("load");
+  const [handoffBusy, setHandoffBusy] = useState(() => formalPlay);
+  const [handoffErr, setHandoffErr] = useState<string | null>(null);
+  const handoffBooted = useRef(false);
   const { selection: modSel } = useMods();
   // 建角页预览所选世界观：星座 / 八维叫法 / 开局合约等内容槽都按「所选」读取
   useEffect(() => { commitSelection(); }, [modSel.world, modSel.addons.join("|")]);
@@ -127,6 +141,71 @@ export default function CharacterCreate() {
   const PICKABLE = shouldShowPathPicker(PATHS);
   const [pathId, setPathId] = useState<string | null>(PATHS.find((p) => p.open)?.id ?? "free");
   const [wizOpen, setWizOpen] = useState(() => !formalPlay);
+
+  useEffect(() => {
+    if (!formalPlay || handoffBooted.current) return;
+    handoffBooted.current = true;
+    const fileId = String(playFileId || "").trim();
+    if (fileId) setStorageGameFileId(fileId);
+
+    const applyCreate = (channel?: "local" | "cloud", slotId?: string) => {
+      if (channel && slotId) markRomanceNewGameTarget(channel, slotId);
+      else clearRomanceNewGameTarget();
+      setEntryPhase("create");
+      setSavePickerOpen(false);
+      setWizOpen(true);
+      setHandoffBusy(false);
+    };
+
+    const openFallbackPicker = (mode: ContinueSavePickerMode) => {
+      clearRomanceNewGameTarget();
+      setSavePickerMode(mode);
+      setEntryPhase("load");
+      setWizOpen(false);
+      setSavePickerOpen(true);
+      setHandoffBusy(false);
+    };
+
+    const handoff = takeRomancePlayHandoff(fileId);
+    if (handoff?.kind === "new") {
+      applyCreate(handoff.channel, handoff.slotId);
+      return;
+    }
+    if (handoff?.kind === "load") {
+      setEntryPhase("load");
+      setWizOpen(false);
+      void (async () => {
+        try {
+          let state: GameState | null = null;
+          if (handoff.channel === "local") {
+            const slot = await getSlot(handoff.slotId);
+            state = slot?.state ?? null;
+            if (state) markRomanceLocalSaveLoaded(handoff.slotId, state);
+          } else {
+            const full = await cloudGet(fileId, handoff.slotId);
+            state = (full?.state as GameState | undefined) ?? null;
+            if (state) markRomanceCloudSaveLoaded(handoff.slotId, state);
+          }
+          if (!state) {
+            setHandoffErr("存档读取失败，请重新选择");
+            openFallbackPicker("load");
+            return;
+          }
+          setHandoffBusy(false);
+          loadState(state);
+        } catch (e) {
+          setHandoffErr(e instanceof Error ? e.message : "存档读取失败");
+          openFallbackPicker("load");
+        }
+      })();
+      return;
+    }
+
+    const intent = parseRomancePlayIntent();
+    if (intent === "continue") openFallbackPicker("load");
+    else if (intent === "new") openFallbackPicker("new");
+    else applyCreate();
+  }, [formalPlay, playFileId, loadState]);
   const [stepK, setStepK] = useState<string>(PICKABLE ? "path" : "who");
   const topRef = useRef<HTMLDivElement>(null);
   // 功能注释：建角顶栏封面渐隐；图裂了就回落到实底标题栏
@@ -391,8 +470,8 @@ export default function CharacterCreate() {
     );
   };
 
-  const field = "create-field w-full rounded-[12px] border border-line/55 bg-paper-2/70 px-3 text-[13.5px] font-semibold text-ink outline-none shadow-[inset_0_1px_2px_rgb(0_0_0/3%)] transition placeholder:font-normal placeholder:text-ink-soft/55 hover:border-line focus:border-coral/55 focus:bg-paper focus:ring-2 focus:ring-coral/15 disabled:opacity-70";
-  const control = `${field} h-9`;
+  const field = "create-field w-full rounded-[10px] border border-line/55 bg-paper-2/70 px-2.5 text-[13px] font-semibold text-ink outline-none shadow-[inset_0_1px_2px_rgb(0_0_0/3%)] transition placeholder:font-normal placeholder:text-ink-soft/55 hover:border-line focus:border-coral/55 focus:bg-paper focus:ring-2 focus:ring-coral/15 disabled:opacity-70";
+  const control = `${field} h-8`;
   /* 功能注释：pr-8 给自定义下拉箭头留空，避免箭头压住文字 */
   const selectField = `${control} pr-8`;
 
@@ -401,22 +480,22 @@ export default function CharacterCreate() {
     const I = FIELD_ICONS[k];
     const label = stripFieldEmoji(text);
     return (
-      <div className="mb-1 flex min-w-0 items-center gap-1.5">
+      <div className="mb-0.5 flex min-w-0 items-center gap-1">
         {I && (
-          <span className="grid h-4 w-4 shrink-0 place-items-center rounded-md bg-coral/10 text-coral">
-            <I size={11} />
+          <span className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-md bg-coral/10 text-coral">
+            <I size={10} />
           </span>
         )}
-        <span className="shrink-0 text-[12.5px] font-bold tracking-wide text-ink">{label}</span>
-        {hint && <span className="min-w-0 truncate text-[11px] text-ink-soft">{hint}</span>}
+        <span className="shrink-0 text-[12px] font-bold tracking-wide text-ink">{label}</span>
+        {hint && <span className="min-w-0 truncate text-[10.5px] text-ink-soft">{hint}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <button type="button" onClick={() => toggleLock(k)} aria-pressed={!!locked[k]} title={locked[k] ? "已锁定，重掷时保留" : "锁定此项，重掷时保留"} aria-label={locked[k] ? "解锁" : "锁定"}
-            className={`grid h-7 w-7 place-items-center rounded-full transition ${locked[k] ? "bg-jade/14 text-jade shadow-[0_0_0_1px_color-mix(in_srgb,var(--jade)_25%,transparent)]" : "text-ink-soft/50 hover:bg-ink/5 hover:text-ink"}`}>
+            className={`grid h-6 w-6 place-items-center rounded-full transition ${locked[k] ? "bg-jade/14 text-jade shadow-[0_0_0_1px_color-mix(in_srgb,var(--jade)_25%,transparent)]" : "text-ink-soft/50 hover:bg-ink/5 hover:text-ink"}`}>
             <LockGlyph open={!locked[k]} />
           </button>
           <button type="button" onClick={() => rollField(k)} disabled={locked[k] || (k === "name" && nameFixed) || (k === "gender" && genderFixed) || (k === "age" && ageFixed) || (k === "birthday" && birthdayFixed)} title="单独掷一次" aria-label="单独重掷"
-            className="grid h-7 w-7 place-items-center rounded-full text-ink-soft/50 transition hover:bg-coral/10 hover:text-coral disabled:opacity-30">
-            <IconDiceDuo size={14} />
+            className="grid h-6 w-6 place-items-center rounded-full text-ink-soft/50 transition hover:bg-coral/10 hover:text-coral disabled:opacity-30">
+            <IconDiceDuo size={13} />
           </button>
         </div>
       </div>
@@ -613,10 +692,20 @@ export default function CharacterCreate() {
       )}
       {/* 功能注释：整页「随机」从弹窗顶栏挪到「基本信息」标题旁，紧挨姓名区上方 */}
       <Card title="基本信息" titleAction={whoRerollBtn}>
-        <div className="flex items-center gap-2.5">
-          <div className="create-avatar-ring shrink-0 rounded-[14px] p-[2px] shadow-[0_10px_22px_-14px_color-mix(in_srgb,var(--coral)_70%,transparent)]">
-            <div className="overflow-hidden rounded-[12px] bg-paper">
-              <Avatar src={form.avatar} name={form.name} appearance={form} fallback="+" size={56} onPick={(d) => upd({ avatar: d })} avatarSlot={selectedSlot("avatars") ?? null} />
+        <div className="flex items-center gap-2">
+          <div className="create-avatar-ring shrink-0 rounded-[12px] p-[2px] shadow-[0_8px_18px_-14px_color-mix(in_srgb,var(--coral)_70%,transparent)]">
+            <div className="overflow-hidden rounded-[10px] bg-paper">
+              <Avatar
+                src={form.avatar}
+                name={form.name}
+                appearance={form}
+                fallback="+"
+                size={48}
+                onPick={(d) => upd({ avatar: d })}
+                /* 功能注释：建角默认无头像，开局再按匹配规则补；恢复默认应清空，禁止重抽池图 */
+                onReset={() => upd({ avatar: "" })}
+                avatarSlot={selectedSlot("avatars") ?? null}
+              />
             </div>
           </div>
           <fieldset className="min-w-0 flex-1">
@@ -628,7 +717,7 @@ export default function CharacterCreate() {
             {fieldNote("name")}
           </fieldset>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           <div className="min-w-0">
             <Head k="age" text={bl("age", "年龄")} />
             <input
@@ -642,15 +731,15 @@ export default function CharacterCreate() {
               aria-invalid={!!ageError}
               onChange={(e) => upd({ age: e.target.value })}
             />
-            {ageError ? <p className="mt-0.5 text-[11px] text-danger" role="alert">{ageError}</p> : fieldNote("age")}
+            {ageError ? <p className="mt-0.5 text-[10.5px] text-danger" role="alert">{ageError}</p> : fieldNote("age")}
           </div>
           <fieldset className="min-w-0">
             <Head k="gender" text={bl("gender", "性别")} />
-            <div role="radiogroup" className="grid h-9 gap-1 rounded-[12px] bg-ink/[0.045] p-0.5 ring-1 ring-inset ring-line/40" style={{ gridTemplateColumns: `repeat(${normalizeGenderOptions(bf("gender").options).length}, minmax(0, 1fr))` }}>
+            <div role="radiogroup" className="grid h-8 gap-0.5 rounded-[10px] bg-ink/[0.045] p-0.5 ring-1 ring-inset ring-line/40" style={{ gridTemplateColumns: `repeat(${normalizeGenderOptions(bf("gender").options).length}, minmax(0, 1fr))` }}>
               {normalizeGenderOptions(bf("gender").options).map((g) => (
                 <button key={g} type="button" role="radio" aria-checked={form.gender === g} disabled={genderFixed && form.gender !== g}
                   onClick={() => upd(!nameFixed && !locked.name && autoNames.current.has(form.name) ? { gender: g, name: genName(g) } : { gender: g })}
-                  className={`rounded-[9px] text-[12.5px] font-bold transition ${form.gender === g ? "bg-gradient-to-r from-[var(--coral)] to-[var(--jade)] text-white shadow-[0_6px_14px_-8px_color-mix(in_srgb,var(--coral)_65%,transparent)]" : "text-ink-soft hover:bg-paper/80"}`}>{g}</button>
+                  className={`rounded-[8px] text-[12px] font-bold transition ${form.gender === g ? "bg-gradient-to-r from-[var(--coral)] to-[var(--jade)] text-white shadow-[0_6px_14px_-8px_color-mix(in_srgb,var(--coral)_65%,transparent)]" : "text-ink-soft hover:bg-paper/80"}`}>{g}</button>
               ))}
             </div>
             {fieldNote("gender")}
@@ -658,7 +747,7 @@ export default function CharacterCreate() {
         </div>
         <div>
           <Head k="birthday" text={bl("birthday", "生日")} />
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-1.5">
             <select className={selectField} value={form.birthMonth} disabled={birthdayFixed} title={birthdayFixed ? "创作者已固定生日" : undefined} onChange={(e) => upd({ birthMonth: Number(e.target.value) })}>
               {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m} 月</option>)}
             </select>
@@ -669,27 +758,27 @@ export default function CharacterCreate() {
           {fieldNote("birthday")}
         </div>
         {/* 功能注释：个人描述与属性紧挨同一组，禁止中间再垫大块空白 */}
-        <div className="space-y-1.5" data-creator-who-tail="1">
+        <div className="space-y-1" data-creator-who-tail="1">
         <fieldset className="min-w-0">
-          <div className="mb-1 flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0 text-[12.5px] font-bold tracking-wide text-ink">个人描述</span>
-            <span className="min-w-0 truncate text-[11px] text-ink-soft">选线路后自动带入，可改</span>
+          <div className="mb-0.5 flex min-w-0 items-center gap-1">
+            <span className="shrink-0 text-[12px] font-bold tracking-wide text-ink">个人描述</span>
+            <span className="min-w-0 truncate text-[10.5px] text-ink-soft">选线路后自动带入，可改</span>
           </div>
           <textarea
-            className={`${field} min-h-[3.5rem] resize-y py-1.5 leading-relaxed`}
+            className={`${field} min-h-[2.5rem] resize-y py-1 leading-snug`}
             value={form.description}
             rows={2}
             maxLength={400}
             placeholder="外观、性格与开局处境…"
             onChange={(e) => upd({ description: e.target.value })}
           />
-          <p className="mt-0.5 text-right text-[10.5px] tabular-nums text-ink-soft">{form.description.length}/400</p>
+          <p className="mt-0.5 text-right text-[10px] tabular-nums text-ink-soft">{form.description.length}/400</p>
         </fieldset>
         {creatorAttrs.length > 0 ? (
-          <div className="border-t border-line/40 pt-1.5" data-creator-attrs-inline="1">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-[13px] font-black tracking-wide text-ink">
-                <span aria-hidden className="h-3 w-1 shrink-0 rounded-full bg-gradient-to-b from-[var(--coral)] to-[var(--jade)]" />
+          <div className="border-t border-line/40 pt-1" data-creator-attrs-inline="1">
+            <div className="mb-0.5 flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-[12.5px] font-black tracking-wide text-ink">
+                <span aria-hidden className="h-2.5 w-0.5 shrink-0 rounded-full bg-gradient-to-b from-[var(--coral)] to-[var(--jade)]" />
                 属性
               </p>
               {canRerollAttrs ? (
@@ -700,26 +789,26 @@ export default function CharacterCreate() {
                   aria-label="整组重掷属性"
                   className="grid h-6 w-6 place-items-center rounded-full text-ink-soft/60 transition hover:bg-ink/5 hover:text-jade"
                 >
-                  <IconDiceDuo size={14} />
+                  <IconDiceDuo size={13} />
                 </button>
               ) : null}
             </div>
-            <ul className="space-y-1">
+            <ul className="space-y-0.5">
               {creatorAttrs.map((a) => {
                 const mode = attrStartMode(a);
                 const v = attrStarts[a.id];
                 const maxN = Number(a.max);
                 const range = `${a.min ?? 0}~${Number.isFinite(maxN) && maxN > 0 ? maxN : "∞"}`;
                 return (
-                  <li key={a.id} className="rounded-[14px] border border-line/35 bg-paper-2/70 px-3 py-2 shadow-[inset_0_1px_0_color-mix(in_srgb,white_30%,transparent)]" data-attr-mode={mode}>
-                    <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{a.label}</span>
+                  <li key={a.id} className="rounded-[10px] border border-line/35 bg-paper-2/70 px-2.5 py-1.5 shadow-[inset_0_1px_0_color-mix(in_srgb,white_30%,transparent)]" data-attr-mode={mode}>
+                    <div className="flex items-center gap-1.5">
+                      <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{a.label}</span>
                       {mode === "custom" ? (
                         <input
                           type="number"
                           inputMode="numeric"
                           aria-label={`${a.label}（${range}）`}
-                          className="w-20 rounded-lg border border-line bg-paper-2 px-2 py-0.5 text-right text-[13px] font-bold text-ink outline-none focus:border-jade"
+                          className="w-16 rounded-md border border-line bg-paper-2 px-1.5 py-0.5 text-right text-[12.5px] font-bold text-ink outline-none focus:border-jade"
                           value={attrDraft[a.id] ?? String(v ?? "")}
                           onChange={(e) => setAttrDraft((d) => ({ ...d, [a.id]: e.target.value }))}
                           onBlur={(e) => {
@@ -728,26 +817,26 @@ export default function CharacterCreate() {
                           }}
                         />
                       ) : (
-                        <span className="shrink-0 text-[13px] font-bold tabular-nums text-ink">{typeof v === "number" ? v : "—"}</span>
+                        <span className="shrink-0 text-[12.5px] font-bold tabular-nums text-ink">{typeof v === "number" ? v : "—"}</span>
                       )}
-                      <span className="shrink-0 text-[11px] text-ink-soft">{mode === "custom" ? range : Number.isFinite(maxN) && maxN > 0 ? `/ ${maxN}` : ""}</span>
+                      <span className="shrink-0 text-[10.5px] text-ink-soft">{mode === "custom" ? range : Number.isFinite(maxN) && maxN > 0 ? `/ ${maxN}` : ""}</span>
                       {mode === "random" ? (
                         <button type="button" onClick={() => rerollOne(a)} title={`重掷${a.label}（${range}）`} aria-label={`重掷${a.label}`}
-                          className="grid h-6 w-6 place-items-center rounded-full text-ink-soft transition hover:bg-ink/5 hover:text-jade">
-                          <IconDiceDuo size={14} />
+                          className="grid h-5 w-5 place-items-center rounded-full text-ink-soft transition hover:bg-ink/5 hover:text-jade">
+                          <IconDiceDuo size={12} />
                         </button>
                       ) : mode === "locked" ? (
-                        <span className="grid h-6 w-6 place-items-center text-ink-soft/70" title="作者已锁定" aria-label="作者已锁定"><LockGlyph /></span>
+                        <span className="grid h-5 w-5 place-items-center text-ink-soft/70" title="作者已锁定" aria-label="作者已锁定"><LockGlyph /></span>
                       ) : null}
                     </div>
                     {mode === "choice" && (
-                      <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label={a.label}>
+                      <div className="mt-1 flex flex-wrap gap-1" role="radiogroup" aria-label={a.label}>
                         {attrChoiceOptions(a).map((o) => {
                           const on = clampAttrStart(a, o.value) === v;
                           return (
                             <button key={o.label} type="button" role="radio" aria-checked={on} title={o.desc} onClick={() => setAttrValue(a, o.value)}
-                              className={`rounded-full border px-3 py-1 text-[12px] font-semibold transition ${on ? "border-jade bg-jade/10 text-jade" : "border-line bg-paper-2 text-ink-soft hover:border-jade/50"}`}>
-                              {o.label}<span className="ml-1 text-[10.5px] opacity-70">{o.value}</span>
+                              className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold transition ${on ? "border-jade bg-jade/10 text-jade" : "border-line bg-paper-2 text-ink-soft hover:border-jade/50"}`}>
+                              {o.label}<span className="ml-1 text-[10px] opacity-70">{o.value}</span>
                             </button>
                           );
                         })}
@@ -902,12 +991,12 @@ export default function CharacterCreate() {
   const body: Record<string, ReactNode> = {
     path: stepPath,
     // 功能注释：基本信息与属性紧挨，避免中间空一大截
-    who: <div className="space-y-1.5">{stepWho}</div>,
-    setup: <div className="space-y-3">{needSigning && stepSign}{stepFactions}{stepEndless}{stepRules}</div>,
+    who: <div className="space-y-1">{stepWho}</div>,
+    setup: <div className="space-y-2.5">{needSigning && stepSign}{stepFactions}{stepEndless}{stepRules}</div>,
   };
 
   // 功能注释：底栏走 Modal.footer；弹窗高度随内容（最高 85dvh），短表单不撑空白；溢出才在 body 内滚
-  // 第一步：作者预览可退出；正式游玩返回开局方式选择
+  // 第一步：作者预览可退出；开局线路已删，正式游玩不再显示「开局方式」
   const wizardFoot = (
     <div className="ui-sheet-foot">
       <div className="flex items-center gap-2">
@@ -915,21 +1004,13 @@ export default function CharacterCreate() {
           <button type="button" onClick={() => goStep(STEPS[si - 1].k)} className="ui-btn ui-btn-lg shrink-0">‹ 上一步</button>
         ) : previewing ? (
           <button type="button" onClick={() => requestAuthorPreviewEnd()} className="ui-btn ui-btn-lg shrink-0">退出预览</button>
-        ) : formalPlay ? (
-          <button
-            type="button"
-            onClick={() => { setWizOpen(false); setEntryPhase("choice"); }}
-            className="ui-btn ui-btn-lg shrink-0"
-          >
-            ‹ 开局方式
-          </button>
         ) : null}
         {last ? (
-          <button type="button" onClick={begin} disabled={!okToFinish} className="ui-btn ui-btn-primary tone-coral ui-btn-lg min-w-0 flex-1 disabled:opacity-40">
+          <button type="button" onClick={begin} disabled={!okToFinish} className="ui-btn ui-btn-primary tone-jade ui-btn-lg min-w-0 flex-1 disabled:opacity-40">
             <IconPlay width={16} height={16} /><span className="truncate">{cc.cta ?? "开启故事"}</span>
           </button>
         ) : (
-          <button type="button" onClick={() => goStep(STEPS[si + 1].k)} disabled={step.k === "who" && !whoComplete} className="ui-btn ui-btn-primary ui-btn-lg min-w-0 flex-1 disabled:opacity-40">
+          <button type="button" onClick={() => goStep(STEPS[si + 1].k)} disabled={step.k === "who" && !whoComplete} className="ui-btn ui-btn-primary tone-jade ui-btn-lg min-w-0 flex-1 disabled:opacity-40">
             <span className="truncate">下一步 · {STEPS[si + 1].label}</span> ›
           </button>
         )}
@@ -951,9 +1032,6 @@ export default function CharacterCreate() {
       <div className="create-hero-copy">
         <p className="create-hero-kicker">{worldTitle}</p>
         <h3 className="create-hero-title">{wizardTitle}</h3>
-        {step.k === "who" ? (
-          <p className="create-hero-sub">在上方看清世界氛围，下滑填写身份与属性</p>
-        ) : null}
       </div>
     </header>
   ) : null;
@@ -962,7 +1040,11 @@ export default function CharacterCreate() {
       title={wizardTitle}
       onClose={() => {
         setWizOpen(false);
-        if (formalPlay) setEntryPhase("choice");
+        if (formalPlay) {
+          clearRomanceNewGameTarget();
+          // 功能注释：详情页已选过存档，关掉人设回到作品详情，不再弹开局方式
+          if (typeof history !== "undefined" && history.length > 1) history.back();
+        }
       }}
       locked
       heavyBackdrop
@@ -983,33 +1065,35 @@ export default function CharacterCreate() {
   return (
     /* 功能注释：吃满舞台高度；背景跟创作编辑器壳，禁止空灰底；勿 min-h-screen 顶破底栏 */
     <div className="flex h-full min-h-0 items-center justify-center overflow-auto bg-[var(--paper)] px-5 py-10" data-create-stage="1">
-      {formalPlay && entryPhase === "choice" ? (
-        <PlayEntryChoice
-          fileId={playFileId}
-          onNewGame={() => {
-            setEntryPhase("create");
-            setWizOpen(true);
-            setSavePickerOpen(false);
-          }}
-          onLoadSave={() => {
-            setEntryPhase("load");
-            setWizOpen(false);
-            setSavePickerOpen(true);
-          }}
-        />
+      {handoffBusy ? (
+        <p className="text-center text-sm text-ink-soft" role="status">正在加载游玩进度…</p>
+      ) : null}
+      {handoffErr && !handoffBusy ? (
+        <p className="mb-3 text-center text-[12px] text-danger">{handoffErr}</p>
       ) : null}
       {wizard}
       <ContinueSavePicker
         open={savePickerOpen}
         fileId={playFileId}
+        mode={savePickerMode}
         onClose={() => {
           setSavePickerOpen(false);
-          // 功能注释：关掉读档回到开局方式，禁止直接弹人人设
-          setEntryPhase(formalPlay ? "choice" : "create");
-          if (!formalPlay) setWizOpen(true);
+          clearRomanceNewGameTarget();
+          // 功能注释：详情未带 handoff 的兜底选档；取消则回作品详情
+          if (formalPlay && typeof history !== "undefined" && history.length > 1) history.back();
+          else {
+            setEntryPhase("create");
+            setWizOpen(true);
+          }
         }}
         onLoad={(state) => {
           loadState(state);
+        }}
+        onSelectNew={(target) => {
+          markRomanceNewGameTarget(target.channel, target.slotId);
+          setSavePickerOpen(false);
+          setEntryPhase("create");
+          setWizOpen(true);
         }}
       />
     </div>

@@ -79,8 +79,13 @@ test("openingPlotPrompt_无父母时禁止来电_有主线与人际时写入提�
   assert.match(noParent, /沈姨/);
   assert.match(noParent, /安顿下来/);
   assert.match(noParent, /先把前院收拾好/);
+  assert.match(noParent, /眼下唯一主任务/);
+  assert.match(noParent, /第一幕必须就是这件事正在发生/);
+  assert.match(noParent, /必须至少让其中一人进入第一幕/);
+  assert.match(noParent, /【优先级】/);
   assert.match(noParent, /严禁出现母亲\/父亲\/爸妈来电/);
   assert.doesNotMatch(noParent, /父母若有劝阻或牵挂/);
+  assert.match(mod.DEFAULT_OPENING_DIRECTIVE, /若上下文给出【当前主线】/);
   assert.doesNotMatch(mod.DEFAULT_OPENING_DIRECTIVE, /父母若有|电话里的朴素家常话/);
 
   const withMom = {

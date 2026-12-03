@@ -693,15 +693,6 @@ export const WORLD_RULE_DIMS: WorldRuleDim[] = [
     ],
   },
   {
-    id: "inherit", label: "子嗣继承权", hint: "子女如何分家产与名望", def: "equal",
-    options: [
-      { id: "equal", label: "均分继承", desc: "婚生均分，非婚生得半份" },
-      { id: "eldest", label: "长子优先", desc: "最年长婚生子继承全部，无子则长女" },
-      { id: "legit", label: "仅婚生继承", desc: "只有婚内所生子女有继承权" },
-      { id: "any", label: "私生同等", desc: "不论婚生与否，子女均分" },
-    ],
-  },
-  {
     id: "surname", label: "冠姓权", hint: "子女随谁的姓", def: "father",
     options: [
       { id: "father", label: "随父姓", desc: "子女默认跟父姓" },

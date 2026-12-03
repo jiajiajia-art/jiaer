@@ -1,9 +1,11 @@
 import { STAT_LABELS, type StatKey } from "../game/data";
 import { FIXED_METRICS, QUEST_STATE_LABEL } from "../game/fixedEvents";
+import { configuredConds } from "../game/safeConds";
 import { SIDE_STATE_LABEL } from "../lib/sidelines";
-import { LIVE_LOCATIONS as LOCATIONS, LIVE_PEOPLE as PEOPLE, LIVE_ITEMS as ALL_ITEMS, allMods } from "../mods/registry";
+import { LIVE_LOCATIONS as LOCATIONS, LIVE_PEOPLE as PEOPLE, LIVE_ITEMS as ALL_ITEMS, allMods, getWorld } from "../mods/registry";
 const modName = (id: string) => allMods().find((m) => m.id === id)?.name ?? (id || "未选 MOD");
 import { liveFactions } from "../game/factions";
+import { authorFactionsOf } from "../lib/authorFactions";
 import { TIME_UNIT_LABEL, cmpSym, type CmpOp, type FixedCond, type FixedEffect, type FixedEvent } from "../lib/types";
 import { audioLabel } from "../game/audioLib";
 
@@ -12,7 +14,14 @@ const op = (o: CmpOp) => cmpSym(o);
 const person = (id: string) => PEOPLE.find((p) => p.id === id)?.name ?? id;
 const place = (id: string) => LOCATIONS.find((l) => l.id === id)?.name ?? id;
 const item = (id: string) => ALL_ITEMS.find((i) => i.id === id)?.name ?? id;
-const faction = (id: string) => liveFactions().find((f) => f.id === id)?.name ?? id;
+/** 功能注释：势力显示名——先读局内存档，再回落作品势力表；都没有则「未知势力」，禁止把 fac_xxx 内部 id 漏给玩家 */
+const faction = (id: string) => {
+  const raw = String(id ?? "").trim();
+  if (!raw) return "未选势力";
+  const live = liveFactions().find((f) => f.id === raw)?.name?.trim();
+  if (live) return live;
+  return authorFactionsOf(getWorld().content).find((f) => f.id === raw)?.name ?? "未知势力";
+};
 const metric = (k: string) => FIXED_METRICS.find((m) => m.key === k)?.label ?? k;
 
 export function condBrief(c: FixedCond, events: FixedEvent[] = []): string {
@@ -67,4 +76,4 @@ export function effectBrief(f: FixedEffect): string {
 }
 
 export const condsBrief = (conds: FixedCond[], match: "all" | "any" = "all", events: FixedEvent[] = []) =>
-  conds.map((c) => condBrief(c, events)).join(match === "any" ? " 或 " : " 且 ");
+  configuredConds(conds).map((c) => condBrief(c, events)).join(match === "any" ? " 或 " : " 且 ");

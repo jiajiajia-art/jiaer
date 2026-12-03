@@ -65,6 +65,10 @@ import { getApiErrorMessage } from '../utils/error';
 import { resolvePublicListingState } from '../utils/gameListingAccess';
 import { buildRomanceFormalPlayPath } from '../utils/creatorContinuePlay';
 import { romanceHasPlayableSaves } from '../utils/romanceDetailSaves';
+import RomanceDetailSavePicker, {
+    type RomanceDetailSavePickerMode,
+} from '../components/Romance/RomanceDetailSavePicker';
+import { writeRomancePlayHandoff } from '../../Romance/src/lib/romancePlayHandoff';
 
 
 /** 功能注释：详情页操作图标；返回改用分类页同款描边箭头，浅色封面上更清晰 */
@@ -298,6 +302,9 @@ const GameDetail: React.FC = () => {
     /** 功能注释：剧本（ROMANCE）本机/云端是否有可读档；有则详情优先「继续游戏」 */
     const [romanceHasSaves, setRomanceHasSaves] = useState(false);
     const [romanceSavesProbing, setRomanceSavesProbing] = useState(false);
+    /** 功能注释：剧本在详情页选本地/云存档（继续=load / 新开=new），不再进局后二次选择 */
+    const [romanceSavePickerOpen, setRomanceSavePickerOpen] = useState(false);
+    const [romanceSavePickerMode, setRomanceSavePickerMode] = useState<RomanceDetailSavePickerMode>('load');
     // 功能注释：已有云端进度时，「开始游戏」先确认会覆盖自动存档
     const [isRestartConfirmOpen, setIsRestartConfirmOpen] = useState(false);
     const [derivedNovels, setDerivedNovels] = useState<DerivedNovelSummary[]>([]);
@@ -1096,7 +1103,7 @@ const GameDetail: React.FC = () => {
         await startGameInternal();
     };
 
-    /** 功能注释：剧本进局（继续读档 / 开始新游戏 / 普通开始）；新局不删除本地与云端旧档 */
+    /** 功能注释：剧本进局；详情已写入 handoff 时带 continue/new，无档直进 play */
     const launchRomancePlay = (intent: 'play' | 'continue' | 'new') => {
         if (!fileId) {
             toast.error(t('gameDetail.gameIdInvalid'));
@@ -1107,7 +1114,7 @@ const GameDetail: React.FC = () => {
         navigate(buildRomanceFormalPlayPath(String(fileId), intent));
     };
 
-    const handleRomanceContinue = async () => {
+    const openRomanceSavePicker = (mode: RomanceDetailSavePickerMode) => {
         if (!listingState.canEnter) {
             toast.error(listingMessage);
             return;
@@ -1117,20 +1124,37 @@ const GameDetail: React.FC = () => {
             setIsUpdateWarningModalOpen(true);
             return;
         }
-        launchRomancePlay('continue');
+        if (!fileId) {
+            toast.error(t('gameDetail.gameIdInvalid'));
+            return;
+        }
+        setRomanceSavePickerMode(mode);
+        setRomanceSavePickerOpen(true);
+    };
+
+    const handleRomanceContinue = async () => {
+        openRomanceSavePicker('load');
     };
 
     const handleRomanceStartNew = async () => {
-        if (!listingState.canEnter) {
-            toast.error(listingMessage);
+        openRomanceSavePicker('new');
+    };
+
+    const handleRomanceSavePicked = (target: { channel: 'local' | 'cloud'; slotId: string; intent: 'load' | 'new' }) => {
+        if (!fileId) {
+            toast.error(t('gameDetail.gameIdInvalid'));
             return;
         }
-        if (!checkAuth()) return;
-        if (game?.needDeleted) {
-            setIsUpdateWarningModalOpen(true);
-            return;
-        }
-        launchRomancePlay('new');
+        const kind = target.intent === 'new' ? 'new' : 'load';
+        writeRomancePlayHandoff({
+            v: 1,
+            fileId: String(fileId),
+            kind,
+            channel: target.channel,
+            slotId: target.slotId,
+        });
+        setRomanceSavePickerOpen(false);
+        launchRomancePlay(kind === 'new' ? 'new' : 'continue');
     };
 
     const fetchPlayStatus = async () => {
@@ -1199,13 +1223,13 @@ const GameDetail: React.FC = () => {
             }
         }
 
-        // CUSTOM/ST：直接开始；ROMANCE 有档时由底部双按钮处理，无档仍直接进局
+        // CUSTOM/ST：直接开始；ROMANCE 有档走双按钮；无档也在详情选开局存档位
         if (normalizedGameMode === 'customif' || normalizedGameMode === 'st') {
             await startGameInternal();
             return;
         }
         if (normalizedGameMode === 'ROMANCE') {
-            launchRomancePlay(useRomanceContinueActions ? 'new' : 'play');
+            openRomanceSavePicker('new');
             return;
         }
 
@@ -2345,6 +2369,18 @@ const GameDetail: React.FC = () => {
                     onClose={() => setIsAuthModalOpen(false)}
                 />
             )}
+
+            {/* 剧本：详情页本地/云存档选择（继续 / 开新局） */}
+            {isRomance && fileId ? (
+                <RomanceDetailSavePicker
+                    open={romanceSavePickerOpen}
+                    fileId={String(fileId)}
+                    mode={romanceSavePickerMode}
+                    authToken={user?.token}
+                    onClose={() => setRomanceSavePickerOpen(false)}
+                    onSelect={handleRomanceSavePicked}
+                />
+            ) : null}
 
             {/* 存档读取弹窗链：列表 → 预览 → 加载 */}
             <LoadSaveListModal

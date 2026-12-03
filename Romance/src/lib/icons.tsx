@@ -93,6 +93,7 @@ import {
   StickyNote,
   FastForward,
   Hourglass,
+  Trash2,
   Wallet,
   X,
   Zap,
@@ -204,19 +205,20 @@ export function IconDiceDuo({
       style={style}
       aria-hidden
     >
-      <g transform="translate(34 14) rotate(28)">
-        <rect x="-14" y="-14" width="28" height="28" rx="6" ry="6" stroke="currentColor" strokeWidth="3.2" />
-        <circle cx="-6" cy="-6" r="2.4" fill="currentColor" />
-        <circle cx="6" cy="-6" r="2.4" fill="currentColor" />
-        <circle cx="-6" cy="6" r="2.4" fill="currentColor" />
-        <circle cx="6" cy="6" r="2.4" fill="currentColor" />
+      {/* 功能注释：双骰须整颗落在 viewBox 内；旧版 translate(34,14)+rotate 会把上骰顶角裁掉 */}
+      <g transform="translate(38 22) rotate(24)">
+        <rect x="-12" y="-12" width="24" height="24" rx="5" ry="5" stroke="currentColor" strokeWidth="3" />
+        <circle cx="-5" cy="-5" r="2.1" fill="currentColor" />
+        <circle cx="5" cy="-5" r="2.1" fill="currentColor" />
+        <circle cx="-5" cy="5" r="2.1" fill="currentColor" />
+        <circle cx="5" cy="5" r="2.1" fill="currentColor" />
       </g>
-      <g transform="translate(24 36)">
-        <rect x="-16" y="-16" width="32" height="32" rx="7" ry="7" stroke="currentColor" strokeWidth="3.2" fill="#fff" />
-        <circle cx="-7" cy="-7" r="2.6" fill="currentColor" />
-        <circle cx="7" cy="-7" r="2.6" fill="currentColor" />
-        <circle cx="-7" cy="7" r="2.6" fill="currentColor" />
-        <circle cx="7" cy="7" r="2.6" fill="currentColor" />
+      <g transform="translate(24 40)">
+        <rect x="-14" y="-14" width="28" height="28" rx="6" ry="6" stroke="currentColor" strokeWidth="3" fill="#fff" />
+        <circle cx="-6" cy="-6" r="2.3" fill="currentColor" />
+        <circle cx="6" cy="-6" r="2.3" fill="currentColor" />
+        <circle cx="-6" cy="6" r="2.3" fill="currentColor" />
+        <circle cx="6" cy="6" r="2.3" fill="currentColor" />
       </g>
     </svg>
   );
@@ -232,6 +234,7 @@ export const IconChevronRight = adapt(ChevronRight);
 export const IconChevronLeft = adapt(ChevronLeft);
 export const IconChevronUp = adapt(ChevronUp);
 export const IconUndo = adapt(RotateCcw);
+export const IconTrash = adapt(Trash2);
 export const IconRedo = adapt(RotateCw);
 export const IconCheck = adapt(Check);
 export const IconShare = adapt(Share2);

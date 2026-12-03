@@ -127,7 +127,7 @@ test('StoryQuestPanel_无羁绊页签_三栏_无星途硬编码', () => {
   assert.doesNotMatch(quest, /ROMANCE_ARCS|arcView/);
   assert.match(quest, /grid-cols-3/);
   assert.doesNotMatch(quest, /grid-cols-4/);
-  assert.match(quest, /\["main", "主线"[^\]]*\], \["side", "支线"[^\]]*\], \["journal", "回顾"/);
+  assert.match(quest, /\["main", "主线"[^\]]*\], \["side", "支线"[^\]]*\], \["journal", "回看"/);
 });
 
 test('StoryQuestPanel_主线标题取homeMainQuest_不按周数硬算章节', () => {

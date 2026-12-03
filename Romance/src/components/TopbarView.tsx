@@ -1,5 +1,5 @@
 import { getWorld, getWorldSlot } from "../mods/registry";
-import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { limitDays, type GameState } from "../lib/types";
 import { tierOf } from "../game/data";
 import { walletDef, wallet } from "../game/wallet";
@@ -7,6 +7,10 @@ import { apPerMove, tripPoints, tripPointsMax } from "../game/mud";
 import { dayDateLabel, startDateLabel } from "../game/logic";
 import { IconClock, IconFlag, IconPin, IconWallet, IconMenu } from "../lib/icons";
 import DiyIcon from "./DiyIcon";
+import { loadGlobal, saveGlobal } from "../lib/saveScope";
+
+/** 功能注释：顶栏整体折叠偏好（全局，跨存档共用） */
+const K_TOPBAR_COLLAPSED = "xh_topbar_collapsed";
 import {
   AVATAR_TOKEN, MODULE_LABELS, TOPBAR_HERO_ATTR_LIMIT, apText, applyTopbarRegex, daysText, escapeHtml, rawBarText, renderTopbarTemplate, resolveTopbarDiy,
   type RxOut, type TopbarAvatarFrame, type TopbarAvatarShape, type TopbarBarStyle, type TopbarBg, type TopbarCardStyle,
@@ -189,8 +193,18 @@ type Props = {
 };
 
 export default function TopbarView({ data, diy, topbar = "gradient", topbarText, compact = false, preview = false, questOnly = false, novelLayout = false, menuOpen = false, onProfile, onMenu, onEnd, viewedDay, minViewedDay = 0, onViewedDayChange, children }: Props) {
+  // 功能注释：整块顶栏可折叠，省出剧情区；偏好落本地，刷新仍记住
+  const [topbarCollapsed, setTopbarCollapsed] = useState(() => !preview && loadGlobal<boolean>(K_TOPBAR_COLLAPSED, false));
+  const toggleTopbarCollapsed = () => {
+    if (preview) return;
+    setTopbarCollapsed((v) => {
+      const next = !v;
+      saveGlobal(K_TOPBAR_COLLAPSED, next);
+      return next;
+    });
+  };
   const c = resolveTopbarDiy(diy);
-  // 功能注释：剧情模式主线行点开任务弹窗（与状态行一致），不再本地折叠展开
+  // 功能注释：剧情模式主线行点开任务弹窗（与状态行一致）
   const rules = c.active ? c.regexRules : undefined;
   const rx = (t: TopbarRegexTarget, s: string) => applyTopbarRegex(s, t, rules);
   let layout = c.layout;
@@ -246,7 +260,41 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
     </div>
   );
 
-  /* —— 右侧：行动点胶囊 + 结束 + 菜单（菜单始终保留，免得自定义后打不开） —— */
+  // 功能注释：折叠整块顶栏；收起后仍留菜单入口
+  const foldBtn = !preview ? (
+    <button
+      type="button"
+      aria-label="折叠顶栏"
+      aria-expanded={true}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleTopbarCollapsed();
+      }}
+      className="diy-btn grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/55 bg-paper/75 text-ink-soft shadow-[0_3px_10px_-4px_var(--dream-glow)] ring-1 ring-inset ring-white/40 backdrop-blur-sm transition hover:border-jade/50 hover:text-jade"
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
+        <path d="m18 15-6-6-6 6" />
+      </svg>
+    </button>
+  ) : null;
+  const novelFoldBtn = !preview ? (
+    <button
+      type="button"
+      aria-label="折叠顶栏"
+      aria-expanded={true}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleTopbarCollapsed();
+      }}
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line/65 bg-paper/85 text-ink-soft transition hover:border-jade/40 hover:text-jade"
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
+        <path d="m18 15-6-6-6 6" />
+      </svg>
+    </button>
+  ) : null;
+
+  /* —— 右侧：行动点胶囊 + 结束 + 折叠 + 菜单（菜单始终保留，免得自定义后打不开） —— */
   const actions = (
     <div className="topbar-actions relative z-10 ml-auto flex shrink-0 items-center gap-2">
       {c.apRight && data.ap != null && (
@@ -264,6 +312,7 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
           <DiyIcon slot="top.flag" size={16}><IconFlag width={15} height={15} /></DiyIcon>
         </Press>
       )}
+      {foldBtn}
       <Press preview={preview} label="牌坊菜单" expanded={menuOpen} onPress={onMenu}
         className={`diy-btn flex h-9 w-9 items-center justify-center rounded-full text-[16px] font-bold shadow-[0_3px_10px_-4px_var(--dream-glow)] ring-1 ring-inset transition ${
           menuOpen
@@ -421,60 +470,62 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
   /* —— 版式组合 —— */
   const row = (kids: ReactNode, cls = "") => <div className={`relative flex items-center justify-between gap-2 ${cls}`}>{kids}</div>;
   let body: ReactNode;
-  // 小说模式使用方头像、并排状态卡和任务入口。
+  // 小说模式：两行结构——名牌+数值同行、主线进度贴底；避免左三行右厚卡对不齐。
   if (novelLayout && !compact && !questOnly) {
     const pct = Math.round(Math.min(1, Math.max(0, data.questProgress ?? 0)) * 100);
     const hasQuest = !!(data.questStep?.trim());
-    // 功能注释：小说顶栏加高——头像与内边距略放大，名牌区更易点按
     const novelAva = Math.min(Math.max(ava, 44), 50);
     const novelMenu = (
       <Press preview={preview} label="牌坊菜单" expanded={menuOpen} onPress={onMenu}
-        className={`diy-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border transition ${
+        className={`diy-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
           menuOpen
             ? "border-transparent bg-gradient-to-br from-[color:var(--jade)] to-[color:var(--coral)] text-white shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--jade)_55%,transparent)]"
-            : "border-line/70 bg-paper/90 text-jade-deep hover:border-jade/40 hover:text-jade"
+            : "border-line/65 bg-paper/85 text-jade-deep hover:border-jade/40 hover:text-jade"
         }`}>
-        <DiyIcon slot="top.menu" size={16}><IconMenu width={15} height={15} /></DiyIcon>
+        <DiyIcon slot="top.menu" size={15}><IconMenu width={14} height={14} /></DiyIcon>
       </Press>
     );
-    /* 功能注释：名牌——方头像 + 大名/年龄；日期与主属性分作小胶囊，避免挤成「·」串 */
     const heroAttrs = (data.heroAttrs ?? []).slice(0, TOPBAR_HERO_ATTR_LIMIT);
     const novelDate = data.date?.replace(/\s*(?:星期|周)[一二三四五六日天](?=\s|$)/g, "").trim();
     const novelProfile = (
       <Press preview={preview} label="打开人物档案" onPress={onProfile}
-        className="topbar-profile-card group relative z-10 flex min-w-0 max-w-full items-center gap-3 text-left">
+        className="topbar-profile-card group relative z-10 flex min-w-0 max-w-full items-center gap-2.5 text-left">
         <span className="relative shrink-0">
           <TopbarAvatar data={data} shape="rounded" frame={c.avatarFrame && c.avatarFrame !== "none" ? c.avatarFrame : "white"} size={novelAva}
             frameImg={c.active ? c.avatarFrameImg : undefined} frameScale={c.frameScale} />
-          <span aria-hidden className="pointer-events-none absolute -inset-0.5 rounded-[12px] bg-gradient-to-br from-jade/20 via-transparent to-coral/15 opacity-70" />
         </span>
-        <span className="min-w-0 flex-1 py-0.5">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate text-[17px] font-bold leading-snug tracking-[0.04em] text-ink group-hover:text-jade-deep">
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate text-[16px] font-bold leading-tight tracking-[0.03em] text-ink group-hover:text-jade-deep">
               <Rx v={nameRx} />
             </span>
-            <span className="shrink-0 rounded-full bg-ink-soft/8 px-1.5 py-px text-[11px] font-semibold tabular-nums text-ink-soft">{data.age}岁</span>
+            <span className="shrink-0 text-[11px] font-medium tabular-nums text-ink-soft">{data.age}岁</span>
           </span>
-          {/* 功能注释：属性一行；日期单独隔开在下一行，避免和健康/体力挤在一起 */}
-          {heroAttrs.length > 0 ? (
-            <span className="mt-1.5 inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-full border border-line/65 bg-paper/80 px-2 py-0.5 text-[11px] leading-none text-ink-soft">
-              {heroAttrs.map((h) => {
+          {/* 功能注释：属性与日期并成一行元信息，减少名牌纵向高度 */}
+          {(heroAttrs.length > 0 || novelDate) ? (
+            <span className="mt-1 flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-none text-ink-soft">
+              {heroAttrs.map((h, i) => {
                 const accent = h.color?.startsWith("#") ? h.color : h.color ? `var(--${h.color})` : "var(--jade)";
-                // 功能注释：只显示属性名+数值，不加「·」或图标，避免中间多出一块方点
                 const label = String(h.label ?? "").replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\s]+/u, "").trim() || h.label;
                 return (
-                  <span key={h.id} title={`${h.label} ${h.text}`} className="inline-flex max-w-[6.5rem] items-center gap-0.5">
-                    <span className="truncate">{label}</span>
-                    <span className="shrink-0 font-bold tabular-nums text-ink" style={{ color: accent }}>{h.text}</span>
-                  </span>
+                  <Fragment key={h.id}>
+                    {i > 0 ? <span className="text-ink-soft/35" aria-hidden>·</span> : null}
+                    <span title={`${h.label} ${h.text}`} className="inline-flex min-w-0 max-w-[5.5rem] items-center gap-0.5">
+                      <span className="truncate">{label}</span>
+                      <span className="shrink-0 font-semibold tabular-nums text-ink" style={{ color: accent }}>{h.text}</span>
+                    </span>
+                  </Fragment>
                 );
               })}
-            </span>
-          ) : null}
-          {novelDate ? (
-            <span className={`${heroAttrs.length > 0 ? "mt-1" : "mt-1.5"} inline-flex max-w-full min-w-0 items-center gap-1 text-[11px] leading-none text-ink-soft`}>
-              <span className="shrink-0 text-jade/75"><CalGlyph /></span>
-              <span className="truncate tabular-nums">{novelDate}</span>
+              {novelDate ? (
+                <Fragment>
+                  {heroAttrs.length > 0 ? <span className="text-ink-soft/35" aria-hidden>·</span> : null}
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <span className="shrink-0 text-jade/70"><CalGlyph /></span>
+                    <span className="truncate tabular-nums">{novelDate}</span>
+                  </span>
+                </Fragment>
+              ) : null}
             </span>
           ) : null}
         </span>
@@ -484,56 +535,68 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
     const questStep = data.questStep?.trim();
     const questTitle = questStep || questLine || "暂无主线目标";
     const apPercent = data.apMax && data.ap != null ? Math.min(100, Math.max(0, data.ap / data.apMax * 100)) : 0;
-    const metricCell = "flex min-w-0 flex-col justify-center gap-0.5 px-2.5 py-2 leading-none";
     const novelLoc = data.location?.trim();
     const novelWeather = data.weather?.trim();
-    // 功能注释：宽屏中缝用地名/天气填上，避免名牌与数值之间空洞
+    // 功能注释：宽屏中缝补地点/天气，手机端让位给名牌与数值
     const novelPlace = (novelLoc || novelWeather) ? (
-      <div className="hidden min-w-0 max-w-[14rem] flex-1 items-center justify-center gap-1.5 px-2 @min-[36rem]:flex" aria-hidden={!novelLoc && !novelWeather}>
+      <div className="hidden min-w-0 max-w-[13rem] flex-1 items-center justify-center gap-1.5 px-1 @min-[40rem]:flex">
         {novelLoc ? (
-          <span className="inline-flex min-w-0 max-w-full items-center gap-1 truncate rounded-full border border-line/60 bg-paper/70 px-2.5 py-1 text-[11.5px] font-semibold text-ink">
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1 truncate text-[11.5px] font-semibold text-ink">
             <IconPin width={12} height={12} className="shrink-0 text-coral" aria-hidden />
             <span className="truncate">{novelLoc}</span>
           </span>
         ) : null}
         {novelWeather ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line/60 bg-paper/70 px-2 py-1 text-[11px] text-ink-soft">
+          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">
             <span className="text-gold"><CloudGlyph /></span>
             <span className="truncate max-w-[4.5rem]">{novelWeather}</span>
           </span>
         ) : null}
       </div>
-    ) : <div className="hidden min-w-0 flex-1 @min-[36rem]:block" aria-hidden />;
+    ) : <div className="hidden min-w-0 flex-1 @min-[40rem]:block" aria-hidden />;
+    // 功能注释：行动点/余额做成等高轻胶囊，不再用厚分栏卡抢高度
     const novelMetrics = (data.ap != null || data.money != null) ? (
-      <div className="flex shrink-0 divide-x divide-line/60 rounded-[10px] border border-line/70 bg-gradient-to-b from-paper/90 to-paper/55 text-[12px] shadow-[0_4px_12px_-10px_rgba(80,60,120,0.35)] tabular-nums">
+      <div className="flex shrink-0 items-stretch gap-1.5">
         {data.ap != null && (
-          <span data-tour={preview ? undefined : "ap"} className={`${metricCell} shrink-0 font-semibold ${data.apLow ? "text-danger" : "text-ink"}`}>
-            <span className="text-[10px] font-medium text-ink-soft">行动点</span>
-            <span>{data.ap}{data.apMax != null && <span className="text-[10px] font-medium text-ink-soft">/{data.apMax}</span>}</span>
-            <span className="h-0.5 w-full overflow-hidden rounded-full bg-jade/15" aria-hidden>
+          <span
+            data-tour={preview ? undefined : "ap"}
+            title="行动点：每回合回满，换地点扣点"
+            className={`flex min-w-[4.25rem] flex-col justify-center gap-1 rounded-xl border border-line/55 bg-paper/70 px-2.5 py-1.5 tabular-nums ${data.apLow ? "text-danger" : "text-ink"}`}
+          >
+            <span className="flex items-baseline justify-between gap-1 leading-none">
+              <span className="text-[9.5px] font-medium text-ink-soft">行动</span>
+              <span className="text-[12.5px] font-bold leading-none">
+                {data.ap}
+                {data.apMax != null && <span className="text-[10px] font-medium text-ink-soft">/{data.apMax}</span>}
+              </span>
+            </span>
+            <span className="h-0.5 w-full overflow-hidden rounded-full bg-jade/12" aria-hidden>
               <span className={`block h-full rounded-full ${data.apLow ? "bg-danger" : "bg-jade"}`} style={{ width: `${apPercent}%` }} />
             </span>
           </span>
         )}
         {data.money != null && (
-          <span className={`${metricCell} font-semibold ${data.negative ? "text-danger" : "text-ink"}`} title={data.money}>
-            <span className="flex items-center gap-0.5 whitespace-nowrap text-[10px] font-medium text-ink-soft">
-              <IconWallet width={11} height={11} className="shrink-0 text-gold" aria-hidden />
+          <span
+            title={data.money}
+            className={`flex min-w-[4.75rem] max-w-[6.5rem] flex-col justify-center gap-0.5 rounded-xl border border-line/55 bg-paper/70 px-2.5 py-1.5 tabular-nums ${data.negative ? "text-danger" : "text-ink"}`}
+          >
+            <span className="flex items-center gap-0.5 text-[9.5px] font-medium leading-none text-ink-soft">
+              <IconWallet width={10} height={10} className="shrink-0 text-gold" aria-hidden />
               余额
             </span>
-            <span className="truncate">{data.money}</span>
+            <span className="truncate text-[12.5px] font-bold leading-none">{data.money}</span>
           </span>
         )}
       </div>
     ) : null;
     body = (
-      /* 功能注释：名牌贴左、数值+菜单贴右，中缝补地点，避免宽屏两侧大片留白 */
       <div className="novel-topbar flex w-full flex-col gap-2.5" data-layout="novel">
-        <div className="relative flex w-full items-center justify-between gap-3">
-          <div className="min-w-0 shrink">{novelProfile}</div>
+        <div className="relative flex w-full items-center gap-2.5">
+          <div className="min-w-0 flex-1">{novelProfile}</div>
           {novelPlace}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             {novelMetrics}
+            {novelFoldBtn}
             {novelMenu}
           </div>
         </div>
@@ -546,9 +609,9 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
               e.stopPropagation();
               openQuest();
             }}
-            className="group flex w-full items-center gap-2 rounded-[10px] border border-line/60 bg-paper/55 px-2.5 py-2 text-left transition hover:border-jade/30 hover:bg-paper/80 active:scale-[0.995]"
+            className="group flex w-full items-center gap-2 rounded-xl border border-line/50 bg-paper/45 px-2.5 py-1.5 text-left transition hover:border-jade/30 hover:bg-paper/75 active:scale-[0.995]"
           >
-            <span className="shrink-0 rounded-[6px] bg-jade/12 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-jade-deep">
+            <span className="shrink-0 rounded-md bg-jade/12 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.1em] text-jade-deep">
               主线
             </span>
             <span className="min-w-0 flex-1 truncate text-[12px] font-medium tracking-wide text-ink">
@@ -559,17 +622,17 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
               {data.questWait && <span className="ml-1.5 text-[10.5px] font-normal text-ink-soft">{data.questWait}</span>}
             </span>
             {hasQuest ? (
-              <span className="flex w-[48px] shrink-0 items-center gap-1" aria-hidden>
-                <span className="relative h-0.5 min-w-0 flex-1 overflow-hidden rounded-sm bg-jade/12">
+              <span className="flex w-[52px] shrink-0 items-center gap-1" aria-hidden>
+                <span className="relative h-0.5 min-w-0 flex-1 overflow-hidden rounded-full bg-jade/12">
                   <span
-                    className="absolute inset-y-0 left-0 rounded-sm bg-gradient-to-r from-[color:var(--jade)] to-[color:var(--coral)] transition-[width] duration-300"
+                    className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[color:var(--jade)] to-[color:var(--coral)] transition-[width] duration-300"
                     style={{ width: `${pct}%` }}
                   />
                 </span>
                 <span className="text-[9.5px] font-semibold tabular-nums text-jade">{pct}%</span>
               </span>
             ) : null}
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-[6px] text-jade/70 transition group-hover:bg-jade/10 group-hover:text-jade" aria-hidden>
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-jade/65 transition group-hover:bg-jade/10 group-hover:text-jade" aria-hidden>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
                 <path d="m9 6 6 6-6 6" />
               </svg>
@@ -632,6 +695,72 @@ export default function TopbarView({ data, diy, topbar = "gradient", topbarText,
   }
 
   const Tag = preview ? "div" : "header";
+  // 功能注释：顶栏收起后细栏显示当前任务 + 时间 + 主要属性（有则显示），右侧保留展开 + 菜单；不再展示游戏名
+  if (topbarCollapsed && !preview) {
+    const collapsedTitle = data.questStep?.trim() || data.questLineName?.trim() || "暂无主线目标";
+    const collapsedDate = data.date?.replace(/\s*(?:星期|周)[一二三四五六日天](?=\s|$)/g, "").trim() || "";
+    const collapsedAttrs = (data.heroAttrs ?? []).slice(0, TOPBAR_HERO_ATTR_LIMIT);
+    return (
+      <Tag
+        className={`app-topbar app-topbar-collapsed @container relative z-20 w-full shrink-0 select-none overflow-hidden border-b border-line/80 bg-gradient-to-b from-paper-2/95 via-paper-2/88 to-paper-2/95 shadow-[0_6px_18px_-14px_rgba(120,90,200,0.5)] backdrop-blur-xl ${compact ? "app-topbar-land" : ""}`}
+      >
+        {topbar === "gradient" && (
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,color-mix(in_srgb,var(--jade)_22%,transparent)_0%,transparent_45%,color-mix(in_srgb,var(--coral)_22%,transparent)_100%)]" />
+        )}
+        <div className={`relative flex items-center gap-2 ${compact ? "px-4 py-1.5" : "px-3 py-1.5 @min-[40rem]:px-4"}`}>
+          <button
+            type="button"
+            aria-label="展开顶栏"
+            aria-expanded={false}
+            onClick={toggleTopbarCollapsed}
+            className="inline-flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line/55 bg-paper/75 px-2.5 py-1.5 text-left text-[12px] text-ink transition hover:border-jade/35 hover:bg-paper/90"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="shrink-0 text-ink-soft" aria-hidden>
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+            {/* 功能注释：左任务可截断，右时间·主属性常显，避免挤成一团 */}
+            <span className="shrink-0 rounded-md bg-jade/12 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.1em] text-jade-deep">
+              任务
+            </span>
+            <span className="min-w-0 flex-1 truncate font-semibold tracking-wide text-ink" title={collapsedTitle}>
+              {collapsedTitle}
+            </span>
+            {(collapsedDate || collapsedAttrs.length > 0) ? (
+              <span className="flex max-w-[55%] shrink-0 items-center gap-1.5 overflow-hidden text-[11.5px]">
+                {collapsedDate ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 tabular-nums text-ink-soft">
+                    <span className="text-jade/70"><CalGlyph /></span>
+                    <span className="font-semibold text-ink">{collapsedDate}</span>
+                  </span>
+                ) : null}
+                {collapsedAttrs.map((h) => {
+                  const accent = h.color?.startsWith("#") ? h.color : h.color ? `var(--${h.color})` : "var(--jade)";
+                  const label = String(h.label ?? "").replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\s]+/u, "").trim() || h.label;
+                  return (
+                    <Fragment key={h.id}>
+                      <span className="text-ink-soft/35" aria-hidden>·</span>
+                      <span title={`${h.label} ${h.text}`} className="inline-flex min-w-0 items-center gap-0.5">
+                        <span className="truncate text-ink-soft">{label}</span>
+                        <span className="shrink-0 font-semibold tabular-nums text-ink" style={{ color: accent }}>{h.text}</span>
+                      </span>
+                    </Fragment>
+                  );
+                })}
+              </span>
+            ) : null}
+          </button>
+          <Press preview={preview} label="牌坊菜单" expanded={menuOpen} onPress={onMenu}
+            className={`diy-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[15px] font-bold shadow-[0_3px_10px_-4px_var(--dream-glow)] ring-1 ring-inset transition ${
+              menuOpen
+                ? "border border-transparent bg-gradient-to-br from-[var(--jade)] to-[var(--coral)] text-white ring-white/40"
+                : "border border-line/65 bg-paper/85 text-jade-deep ring-white/30 hover:border-jade/50 hover:text-jade"
+            }`}>
+            <DiyIcon slot="top.menu" size={16}><IconMenu width={15} height={15} /></DiyIcon>
+          </Press>
+        </div>
+      </Tag>
+    );
+  }
   return (
     <Tag
       {...(preview ? { "aria-hidden": true, inert: true } : {})}

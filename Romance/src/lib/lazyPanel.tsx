@@ -27,7 +27,8 @@ export function lazyPanel<T extends ComponentType<any>>(load: () => Promise<{ de
   let p: Promise<{ default: T }> | null = null;
   const once = () => (p ??= load().catch((e) => { p = null; throw e; }));
   const L = lazy(once);
-  queue.push(once);
+  // 功能注释：预取用独立 promise，避免失败结果与 React.lazy 的一次性 factory 缠在一起
+  queue.push(() => load().then(() => undefined).catch(() => undefined));
   schedulePrefetch();
   return (props: ComponentProps<T>) => <Suspense fallback={showLoading ? <Fallback /> : null}><L {...props} /></Suspense>;
 }

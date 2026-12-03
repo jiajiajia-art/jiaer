@@ -50,8 +50,8 @@ function NodeCard({ n, idx, total, events, quests, sides, onChange, onMove, onDe
   return (
     <div className={`space-y-1.5 rounded-xl border-l-[3px] bg-paper/60 py-2 pl-3 pr-2 ${n.optional ? "border-gold/70" : "border-jade/70"}`}>
       <div className="flex items-center gap-1.5">
-        <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-black ${n.optional ? "bg-gold/15 text-gold" : "bg-jade/15 text-jade"}`}>{n.optional ? "可选目标" : `第 ${idx + 1} 步`}</span>
-        <input className={inp} value={n.name} maxLength={24} placeholder="节点名称（如：拿下首个主角）" onChange={(e) => onChange({ ...n, name: e.target.value })} />
+        <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-black ${n.optional ? "bg-gold/15 text-gold" : idx === 0 ? "bg-coral/15 text-coral" : "bg-jade/15 text-jade"}`}>{n.optional ? "可选目标" : idx === 0 ? "开局第 1 步" : `第 ${idx + 1} 步`}</span>
+        <input className={inp} value={n.name} maxLength={24} placeholder={idx === 0 ? "开局眼前要做的事（如：择选东宫妃嫔）" : "节点名称（如：拿下首个主角）"} onChange={(e) => onChange({ ...n, name: e.target.value })} />
         <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft">
           <input type="checkbox" checked={!!n.optional} onChange={(e) => onChange({ ...n, optional: e.target.checked || undefined })} />可选
         </label>
@@ -59,7 +59,7 @@ function NodeCard({ n, idx, total, events, quests, sides, onChange, onMove, onDe
         <button className="text-[12px] text-ink-soft hover:text-jade disabled:opacity-30" disabled={idx === total - 1} onClick={() => onMove(1)} aria-label="下移">↓</button>
         <button className="text-[12px] text-ink-soft hover:text-danger" onClick={onDelete} aria-label="删除节点"><IconClose size={14} /></button>
       </div>
-      <input className={inp} value={n.desc ?? ""} maxLength={80} placeholder="目标说明（给玩家与 AI 看，如：在年底前拿下第一个主角）" onChange={(e) => onChange({ ...n, desc: e.target.value || undefined })} />
+      <input className={inp} value={n.desc ?? ""} maxLength={80} placeholder={idx === 0 ? "开局说明：谁在场、要玩家立刻选什么/表什么态" : "目标说明（给玩家与 AI 看，如：在年底前拿下第一个主角）"} onChange={(e) => onChange({ ...n, desc: e.target.value || undefined })} />
 
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <p className="text-[11px] font-bold text-ink-soft">完成条件</p>
@@ -123,6 +123,9 @@ export default function StorylinesEditor({ value, sidelines, events = [], onChan
 
   return (
     <div className="space-y-2.5">
+      <p className="rounded-xl border border-coral/20 bg-coral/[0.05] px-3 py-2 text-[11.5px] leading-relaxed text-ink-soft">
+        开局会把<strong className="font-semibold text-ink">第一条启用主线的第 1 步</strong>当成第一幕来写。请把第一步写成「眼前正在发生、能立刻选人/表态」的事，并配上开局已相识的人物；简介可写长期目标。
+      </p>
       {!list.length && <p className="wg-story-empty rounded-xl px-3 py-3 text-center text-[12px] text-ink-soft">还没有主线</p>}
       {list.map((l) => (
         <div key={l.id} className={`space-y-2 rounded-2xl border border-line bg-paper-2/60 p-2.5 ${l.enabled === false ? "opacity-60" : ""}`}>
@@ -133,7 +136,7 @@ export default function StorylinesEditor({ value, sidelines, events = [], onChan
             </label>
             <button className="shrink-0 text-[12px] text-ink-soft hover:text-danger" onClick={() => commit(list.filter((x) => x.id !== l.id))} aria-label="删除主线"><IconClose size={14} /></button>
           </div>
-          <input className={inp} value={l.desc ?? ""} maxLength={120} placeholder="简介（可留空）" onChange={(e) => set(l.id, { desc: e.target.value || undefined })} />
+          <input className={inp} value={l.desc ?? ""} maxLength={120} placeholder="长期目标简介（如：稳固储君之位）" onChange={(e) => set(l.id, { desc: e.target.value || undefined })} />
           <p className="text-[10.5px] text-ink-soft">
             {(l.nodes ?? []).filter((n) => !n.optional).length} 必做 · {(l.nodes ?? []).filter((n) => n.optional).length} 可选
           </p>

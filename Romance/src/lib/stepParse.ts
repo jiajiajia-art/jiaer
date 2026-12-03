@@ -70,8 +70,27 @@ export function dropStatLeaks(line: string): string {
 }
 
 /**
- * 功能注释：丢掉「第 N 周 · 素人期：……」这类局势回声。
- * 真数值走 state_diff；system 只留玩家需要看的短提示。
+ * 功能注释：旁白里的日历戳（「第 1 周 0100.03.10 周三，新的一日…」）。
+ * 周数/日期已在顶栏展示；这类开场或收尾不当剧情。
+ */
+const CALENDAR_STAMP_LEAD =
+  /^\s*第\s*[一二三四五六七八九十百零\d]+\s*周\s*[·•・\s]*\d{3,4}[./\-年]\d{1,2}[./\-月]\d{1,2}\s*日?\s*周[一二三四五六日天]/u;
+const CALENDAR_STAMP_FLUFF = /新的一[日天]|就此开始|晨光里开始|从这?[里院]?.*开始/;
+
+/** 整段是「第 N 周 + 日期 + 星期」日历戳，或戳后只跟「新的一日…」空话 → 丢弃 */
+export function isCalendarStampNarration(text: string | undefined | null): boolean {
+  const raw = String(text ?? "").trim();
+  if (!raw || raw.length > 120) return false;
+  if (!CALENDAR_STAMP_LEAD.test(raw)) return false;
+  const rest = raw.replace(CALENDAR_STAMP_LEAD, "").replace(/^[，,、：:\s]+/, "").trim();
+  if (!rest || rest.length <= 8) return true;
+  // 戳后只剩「新的一日，正从这院安静的晨光里开始」一类空壳
+  return rest.length <= 40 && CALENDAR_STAMP_FLUFF.test(rest);
+}
+
+/**
+ * 功能注释：丢掉「第 N 周 · 素人期：……」这类局势回声，以及「去与不去，由你定夺」这类复述选项的空提示。
+ * 真数值走 state_diff；system 只留玩家需要看的短提示（门锁、时限等），不替底部选项说话。
  */
 export function sanitizeSystemTip(text: string | undefined | null): string | undefined {
   const raw = String(text ?? "").trim();
@@ -89,7 +108,19 @@ export function sanitizeSystemTip(text: string | undefined | null): string | und
   if (/^第\s*[一二三四五六七八九十百零\d]+\s*周\s*[·•・]/.test(cleaned) && /主线|阶段/.test(cleaned)) return undefined;
   // 原文带生涯阶段词且剥完只剩空泛摘要：仍丢弃
   if (CAREER_PHASE.test(raw) && /^(?:局势(?:摘要)?|近况摘要|状态摘要)/u.test(cleaned)) return undefined;
+  // 功能注释：复述选项的元提示（由你定夺 / 去与不去）对玩家无信息量，阅读时剥掉
+  if (isMetaChoiceTip(cleaned)) return undefined;
   return cleaned;
+}
+
+/** 功能注释：把选择权抛回玩家、或复述「去不去/何时去」的空壳 system，不当正文展示 */
+export function isMetaChoiceTip(text: string | undefined | null): boolean {
+  const s = String(text ?? "").trim();
+  if (!s || s.length > 80) return false;
+  if (/由你定夺|由你决定|由你做主|悉听尊便|全凭你|随你(?:安排|心意|便)|看你怎么选|请自行(?:选择|决定|定夺)/.test(s)) return true;
+  if (/(?:去与不去|要不要去|是否前往|去或不去).{0,12}(?:何时|什么时候)?/.test(s) && /定夺|决定|选择|由你|随你/.test(s)) return true;
+  if (/^(?:请)?(?:选择|决定|定夺)(?:吧|吧。|。)?$/.test(s)) return true;
+  return false;
 }
 
 export function splitReplyStatus(text: string) {

@@ -5,9 +5,9 @@
 import type { GameState, Storyline } from "./types";
 import { entertainmentPlayOn } from "../mods/registry";
 
-/** 功能注释：默认开局指令——不提父母；作品可另设 openingDirective 覆盖正文骨架 */
+/** 功能注释：默认开局指令——有主线则第一幕必须演主线第一步；无主线才写地点第一件事。作品可另设 openingDirective 覆盖正文骨架 */
 export const DEFAULT_OPENING_DIRECTIVE =
-  "游戏开始，请按作品设定写主角在当前地点遇到的第一件事。用开局人际与当前主线交代眼下的处境，停在玩家可以回应的动作或台词上。最后给出 3 个能接上当前场景的行动选项。";
+  "游戏开始。若上下文给出【当前主线】，第一幕必须直接演这一步正在发生的事，禁止另起无关日常；若无主线，再按作品设定写主角在当前地点遇到的第一件事。用开局人际当抓手，停在玩家可以回应的动作或台词上。最后给出 3 个动机或代价不同、且都能接上当前主线/眼前处境的行动选项。";
 
 const PARENT_JOB_LABELS = new Set(["父亲职业", "母亲职业"]);
 const PARENT_REL_RE = /父|母|爸|妈|双亲|养父|养母/;
@@ -39,10 +39,10 @@ export function openingCastLines(g: Pick<GameState, "npcs" | "sim">): string[] {
 }
 
 /** 功能注释：轻量取当前主线第一步（与 homeMainQuest 同口径，避免单测链路依赖 registry） */
-function openingMainQuestHint(
+export function openingMainQuestHint(
   lines: Storyline[] | undefined,
   flags: Record<string, number> | undefined,
-): { lineName: string; stepName: string; stepDesc?: string } | null {
+): { lineName: string; stepName: string; stepDesc?: string; lineDesc?: string } | null {
   for (const line of lines ?? []) {
     if (line.enabled === false || !line.nodes?.length) continue;
     if ((flags?.[`quest:${line.id}`] ?? 0) !== 0) continue;
@@ -54,7 +54,8 @@ function openingMainQuestHint(
       if (!ready) continue;
       const stepName = (node.name || line.name || "主线").trim();
       const stepDesc = (node.desc || "").trim() || undefined;
-      return { lineName: (line.name || "主线").trim(), stepName, stepDesc };
+      const lineDesc = (line.desc || "").trim() || undefined;
+      return { lineName: (line.name || "主线").trim(), stepName, stepDesc, lineDesc };
     }
   }
   return null;
@@ -125,7 +126,7 @@ export function buildOpeningPlotPrompt(ctx: OpeningPlotCtx): string {
     );
   }
   bits.push(
-    "【序章篇幅与文风】沿用已启用的文风预设、游玩视角与篇幅要求。作品未指定篇幅时，写到玩家看清眼前发生了什么、知道能怎么接就停；一次简短搭话可以只写几句，涉及开局事件时按事件所需展开。让在场人物尽早说出或做出引发互动的事。正文直接进入场景，省略章节标题和时间标题。",
+    "【序章篇幅与文风】沿用已启用的文风预设、游玩视角与篇幅要求。作品未指定篇幅时，写到玩家看清眼前发生了什么、知道能怎么接就停；一次简短搭话可以只写几句，涉及开局事件时按事件所需展开。让在场人物尽早说出或做出引发互动的事。正文直接进入场景，省略章节标题和时间标题；禁止写「第N周 + 日期 + 星期」或「新的一日，正从……开始」——日期已在顶栏。",
   );
   bits.push(
     `【取材范围】必须遵守作品世界观与基础规则中的时代、社会运行方式和禁忌。${hasRouteOpening ? "第一幕以当前线路处境、专属事件和开局地点为准；与当前世界观、主线或指令冲突时，优先采用线路设定。" : "结合当前线路、开局地点、人际、主线与勾选的开局提示词。"}不得另编无关日常。未设定父母时，不得套用「爸妈来电叮嘱」模板。`,
@@ -136,13 +137,20 @@ export function buildOpeningPlotPrompt(ctx: OpeningPlotCtx): string {
     );
   }
   if (cast.length) {
-    bits.push(`【开局人际】可自然带出（勿新增名单外的家人）：${cast.join("、")}。`);
+    bits.push(
+      quest
+        ? `【开局人际】必须至少让其中一人进入第一幕并推动主线（勿新增名单外的家人）：${cast.join("、")}。`
+        : `【开局人际】可自然带出（勿新增名单外的家人）：${cast.join("、")}。`,
+    );
   } else {
     bits.push("【开局人际】本局暂无已标开局相识的人物；可用场景里的路人气息，但不要编造主角的父母或未设定亲属。");
   }
   if (quest) {
-    const detail = quest.stepDesc ? `——${quest.stepDesc}` : "";
-    bits.push(`【当前主线】「${quest.lineName}」· ${quest.stepName}${detail}。序章结尾的钩子应能接到这条主线，而不是无关的家庭电话。`);
+    const long = quest.lineDesc ? `长期目标「${quest.lineName}」：${quest.lineDesc}。` : `长期线「${quest.lineName}」。`;
+    const now = quest.stepDesc ? `${quest.stepName}——${quest.stepDesc}` : quest.stepName;
+    bits.push(
+      `【当前主线】${long}眼下唯一主任务：「${now}」。第一幕必须就是这件事正在发生：人物已经在场施压、催促、邀请或摊牌，禁止只在结尾才提主线，禁止另写无关闲逛/起床/闲聊当开场。三个选项须是完成或推进该主任务的不同路子（动机或代价不同），不能给与主线无关的日常选项。`,
+    );
   } else {
     bits.push("【当前主线】作品未配置进行中的主线节点；结尾钩子用当下地点与处境即可，仍不要写父母来电。");
   }
@@ -154,6 +162,11 @@ export function buildOpeningPlotPrompt(ctx: OpeningPlotCtx): string {
   }
 
   bits.push(directive);
+  if (quest) {
+    bits.push(
+      `【优先级】自定义开局指令、开局提示词与地点描写都不得改写或绕开【当前主线】「${quest.stepName}」；冲突时以主线第一步为准，先把这件事演到玩家可回应再停。`,
+    );
+  }
   const { name, age, gender, description, extra } = ctx.game.player;
   const characterFields = [
     { label: "姓名", value: name },

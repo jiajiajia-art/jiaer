@@ -9,10 +9,11 @@ import type { ChainBreak, CondGroup, EventChoice, FixedEvent, FixedCond, FixedEf
 import { SIDE_STATE_LABEL, applySidelines as applySidelinesPure, sideState } from "../lib/sidelines";
 import { getWorldStorylines } from "../mods/registry";
 import { resolveAttrRef } from "./valueSources"; // 功能注释：仅在函数内调用，循环引用安全
-import { PERIODIC_TIME, TIME_UNIT_DAYS, type CmpOp } from "../lib/types";
+import { PERIODIC_TIME, TIME_UNIT_DAYS, TIME_UNIT_LABEL, cmpSym, type CmpOp } from "../lib/types";
+import { waitLabelFromConds } from "../lib/homeMainQuest";
 import type { LibraryGroup } from "./eventLibrary";
 import { attrCap } from "./wallet";
-import { applyFactionDelta, factionsAtRoom, npcFactionOf, repOf } from "./factions";
+import { applyFactionDelta, factionsAtRoom, liveFactions, npcFactionOf, repOf } from "./factions";
 import { presentHere } from "./mud";
 import { getWorldRooms } from "../mods/registry";
 import { pathOf } from "./roomTree";
@@ -22,9 +23,10 @@ import { COMM_MAX_DEPTH, bindArgs, checkAccess, filterPass, subscribersOf, trace
 import type { ModArg } from "../mods/types";
 import { resolveAudio, audioLabel } from "./audioLib";
 import type { AudioCmd } from "../lib/types";
-import { asCondList } from "./safeConds.ts";
+import { asCondList, configuredConds } from "./safeConds.ts";
 import { asModArray } from "../lib/asModArray.ts";
 import type { AttrDef } from "../lib/types";
+export { condConfigured, configuredConds } from "./safeConds.ts";
 
 /* 当前正在结算 / 判定的内容归属（模板库 MOD 装入的资源带 _mod；原生 = undefined），用于跨 MOD 授权 */
 let ctxOwner: string | undefined;
@@ -184,9 +186,11 @@ export function evalFixedCond(c0: FixedCond, s: SimState): boolean {
   }
 }
 
-/* 条件组合：all = 全部满足；any = 任一满足；无条件视为满足 */
-export const condsMet = (conds: FixedCond[] | undefined, s: SimState, match: "all" | "any" = "all") =>
-  !conds?.length || (match === "any" ? conds.some((c) => evalFixedCond(c, s)) : conds.every((c) => evalFixedCond(c, s)));
+/* 条件组合：all = 全部满足；any = 任一满足；无条件视为满足；未选齐的脏条件跳过 */
+export const condsMet = (conds: FixedCond[] | undefined, s: SimState, match: "all" | "any" = "all") => {
+  const ready = configuredConds(conds);
+  return !ready.length || (match === "any" ? ready.some((c) => evalFixedCond(c, s)) : ready.every((c) => evalFixedCond(c, s)));
+};
 
 /* 「且 / 或」条件组；空组视为成立 */
 export const groupMet = (g: CondGroup | undefined, s: SimState) => !g?.conds?.length || condsMet(g.conds, s, g.match);
@@ -727,4 +731,95 @@ export function storylineBrief(s: QuestSrc, lines: Storyline[] | undefined = get
     const goals = act.map((n) => `${n.optional ? "（可选）" : ""}${n.name}${n.desc ? `——${n.desc}` : ""}`).join("；") || "无";
     return `【${l.name}】${done}/${l.nodes.length}${l.desc?.trim() ? ` · 主线目标：${l.desc.trim()}` : ""} · 当前：${goals}`;
   }).join("\n");
+}
+
+/** 功能注释：条件一句话（给 AI 看怎么靠近节点；避免拉 UI 的 ruleText 造成循环依赖） */
+function aiCondHint(c: FixedCond, events: FixedEvent[]): string {
+  const person = (id: string) => PERSON_BY_ID[id]?.name ?? id;
+  const place = (id: string) => LOCATIONS.find((l) => l.id === id)?.name ?? id;
+  const metric = (k: string) => FIXED_METRICS.find((m) => m.key === k)?.label ?? k;
+  // 功能注释：与剧情志展示一致，缺名时不把 fac_xxx 喂给 AI
+  const faction = (id: string) => {
+    const raw = String(id ?? "").trim();
+    if (!raw) return "未选势力";
+    return liveFactions().find((f) => f.id === raw)?.name?.trim() || "未知势力";
+  };
+  switch (c.kind) {
+    case "stat": return `${STAT_LABELS[c.key as StatKey] ?? c.key}${cmpSym(c.op)}${c.value}`;
+    case "metric": return `${metric(c.key)}${cmpSym(c.op)}${c.value}`;
+    case "rel": return `与${person(c.key)}关系${cmpSym(c.op)}${c.value}`;
+    case "location": return `位于${place(c.key)}`;
+    case "visited": return `去过${place(c.key)}`;
+    case "item": return `持有「${itemById(c.key)?.name ?? c.key}」`;
+    case "event": return `触发「${events.find((e) => e.id === c.key)?.name || c.key || "未选"}」`;
+    case "time": return `开局${c.op === "lte" ? "不超过" : "满"}${c.value}${TIME_UNIT_LABEL[c.unit]}`;
+    case "date": return `${c.op === "lte" ? "不晚于" : "不早于"}${c.date || "（未填）"}`;
+    case "clock": return `时段 ${c.from}~${c.to}`;
+    case "flag": return `「${c.key || "未命名"}」${cmpSym(c.op)}${c.value}`;
+    case "memory": return `记得「${c.key || "未命名"}」`;
+    case "quest": return `「${c.key || "未选"}」${QUEST_STATE_LABEL[c.state]}`;
+    case "side": return `支线「${c.key || "未选"}」${SIDE_STATE_LABEL[c.state]}`;
+    case "faction": return `${faction(c.key)}声望${cmpSym(c.op)}${c.value}`;
+    case "npcFaction": return c.npc ? `${person(c.npc)}属于${faction(c.faction)}` : `当前地点有${faction(c.faction)}的人`;
+    case "factionTerritory": return `当前地点属于${faction(c.faction)}的势力范围`;
+    case "group": {
+      const inner = (c.conds ?? []).map((x) => aiCondHint(x, events)).join(c.match === "any" ? " 或 " : " 且 ") || "（空）";
+      return `${c.not ? "非" : ""}（${inner}）`;
+    }
+    default: return c.kind;
+  }
+}
+
+/** 功能注释：是否仍有进行中的主线节点（用于收紧本轮剧情方向） */
+export function hasActiveStoryline(s: QuestSrc, lines: Storyline[] | undefined = getWorldStorylines()): boolean {
+  return (lines ?? []).some((l) => {
+    if (l.enabled === false || !l.nodes?.length || qFlag(s, l.id) !== 0) return false;
+    return l.nodes.some((_, i) => nodeState(l, i, s) === "active");
+  });
+}
+
+/**
+ * 功能注释：给剧情生成用的主线摘要——在 storylineBrief 之上补「如何推进 / 等待 / 其后」；
+ * 条件只作提示，完成仍由代码判定。
+ */
+export function storylineAiBrief(s: SimState, lines: Storyline[] | undefined = getWorldStorylines()): string {
+  const events = getWorldEvents();
+  const today = dayDateLabel(s.day ?? 0);
+  const chunks: string[] = [];
+  for (const line of (lines ?? []).filter((l) => l.enabled !== false && l.nodes?.length)) {
+    const st = questState(line.id, s, lines);
+    if (st !== "active") {
+      chunks.push(`【${line.name}】${QUEST_STATE_LABEL[st]}`);
+      continue;
+    }
+    const done = line.nodes.filter((n) => qFlag(s, n.id) > 0).length;
+    const head = `【${line.name}】${done}/${line.nodes.length}${line.desc?.trim() ? ` · 主线目标：${line.desc.trim()}` : ""}`;
+    const actIdx = line.nodes.map((_, i) => i).filter((i) => nodeState(line, i, s) === "active");
+    const nodeBits: string[] = [];
+    for (const i of actIdx) {
+      const n = line.nodes[i];
+      const linesOut: string[] = [`当前${n.optional ? "（可选）" : ""}：${n.name}${n.desc?.trim() ? `——${n.desc.trim()}` : ""}`];
+      const wait = waitLabelFromConds(n.conds, s, today);
+      if (wait) linesOut.push(`等待：${wait}`);
+      const conds = n.conds ?? [];
+      if (conds.length) {
+        const join = n.match === "any" ? " 或 " : " 且 ";
+        const unmet = conds.filter((c) => !evalFixedCond(c, s));
+        const met = conds.filter((c) => evalFixedCond(c, s));
+        if (unmet.length) linesOut.push(`未满足（须靠近）：${unmet.map((c) => aiCondHint(c, events)).join(join)}`);
+        if (met.length) linesOut.push(`已满足：${met.map((c) => aiCondHint(c, events)).join(join)}`);
+      } else {
+        linesOut.push("作者未写完成条件：用场景把这一步演清楚，勿空转日常。");
+      }
+      nodeBits.push(linesOut.join("\n"));
+    }
+    const upcoming = line.nodes
+      .map((n, i) => ({ n, i }))
+      .filter(({ i }) => nodeState(line, i, s) === "pending")
+      .slice(0, 2)
+      .map(({ n }) => n.name);
+    const tail = upcoming.length ? `其后（勿剧透演出）：${upcoming.join(" → ")}` : "";
+    chunks.push([head, ...nodeBits, tail].filter(Boolean).join("\n"));
+  }
+  return chunks.join("\n\n");
 }

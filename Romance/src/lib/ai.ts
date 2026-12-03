@@ -10,15 +10,15 @@ export function writingStyleBlock(state: GameState): string {
   const ids = Array.isArray(state.writingStyleIds) ? state.writingStyleIds.filter(Boolean) : [];
   return ids.length ? `\n【玩家选择的文风预设】${ids.join("、")}。请在遵守作品设定、人物卡和格式协议的前提下，体现这些文风要求。\n` : "";
 }
-import { dropStatLeaks, filterReplyUiSections, parseStepJson, sanitizeSystemTip, setStatLeakLabels, splitReplyStatus, splitReplyUiSections, stripProseNoise, type StepParseFail } from "./stepParse.ts";
-export { dropStatLeaks, sanitizeSystemTip, setStatLeakLabels, stripProseNoise } from "./stepParse.ts";
+import { dropStatLeaks, filterReplyUiSections, isCalendarStampNarration, isMetaChoiceTip, parseStepJson, sanitizeSystemTip, setStatLeakLabels, splitReplyStatus, splitReplyUiSections, stripProseNoise, type StepParseFail } from "./stepParse.ts";
+export { dropStatLeaks, isCalendarStampNarration, isMetaChoiceTip, sanitizeSystemTip, setStatLeakLabels, stripProseNoise } from "./stepParse.ts";
 import { affinityCapOf } from "../worlds/star2005/content";
 import { clampAffinity, engineRulesBlock, fillPlaceholders, oocText, parseRp, rulesOf, seqRandom } from "../game/engineRules";
 import { AIHttpError } from "./aiError";
 import { completePlayViaPlatform,
   streamPlayViaPlatform, hasPlatformPlayAuth } from "./platformPlayAi.ts";
 import { charCardBlock } from "../game/charCard";
-import { evalFixedCond, storylineBrief } from "../game/fixedEvents";
+import { evalFixedCond, hasActiveStoryline, storylineAiBrief, storylineBrief } from "../game/fixedEvents";
 import { sidelineBrief } from "./sidelines";
 import { hasWorldGigs, entertainmentPlayOn, getWorldPromptHeader, getWorldPromptFragment, getWorldNpcs, getWorldRuleDims, promptFrag, term, getWorldSlot, worldItemsOfRoom, worldItemById, worldActivitiesOfRoom, worldRoom, worldLocOf, getWorldSidelines, worldPersonById } from "../mods/registry";
 import { customActsOf, customItemsOf, findCustomItem, firedOf, spotDesc, spotEventsOf, spotName } from "../game/mapedits";
@@ -359,12 +359,23 @@ export async function complete(cfg: AIConfig, messages: ChatMsg[], timeoutMs?: n
  * 模型可直接以结构化参数调用工具，省去从正文里抠 JSON；接口不支持 tools 时自动退回普通对话。 */
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
 export type ToolCall = { name: string; args: unknown; raw: string };
+/** 功能注释：从兼容接口 message 里抠思维链（reasoning_content / reasoning / thinking） */
+function pickReasoning(msg: Record<string, unknown> | null | undefined): string {
+  if (!msg || typeof msg !== "object") return "";
+  for (const k of ["reasoning_content", "reasoning", "thinking", "reasoning_text"]) {
+    const v = msg[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
+}
+
 export async function completeWithTools(
   cfg: AIConfig,
   messages: ChatMsg[],
   tools: ToolDef[],
   timeoutMs?: number,
-): Promise<{ text: string; calls: ToolCall[]; native: boolean }> {
+  onThink?: (full: string) => void,
+): Promise<{ text: string; calls: ToolCall[]; native: boolean; reasoning?: string }> {
   // 功能注释：工具调用同样垫文风基底；退回普通 complete 时靠标记去重
   const msgs = withStyleBaseMessages(messages, cfg.model);
   // 功能注释：平台 JWT 链路同样透传 tools / tool_calls，供模组工坊等原生 function calling
@@ -373,17 +384,23 @@ export async function completeWithTools(
       timeoutMs,
       tools,
       feature: "romance.completeWithTools",
+      reasoningEffort: cfg.reasoningEffort,
     });
     const calls: ToolCall[] = (r.tool_calls ?? []).map((c) => ({
       name: c.name,
       args: c.args,
       raw: c.raw,
     }));
-    return { text: r.text, calls, native: calls.length > 0 };
+    if (r.reasoning) onThink?.(r.reasoning);
+    return { text: r.text, calls, native: calls.length > 0, ...(r.reasoning ? { reasoning: r.reasoning } : {}) };
   }
   const ctl = timeoutMs && timeoutMs > 0 ? new AbortController() : undefined;
   const dog = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : undefined;
   try {
+    // 功能注释：优先流式，边想边把 reasoning 推给 ThinkPanel；接口不认 stream+tools 时返回 null 再走完整请求
+    const streamed = await completeWithToolsStream(cfg, msgs, tools, ctl?.signal, onThink);
+    if (streamed) return streamed;
+
     const res = await postChat(cfg, {
       model: cfg.model, messages: msgs, temperature: 0.4,
       tools: tools.map((t) => ({ type: "function", function: t })), tool_choice: "auto",
@@ -393,20 +410,108 @@ export async function completeWithTools(
     }
     if (!res.ok) throw new AIHttpError(res.status, await res.text().catch(() => ""));
     const data = await res.json();
-    const msg = data?.choices?.[0]?.message ?? {};
+    const msg = (data?.choices?.[0]?.message ?? {}) as Record<string, unknown>;
     const calls: ToolCall[] = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).map((c: { function?: { name?: string; arguments?: string } }) => {
       const raw = c?.function?.arguments ?? "";
       let args: unknown = undefined;
       try { args = raw ? JSON.parse(raw) : {}; } catch { try { args = JSON.parse(raw.replace(/,\s*([}\]])/g, "$1")); } catch { args = undefined; } }
       return { name: c?.function?.name ?? "", args, raw };
     });
-    return { text: typeof msg.content === "string" ? msg.content : "", calls, native: true };
+    const reasoning = pickReasoning(msg);
+    if (reasoning) onThink?.(reasoning);
+    return {
+      text: typeof msg.content === "string" ? msg.content : "",
+      calls,
+      native: true,
+      ...(reasoning ? { reasoning } : {}),
+    };
   } catch (e) {
     if (ctl?.signal.aborted) throw new AIHttpError(408, `接口 ${Math.round((timeoutMs ?? 0) / 1000)} 秒内没有完成回复，已中止`);
     throw e;
   } finally {
     if (dog) clearTimeout(dog);
   }
+}
+
+/** 功能注释：个人 Key 路径流式工具调用；边收 reasoning_content 边回调，供做应用深度思考区展示 */
+async function completeWithToolsStream(
+  cfg: AIConfig,
+  msgs: ChatMsg[],
+  tools: ToolDef[],
+  signal?: AbortSignal,
+  onThink?: (full: string) => void,
+): Promise<{ text: string; calls: ToolCall[]; native: boolean; reasoning?: string } | null> {
+  const res = await postChat(cfg, {
+    model: cfg.model,
+    messages: msgs,
+    temperature: 0.4,
+    stream: true,
+    tools: tools.map((t) => ({ type: "function", function: t })),
+    tool_choice: "auto",
+  }, signal);
+  if (res.status === 400 || res.status === 404 || res.status === 422) return null;
+  if (!res.ok || !res.body) {
+    if (!res.ok) throw new AIHttpError(res.status, await res.text().catch(() => ""));
+    return null;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let text = "";
+  let reasoning = "";
+  const callBuf = new Map<number, { name: string; raw: string }>();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t.startsWith("data:")) continue;
+      const payload = t.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const json = JSON.parse(payload);
+        if (json?.error) throw new AIHttpError(500, JSON.stringify(json.error));
+        const d = json?.choices?.[0]?.delta ?? {};
+        const r: string = d?.reasoning_content ?? d?.reasoning ?? d?.thinking ?? "";
+        if (r) {
+          reasoning += r;
+          onThink?.(reasoning);
+        }
+        const delta: string = d?.content ?? "";
+        if (delta) text += delta;
+        if (Array.isArray(d?.tool_calls)) {
+          for (const tc of d.tool_calls) {
+            const idx = typeof tc?.index === "number" ? tc.index : 0;
+            const prev = callBuf.get(idx) || { name: "", raw: "" };
+            const name = String(tc?.function?.name || "");
+            if (name) prev.name = name;
+            prev.raw += String(tc?.function?.arguments || "");
+            callBuf.set(idx, prev);
+          }
+        }
+      } catch (e) {
+        if (e instanceof AIHttpError) throw e;
+      }
+    }
+  }
+  const calls: ToolCall[] = [...callBuf.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, c]) => {
+      let args: unknown = undefined;
+      try { args = c.raw ? JSON.parse(c.raw) : {}; } catch { try { args = JSON.parse(c.raw.replace(/,\s*([}\]])/g, "$1")); } catch { args = undefined; } }
+      return { name: c.name, args, raw: c.raw };
+    })
+    .filter((c) => c.name);
+  if (reasoning) onThink?.(reasoning);
+  return {
+    text,
+    calls,
+    native: calls.length > 0,
+    ...(reasoning ? { reasoning } : {}),
+  };
 }
 
 /* ————— 内容解析 ————— */
@@ -568,6 +673,8 @@ export function repairSegments(segs: Segment[]): Segment[] {
         const text = dropStatLeaks(cleanProseArtifacts(splitReplyStatus(sg.text).prose));
         // 功能注释：旁白里夹带的「第 N 周 · 素人期：……」整行丢掉，不当剧情
         if (!text) return null;
+        if (isCalendarStampNarration(text)) return null;
+        if (isMetaChoiceTip(text)) return null;
         if (sanitizeSystemTip(text) === undefined && /素人期|起步期|上升期|转型期|冲刺期|终局周|局势摘要|近况摘要/.test(text)) return null;
         return { ...sg, text };
       }
@@ -596,7 +703,9 @@ function cleanProseArtifacts(line: string): string {
     .replace(/&#(\d{1,7});/g, (_m, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
     .replace(/&nbsp;?/gi, " ")
     .replace(/```[\w-]*/g, "")
-    .replace(/\*{1,3}([^*\n]+?)\*{1,3}/g, "$1")
+    // 功能注释：只剥 **加粗** / ***，保留 *动作/心理* 供旁白标记渲染
+    .replace(/\*\*\*([^*\n]+?)\*\*\*/g, "$1")
+    .replace(/\*\*([^*\n]+?)\*\*/g, "$1")
     .replace(/\s{2,}/g, " ")
     .trim()));
 }
@@ -650,6 +759,10 @@ export function proseToSegments(prose: string): Segment[] {
     // 模型偶尔把面向玩家的操作提示混进剧情正文，这些内容不属于故事世界。
     if (/^(?:\*?你可以接着说|系统在等你(?:的下一句)?|请继续(?:输入|行动)|轮到你(?:了|行动)|等待你的(?:回复|下一步))\s*[。！!：:]?\s*\*?$/i.test(line)) continue;
     if (isChapterTitle(line)) continue; // 「【序章 · 天光未亮】」这类章节标题不展示
+    // 功能注释：顶栏已有周数/日期，「第 N 周 YYYY.MM.DD 周X，新的一日…」不当旁白
+    if (isCalendarStampNarration(line)) continue;
+    // 功能注释：「去与不去，由你定夺」复述选项，不当旁白
+    if (isMetaChoiceTip(line)) continue;
     // 功能注释：局势回声 / 素人期阶段行不进正文（数值只认 state_diff）
     if (sanitizeSystemTip(line) === undefined && /素人期|起步期|上升期|转型期|冲刺期|终局周|局势摘要|近况摘要/.test(line)) continue;
     const dlg = tryParseDialogueLine(line);
@@ -789,7 +902,7 @@ function buildWorldRules(state: GameState): string {
     const fx = ruleEffects(d.id, cur, female, hasWorldGigs());
     return `· ${d.label}：${opt?.label ?? worldRuleLabel(d.id, cur)}——${opt?.desc ?? ""}${fx.length ? `（系统已落地：${fx.join("；")}）` : ""}`;
   }).join("\n");
-  return `【世界·社会规则】（本局生效；表白 / 定情 / 婚礼 / 离婚 / 生育 / 姓氏 / 继承 / 收入修正由系统按下列规则结算。全员默认可攻略，只有玩家在人物页关掉的人才不可攻略。同性恋爱不拦截；若「同性婚恋」为世俗偏见，私下暧昧可以，一旦被旁人撞见或公开曝光，须写出旁人的疑惑与闲话——只写叙事反应，不要擅自改口碑、压力或其他数值（有则系统另算，没有则不要编）。NPC 言行与舆论须体现，叙事不得与之矛盾）
+  return `【世界·社会规则】（本局生效；表白 / 定情 / 婚礼 / 离婚 / 生育 / 姓氏 / 收入修正由系统按下列规则结算。全员默认可攻略，只有玩家在人物页关掉的人才不可攻略。同性恋爱不拦截；若「同性婚恋」为世俗偏见，私下暧昧可以，一旦被旁人撞见或公开曝光，须写出旁人的疑惑与闲话——只写叙事反应，不要擅自改口碑、压力或其他数值（有则系统另算，没有则不要编）。NPC 言行与舆论须体现，叙事不得与之矛盾）
 ${lines}
 
 `;
@@ -954,7 +1067,7 @@ ${state.memory || "（游戏刚刚开始）"}
   "need_clarification": ["仅当玩家指令信息不足、无法判定结果时列出要补充的问题，否则给空数组"],
   "narration": "同 narrative（兼容字段）",
   "dialogue": [{"speaker":"角色名","text":"台词"}],
-  "system": "仅写需要玩家注意的短提示（可省略）；禁止写「第N周 · 素人期」等生涯阶段名，禁止写局势/近况摘要，数值变化只放 state_diff",
+  "system": "仅写需要玩家注意的短提示（可省略，如门锁、时限）；禁止「去与不去、由你定夺」这类复述选项的空话；禁止写「第N周 · 素人期」等生涯阶段名，禁止写局势/近况摘要，数值变化只放 state_diff；选择权交给底部 options，不要在 system 里替玩家总结怎么选",
   "options": [{"label":"给玩家看的选项文案","value":"发给你的指令"}],
   "world": {"time":"游戏内时间","location":"当前地点","weather":"天气"},
   "player_changes": {"attrs":[${attrExample}],"identity":"如有变化","history_add":{"title":"","detail":""},"items_add":[]},
@@ -969,11 +1082,11 @@ ${state.memory || "（游戏刚刚开始）"}
 2.1 state_diff 与下方的 world / player_changes / npc_changes 等价，二选一填写即可，不要两边重复写同一变动。不要输出 world.note，不要写「局势」摘要。
 2.1.1 主角在本回合剧情中明确获得并留在身上的物品（如收下礼物、拿走信件、获得任务道具），必须写入 player_changes.items_add，格式为 [{"name":"物品全名","desc":"简短外观或来源","html":"可选：宣传单/信件/票据等可展开物件的完整 HTML"}]。书面物件（传单、机票、信件、清单等）务必在 html 里给可直接展示的完整 HTML（含内联 style），desc 只写一句外观；普通道具可省略 html。若已知物品 id，补填 id 并沿用原名。仅看见、查看、短暂触碰、承诺给或回忆旧物时省略。系统已结算的拾取、购买、发放不要重复写入；金钱沿用货币字段。
 2.2 禁止剧情重复：不得复述上一回合已经写过的段落、台词或情节，每回合都必须推进新的事件或新的情绪。
-2.4 台词与旁白去 AI 味：人物说话必须符合其身份、年龄、性格和当下处境。严禁书面腔、严禁排比与金句堆砌、严禁拿人物职业硬拗生硬比喻，严禁「把这话说得很轻，轻得像……」「那口气只有……才懂」「眼底闪过一丝不易察觉的……」「先说清楚/我只说一次」等矫揉造作的 AI 惯用语；段落结尾严禁旁白对玩家总结、喊话或抒情收尾（如「接下来怎么走，全看你自己」「故事才刚刚开始」「这一天注定不平凡」），停在具体的动作、台词或画面上即可。
+2.4 台词与旁白去 AI 味：人物说话必须符合其身份、年龄、性格和当下处境。严禁书面腔、严禁排比与金句堆砌、严禁拿人物职业硬拗生硬比喻，严禁「把这话说得很轻，轻得像……」「那口气只有……才懂」「眼底闪过一丝不易察觉的……」「先说清楚/我只说一次」等矫揉造作的 AI 惯用语；段落结尾严禁旁白对玩家总结、喊话或抒情收尾（如「接下来怎么走，全看你自己」「故事才刚刚开始」「这一天注定不平凡」），停在具体的动作、台词或画面上即可。禁止在正文写「第N周 + 日期 + 星期」日历戳，也禁止「新的一日，正从……开始」这类开场/收尾空壳——周数与日期已在界面顶栏展示，正文直接写眼前发生的事。
 2.4.1 活人感：人说话有长有短、会停顿、会被打断、会答非所问、会用语气词（嗯、啊、欸、行吧）和口头禅；情绪多藏在潜台词和小动作里，不把心理活动直接说破；人物各有私心与习惯，不会句句围着主角转、事事都给出完美回应；同一场景里不必每段都写表情和眼神，旁白可以只写一两个关键细节。
 2.4.2 互动优先：先写在场人物这次想说或想做的事，让玩家有话可接。像问路、借东西、打招呼这样的互动，几句说清就收住。场景细节用来交代位置、动作缘由或关系变化。少写与互动无关的容貌评语，别在同一次搭话里连续补眼神、手势和环境特写。
 2.5 角色不知道游戏数值：任何人物的台词、旁白与心事里，一律不得出现属性名、数值、分数、等级、${numExample}；禁止写「属性名 + 数字」或先说数字再改口（如「去年康健 94……哦不」），只能写成可感知的说法（如「身子一直不好」）。数值只放进 JSON。
-2.6 动作与台词分开写：动作神态写在旁白里，台词放进引号「」；台词行内如需小动作，用全角括号（）包住。
+2.6 旁白内联标记（严格）：物品名用单引号或直角引号包裹，如 '玉佩' 或「玉佩」；说出口的话用双引号，如 "给你。" 或 “给你。”；动作/心理用星号，如 *她顿了顿*；其余为普通叙述。人物台词若单独成行仍用「角色名」：台词。台词行内小动作用全角括号（）包住。
 2.7 换场景：主角本回合移动到另一个地点时，world.location 必须写成目的地的正式地名（优先用地图上已有的地名：${(() => { try { return [...new Set(Object.keys(state.mapEdits ?? {}).filter((k) => k !== "_config").map((k) => (state.mapEdits as Record<string, { name?: string }>)[k]?.name).filter(Boolean))].slice(0, 30).join("、") || "按世界观地图"; } catch { return "按世界观地图"; } })()}）；地点没变就保持原值。
 2.8 好感与爱慕是两条独立的关系轴：好感（affinity_delta）决定熟络与暖意；爱慕（【核心人物】里的「爱慕 当前/上限（档位）」）是角色私下的心动，只能通过 dims 里 label 为「爱慕」的 delta 改变（单回合 -5~5，只写增减、不写绝对值）。只有剧情里真有心动契机（被打动、暧昧升温、被保护、亲密接触）或失望受伤时才写爱慕变化，日常寒暄、公事往来一律不写；主角的家人只有亲情，绝不写爱慕；标注「不可攻略」的人物同样绝不写爱慕、不写 intimate，只发展好感、信任与友情。人物言行须与当前爱慕档位一致：爱慕为 0 或不可攻略的人不暧昧、不吃醋、不说情话；低档位只含蓄流露，高档位才明显动心；未确认恋爱关系前不以恋人自居；心意只有本人知道，旁人不得替其说破。
 2.3 正文中不得出现「# 谨遵指令」「---」分隔线、markdown 标题、任何字段名，也不得输出 HTML 注释或 MEMO 元标记（如 \`<!--MEMO:…-->\`）。
@@ -1202,9 +1315,9 @@ export function buildMessages(state: GameState, userInput: string, wbPick?: Worl
   // 功能注释：「当前状态」类块（进行中事件 / 主线支线进度 / 下回合提示 / 当前点位 / 在场人物）
   // 放在最近剧情原文之后、玩家输入之前：模型最后读到的是此刻真实状态，不会被更早的剧情带偏
   const stateBlocks: string[] = [];
-  const quest = state.sim ? storylineBrief(state.sim) : "";
+  const quest = state.sim ? storylineAiBrief(state.sim) : "";
   const side = state.sim ? sidelineBrief(getWorldSidelines(), state.sim) : "";
-  for (const block of [activeEventsBlock(state), quest && `【主线进度】（由代码判定，不得自行宣布完成）\n${quest}`, side && `【进行中的支线】（额外任务，由代码判定成败，可顺带推进，不得自行宣布完成，也不影响主线）\n${side}`]) if (block) stateBlocks.push(block);
+  for (const block of [activeEventsBlock(state), quest && `【主线进度】（由代码判定完成；本回合叙事须服务当前节点，不得自行宣布完成）\n${quest}`, side && `【进行中的支线】（额外任务，由代码判定成败，可顺带推进，不得自行宣布完成，也不影响主线）\n${side}`]) if (block) stateBlocks.push(block);
   // 上回合之后由代码判定发生的事 + 当前可展开的特殊事件（不自动开写，只在玩家下次行动时交给 AI）
   {
     const cue = nextTurnCueBlock(state.pendingCues, state.eventNotices, state.sim?.day ?? 0, (room) => (room ? spotName(state, room) ?? worldLocOf(room)?.name ?? room : ""));
@@ -1252,12 +1365,16 @@ export function buildMessages(state: GameState, userInput: string, wbPick?: Worl
   const post = stylePresetPostHistory();
   if (post) msgs.push({ role: "system", content: post });
   if (opts.focusMainStory) {
-    msgs.push({ role: "system", content: `【本轮剧情方向】
+    const activeMain = !!(state.sim && hasActiveStoryline(state.sim));
+    msgs.push({ role: "system", content: activeMain ? `【本轮剧情方向】
+本回合必须服务【主线进度】中的当前节点：先回应玩家行动，但正文里至少写出一处可感知的主线推进或准备（新线索、确认约定、完成准备、弄清阻碍、朝目标迈出的具体一步）。禁止整回合只写无关日常闲聊、逛街消遣或与主线无关的手机琐事。
+剧情选项中至少一条是当下可做、能靠近当前主线目标的具体行动；其余选项可服务眼前互动。避免只反复念任务名。
+日期、地点、关系、事件等条件未满足时：只写当下能做的准备或已知影响，可点明还差什么（以【主线进度】里的条件提示为准），不提前演出未触发事件、不自动跳日、不剧透「其后」节点。
+仅当玩家明确要求离开主线话题，或当前场景客观上完全碰不到该节点所列条件时，才允许本回合以眼前互动为主，并仍须在 options 里留一条回到主线的入口。禁止用突然来访、陌生来电、偶遇或无关委托硬塞巧合；已有角色须有在场依据。
+作品世界观与基础规则决定时代与禁忌；前情只承接已发生且与设定相容的事实，不得用前情新编覆盖作者设定或本局状态。` : `【本轮剧情方向】
 延续当前场景和玩家正在做的事。优先让已在场的人回应，或让已出现的线索、物件、约定产生后果。即使玩家只说一句话，也可以用一个具体反应推进场景。
-只有玩家明确要接触新人、作者设定的当前事件要求新人登场，或玩家当前行动确实需要一个现有角色无法承担的互动对象时，才引入新人。背景路人可以作为环境一笔带过，无须取名或建档。命名与 npc_changes 规则只在确有新人参与互动时适用。禁止用突然来访、陌生来电、偶遇或无关委托打断眼前的剧情；已有角色也须有在场依据和登场理由。
-先回应玩家当前行动。作品世界观与基础规则决定时代、世界运行方式和禁忌；前情用于承接已经发生且与设定相容的事实，不能用前情新编的细节覆盖作者设定或本局状态，也不要重演已经过去的开局。
-有进行中的主线且当前场景能承接时，写出一处可以感知的变化，例如问到新线索、确认约定、完成准备，或弄清阻碍及下一步。剧情选项中留一条当下可做、能靠近目标的具体行动；其余选项服务眼前的互动。避免只反复提醒任务名。
-日期、地点、知情范围及其他触发条件未满足时，只写当下可以做的准备或已知影响，不提前演出事件、不自动跳日、不泄露未揭晓的情节。当前场景确实无法承接主线时，先完成眼前互动，避免硬塞巧合或让不在场的人介入。` });
+只有玩家明确要接触新人、作者设定的当前事件要求新人登场，或玩家当前行动确实需要一个现有角色无法承担的互动对象时，才引入新人。背景路人可以作为环境一笔带过，无须取名或建档。禁止用突然来访、陌生来电、偶遇或无关委托打断眼前的剧情；已有角色也须有在场依据和登场理由。
+先回应玩家当前行动。作品世界观与基础规则决定时代、世界运行方式和禁忌；前情用于承接已经发生且与设定相容的事实，不能用前情新编的细节覆盖作者设定或本局状态。` });
   }
   // OOC：按底层规则的标记符识别，作为场外话交给模型，不推进剧情
   const ooc = oocText(input, rulesOf(state).narrative.oocMarks);
@@ -1277,12 +1394,16 @@ export async function compressMemory(cfg: AIConfig, state: GameState): Promise<s
     .join("\n");
   // 长期记忆巩固：旧摘要 + 已晋升的长期事件 + 近期原文 → 分栏的长期摘要（被推翻的旧事实不再带入）
   const longFacts = (state.chronicle ?? []).filter((e) => isValid(e) && (e.tier === "long" || e.imp >= 2)).slice(-30).map((e) => `· 第${e.day}天 ${e.text}`).join("\n");
+  const questNow = state.sim ? storylineBrief(state.sim).trim() : "";
   const prompt = `请把下面的养成剧情整理成不超过 500 字的长期记忆摘要，按以下四栏输出（某栏没有内容就省略该栏）：
-【主线进展】按时间顺序的关键推进与主角重要抉择
+【主线进展】按时间顺序的关键推进与主角重要抉择；必须保留下方「当前主线进度」里的目标与节点名，勿用无关日常覆盖
 【人物关系】各主要人物与主角的关系现状及转折
 【承诺与秘密】尚未兑现的约定、已知或隐瞒的秘密
 【未解悬念】仍在发展、日后需要回收的线索
 要求：只写已经发生的事实；以较新的信息为准，被推翻的旧说法直接删除；不写无关细节，不写分析。
+
+当前主线进度：
+${questNow || "无"}
 
 旧摘要：${state.memory || "无"}
 
@@ -1503,7 +1624,8 @@ export function applyStep(state: GameState, step: AIStep): { next: GameState; ch
       };
       // 功能注释：头像不读模型。按性别和年龄在已选风格库里配，本局用过的头像 id 不再分给下一个人
       const gIn = typeof nc.gender === "string" ? nc.gender.trim() : "";
-      const gNorm = gIn === "男" || gIn === "女" || gIn === "其他" ? gIn : (/女|姐|妹|娘|她/.test(`${ncName}${ncIdentity}${nc.bio ?? ""}`) ? "女" : /男|哥|弟|他/.test(`${ncName}${ncIdentity}${nc.bio ?? ""}`) ? "男" : undefined);
+      // 功能注释：嬷嬷 / 夫人等称谓须判女（「嬷」≠「娘」），否则新人物无性别、头像池配空只剩首字
+      const gNorm = gIn === "男" || gIn === "女" || gIn === "其他" ? gIn : (/女|姐|妹|娘|嬷|她|夫人|小姐|姑娘|嫂|姨|婆/.test(`${ncName}${ncIdentity}${nc.bio ?? ""}`) ? "女" : /男|哥|弟|他|爷|公子|少爷/.test(`${ncName}${ncIdentity}${nc.bio ?? ""}`) ? "男" : undefined);
       if (gNorm) npc.persona = { ...(npc.persona ?? {}), gender: gNorm };
       const taken = takenAvatarKeys([...next.npcs, next.player]);
       const av = drawProfileAvatar(npc.id, { name: ncName, age: nc.age, identity: ncIdentity || nc.identity, bio: nc.bio, gender: gNorm }, undefined, taken);

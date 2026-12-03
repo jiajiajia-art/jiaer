@@ -219,6 +219,11 @@ export function sanitizeNpcFactionId(
   return set.has(id) ? id : undefined;
 }
 
+/** 功能注释：成员立场只认核心 / 成员 / 亲近；其它值一律丢掉 */
+export function sanitizeNpcFactionStance(raw: unknown): "core" | "member" | "ally" | undefined {
+  return raw === "core" || raw === "member" || raw === "ally" ? raw : undefined;
+}
+
 /**
  * 功能注释：读档时按人物 id 把姓名对齐到作品当前设定（作品里的人物以作品为准，局内不提供改名）：
  * · C-03 作者在编辑器改名后，旧存档 / 作者预览档仍显示 AI 起的旧名；

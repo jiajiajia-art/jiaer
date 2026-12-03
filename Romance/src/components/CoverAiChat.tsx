@@ -37,7 +37,7 @@ const VAL: Record<string, Record<string, string>> = {
   bgPreset: { starlight: "星夜流光", dawn: "晨曦微露", noir: "霓虹夜幕", inkwash: "水墨山岚", cyber: "赛博幻境", minimal: "极简画廊" },
   bgPattern: { none: "无", grid: "细网格", dots: "星点阵", lines: "斜纹线", frame: "画报内框", astrolabe: "星盘罗盘" },
   tint: { night: "夜紫", rose: "玫瑰", ocean: "深海", gold: "琥珀", none: "纯黑", custom: "自定" },
-  titleFont: { default: "跟随界面", song: "思源宋体", songti: "传统书宋", hei: "现代黑体", elegant: "清瘦雅致" },
+  titleFont: { default: "跟随界面", song: "霞鹜文楷", songti: "典雅宋体", hei: "圆润趣味", elegant: "朱雀仿宋" },
   titleColor: { white: "纯白", gold: "流金渐变", pink: "樱粉渐变", accent: "主题色渐变", custom: "自定" },
   titleSize: { s: "小", m: "标准", l: "大", xl: "特大" }, align: { left: "居左", center: "居中", right: "居右" }, vpos: { top: "偏上", center: "居中", bottom: "偏下" },
   panel: { none: "无", glass: "毛玻璃", dark: "暗色底板", paper: "纸质卡片" },
@@ -74,7 +74,7 @@ const SYS = (d: CoverDiy, img: boolean, cv: CoverCopy, author: boolean) => {
 
 【可用字段】
 - 背景：bgPreset 画布底景 "starlight"星夜流光|"dawn"晨曦微露|"noir"霓虹夜幕|"inkwash"水墨山岚|"cyber"赛博幻境|"minimal"极简画廊 · bgPattern 画布纹理 "none"|"grid"|"dots"|"lines"|"frame"|"astrolabe" · cgMode "fixed"|"carousel"|"video" · image 固定 CG（https 图片地址）· cgs 轮播图地址数组 · cgInterval 2~30 秒 · cgFx "fade"|"slide"|"zoom" · video 背景视频 https · dim 压暗 0~80 · blur 模糊 0~16 · tint 叠色 "night"夜紫|"rose"玫瑰|"ocean"深海|"gold"琥珀|"none"纯黑|"custom"（配 tintColor "#hex"）
-- 文字：kicker ≤40 字 · title ≤20 字 · subtitle ≤30 字 · intro ≤300 字 · hideKicker / hideSubtitle / hideIntro 布尔 · titleFont "default"|"song"思源宋体|"songti"传统书宋|"hei"现代黑体|"elegant"清瘦雅致 · titleColor "white"|"gold"流金渐变|"pink"樱粉渐变|"accent"主题色渐变|"custom"（配 titleCustom "#hex"）· titleSize "s"|"m"|"l"|"xl"
+- 文字：kicker ≤40 字 · title ≤20 字 · subtitle ≤30 字 · intro ≤300 字 · hideKicker / hideSubtitle / hideIntro 布尔 · titleFont "default"|"song"霞鹜文楷|"songti"典雅宋体|"hei"圆润趣味|"elegant"朱雀仿宋 · titleColor "white"|"gold"流金渐变|"pink"樱粉渐变|"accent"主题色渐变|"custom"（配 titleCustom "#hex"）· titleSize "s"|"m"|"l"|"xl"
 - 版式：align "left"|"center"|"right" · vpos "top"|"center"|"bottom" · panel "none"|"glass"毛玻璃|"dark"暗色底板|"paper"纸质卡片
 - 按钮：btnStyle "dream"梦幻渐变|"solid"实底|"glass"毛玻璃|"outline"描边|"text"文字菜单 · btnShape "pill"|"rounded"|"square" · btnLayout "grid"|"stack"|"row" · labels {start,continue,config} 各 ≤10 字 · hide {continue,config} 布尔（start 不能隐藏）
 - 特效：fx "none"|"stars"|"petals"|"snow"|"fireflies"|"hearts"

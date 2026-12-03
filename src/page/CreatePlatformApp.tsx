@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import AppPageShell from '../components/Layout/AppPageShell';
 import { useAuthStore } from '../store/useAuthStore';
 import { getImageUrl } from '../utils/constants';
 import { HOST_ADDRESS } from '../config';
@@ -43,15 +44,19 @@ import {
 import {
   isCreatorIdentityActivated,
 } from '../lib/creatorIdentity';
+import creatorDraftApi from '../api/creator/creatorDraftApi';
 import {
-  PHONE_APP_BUILTIN_FIELDS,
   buildGameFieldsPromptLine,
+  extractWorldGameFields,
   normalizeGameFieldId,
   parsePhoneAppCodeUpload,
+  type WorldGameField,
 } from '../lib/phoneAppCodeUpload';
 import { collectKkAppMetrics } from '../../Romance/src/mods/kkmod/phoneApp.ts';
 import i18n from '../i18n';
 import styles from './CreatePlatformApp.module.css';
+
+type WorldOpt = { fileId: string; title: string };
 
 type FormState = Omit<PhoneAppFormDraft, 'type'> & {
   icon: string;
@@ -127,6 +132,8 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     },
   ]);
   const [chatBusy, setChatBusy] = useState(false);
+  /** 功能注释：多选追问时暂存已点选项 */
+  const [askPicked, setAskPicked] = useState<string[]>([]);
   const [gateChecked, setGateChecked] = useState(false);
   const [allowed, setAllowed] = useState(false);
   /** 功能注释：C0.2 题材标签树只拉一次，进页即用；失败时多选区提示重试而非阻塞创作 */
@@ -142,16 +149,28 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
   const [titleEditing, setTitleEditing] = useState(false);
   const [refImage, setRefImage] = useState('');
   const [refBusy, setRefBusy] = useState(false);
-  /** 功能注释：创作者声明本应用要结算的自定义属性（c:id），与内置 money/stress…一起进提示词与上传检查 */
+  /** 功能注释：本应用要结算的指标，必须来自所选世界观已声明字段（workMetricKeys），禁止默认塞 money/stress */
   const [gameFields, setGameFields] = useState<string[]>([]);
   const [gameFieldInput, setGameFieldInput] = useState('');
   const [codeBusy, setCodeBusy] = useState(false);
+  const [worldOpts, setWorldOpts] = useState<WorldOpt[]>([]);
+  const [worldFileId, setWorldFileId] = useState('');
+  const [worldFields, setWorldFields] = useState<WorldGameField[]>([]);
+  const [worldBusy, setWorldBusy] = useState(false);
+
+  const fieldsChipPrompt = (() => {
+    const ids = gameFields.length ? gameFields : worldFields.map((f) => f.id);
+    if (!ids.length) return t('pagesCreatePlatform.chipFieldsPromptEmpty');
+    return t('pagesCreatePlatform.chipFieldsPromptWithFields', { fields: ids.join('/') });
+  })();
+
   const fixChips = [
     { id: 'empty', label: t('pagesCreatePlatform.chipEmpty'), prompt: t('pagesCreatePlatform.chipEmptyPrompt') },
     { id: 'layout', label: t('pagesCreatePlatform.chipLayout'), prompt: t('pagesCreatePlatform.chipLayoutPrompt') },
     { id: 'tap', label: t('pagesCreatePlatform.chipTap'), prompt: t('pagesCreatePlatform.chipTapPrompt') },
     { id: 'rule', label: t('pagesCreatePlatform.chipRule'), prompt: t('pagesCreatePlatform.chipRulePrompt') },
-    { id: 'fields', label: t('pagesCreatePlatform.chipFields'), prompt: t('pagesCreatePlatform.chipFieldsPrompt') },
+    { id: 'fields', label: t('pagesCreatePlatform.chipFields'), prompt: fieldsChipPrompt },
+    { id: 'ai', label: t('pagesCreatePlatform.chipAi'), prompt: t('pagesCreatePlatform.chipAiPrompt') },
   ] as const;
 
   useEffect(() => {
@@ -206,6 +225,70 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     };
   }, [allowed, target]);
 
+  /** 功能注释：拉创作者自己的 Romance 作品，用于读取该世界已声明指标 */
+  useEffect(() => {
+    if (!allowed && !target) return;
+    let cancelled = false;
+    void getGameDataApi
+      .getUserData({ limit: 200 })
+      .then((response) => {
+        if (cancelled) return;
+        const list = response.data.success && Array.isArray(response.data.data)
+          ? response.data.data
+          : [];
+        const opts = list
+          .filter((g) => {
+            const eng = String(g.engine || '').toUpperCase();
+            return eng === 'AVG' || eng === 'TXT' || eng === 'RPG';
+          })
+          .map((g) => ({
+            fileId: String(g.file_id || g.id || '').trim(),
+            title: String(g.title || g.file_id || '').trim() || t('pagesCreatePlatform.worldUntitled'),
+          }))
+          .filter((g) => g.fileId);
+        setWorldOpts(opts);
+      })
+      .catch(() => {
+        if (!cancelled) setWorldOpts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [allowed, target, t]);
+
+  useEffect(() => {
+    const id = worldFileId.trim();
+    if (!id) {
+      setWorldFields([]);
+      return;
+    }
+    let cancelled = false;
+    setWorldBusy(true);
+    void creatorDraftApi
+      .getRomanceContent(id)
+      .then((resp) => {
+        if (cancelled) return;
+        const ok = resp.data?.success;
+        const data = ok ? resp.data?.data : null;
+        const fields = extractWorldGameFields(data);
+        setWorldFields(fields);
+        setGameFields(fields.map((f) => f.id));
+        if (!fields.length) toast(t('pagesCreatePlatform.toast.worldNoFields'));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setWorldFields([]);
+        setGameFields([]);
+        toast.error(t('pagesCreatePlatform.toast.worldFieldsLoadFailed'));
+      })
+      .finally(() => {
+        if (!cancelled) setWorldBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [worldFileId, t]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [turns, chatBusy]);
@@ -254,6 +337,84 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     setGameFieldInput('');
   };
 
+  const toggleGameField = (id: string) => {
+    setGameFields((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+  };
+
+  const allowedPromptFields = (): { id: string; label: string }[] => {
+    const byId = new Map(worldFields.map((f) => [f.id, f.label]));
+    return gameFields.map((id) => ({ id, label: byId.get(id) || id }));
+  };
+
+  const renderGameFieldsEditor = () => (
+    <>
+      <div className={styles.fieldAddRow}>
+        <select
+          value={worldFileId}
+          onChange={(e) => setWorldFileId(e.target.value)}
+          disabled={worldBusy || chatBusy || saving}
+          aria-label={t('pagesCreatePlatform.worldPickLabel')}
+        >
+          <option value="">{t('pagesCreatePlatform.worldPickPlaceholder')}</option>
+          {worldOpts.map((o) => (
+            <option key={o.fileId} value={o.fileId}>{o.title}</option>
+          ))}
+        </select>
+      </div>
+      <p className={styles.refDesc}>
+        {worldBusy
+          ? t('pagesCreatePlatform.worldLoading')
+          : worldFileId
+            ? (worldFields.length
+              ? t('pagesCreatePlatform.worldFieldsHint', { count: worldFields.length })
+              : t('pagesCreatePlatform.worldNoFieldsHint'))
+            : t('pagesCreatePlatform.worldPickHint')}
+      </p>
+      <div className={styles.fieldChipWrap}>
+        {worldFields.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className={gameFields.includes(f.id) ? styles.fieldChipOn : styles.fieldChipOff}
+            onClick={() => toggleGameField(f.id)}
+            title={t('pagesCreatePlatform.gameFieldToggle')}
+          >
+            {f.label || f.id.replace(/^c:/, '')}
+          </button>
+        ))}
+        {gameFields
+          .filter((id) => !worldFields.some((f) => f.id === id))
+          .map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={styles.fieldChipOn}
+              onClick={() => setGameFields((list) => list.filter((x) => x !== id))}
+              title={t('pagesCreatePlatform.gameFieldRemove')}
+            >
+              {id.replace(/^c:/, '')} ×
+            </button>
+          ))}
+      </div>
+      <div className={styles.fieldAddRow}>
+        <input
+          value={gameFieldInput}
+          onChange={(e) => setGameFieldInput(e.target.value)}
+          placeholder={t('pagesCreatePlatform.gameFieldPlaceholder')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addGameField();
+            }
+          }}
+        />
+        <button type="button" className={styles.btnGhost} onClick={() => addGameField()}>
+          {t('pagesCreatePlatform.gameFieldAdd')}
+        </button>
+      </div>
+    </>
+  );
+
   const onUploadCode = async (file: File | undefined) => {
     if (!file) return;
     setCodeBusy(true);
@@ -270,8 +431,9 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
         type: (parsed.spec.type || f.type) as PlatformAppType,
         name: f.name.trim() || file.name.replace(/\.(json|kkapp|txt)$/i, '') || f.name,
       }));
-      const custom = parsed.metrics.filter((m) => m.startsWith('c:'));
-      if (custom.length) setGameFields((list) => Array.from(new Set([...list, ...custom])));
+      if (parsed.metrics.length) {
+        setGameFields((list) => Array.from(new Set([...list, ...parsed.metrics])));
+      }
       toast.success(t('pagesCreatePlatform.toast.codeUploaded', { count: parsed.metrics.length }));
       setStudioView('preview');
       setMenuOpen(false);
@@ -303,7 +465,7 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
     setForm(emptyForm());
     setBrief('');
     setRefImage('');
-    setGameFields([]);
+    setGameFields(worldFields.map((f) => f.id));
     setGameFieldInput('');
     setChatInput('');
     setEditingId(null);
@@ -333,10 +495,29 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
           return [] as string[];
         }
       })();
+      const promptFields = (() => {
+        // 功能注释：已选世界观时只用勾选字段（可为空=禁止乱接 money）；未绑定时才回退草稿里已引用的 metric
+        if (worldFileId || gameFields.length) return allowedPromptFields();
+        return usedMetrics.map((id) => ({ id, label: id }));
+      })();
+      const userTurns = hist.filter((turn) => turn.role === 'user').length;
+      const draftSparse = (() => {
+        try {
+          const pages = phoneAppSpecFromText(form.contentText, form.type as PhoneAppFormType, form.name || 'app').pages;
+          const blocks = pages.flatMap((p) => p.blocks || []);
+          return pages.length <= 1 && blocks.length <= 2;
+        } catch {
+          return !String(form.contentText || '').trim();
+        }
+      })();
+      const firstAsk = userTurns <= 1 && draftSparse;
       const system = [
-        buildPhoneAppSystemPrompt(base),
+        buildPhoneAppSystemPrompt(base, promptFields),
         brief.trim() && `创作需求：${brief.trim()}`,
-        buildGameFieldsPromptLine([...gameFields, ...usedMetrics]),
+        buildGameFieldsPromptLine(promptFields.map((f) => f.id)),
+        firstAsk
+          ? '本轮是创作者第一次提需求且草稿几乎为空：必须先用 ask_creator 做结构化问答（风格/核心功能/是否接游戏字段等），正文只留一句问话；本轮禁止改草稿。'
+          : '',
         // 功能注释：参考图先以 URL + 风格约束进提示词；后端 complete 暂以文本为主
         refImage && `视觉参考图：${getImageUrl(refImage)}\n请尽量贴近参考图的配色、布局密度、字号层级与留白，再落实成 kkapp 页面与积木。`,
       ].filter(Boolean).join('\n\n');
@@ -363,7 +544,9 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
       setTurns([...hist, {
         role: 'assistant',
         text: judged.displayText || '这轮没有收到可应用的修改，草稿保持原样。',
+        ...(judged.choices ? { choices: judged.choices } : {}),
       }]);
+      setAskPicked([]);
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : t('pagesCreatePlatform.toast.chatFailed'));
       setTurns(turns);
@@ -566,6 +749,7 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
   }
 
   return (
+    <AppPageShell hideBottomNav>
     <div className={styles.shell} data-phone-app-studio="1">
       <header className={styles.headBar}>
         <button type="button" className={styles.iconBack} onClick={leaveEditor} aria-label={t('common.back')}>
@@ -662,100 +846,101 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
         {studioView === 'chat' ? (
           <div className={styles.chatPane} data-phone-app-ai="1">
             <div className={styles.chatLog} role="log" aria-live="polite">
-              {turns.map((turn, i) => (
-                <div key={`${turn.role}-${i}`} className={turn.role === 'user' ? styles.chatUser : styles.chatBot}>
-                  {turn.role === 'assistant' ? (
-                    <p className={styles.botName}>{t('pagesCreatePlatform.assistTitle')}</p>
-                  ) : null}
-                  {turn.text}
-                </div>
-              ))}
+              {turns.map((turn, i) => {
+                const isLast = i === turns.length - 1;
+                const ask = turn.role === 'assistant' && isLast && !chatBusy ? turn.choices : undefined;
+                return (
+                  <div key={`${turn.role}-${i}`} className={turn.role === 'user' ? styles.chatUser : styles.chatBot}>
+                    {turn.role === 'assistant' ? (
+                      <p className={styles.botName}>{t('pagesCreatePlatform.assistTitle')}</p>
+                    ) : null}
+                    {turn.text}
+                    {ask?.options?.length ? (
+                      <div className={styles.askUnderMsg} data-ask-choices="1">
+                        {ask.options.map((opt) => {
+                          const on = askPicked.includes(opt);
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              className={on ? styles.fixChipOn : styles.fixChip}
+                              disabled={saving}
+                              onClick={() => {
+                                if (ask.multiSelect) {
+                                  setAskPicked((prev) => (on ? prev.filter((x) => x !== opt) : [...prev, opt]));
+                                  return;
+                                }
+                                void sendChat(opt);
+                              }}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
 
               {turns.length <= 1 && !chatBusy ? (
                 <>
                   <p className={styles.planTip}>{t('pagesCreatePlatform.planTip')}</p>
-                  <div className={styles.refCard}>
-                    <div className={styles.refHead}>
-                      <span className={styles.refIcon} aria-hidden>🖼</span>
-                      <div>
-                        <p className={styles.refTitle}>{t('pagesCreatePlatform.refTitle')}</p>
-                        <p className={styles.refDesc}>{t('pagesCreatePlatform.refDesc')}</p>
+                  <div className={styles.setupCard}>
+                    <div className={styles.setupBlock}>
+                      <div className={styles.refHead}>
+                        <span className={styles.refIcon} aria-hidden>🖼</span>
+                        <div>
+                          <p className={styles.refTitle}>{t('pagesCreatePlatform.refTitle')}</p>
+                          <p className={styles.refDesc}>{t('pagesCreatePlatform.refDesc')}</p>
+                        </div>
                       </div>
+                      {refImage ? (
+                        <div className={styles.refPreviewRow}>
+                          <img className={styles.refPreview} src={getImageUrl(refImage)} alt="" />
+                          <button type="button" className={styles.btnGhost} onClick={() => setRefImage('')}>
+                            {t('pagesCreatePlatform.refClear')}
+                          </button>
+                        </div>
+                      ) : (
+                        <label className={styles.refUpload}>
+                          {refBusy ? t('pagesCreatePlatform.refUploading') : t('pagesCreatePlatform.refUpload')}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            disabled={refBusy || chatBusy}
+                            onChange={(e) => {
+                              void onPickRefImage(e.target.files?.[0]);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      )}
+                      <p className={styles.refFoot}>{t('pagesCreatePlatform.refOptional')}</p>
                     </div>
-                    {refImage ? (
-                      <div className={styles.refPreviewRow}>
-                        <img className={styles.refPreview} src={getImageUrl(refImage)} alt="" />
-                        <button type="button" className={styles.btnGhost} onClick={() => setRefImage('')}>
-                          {t('pagesCreatePlatform.refClear')}
-                        </button>
-                      </div>
-                    ) : (
-                      <label className={styles.refUpload}>
-                        {refBusy ? t('pagesCreatePlatform.refUploading') : t('pagesCreatePlatform.refUpload')}
+
+                    <div className={styles.setupDivider} aria-hidden />
+
+                    <div className={styles.setupBlock}>
+                      <p className={styles.refTitle}>{t('pagesCreatePlatform.gameFieldsTitle')}</p>
+                      <p className={styles.refDesc}>{t('pagesCreatePlatform.gameFieldsDesc')}</p>
+                      {renderGameFieldsEditor()}
+                      <label className={styles.codeUpload}>
+                        {codeBusy ? t('pagesCreatePlatform.codeUploading') : t('pagesCreatePlatform.codeUpload')}
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="application/json,.json,.kkapp,.txt"
                           hidden
-                          disabled={refBusy || chatBusy}
+                          disabled={codeBusy || chatBusy || saving}
                           onChange={(e) => {
-                            void onPickRefImage(e.target.files?.[0]);
+                            void onUploadCode(e.target.files?.[0]);
                             e.target.value = '';
                           }}
                         />
                       </label>
-                    )}
-                    <p className={styles.refFoot}>{t('pagesCreatePlatform.refOptional')}</p>
-                  </div>
-
-                  <div className={styles.fieldCard}>
-                    <p className={styles.refTitle}>{t('pagesCreatePlatform.gameFieldsTitle')}</p>
-                    <p className={styles.refDesc}>{t('pagesCreatePlatform.gameFieldsDesc')}</p>
-                    <div className={styles.fieldChipWrap}>
-                      {PHONE_APP_BUILTIN_FIELDS.map((f) => (
-                        <span key={f.id} className={styles.fieldChipBuiltin}>{f.label} · {f.id}</span>
-                      ))}
-                      {gameFields.map((id) => (
-                        <button
-                          key={id}
-                          type="button"
-                          className={styles.fieldChipOn}
-                          onClick={() => setGameFields((list) => list.filter((x) => x !== id))}
-                          title={t('pagesCreatePlatform.gameFieldRemove')}
-                        >
-                          {id} ×
-                        </button>
-                      ))}
+                      <p className={styles.refFoot}>{t('pagesCreatePlatform.codeUploadHint')}</p>
                     </div>
-                    <div className={styles.fieldAddRow}>
-                      <input
-                        value={gameFieldInput}
-                        onChange={(e) => setGameFieldInput(e.target.value)}
-                        placeholder={t('pagesCreatePlatform.gameFieldPlaceholder')}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            addGameField();
-                          }
-                        }}
-                      />
-                      <button type="button" className={styles.btnGhost} onClick={() => addGameField()}>
-                        {t('pagesCreatePlatform.gameFieldAdd')}
-                      </button>
-                    </div>
-                    <label className={styles.codeUpload}>
-                      {codeBusy ? t('pagesCreatePlatform.codeUploading') : t('pagesCreatePlatform.codeUpload')}
-                      <input
-                        type="file"
-                        accept="application/json,.json,.kkapp,.txt"
-                        hidden
-                        disabled={codeBusy || chatBusy || saving}
-                        onChange={(e) => {
-                          void onUploadCode(e.target.files?.[0]);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                    <p className={styles.refFoot}>{t('pagesCreatePlatform.codeUploadHint')}</p>
                   </div>
                 </>
               ) : null}
@@ -781,6 +966,30 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
                   ↻ {t('pagesCreatePlatform.chipReset')}
                 </button>
               </div>
+              {(() => {
+                const last = turns[turns.length - 1];
+                const activeAsk = !chatBusy && last?.role === 'assistant' ? last.choices : undefined;
+                const canSendPicked = !!(activeAsk?.multiSelect && askPicked.length);
+                if (!canSendPicked) return null;
+                return (
+                  <div className={styles.askSendBar}>
+                    <p className={styles.askSendSummary}>
+                      {t('pagesCreatePlatform.askPickedSummary', {
+                        count: askPicked.length,
+                        items: askPicked.join('、'),
+                      })}
+                    </p>
+                    <button
+                      type="button"
+                      className={styles.askSendBtn}
+                      disabled={saving || chatBusy}
+                      onClick={() => void sendChat(askPicked.join('、'))}
+                    >
+                      {t('pagesCreatePlatform.askSendPicked')}
+                    </button>
+                  </div>
+                );
+              })()}
               <div className={styles.composer}>
                 <label className={styles.composerPlus} title={t('pagesCreatePlatform.refUpload')}>
                   +
@@ -804,16 +1013,22 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                       e.preventDefault();
-                      void sendChat(chatInput);
+                      const last = turns[turns.length - 1];
+                      const canSendPicked = !chatBusy && last?.role === 'assistant' && last.choices?.multiSelect && askPicked.length;
+                      void sendChat(chatInput.trim() ? chatInput : (canSendPicked ? askPicked.join('、') : chatInput));
                     }
                   }}
                 />
                 <button
                   type="button"
                   className={styles.sendIcon}
-                  disabled={chatBusy || saving || !chatInput.trim()}
+                  disabled={chatBusy || saving || (!chatInput.trim() && !(turns[turns.length - 1]?.role === 'assistant' && turns[turns.length - 1]?.choices?.multiSelect && askPicked.length))}
                   aria-label={t('pagesCreatePlatform.send')}
-                  onClick={() => void sendChat(chatInput)}
+                  onClick={() => {
+                    const last = turns[turns.length - 1];
+                    const canSendPicked = last?.role === 'assistant' && last.choices?.multiSelect && askPicked.length;
+                    void sendChat(chatInput.trim() ? chatInput : (canSendPicked ? askPicked.join('、') : chatInput));
+                  }}
                 >
                   ✈
                 </button>
@@ -881,37 +1096,7 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
                 <div className={styles.field}>
                   <label>{t('pagesCreatePlatform.gameFieldsTitle')}</label>
                   <p className={styles.fieldHint}>{t('pagesCreatePlatform.gameFieldsDesc')}</p>
-                  <div className={styles.fieldChipWrap}>
-                    {PHONE_APP_BUILTIN_FIELDS.map((f) => (
-                      <span key={f.id} className={styles.fieldChipBuiltin}>{f.label} · {f.id}</span>
-                    ))}
-                    {gameFields.map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className={styles.fieldChipOn}
-                        onClick={() => setGameFields((list) => list.filter((x) => x !== id))}
-                      >
-                        {id} ×
-                      </button>
-                    ))}
-                  </div>
-                  <div className={styles.fieldAddRow}>
-                    <input
-                      value={gameFieldInput}
-                      onChange={(e) => setGameFieldInput(e.target.value)}
-                      placeholder={t('pagesCreatePlatform.gameFieldPlaceholder')}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          addGameField();
-                        }
-                      }}
-                    />
-                    <button type="button" className={styles.btnGhost} onClick={() => addGameField()}>
-                      {t('pagesCreatePlatform.gameFieldAdd')}
-                    </button>
-                  </div>
+                  {renderGameFieldsEditor()}
                 </div>
                 <div className={styles.field}>
                   <label htmlFor="app-brief">{t('pagesCreatePlatform.briefLabel')}</label>
@@ -1027,6 +1212,7 @@ const CreatePlatformApp: React.FC<{ operator?: boolean }> = ({ operator = false 
         </div>
       ) : null}
     </div>
+    </AppPageShell>
   );
 };
 

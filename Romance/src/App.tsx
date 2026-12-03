@@ -3,7 +3,7 @@ import KkAppPreviewHost, { isKkAppPreviewRoute } from "./components/phone/KkAppP
 import { ensureGameFontsLoaded } from "./lib/gameFonts";
 import { applyLookCss } from "./lib/plotLook";
 import { loadGlobal, saveGlobal } from "./lib/saveScope";
-import { normalizeSkin, resolveSkinTheme } from "./lib/skins";
+import { normalizeSkin, resolveSkinTheme, SKIN_AMBIENTS, SKIN_DECORS } from "./lib/skins";
 import { clearWorldGenQuery, shouldOpenWorldGenWizard } from "./lib/worldGenWizard";
 import {
   blockWorldGenPersist,
@@ -31,6 +31,7 @@ import AuthorPreviewPlayShell from "./components/AuthorPreviewPlayShell";
 import PlatformShellGate from "./components/PlatformShellGate";
 import PlayerPlayBootstrap, { readPlayerPlayBoot } from "./components/PlayerPlayBootstrap";
 import PlayerPlayChrome from "./components/PlayerPlayChrome";
+import SkinDecorBed from "./components/SkinDecorBed";
 import { readFunloomStaffFromStorage, shouldGateRomancePlatformShell } from "./lib/platformShellGate";
 import {
   clearPlayModCreateQuery,
@@ -154,9 +155,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 function PlayScreens({ returnHref }: { returnHref?: string } = {}) {
-  const { screen, saveEpoch, game, go } = useGame();
+  const { screen, saveEpoch, game, go, theme } = useGame();
   // 功能注释：正式游玩顶栏挂在建角 / 开幕 / 局内之上，避免只在 GameShell 出现而建角页漏掉
   const chrome = returnHref ? <PlayerPlayChrome returnHref={returnHref} /> : null;
+  const skinBed = <SkinDecorBed skin={theme.skin} />;
   let body: ReactNode;
   if (screen === "create" || screen === "cover") body = <CharacterCreate />;
   else if (screen === "opening") {
@@ -197,24 +199,47 @@ function PlayScreens({ returnHref }: { returnHref?: string } = {}) {
   }
   // 功能注释：有正式游玩顶栏时整屏分栏，避免 GameShell 再吃满 100dvh 把底栏顶出视口
   // 建角页背景跟创作编辑器壳（world-gen-shell），禁止空灰底
+  // 皮肤装饰是背景层（z=0），正文/控件在上层，禁止再缩一圈画框
+  // 作者预览嵌在顶栏下方的剩余高度里：必须 h-full 吃满舞台，禁止再用 min-h-100vh，
+  // 否则开场 h-full 百分比失效 → 只剩正文高度，「进入游戏」卡在中间，下面露出皮肤雾底。
   const createStage = screen === "create" || screen === "cover";
+  const previewEmbed = isAuthorPreview();
+  const stageClass = previewEmbed
+    ? "h-full min-h-0 overflow-hidden"
+    : "min-h-[100vh] min-h-[100dvh]";
+  const stageBodyClass = previewEmbed ? "relative z-[1] h-full min-h-0" : "relative z-[1]";
   if (!chrome) {
-    return createStage ? <div className="world-gen-shell min-h-[100vh] min-h-[100dvh]">{body}</div> : body;
+    return createStage ? (
+      <div className={`world-gen-shell relative ${stageClass}`}>
+        {skinBed}
+        <div className={stageBodyClass}>{body}</div>
+      </div>
+    ) : (
+      <div className={`relative bg-[var(--paper)] ${stageClass}`}>
+        {skinBed}
+        <div className={stageBodyClass}>{body}</div>
+      </div>
+    );
   }
   return (
     <div
-      className={`flex h-[100vh] h-[100dvh] max-h-[100dvh] flex-col overflow-hidden ${
+      className={`relative flex h-[100vh] h-[100dvh] max-h-[100dvh] flex-col overflow-hidden ${
         createStage ? "world-gen-shell" : "bg-[var(--paper)]"
       }`}
     >
-      {chrome}
-      <div className="min-h-0 flex-1 overflow-hidden">{body}</div>
+      {skinBed}
+      <div className="relative z-[1] flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="shrink-0">{chrome}</div>
+        <div className="min-h-0 flex-1 overflow-hidden">{body}</div>
+      </div>
     </div>
   );
 }
 
 function Root() {
   const { screen, theme, setTheme, look, lookCss, game, saveEpoch } = useGame();
+  // 功能注释：一进 Romance 就拉本地剧情字库，避免进局首屏还在系统黑体、霞鹜文楷未就绪
+  useEffect(() => { ensureGameFontsLoaded(); }, []);
   /** 功能注释：?createPlayMod=1 → 玩法 Mod 对话工坊（创作游戏二级入口） */
   const [playModCreateOpen, setPlayModCreateOpen] = useState(() => shouldOpenPlayModCreate());
   /** 功能注释：?createWorld=1 或未完成向导会话 → 打开向导；玩法对话页不叠创建世界 */
@@ -290,7 +315,7 @@ function Root() {
         root.classList.remove(
           "dark",
           "accent-jade", "accent-plum", "accent-ink", "accent-fuchsia", "accent-gold", "accent-cyan", "accent-rose", "accent-coral",
-          "skin-glass", "skin-bloody", "skin-cute", "skin-dream",
+          "skin-glass", "skin-bloody", "skin-cute", "skin-dream", "skin-paper",
           "font-song", "font-songti", "font-hei", "font-round", "font-elegant", "font-brush", "font-hand", "font-cursive", "font-pixel",
           "nav-icon-c", "nav-label-c", "nav-has-img", "ico-c", "ico-sw",
         );
@@ -306,7 +331,7 @@ function Root() {
         delete root.dataset.ibtnfill;
         applyFreeStyle(undefined, undefined, undefined);
         applyLookCss("");
-        for (const k of ["--nav-c", "--nav-icon", "--nav-label", "--nav-img", "--ico-c", "--btn-c", "--ico-sw", "--ico-scale", "--scene-dim", "--scene-blur"]) {
+        for (const k of ["--nav-c", "--nav-icon", "--nav-label", "--nav-img", "--ico-c", "--btn-c", "--ico-sw", "--ico-scale", "--scene-dim", "--scene-blur", "--skin-ambient", "--skin-decor"]) {
           root.style.removeProperty(k);
         }
         return;
@@ -320,6 +345,10 @@ function Root() {
       root.classList.toggle("skin-bloody", skin === "bloody");
       root.classList.toggle("skin-cute", skin === "cute");
       root.classList.toggle("skin-dream", skin === "dream");
+      root.classList.toggle("skin-paper", skin === "paper");
+      // 功能注释：氛围底 + 边角图床，CSS 分别读 --skin-ambient / --skin-decor
+      root.style.setProperty("--skin-ambient", `url("${SKIN_AMBIENTS[skin]}")`);
+      root.style.setProperty("--skin-decor", `url("${SKIN_DECORS[skin]}")`);
       root.classList.remove("font-song", "font-songti", "font-hei", "font-round", "font-elegant", "font-brush", "font-hand", "font-cursive", "font-pixel");
       root.classList.add(`font-${look.font ?? "song"}`);
       // 功能注释：预设字体依赖镜像 stylesheet；未加载时 class 换了字却还是系统默认

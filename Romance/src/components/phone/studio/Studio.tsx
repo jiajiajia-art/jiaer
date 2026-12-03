@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { complete, isConfigured, type ChatMsg } from "../../../lib/ai";
 import { friendlyAIError } from "../../../lib/aiError";
+import { phoneStudioSkinVars } from "../../../lib/skins";
 import { loadConfig } from "../../../lib/store";
+import { useGame } from "../../../store/gameCtx";
 import {
   CATEGORIES, ICON_RULE, LAYOUT_OPTS, LEVEL_LABEL, LEVEL_TONE, REQUIREMENTS, SKILLS, STATUS_LABEL, STATUS_TONE, layoutOf, layoutText, loadHabits, saveHabits,
   autoFitIcon, autoFix, checkIconFile, makeIcon, makeShot, mergeSpec, missingReqs, neededSkills, newApp,
@@ -11,16 +13,29 @@ import {
 import { SlimeFace } from "./Slime";
 import Runner from "./Runner";
 import { REVIEW_STEPS, recoverStaleReviews, requestStudio, startReview, useReviewProgress } from "./review";
-import { IconCheck } from "../../../lib/icons";
+import { IconCheck, IconPencil, IconSend } from "../../../lib/icons";
+import { CREATOR_SPEECH_RULE, stripCreatorAssistantSpeech } from "../../../lib/creatorAssistantSpeech";
 
-/* ═══ 开发者工坊：对话生成 → 资料 → 填写 → 完整性检查 → 审核中心 → 发布 ═══ */
+/* ═══ 开发者工坊：对话生成 → 资料 → 填写 → 完整性检查 → 审核中心 → 发布 ═══
+ * 视觉跟设置页皮肤：纸底 / 墨色 / jade 强调（phone-os 锁色由 phoneStudioSkinVars 盖回）。 */
 type Tab = "chat" | "info" | "skill" | "check" | "review";
 const TABS: { id: Tab; label: string }[] = [{ id: "chat", label: "对话" }, { id: "info", label: "资料" }, { id: "skill", label: "填写" }, { id: "check", label: "检查" }, { id: "review", label: "审核" }];
-const MINT = "#3fb68b";
-const inp = "w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-[13.5px] text-[#222] outline-none focus:border-[#3fb68b]";
-const chip = "shrink-0 whitespace-nowrap rounded-full border border-[#3fb68b]/25 bg-[#effaf5] px-3 py-1.5 text-[12px] font-semibold text-[#2a8c68] transition active:scale-95 disabled:opacity-40";
-const pill = "rounded-full border border-black/10 bg-white px-3 py-1 text-[12px] font-semibold text-[#333] active:scale-95 disabled:opacity-40";
+const ACCENT = "var(--jade)";
+const BG = "var(--paper)";
+const LINE = "var(--line)";
+const INK_SOFT = "var(--ink-soft)";
+const inp = "w-full rounded-xl border border-line bg-paper-2 px-3 py-2 text-[13.5px] text-ink outline-none focus:border-jade/45";
+const chip = "shrink-0 whitespace-nowrap rounded-full border border-line bg-paper-2 px-2.5 py-1.5 text-[12px] font-semibold text-ink transition active:scale-95 disabled:opacity-40";
+const pill = "rounded-full border border-line bg-paper-2 px-3 py-1 text-[12px] font-semibold text-ink active:scale-95 disabled:opacity-40";
 const passed = (a: UserApp) => !!a.report?.pass && ["pending", "reviewing", "approved", "rejected", "listed", "delisted"].includes(a.status);
+
+function useStudioSkinStyle(): CSSProperties {
+  const { look } = useGame();
+  return useMemo(
+    () => ({ ...phoneStudioSkinVars(), background: BG, color: "var(--ink)" }),
+    [look.skin, look.accent],
+  );
+}
 
 export default function Studio({ onClose, developer, onSlime, initial }: { onClose: () => void; developer: string; onSlime?: (t: string) => void; initial?: { id?: string; tab: Tab } }) {
   const apps = useUserApps();
@@ -32,19 +47,22 @@ export default function Studio({ onClose, developer, onSlime, initial }: { onClo
 
   const create = () => { const a = newApp(developer); saveApps([a, ...apps]); setCurId(a.id); setTab("chat"); };
   if (!app) return (
-    <Shell title="开发者工坊" sub="和小珠聊聊，就能做出自己的应用" onClose={onClose}>
+    <Shell title="开发者工坊" status="工坊" onClose={onClose}>
       <div className="space-y-3 p-4">
-        <div className="flex items-center gap-3 rounded-[22px] bg-gradient-to-br from-[#e6fff4] to-[#fff0f6] p-4">
+        <div className="flex items-center gap-3 rounded-[18px] border border-line bg-paper-2 p-4 shadow-[0_1px_4px_rgba(0,0,0,.04)]">
           <SlimeFace size={58} />
-          <div className="min-w-0 flex-1"><p className="text-[15px] font-bold text-[#2b2140]">想做个什么应用呀？</p><p className="text-[12px] leading-relaxed text-[#6b6080]">记账本、小说阅读器、待办清单、宠物养成……告诉我，我帮你一步步做出来，还能上架到应用商店哦。</p></div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-bold text-ink">想做个什么应用呀？</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">记账本、小说阅读器、待办清单、宠物养成……告诉我，我帮你一步步做出来，还能上架到应用商店哦。</p>
+          </div>
         </div>
-        <button onClick={create} className="w-full rounded-2xl py-3 text-[15px] font-bold text-white shadow-[0_6px_18px_rgba(63,182,139,.35)]" style={{ background: MINT }}>＋ 新建应用</button>
+        <button type="button" onClick={create} className="w-full rounded-full py-3 text-[15px] font-bold text-white" style={{ background: ACCENT }}>＋ 新建应用</button>
         {apps.length > 0 && <p className="pt-2 text-[13px] font-bold text-[#555]">我的应用</p>}
         {apps.map((a) => (
-          <button key={a.id} onClick={() => { setCurId(a.id); setTab(a.status === "draft" && !a.turns.length ? "chat" : passed(a) ? "review" : "chat"); }} className="flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-[0_1px_6px_rgba(0,0,0,.05)]">
+          <button key={a.id} type="button" onClick={() => { setCurId(a.id); setTab(a.status === "draft" && !a.turns.length ? "chat" : passed(a) ? "review" : "chat"); }} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-paper-2 p-3 text-left shadow-[0_1px_4px_rgba(0,0,0,.04)]">
             <AppIcon a={a} size={46} />
-            <span className="min-w-0 flex-1"><b className="block truncate text-[14.5px] text-[#222]">{a.spec.name || "未命名应用"}</b><span className="block truncate text-[11.5px] text-[#999]">v{a.meta.version} · {new Date(a.updatedAt).toLocaleDateString("zh-CN")}</span></span>
-            <StatusChip s={a.status} />
+            <span className="min-w-0 flex-1"><b className="block truncate text-[14.5px] text-ink">{a.spec.name || "未命名应用"}</b><span className="block truncate text-[11.5px] text-ink-soft">v{a.meta.version} · {new Date(a.updatedAt).toLocaleDateString("zh-CN")}</span></span>
+            <SoftStatus s={a.status} />
           </button>
         ))}
       </div>
@@ -52,37 +70,194 @@ export default function Studio({ onClose, developer, onSlime, initial }: { onClo
   );
 
   return (
-    <Shell title={app.spec.name || "未命名应用"} sub={<StatusChip s={app.status} />} onClose={onClose} onBack={() => setCurId(null)}>
-      <div className="sticky top-0 z-10 flex gap-1 border-b border-black/5 bg-[#f7f8fa]/95 px-3 py-2 backdrop-blur">
-        {TABS.map((t) => {
-          const locked = t.id === "review" && !passed(app);
-          return <button key={t.id} onClick={() => setTab(t.id)} className={`flex-1 rounded-full py-1.5 text-[12.5px] font-bold transition ${tab === t.id ? "bg-white text-[#2b2140] shadow-sm" : "text-[#999]"}`}>{t.label}{locked ? " ·锁" : ""}</button>;
-        })}
+    <Shell
+      title={app.spec.name || "未命名应用"}
+      status={studioStatusLabel(app)}
+      onClose={onClose}
+      onBack={() => setCurId(null)}
+      onRename={(name) => editSpec(app, { ...app.spec, name: name.trim() || "未命名应用" })}
+      menu={[
+        { label: "去完整性检查", onClick: () => setTab("check") },
+        ...(passed(app) ? [{ label: "打开审核中心", onClick: () => setTab("review") }] : []),
+        {
+          label: "删除应用",
+          danger: true,
+          onClick: () => {
+            if (!confirm(`删除「${app.spec.name || "未命名应用"}」？`)) return;
+            removeApp(app.id);
+            setCurId(null);
+          },
+        },
+      ]}
+    >
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex shrink-0 gap-3 overflow-x-auto border-b px-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ borderColor: LINE }} role="tablist" aria-label="工坊步骤">
+          {TABS.map((t) => {
+            const locked = t.id === "review" && !passed(app);
+            const on = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setTab(t.id)}
+                className="shrink-0 px-0.5 pb-2.5 pt-1 text-[13px] font-semibold transition"
+                style={{
+                  color: on ? ACCENT : INK_SOFT,
+                  borderBottom: on ? `2px solid ${ACCENT}` : "2px solid transparent",
+                }}
+              >
+                {t.label}{locked ? "·锁" : ""}
+              </button>
+            );
+          })}
+        </div>
+        <div className={`min-h-0 flex-1 ${tab === "chat" ? "overflow-hidden" : "overflow-y-auto"}`}>
+          {tab === "chat" && <Chat app={app} onSlime={onSlime} goCheck={() => setTab("check")} goInfo={() => setTab("info")} seed={seed} onSeedUsed={() => setSeed(undefined)} />}
+          {tab === "info" && <Info app={app} />}
+          {tab === "skill" && <SkillTab app={app} />}
+          {tab === "check" && <Check app={app} onSlime={onSlime} goTab={setTab} askAI={(t) => { setSeed(t); setTab("chat"); }} />}
+          {tab === "review" && (passed(app) ? <ReviewPanel app={app} onSlime={onSlime} onEdit={() => setTab("chat")} /> : <Locked onGo={() => setTab("check")} />)}
+        </div>
       </div>
-      {tab === "chat" && <Chat app={app} onSlime={onSlime} goCheck={() => setTab("check")} seed={seed} onSeedUsed={() => setSeed(undefined)} />}
-      {tab === "info" && <Info app={app} />}
-      {tab === "skill" && <SkillTab app={app} />}
-      {tab === "check" && <Check app={app} onSlime={onSlime} goTab={setTab} askAI={(t) => { setSeed(t); setTab("chat"); }} />}
-      {tab === "review" && (passed(app) ? <ReviewPanel app={app} onSlime={onSlime} onEdit={() => setTab("chat")} /> : <Locked onGo={() => setTab("check")} />)}
     </Shell>
   );
 }
 
-/* ——— 外框 ——— */
-function Shell({ title, sub, onClose, onBack, children }: { title: string; sub?: ReactNode; onClose: () => void; onBack?: () => void; children: ReactNode }) {
+function studioStatusLabel(a: UserApp) {
+  if (a.status === "listed") return "已上架";
+  if (a.status === "delisted") return "已下架";
+  if (a.status === "reviewing") return "审核中";
+  if (a.status === "approved") return "待发布";
+  if (a.status === "rejected") return "已驳回";
+  if (a.status === "pending") return "待审核";
+  if (a.status === "needs_fix") return "待补全";
+  if (a.spec.pages.length > 1) return "制作中";
+  return "构思中";
+}
+
+type MenuItem = { label: string; onClick: () => void; danger?: boolean };
+
+/* ——— 外框：对齐 kkapp 工坊顶栏 ——— */
+function Shell({
+  title,
+  status,
+  onClose,
+  onBack,
+  onRename,
+  menu,
+  children,
+}: {
+  title: string;
+  status?: string;
+  onClose: () => void;
+  onBack?: () => void;
+  onRename?: (name: string) => void;
+  menu?: MenuItem[];
+  children: ReactNode;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(title);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => { setDraft(title); }, [title]);
+  const skinStyle = useStudioSkinStyle();
+
   return (
-    <div className="absolute inset-0 z-40 flex flex-col bg-[#f7f8fa] animate-[slimePop_.25s_ease-out]">
-      <header className="flex items-center gap-2 border-b border-black/5 bg-white px-3 py-2.5">
-        {onBack ? <button onClick={onBack} className="text-[14px] font-semibold text-[#3fb68b]">‹ 我的应用</button> : <SlimeFace size={30} />}
-        <div className="min-w-0 flex-1 text-center"><p className="truncate text-[15px] font-bold text-[#222]">{title}</p>{sub && <div className="flex justify-center text-[11px] text-[#999]">{sub}</div>}</div>
-        <button onClick={onClose} className="rounded-full bg-black/[0.06] px-3 py-1 text-[12px] font-semibold text-[#555]">收起</button>
+    <div className="absolute inset-0 z-40 flex flex-col animate-[slimePop_.25s_ease-out]" style={skinStyle} data-dev-studio="1">
+      <header className="flex shrink-0 items-center gap-1.5 px-2 py-2">
+        <button
+          type="button"
+          onClick={onBack ?? onClose}
+          aria-label={onBack ? "我的应用" : "收起"}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[17px] font-bold text-ink transition active:bg-black/[0.06]"
+        >
+          ←
+        </button>
+        <div className="min-w-0 flex-1">
+          {editing && onRename ? (
+            <input
+              value={draft}
+              autoFocus
+              maxLength={12}
+              placeholder="未命名应用"
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={() => { onRename(draft); setEditing(false); }}
+              onKeyDown={(e) => { if (e.key === "Enter") { onRename(draft); setEditing(false); } }}
+              className="w-full rounded-lg border border-line bg-paper-2 px-2.5 py-1.5 text-[15px] font-bold text-ink outline-none"
+            />
+          ) : (
+            <button
+              type="button"
+              disabled={!onRename}
+              onClick={() => onRename && setEditing(true)}
+              className="inline-flex max-w-full items-center gap-1 truncate px-1 py-0.5 text-left"
+            >
+              <span className="truncate text-[15px] font-bold text-ink">{title}</span>
+              {onRename ? <span className="shrink-0 text-ink-soft" aria-hidden><IconPencil width={12} height={12} /></span> : null}
+            </button>
+          )}
+        </div>
+        {status ? (
+          <span
+            className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+            style={{ background: "color-mix(in srgb, var(--jade) 12%, transparent)", color: ACCENT }}
+          >
+            {status}
+          </span>
+        ) : null}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            aria-label="更多"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+            className="grid h-9 w-9 place-items-center rounded-full text-[18px] font-bold text-ink transition active:bg-black/[0.06]"
+          >
+            ⋯
+          </button>
+          {menuOpen ? (
+            <div className="absolute right-0 top-[calc(100%+0.25rem)] z-20 flex min-w-[9.5rem] flex-col gap-0.5 rounded-[14px] border border-line bg-paper-2 p-1.5 shadow-[0_10px_28px_rgba(0,0,0,.12)]" role="menu">
+              {(menu ?? []).map((m) => (
+                <button
+                  key={m.label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setMenuOpen(false); m.onClick(); }}
+                  className={`rounded-lg px-3 py-2 text-left text-[13px] font-semibold ${m.danger ? "text-[#d33]" : "text-ink"} hover:bg-black/[0.04]`}
+                >
+                  {m.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { setMenuOpen(false); onClose(); }}
+                className="rounded-lg px-3 py-2 text-left text-[13px] font-semibold text-ink hover:bg-black/[0.04]"
+              >
+                收起工坊
+              </button>
+            </div>
+          ) : null}
+        </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
     </div>
   );
 }
 export function StatusChip({ s }: { s: UserApp["status"] }) {
   return <span className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold text-white" style={{ background: STATUS_TONE[s] }}>{STATUS_LABEL[s]}</span>;
+}
+/** 功能注释：列表用软色状态条，对齐构思中粉红胶囊 */
+function SoftStatus({ s }: { s: UserApp["status"] }) {
+  return (
+    <span
+      className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold"
+      style={{ background: "color-mix(in srgb, var(--jade) 12%, transparent)", color: ACCENT }}
+    >
+      {STATUS_LABEL[s]}
+    </span>
+  );
 }
 export function AppIcon({ a, size }: { a: UserApp; size: number }) {
   const col = /^#[0-9a-f]{6}$/i.test(a.spec.color) ? a.spec.color : "#c9ccd3";
@@ -93,9 +268,9 @@ function Locked({ onGo }: { onGo: () => void }) {
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
       <SlimeFace size={72} mood="worry" />
-      <p className="text-[15px] font-bold text-[#2b2140]">审核中心还没解锁</p>
-      <p className="text-[12.5px] leading-relaxed text-[#777]">应用要先通过完整性检查，才能进入审核中心哦。</p>
-      <button onClick={onGo} className="rounded-full px-5 py-2 text-[13px] font-bold text-white" style={{ background: MINT }}>去做完整性检查</button>
+      <p className="text-[15px] font-bold text-ink">审核中心还没解锁</p>
+      <p className="text-[12.5px] leading-relaxed text-ink-soft">应用要先通过完整性检查，才能进入审核中心哦。</p>
+      <button type="button" onClick={onGo} className="rounded-full px-5 py-2 text-[13px] font-bold text-white" style={{ background: ACCENT }}>去做完整性检查</button>
     </div>
   );
 }
@@ -142,17 +317,18 @@ ${loadHabits() ? `玩家以往确认过的习惯：${layoutText(loadHabits()!)}�
 页面结构也要贴合习惯：单手右手→主操作放右下；紧凑→每页多放信息；宽松→少而大的模块。
 ## 当前规格
 ${JSON.stringify(s).slice(0, 5000)}
+${CREATOR_SPEECH_RULE}
 ## 回复格式
-先用不超过 120 字说明本轮做了什么、追问什么。需求确认齐全时，必须在同一轮直接输出完整的 pages（至少 2 个页面、每页 2~5 个积木，贴合功能）与其余全部字段，不要只说「这就生成」而不给 JSON。如有改动，再输出一个 \`\`\`json 代码块：AppSpec 的部分字段，如 {"name":"","type":"","features":[],"pages":[{"id":"home","name":"首页","blocks":[...]}],"tabs":["home"],"interaction":"","storage":"local|none|cloud","login":false,"network":false,"iconDesc":"","color":"#rrggbb","intro":"","layout":{"nav":"bottom","density":"comfortable","style":"card","radius":"round","font":"md","hand":"right","header":"small","dark":false},"skills":["ui","db"],"skillConfig":{"db":{"table":"records"}}}。pages 按 id 合并。`;
+可见正文不超过 80 字，只说明本轮做了什么、追问什么；禁止写工具名或思考过程。需求确认齐全时，必须在同一轮直接输出完整的 pages（至少 2 个页面、每页 2~5 个积木，贴合功能）与其余全部字段，不要只说「这就生成」而不给 JSON。如有改动，再输出一个 \`\`\`json 代码块：AppSpec 的部分字段，如 {"name":"","type":"","features":[],"pages":[{"id":"home","name":"首页","blocks":[...]}],"tabs":["home"],"interaction":"","storage":"local|none|cloud","login":false,"network":false,"iconDesc":"","color":"#rrggbb","intro":"","layout":{"nav":"bottom","density":"comfortable","style":"card","radius":"round","font":"md","hand":"right","header":"small","dark":false},"skills":["ui","db"],"skillConfig":{"db":{"table":"records"}}}。pages 按 id 合并。`;
 
 function parsePatch(raw: string): Partial<AppSpec> | null | "bad" {
   const m = raw.match(/```(?:json)?\s*([\s\S]*?)```/) ?? raw.match(/```(?:json)?\s*([\s\S]*)$/);
   if (!m) return null;
   try { const v = JSON.parse(m[1].trim().replace(/,\s*([}\]])/g, "$1")); return v && typeof v === "object" ? v : "bad"; } catch { return "bad"; }
 }
-const visible = (t: string) => t.replace(/```(?:json)?[\s\S]*?(```|$)/g, "").trim();
+const visible = (t: string) => stripCreatorAssistantSpeech(t.replace(/```(?:json)?[\s\S]*?(```|$)/g, ""));
 
-function Chat({ app, onSlime, goCheck, seed, onSeedUsed }: { app: UserApp; onSlime?: (t: string) => void; goCheck: () => void; seed?: string; onSeedUsed?: () => void }) {
+function Chat({ app, onSlime, goCheck, goInfo, seed, onSeedUsed }: { app: UserApp; onSlime?: (t: string) => void; goCheck: () => void; goInfo: () => void; seed?: string; onSeedUsed?: () => void }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -206,34 +382,123 @@ function Chat({ app, onSlime, goCheck, seed, onSeedUsed }: { app: UserApp; onSli
 
   const chips = miss[0] ? QUESTIONS[miss[0].key].chips : undefined;
   const [reqOpen, setReqOpen] = useState(false);
+  const FIX_CHIPS = [
+    { label: "没画面", prompt: "页面太空了，请补上更完整的列表、卡片、说明和按钮，让首页一眼能看懂用途。" },
+    { label: "布局乱", prompt: "布局有点乱，请整理信息层级、间距和对齐，让页面更干净好扫。" },
+    { label: "点不动", prompt: "按钮点了没反应，请给按钮配上可用的 action，并保证能在预览里点通。" },
+    { label: "改规则", prompt: "按我说的调整交互规则、列表内容和跳转逻辑。" },
+  ] as const;
   return (
-    <div className="flex min-h-full flex-col">
-      <div className="mx-3 mt-3 rounded-2xl bg-white p-3 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
-        <div className="flex items-center justify-between text-[12px]"><b className="text-[#333]">需求确认 {REQUIREMENTS.length - miss.length}/{REQUIREMENTS.length}</b>
-          <span className="flex gap-1.5"><button className={pill} disabled={!app.spec.pages.length} onClick={() => setPreview(true)}>预览应用</button><button className={pill} onClick={goCheck}>去检查</button></span></div>
-        {/* 精简：只显示进度条 + 下一项待确认，完整清单点开再看 */}
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#f2f2f5]"><div className="h-full rounded-full transition-all" style={{ width: `${((REQUIREMENTS.length - miss.length) / REQUIREMENTS.length) * 100}%`, background: MINT }} /></div>
-        <button type="button" onClick={() => setReqOpen((v) => !v)} className="mt-1.5 flex w-full items-center justify-between text-[11px] text-[#999]">
-          <span>{miss.length ? <>小珠接下来会问：<b className="text-[#555]">{miss[0].label}</b></> : "需求都确认好啦"}</span>
-          <span>{reqOpen ? "收起" : "查看全部"}</span>
-        </button>
-        {reqOpen && <div className="mt-2 flex flex-wrap gap-1">{REQUIREMENTS.map((r) => { const ok = r.ok(app.spec); return <span key={r.key} className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold" style={{ background: ok ? "#e5f7ef" : "#f2f2f5", color: ok ? MINT : "#aaa" }}>{ok ? "" : ""}{r.label}</span>; })}</div>}
-      </div>
-      <div className="flex-1 space-y-3 px-3 py-3.5">
-        {!turns.length && <Bubble me={false} text={ai ? "嗨，我是小珠！告诉我你想做什么应用吧～\n比如「帮我生成一个记账应用」「我想做一个宠物养成组件」。布局会按你的使用习惯来哦。" : "嗨，我是小珠！请先登录平台账号，再回来找我生成应用～"} />}
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-3" style={{ background: "color-mix(in srgb, var(--ink) 3.5%, var(--paper))" }}>
+        <div className="rounded-2xl border border-line bg-paper-2 p-3 shadow-[0_1px_4px_rgba(0,0,0,.04)]">
+          <div className="flex items-center justify-between text-[12px]">
+            <b className="text-ink">需求确认 {REQUIREMENTS.length - miss.length}/{REQUIREMENTS.length}</b>
+            <span className="flex gap-1.5">
+              <button type="button" className={pill} disabled={!app.spec.pages.length} onClick={() => setPreview(true)}>预览</button>
+              <button type="button" className={pill} onClick={goCheck}>去检查</button>
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#f2f2f5]">
+            <div className="h-full rounded-full transition-all" style={{ width: `${((REQUIREMENTS.length - miss.length) / REQUIREMENTS.length) * 100}%`, background: ACCENT }} />
+          </div>
+          <button type="button" onClick={() => setReqOpen((v) => !v)} className="mt-1.5 flex w-full items-center justify-between text-[11px] text-ink-soft">
+            <span>{miss.length ? <>小珠接下来会问：<b className="text-[#555]">{miss[0].label}</b></> : "需求都确认好啦"}</span>
+            <span>{reqOpen ? "收起" : "查看全部"}</span>
+          </button>
+          {reqOpen && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {REQUIREMENTS.map((r) => {
+                const ok = r.ok(app.spec);
+                return (
+                  <span
+                    key={r.key}
+                    className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                    style={{
+                      background: ok ? "color-mix(in srgb, var(--jade) 12%, transparent)" : "#f2f2f5",
+                      color: ok ? ACCENT : "#aaa",
+                    }}
+                  >
+                    {r.label}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {!turns.length && (
+          <>
+            <Bubble me={false} text={ai ? "嗨，我是小珠！告诉我你想做什么应用吧～\n比如「帮我生成一个记账应用」「我想做一个宠物养成组件」。布局会按你的使用习惯来哦。" : "嗨，我是小珠！请先登录平台账号，再回来找我生成应用～"} />
+            <p className="px-1 text-[12.5px] font-semibold leading-relaxed text-[#c45a18]">
+              小提示：可以先在别处把需求聊清楚，整理成方案和提示词，再粘贴到这里，一次做准。
+            </p>
+          </>
+        )}
         {turns.map((t, i) => <Bubble key={i} me={t.role === "user"} text={t.text} />)}
         {busy && <Typing />}
         {err && <p className="rounded-xl bg-[#fff0f0] px-3 py-2 text-[12px] text-[#d33]">{err}</p>}
         <div ref={end} />
       </div>
-      <div className="sticky bottom-0 space-y-2 border-t border-black/5 bg-white/95 p-2.5 backdrop-blur">
+
+      <div className="shrink-0 space-y-1.5 border-t border-line px-2.5 pb-2 pt-2" style={{ background: BG }}>
         {!ai && <p className="rounded-xl bg-[#fff4e5] px-3 py-2 text-[12px] text-[#c66a00]">需要接入 AI：生成应用的页面、布局和代码都由 AI 完成。</p>}
-        {ai && !turns.length && <div className="-mx-2.5 flex gap-1.5 overflow-x-auto px-2.5 pb-0.5 [scrollbar-width:none]">{["帮我生成一个记账应用", "帮我做一个小说阅读器", "帮我生成一个待办事项应用", "我想做一个宠物养成组件"].map((c) => <button key={c} className={chip} onClick={() => send(c)}>{c}</button>)}</div>}
-        {ai && turns.length > 0 && chips && <div className="-mx-2.5 flex gap-1.5 overflow-x-auto px-2.5 pb-0.5 [scrollbar-width:none]">{chips.map((c) => <button key={c} className={chip} disabled={busy} onClick={() => send(c)}>{c}</button>)}</div>}
-        <div className="flex items-center gap-2 rounded-full bg-[#f4f5f7] py-1 pl-1 pr-1">
-          <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) send(input); }} disabled={!ai} placeholder={ai ? "和小珠说说你的想法…" : "接入 AI 后才能对话生成"} className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-[13.5px] text-[#222] outline-none placeholder:text-[#aaa]" />
-          <button disabled={!ai || busy || !input.trim()} onClick={() => send(input)} aria-label="发送" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-[0_4px_10px_-4px_rgba(63,182,139,.8)] transition active:scale-90 disabled:opacity-40 disabled:shadow-none" style={{ background: MINT }}><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 1z" /></svg></button>
+        {ai && (
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {!turns.length
+              ? ["帮我生成一个记账应用", "帮我做一个小说阅读器", "帮我生成一个待办事项应用", "我想做一个宠物养成组件"].map((c) => (
+                <button key={c} type="button" className={chip} onClick={() => void send(c)}>{c}</button>
+              ))
+              : (
+                <>
+                  {FIX_CHIPS.map((c) => (
+                    <button key={c.label} type="button" className={chip} disabled={busy} onClick={() => void send(c.prompt)}>{c.label}</button>
+                  ))}
+                  {chips?.map((c) => (
+                    <button key={c} type="button" className={chip} disabled={busy} onClick={() => void send(c)}>{c}</button>
+                  ))}
+                </>
+              )}
+          </div>
+        )}
+        <div className="flex items-end gap-1.5 rounded-[1.15rem] border border-line bg-paper-2 px-1.5 py-1.5">
+          <button
+            type="button"
+            className="grid h-[2.1rem] w-[2.1rem] shrink-0 place-items-center rounded-full bg-black/[0.05] text-[1.05rem] font-bold text-ink"
+            title="去资料页上传图标 / 截图"
+            onClick={goInfo}
+          >
+            +
+          </button>
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void send(input);
+              }
+            }}
+            disabled={!ai}
+            rows={1}
+            placeholder={ai ? "告诉我你想做什么…（⌘/Ctrl+Enter 发送）" : "接入 AI 后才能对话生成"}
+            className="min-h-[2.1rem] max-h-28 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-[#aaa]"
+          />
+          <button
+            type="button"
+            disabled={!ai || busy || !input.trim()}
+            onClick={() => void send(input)}
+            aria-label="发送"
+            className="grid h-[2.1rem] w-[2.1rem] shrink-0 place-items-center rounded-full text-white disabled:opacity-45"
+            style={{ background: ACCENT }}
+          >
+            <IconSend width={16} height={16} />
+          </button>
         </div>
+        <p className="flex flex-wrap gap-x-3 px-1 text-[11px] text-ink-soft">
+          <span>⌘/Ctrl + Enter 发送</span>
+          <span>· 写入当前应用草稿</span>
+        </p>
       </div>
       {preview && <Runner app={app} preview onClose={() => setPreview(false)} />}
     </div>
@@ -241,19 +506,29 @@ function Chat({ app, onSlime, goCheck, seed, onSeedUsed }: { app: UserApp; onSli
 }
 function Typing() {
   return (
-    <div className="flex items-end gap-1.5">
-      <SlimeFace size={28} />
-      <span className="flex items-center gap-1 rounded-[18px] rounded-bl-sm bg-white px-3.5 py-3 shadow-[0_1px_4px_rgba(0,0,0,.06)]" aria-label="小珠正在想">
-        {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full" style={{ background: MINT, animationDelay: `${i * 0.15}s` }} />)}
-      </span>
+    <div className="flex max-w-[92%] flex-col items-start">
+      <div className="rounded-xl border border-line bg-paper-2 px-3 py-2.5 text-[13px] text-ink">
+        <p className="mb-1 text-[12px] font-bold" style={{ color: ACCENT }}>小珠</p>
+        <span className="flex items-center gap-1" aria-label="小珠正在想">
+          {[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full" style={{ background: ACCENT, animationDelay: `${i * 0.15}s` }} />)}
+        </span>
+      </div>
     </div>
   );
 }
 function Bubble({ me, text }: { me: boolean; text: string }) {
   return (
-    <div className={`flex items-end gap-1.5 ${me ? "justify-end" : "justify-start"}`}>
-      {!me && <SlimeFace size={28} />}
-      <p className={`max-w-[78%] whitespace-pre-wrap rounded-[18px] px-3.5 py-2.5 text-[13px] leading-[1.65] ${me ? "rounded-br-sm text-white" : "rounded-bl-sm bg-white text-[#333] shadow-[0_1px_4px_rgba(0,0,0,.06)]"}`} style={me ? { background: MINT } : undefined}>{text}</p>
+    <div className={`flex ${me ? "justify-end" : "justify-start"}`}>
+      <div
+        className={`max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2.5 text-[13px] leading-[1.45] ${
+          me
+            ? "bg-paper-2 text-ink shadow-[0_1px_2px_rgba(0,0,0,.06)]"
+            : "border border-line bg-paper-2 text-ink"
+        }`}
+      >
+        {!me ? <p className="mb-1 text-[12px] font-bold" style={{ color: ACCENT }}>小珠</p> : null}
+        {text}
+      </div>
     </div>
   );
 }
@@ -285,7 +560,7 @@ function Info({ app }: { app: UserApp }) {
           </div>
         </div>
         {iconMsg && (
-          <div className="mt-2 rounded-xl px-3 py-2 text-[12px]" style={{ background: iconMsg.ok ? "#e5f7ef" : "#fff4e5", color: iconMsg.ok ? MINT : "#c66a00" }}>
+          <div className="mt-2 rounded-xl px-3 py-2 text-[12px]" style={{ background: iconMsg.ok ? "color-mix(in srgb, var(--jade) 10%, #fff)" : "#fff4e5", color: iconMsg.ok ? ACCENT : "#c66a00" }}>
             {iconMsg.ok ? "" : "图标不符合要求："}{iconMsg.text}
             {!iconMsg.ok && iconMsg.raw && <button className={`${pill} ml-2`} onClick={async () => { setMeta({ icon: await autoFitIcon(iconMsg.raw!) }); setIconMsg({ ok: true, text: "已自动裁剪为 512×512 PNG" }); }}>自动裁剪适配</button>}
             {!iconMsg.ok && <span className="block pt-1 text-[11px] opacity-80">请重新上传，或使用自动裁剪 / 一键生成。</span>}
@@ -309,7 +584,7 @@ function Info({ app }: { app: UserApp }) {
           <Field label="版本号"><input className={inp} value={m.version} onChange={(e) => setMeta({ version: e.target.value.trim() })} placeholder="1.0.0" /></Field>
         </div>
         <Field label="开发者"><input className={inp} value={m.developer} maxLength={20} onChange={(e) => setMeta({ developer: e.target.value })} /></Field>
-        <Field label="主题颜色"><div className="flex items-center gap-2"><input type="color" value={/^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#3fb68b"} onChange={(e) => editSpec(app, { ...s, color: e.target.value })} className="h-9 w-12 rounded-lg border border-black/10" /><span className="text-[12px] text-[#999]">{s.color || "未选择"}</span></div></Field>
+        <Field label="主题颜色"><div className="flex items-center gap-2"><input type="color" value={/^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#a8283c"} onChange={(e) => editSpec(app, { ...s, color: e.target.value })} className="h-9 w-12 rounded-lg border border-line" /><span className="text-[12px] text-ink-soft">{s.color || "未选择"}</span></div></Field>
       </Card>
       <Card title={`应用截图（${m.screenshots.length}/5）`} hint="至少 1 张才能提交，审核建议 2 张以上">
         <div className="flex gap-2 overflow-x-auto pb-1">
@@ -327,7 +602,7 @@ function Info({ app }: { app: UserApp }) {
   );
 }
 function Card({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return <section className="space-y-2 rounded-2xl bg-white p-3.5 shadow-[0_1px_6px_rgba(0,0,0,.05)]"><div><p className="text-[14px] font-bold text-[#222]">{title}</p>{hint && <p className="text-[11px] text-[#999]">{hint}</p>}</div>{children}</section>;
+  return <section className="space-y-2 rounded-2xl border border-line bg-paper-2 p-3.5 shadow-[0_1px_4px_rgba(0,0,0,.04)]"><div><p className="text-[14px] font-bold text-ink">{title}</p>{hint && <p className="text-[11px] text-ink-soft">{hint}</p>}</div>{children}</section>;
 }
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block space-y-1"><span className="text-[11.5px] font-semibold text-[#777]">{label}</span>{children}</label>;
@@ -382,16 +657,16 @@ function Check({ app, onSlime, goTab, askAI }: { app: UserApp; onSlime?: (t: str
   const blockers = r?.items.filter((x) => x.level === "must" || x.level === "fail") ?? [];
   return (
     <div className="space-y-3 p-3">
-      <div className="flex items-center gap-3 rounded-2xl bg-white p-3.5 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
+      <div className="flex items-center gap-3 rounded-2xl border border-line bg-paper-2 p-3.5 shadow-[0_1px_4px_rgba(0,0,0,.04)]">
         <SlimeFace size={52} mood={running ? "think" : !r ? "happy" : r.pass ? "party" : "worry"} />
         <div className="min-w-0 flex-1">
-          <p className="text-[14.5px] font-bold text-[#222]">{running ? "正在逐页打开、点按钮、读写数据…" : !r ? "提交前，小珠会帮你做完整性检查" : r.pass ? "完整性检查通过" : "应用还不完整，暂时不能提交审核"}</p>
+          <p className="text-[14.5px] font-bold text-ink">{running ? "正在逐页打开、点按钮、读写数据…" : !r ? "提交前，小珠会帮你做完整性检查" : r.pass ? "完整性检查通过" : "应用还不完整，暂时不能提交审核"}</p>
           {r && <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11.5px]">{(["done", "risk", "must", "fail"] as const).map((l) => <span key={l} style={{ color: LEVEL_TONE[l] }}>{LEVEL_LABEL[l]} {r.summary[l]}</span>)}</p>}
         </div>
       </div>
       <div className="flex gap-2">
-        <button disabled={running} onClick={submit} className="flex-1 rounded-2xl py-3 text-[14px] font-bold text-white disabled:opacity-50" style={{ background: MINT }}>{r ? "重新检查" : "提交应用"}</button>
-        <button disabled={!app.spec.pages.length} onClick={() => setPreview(true)} className="rounded-2xl border border-black/10 bg-white px-4 text-[13px] font-bold text-[#333] disabled:opacity-40">预览</button>
+        <button type="button" disabled={running} onClick={submit} className="flex-1 rounded-full py-3 text-[14px] font-bold text-white disabled:opacity-50" style={{ background: ACCENT }}>{r ? "重新检查" : "提交应用"}</button>
+        <button type="button" disabled={!app.spec.pages.length} onClick={() => setPreview(true)} className="rounded-full border border-line bg-paper-2 px-4 text-[13px] font-bold text-ink disabled:opacity-40">预览</button>
       </div>
       {r && !r.pass && (
         <div className="space-y-2 rounded-2xl border border-[#ffd6d6] bg-[#fff7f7] p-3.5">
@@ -405,7 +680,7 @@ function Check({ app, onSlime, goTab, askAI }: { app: UserApp; onSlime?: (t: str
           </div>
         </div>
       )}
-      {r?.pass && <button onClick={() => goTab("review")} className="w-full rounded-2xl bg-[#5e5ce6] py-3 text-[14px] font-bold text-white">进入审核中心</button>}
+      {r?.pass && <button type="button" onClick={() => goTab("review")} className="w-full rounded-full py-3 text-[14px] font-bold text-white" style={{ background: ACCENT }}>进入审核中心</button>}
       {r && <p className="px-1 pt-1 text-[13px] font-bold text-[#555]">应用完整性检查报告</p>}
       {groups.map(([g, list]) => <ReportGroup key={g} title={g} list={list} />)}
       {preview && <Runner app={app} preview onClose={() => setPreview(false)} />}
@@ -414,8 +689,8 @@ function Check({ app, onSlime, goTab, askAI }: { app: UserApp; onSlime?: (t: str
 }
 function ReportGroup({ title, list }: { title: string; list: readonly CheckItem[] }) {
   return (
-    <section className="rounded-2xl bg-white p-3 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
-      <p className="mb-1 text-[12.5px] font-bold text-[#888]">{title}</p>
+    <section className="rounded-2xl border border-line bg-paper-2 p-3 shadow-[0_1px_4px_rgba(0,0,0,.04)]">
+      <p className="mb-1 text-[12.5px] font-bold text-ink-soft">{title}</p>
       {list.map((x, i) => (
         <div key={i} className="flex items-start gap-2 border-b border-black/5 py-1.5 last:border-0">
           <span className="mt-0.5 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: LEVEL_TONE[x.level] }}>{LEVEL_LABEL[x.level]}</span>
@@ -447,22 +722,22 @@ export function ReviewPanel({ app, onSlime, onEdit }: { app: UserApp; onSlime?: 
   ];
   return (
     <div className="space-y-3 p-3">
-      <div className="flex items-center gap-3 rounded-2xl bg-white p-3.5 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
+      <div className="flex items-center gap-3 rounded-2xl border border-line bg-paper-2 p-3.5 shadow-[0_1px_4px_rgba(0,0,0,.04)]">
         <AppIcon a={app} size={60} />
-        <div className="min-w-0 flex-1"><p className="truncate text-[16px] font-bold text-[#222]">{app.spec.name}</p><p className="text-[11.5px] text-[#999]">v{app.meta.version} · {app.meta.category} · {app.meta.developer}</p><div className="mt-1"><StatusChip s={app.status} /></div></div>
+        <div className="min-w-0 flex-1"><p className="truncate text-[16px] font-bold text-ink">{app.spec.name}</p><p className="text-[11.5px] text-ink-soft">v{app.meta.version} · {app.meta.category} · {app.meta.developer}</p><div className="mt-1"><SoftStatus s={app.status} /></div></div>
       </div>
-      <div className="flex items-center rounded-2xl bg-white px-3 py-2.5 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
+      <div className="flex items-center rounded-2xl border border-line bg-paper-2 px-3 py-2.5 shadow-[0_1px_4px_rgba(0,0,0,.04)]">
         {FLOW.map((f, i) => (
           <div key={f.label} className="flex flex-1 items-center">
             <div className="flex flex-col items-center gap-1">
-              <span className="grid h-5 w-5 place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: f.on ? (f.label === "审核驳回" ? "#ff3b30" : MINT) : "#d8d8de" }}>{i + 1}</span>
+              <span className="grid h-5 w-5 place-items-center rounded-full text-[10px] font-bold text-white" style={{ background: f.on ? (f.label === "审核驳回" ? "#ff3b30" : ACCENT) : "#d8d8de" }}>{i + 1}</span>
               <span className="whitespace-nowrap text-[10px]" style={{ color: f.on ? "#333" : "#aaa" }}>{f.label}</span>
             </div>
-            {i < FLOW.length - 1 && <span className="mx-1 mb-4 h-px flex-1" style={{ background: FLOW[i + 1].on ? MINT : "#e2e2e6" }} />}
+            {i < FLOW.length - 1 && <span className="mx-1 mb-4 h-px flex-1" style={{ background: FLOW[i + 1].on ? ACCENT : "#e2e2e6" }} />}
           </div>
         ))}
       </div>
-      <p className="rounded-2xl bg-white p-3.5 text-[12.5px] leading-relaxed text-[#555] shadow-[0_1px_6px_rgba(0,0,0,.05)]">{app.spec.intro}</p>
+      <p className="rounded-2xl border border-line bg-paper-2 p-3.5 text-[12.5px] leading-relaxed text-ink-soft shadow-[0_1px_4px_rgba(0,0,0,.04)]">{app.spec.intro}</p>
       {app.meta.screenshots.length > 0 && <div className="flex gap-2 overflow-x-auto">{app.meta.screenshots.map((u, i) => <button key={i} onClick={() => setShot(u)} className="shrink-0"><img src={u || undefined} alt="" className="h-40 w-20 rounded-lg object-cover ring-1 ring-black/10" /></button>)}</div>}
       <div className="grid grid-cols-3 gap-2 text-center">
         <Res label="完整性检查" ok={!!r?.pass} />
@@ -472,11 +747,11 @@ export function ReviewPanel({ app, onSlime, onEdit }: { app: UserApp; onSlime?: 
       {r && <ReportGroup title="功能测试结果" list={pick(["页面", "交互", "数据"])} />}
 
       {app.status === "reviewing" && (
-        <section className="space-y-2 rounded-2xl bg-white p-3.5 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
+        <section className="space-y-2 rounded-2xl bg-paper-2 p-3.5 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
           <p className="flex items-center gap-2 text-[13px] font-bold text-[#0a84ff]"><SlimeFace size={26} mood="think" />审核中…</p>
           {REVIEW_STEPS.map((s, i) => { const st = step ?? 0; const done = i < st, cur = i === st; return (
-            <p key={s} className="flex items-center gap-2 text-[12.5px]" style={{ color: done ? MINT : cur ? "#0a84ff" : "#bbb" }}>
-              <span className={`grid h-4 w-4 place-items-center rounded-full text-[9px] text-white ${cur ? "animate-pulse" : ""}`} style={{ background: done ? MINT : cur ? "#0a84ff" : "#ddd" }}>{done ? "" : i + 1}</span>{s}
+            <p key={s} className="flex items-center gap-2 text-[12.5px]" style={{ color: done ? ACCENT : cur ? "#0a84ff" : "#bbb" }}>
+              <span className={`grid h-4 w-4 place-items-center rounded-full text-[9px] text-white ${cur ? "animate-pulse" : ""}`} style={{ background: done ? ACCENT : cur ? "#0a84ff" : "#ddd" }}>{done ? "" : i + 1}</span>{s}
             </p>); })}
         </section>
       )}
@@ -484,26 +759,26 @@ export function ReviewPanel({ app, onSlime, onEdit }: { app: UserApp; onSlime?: 
 
       {last && app.status !== "reviewing" && (
         <section className="rounded-2xl p-3.5" style={{ background: last.ok ? "#f0fbf6" : "#fff7f7" }}>
-          <p className="flex items-center justify-between text-[13px] font-bold" style={{ color: last.ok ? MINT : "#d33" }}>审核意见<span className="text-[10.5px] font-normal text-[#999]">{last.by} · {new Date(last.at).toLocaleString("zh-CN")}</span></p>
+          <p className="flex items-center justify-between text-[13px] font-bold" style={{ color: last.ok ? ACCENT : "#d33" }}>审核意见<span className="text-[10.5px] font-normal text-[#999]">{last.by} · {new Date(last.at).toLocaleString("zh-CN")}</span></p>
           <p className="mt-1 text-[12.5px] text-[#444]">{last.opinion}</p>
-          {last.scores && <div className="mt-2 grid grid-cols-4 gap-1.5 text-center">{Object.entries(last.scores).map(([k, n]) => <div key={k} className="rounded-lg bg-white/70 py-1"><b className="block text-[14px]" style={{ color: n >= 60 ? MINT : "#ff3b30" }}>{n}</b><span className="text-[10px] text-[#999]">{k}</span></div>)}</div>}
+          {last.scores && <div className="mt-2 grid grid-cols-4 gap-1.5 text-center">{Object.entries(last.scores).map(([k, n]) => <div key={k} className="rounded-lg bg-white/70 py-1"><b className="block text-[14px]" style={{ color: n >= 60 ? ACCENT : "#ff3b30" }}>{n}</b><span className="text-[10px] text-[#999]">{k}</span></div>)}</div>}
           {last.reasons.length > 0 && <><p className="mt-2 text-[12px] font-bold text-[#d33]">驳回原因</p><ol className="list-decimal space-y-0.5 pl-5 text-[12px] text-[#555]">{last.reasons.map((x, i) => <li key={i}>{x}</li>)}</ol></>}
           {last.suggestions.length > 0 && <><p className="mt-2 text-[12px] font-bold text-[#555]">修改建议</p><ul className="list-disc space-y-0.5 pl-5 text-[12px] text-[#555]">{last.suggestions.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
         </section>
       )}
 
-      {app.status === "pending" && <Big onClick={submit} c="#5e5ce6">提交审核</Big>}
-      {app.status === "rejected" && <div className="flex gap-2"><Big onClick={edit} c={MINT}>回到对话修改</Big><Big onClick={() => requestStudioOr(onEdit, app.id)} c="#ff9500">重新检查</Big></div>}
-      {app.status === "approved" && <Big onClick={publish} c="#ff8fab">发布到应用商店</Big>}
+      {app.status === "pending" && <Big onClick={submit} c={ACCENT}>提交审核</Big>}
+      {app.status === "rejected" && <div className="flex gap-2"><Big onClick={edit} c={ACCENT}>回到对话修改</Big><Big onClick={() => requestStudioOr(onEdit, app.id)} c="#c45a18">重新检查</Big></div>}
+      {app.status === "approved" && <Big onClick={publish} c={ACCENT}>发布到应用商店</Big>}
       {app.status === "listed" && <Big onClick={() => patchApp(app.id, { status: "delisted" })} c="#8e8e93">下架</Big>}
-      {app.status === "delisted" && <Big onClick={() => patchApp(app.id, { status: "listed", publishedAt: Date.now() })} c="#30b0c7">重新上架</Big>}
+      {app.status === "delisted" && <Big onClick={() => patchApp(app.id, { status: "listed", publishedAt: Date.now() })} c={ACCENT}>重新上架</Big>}
 
       {(app.reviews?.length ?? 0) > 1 && (
-        <section className="rounded-2xl bg-white p-3 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
+        <section className="rounded-2xl bg-paper-2 p-3 shadow-[0_1px_6px_rgba(0,0,0,.05)]">
           <p className="mb-1 text-[12.5px] font-bold text-[#888]">审核记录</p>
           {app.reviews!.map((x, i) => (
             <div key={i} className="flex items-start gap-2 border-b border-black/5 py-1.5 text-[12px] last:border-0">
-              <span className="mt-0.5 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: x.ok ? MINT : "#ff3b30" }}>{x.ok ? "通过" : "驳回"}</span>
+              <span className="mt-0.5 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: x.ok ? ACCENT : "#ff3b30" }}>{x.ok ? "通过" : "驳回"}</span>
               <span className="min-w-0 flex-1 text-[#444]">v{x.version} · {x.opinion}<span className="block text-[10.5px] text-[#aaa]">{x.by} · {new Date(x.at).toLocaleString("zh-CN")}</span></span>
             </div>
           ))}
@@ -516,8 +791,8 @@ export function ReviewPanel({ app, onSlime, onEdit }: { app: UserApp; onSlime?: 
 }
 /* 驳回后重新检查：工坊内直接切到「检查」，设置里则跳回工坊 */
 const requestStudioOr = (onEdit: (() => void) | undefined, id: string) => { patchApp(id, { status: "draft", report: undefined }); if (!onEdit) requestStudio(id, "check"); };
-const Res = ({ label, ok }: { label: string; ok: boolean }) => <div className="rounded-2xl bg-white py-2.5 shadow-[0_1px_6px_rgba(0,0,0,.05)]"><p className="text-[16px] font-bold" style={{ color: ok ? MINT : "#ff3b30" }}>{ok ? "通过" : "未通过"}</p><p className="text-[11px] text-[#999]">{label}</p></div>;
-const Big = ({ onClick, c, children }: { onClick: () => void; c: string; children: ReactNode }) => <button onClick={onClick} className="flex-1 w-full rounded-2xl py-3 text-[14px] font-bold text-white" style={{ background: c }}>{children}</button>;
+const Res = ({ label, ok }: { label: string; ok: boolean }) => <div className="rounded-2xl border border-line bg-paper-2 py-2.5 shadow-[0_1px_4px_rgba(0,0,0,.04)]"><p className="text-[16px] font-bold" style={{ color: ok ? ACCENT : "#ff3b30" }}>{ok ? "通过" : "未通过"}</p><p className="text-[11px] text-ink-soft">{label}</p></div>;
+const Big = ({ onClick, c, children }: { onClick: () => void; c: string; children: ReactNode }) => <button type="button" onClick={onClick} className="flex-1 w-full rounded-full py-3 text-[14px] font-bold text-white" style={{ background: c }}>{children}</button>;
 
 /* ——— 应用商店里的「玩家作品」 ——— */
 export function PlayerApps({ variant }: { variant: "today" | "list" }) {
@@ -528,9 +803,15 @@ export function PlayerApps({ variant }: { variant: "today" | "list" }) {
   return (
     <>
       {variant === "today" ? (
-        <div className="overflow-hidden rounded-[18px] bg-gradient-to-br from-[#e6fff4] to-[#fff0f6] p-4 shadow-[0_2px_20px_rgba(0,0,0,0.08)]">
-          <p className="text-[12px] font-bold uppercase tracking-widest text-[#3fb68b]">玩家作品</p>
-          <p className="text-[22px] font-extrabold leading-tight text-[#2b2140]">开发者工坊出品</p>
+        <div
+          className="overflow-hidden rounded-[18px] border border-line p-4 shadow-[0_2px_20px_rgba(0,0,0,0.06)]"
+          style={{
+            ...phoneStudioSkinVars(),
+            background: "linear-gradient(to bottom right, color-mix(in srgb, var(--jade) 8%, var(--paper-2)), var(--paper))",
+          }}
+        >
+          <p className="text-[12px] font-bold uppercase tracking-widest" style={{ color: ACCENT }}>玩家作品</p>
+          <p className="text-[22px] font-extrabold leading-tight text-ink">开发者工坊出品</p>
           <div className="mt-3 space-y-2">{apps.slice(0, 4).map((a) => <AppRow key={a.id} a={a} onOpen={() => setDetail(a)} onRun={() => setRun(a)} />)}</div>
         </div>
       ) : (
@@ -541,7 +822,7 @@ export function PlayerApps({ variant }: { variant: "today" | "list" }) {
         </>
       )}
       {detail && (
-        <div className="absolute inset-0 z-40 overflow-y-auto bg-white animate-[slimePop_.2s_ease-out]">
+        <div className="absolute inset-0 z-40 overflow-y-auto bg-paper-2 animate-[slimePop_.2s_ease-out]">
           <button onClick={() => setDetail(null)} className="px-4 pt-3 text-[15px] text-[#0a84ff]">‹ 返回</button>
           <div className="flex gap-4 px-4 pt-3">
             <AppIcon a={detail} size={96} />
@@ -578,12 +859,12 @@ export function ReviewCenter() {
   useEffect(() => { recoverStaleReviews(apps); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [id, setId] = useState<string | null>(null);
   const app = apps.find((a) => a.id === id);
-  if (app) return (<div className="relative"><button onClick={() => setId(null)} className="px-4 pt-2 text-[14px] text-[#0a84ff]">‹ 全部应用</button>{passed(app) ? <ReviewPanel app={app} /> : <div className="p-6 text-center text-[13px] text-[#888]">「{app.spec.name || "未命名"}」还没通过完整性检查。<br /><button onClick={() => requestStudio(app.id, "check")} className="mt-3 rounded-full px-4 py-1.5 text-[13px] font-bold text-white" style={{ background: MINT }}>去开发者工坊检查</button></div>}</div>);
+  if (app) return (<div className="relative"><button onClick={() => setId(null)} className="px-4 pt-2 text-[14px] text-[#0a84ff]">‹ 全部应用</button>{passed(app) ? <ReviewPanel app={app} /> : <div className="p-6 text-center text-[13px] text-[#888]">「{app.spec.name || "未命名"}」还没通过完整性检查。<br /><button onClick={() => requestStudio(app.id, "check")} className="mt-3 rounded-full px-4 py-1.5 text-[13px] font-bold text-white" style={{ background: ACCENT }}>去开发者工坊检查</button></div>}</div>);
   return (
     <div className="space-y-2 p-3">
       {!apps.length && <p className="py-12 text-center text-[13px] text-[#999]">还没有应用。去应用商店点一下小珠，开始做第一个吧。</p>}
       {apps.map((a) => (
-        <button key={a.id} onClick={() => setId(a.id)} className="flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left">
+        <button key={a.id} onClick={() => setId(a.id)} className="flex w-full items-center gap-3 rounded-2xl bg-paper-2 p-3 text-left">
           <AppIcon a={a} size={42} /><span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[#222]">{a.spec.name || "未命名应用"}</span>
           {!passed(a) && <span className="text-[11px] text-[#aaa]">未解锁</span>}<StatusChip s={a.status} />
         </button>

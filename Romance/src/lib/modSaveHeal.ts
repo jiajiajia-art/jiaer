@@ -10,6 +10,7 @@ import { asTrimmedString } from "./asTrimmedString.ts";
 import { ENGINE_STAT_KEYS, isDirtyAttrRef, resolveAttrRef } from "../game/attrRef.ts";
 import { collectProtagonistAffTargetIds, foldPlayerAffToIntoInit } from "./npcTowardPlayer.ts";
 import { ensureRoomSceneDescs, healRoomExits, unwrapRoomRow } from "./sanitizeModStrings.ts";
+import { authorFactionIds } from "./authorFactions.ts";
 
 /** @deprecated 使用 sanitizeModStrings.healRoomExits；保留别名以免旧单测/调用方断裂 */
 export const healRoomExitsBeforeSave = healRoomExits;
@@ -236,6 +237,45 @@ export function healStartMoney(content: ModContent): string[] {
 }
 
 /**
+ * 功能注释：清理条件 / 效果里的势力引用——
+ * 主线 / 支线 / 固定事件 / 结局 / 玩法规则等若仍挂着已删除势力的 id（如 fac_2opblc），
+ * 剧情志会把内部 id 直接显示给玩家，且条件永远无法满足。整条删除，与人物 factionId 自愈对齐。
+ */
+export function healFactionRefs(content: ModContent): string[] {
+  // 功能注释：只认有中文名的势力；未命名 fac_xxx 与已删除 id 一律从条件/效果清掉
+  const ids = authorFactionIds(content);
+  let removed = 0;
+  const seen = new WeakSet<object>();
+  const factionIdOf = (o: Record<string, unknown>): string | null => {
+    if (o.kind === "faction" && typeof o.key === "string") return o.key.trim();
+    if ((o.kind === "npcFaction" || o.kind === "factionTerritory") && typeof o.faction === "string") return o.faction.trim();
+    return null;
+  };
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object" || seen.has(node as object)) return;
+    seen.add(node as object);
+    if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i--) {
+        const o = node[i] as Record<string, unknown> | null;
+        if (o && typeof o === "object" && !Array.isArray(o)) {
+          const fid = factionIdOf(o);
+          if (fid != null && (!fid || !ids.has(fid))) {
+            node.splice(i, 1);
+            removed += 1;
+            continue;
+          }
+        }
+        walk(node[i]);
+      }
+      return;
+    }
+    for (const v of Object.values(node as Record<string, unknown>)) walk(v);
+  };
+  walk(content);
+  return removed ? [`已删除 ${removed} 处引用已删除或不存在势力的条件 / 效果`] : [];
+}
+
+/**
  * 功能注释：清理条件 / 效果里的属性引用——
  * 1) AI 写错类型的（stat:observation）先对回作品属性 metric:c:observation；
  * 2) 对不回的、以及引用引擎内置属性（演技等八维、名气 / 口碑 / 黑粉 / 压力 / 精力等）的，整条删除，不留脏数据。
@@ -344,6 +384,7 @@ export function healModBeforeSave(content: ModContent): string[] {
     // 功能注释：旧 AI 稿里的「未命名」空壳保存时清掉，编辑器不再显示占位行
     ...healCustomAttrsUnnamed(content),
     ...healAttrRefs(content),
+    ...healFactionRefs(content),
     ...healNpcTowardPlayer(content),
     ...healRoomsBeforeSave(content),
   ];

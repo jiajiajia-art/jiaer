@@ -1,5 +1,6 @@
 import { loadGlobal, saveGlobal } from "./saveScope";
 import { BASE_STYLE_PRESET } from "./presets/stylePreset";
+import { clampWritingStyleIds } from "../../../src/lib/galgame/writingStylePresets";
 import { randomName, type NameGender, type NameStyle } from "../game/names";
 /* ————— 本地持久化（localdb）+ 默认值 + 随机生成 ————— */
 import type { AIConfig, GameState, Npc, Player, SignedContract } from "./types";
@@ -164,8 +165,18 @@ export type NavActiveStyle = {
   icons?: Record<string, { on?: string; off?: string }>; // 牌位 id → 选中 / 未选中图标
   iconSize?: number; // 图标尺寸 px
 };
-/** 功能注释：每局进游玩默认竖屏 9:16；玩家要在游戏设置里再改才切横屏 */
+/** 功能注释：每局进游玩默认竖屏 9:16、剧情字体霞鹜文楷（song）；玩家要在游戏设置里再改才切换 */
 export const defaultTheme: ThemePref = { mode: "light", accent: "plum", skin: "cute", font: "song", orient: "portrait" };
+
+const THEME_FONTS = new Set<NonNullable<ThemePref["font"]>>([
+  "song", "songti", "hei", "round", "elegant", "brush", "hand", "cursive", "pixel",
+]);
+
+/** 功能注释：非法 / 缺省字体一律回落霞鹜文楷，避免进局落到系统黑或旧映射 */
+export function normalizeThemeFont(font?: ThemePref["font"] | null): NonNullable<ThemePref["font"]> {
+  return font && THEME_FONTS.has(font) ? font : "song";
+}
+
 export function loadTheme(): ThemePref {
   const raw = { ...defaultTheme, ...(loadGlobal<Partial<ThemePref>>(K_THEME, {}) || {}) };
   // 功能注释：旧琉璃清光 glass → 血色；暗色系不再作为默认外观入口，残留 dark/auto 统一回到浅色
@@ -176,7 +187,8 @@ export function loadTheme(): ThemePref {
         ? raw.skin
         : "cute";
   const mode = raw.mode === "dark" || raw.mode === "auto" ? "light" : (raw.mode ?? "light");
-  return { ...raw, skin, mode };
+  const font = normalizeThemeFont(raw.font);
+  return { ...raw, skin, mode, font };
 }
 export function saveTheme(t: ThemePref) {
   saveGlobal(K_THEME, t);
@@ -318,6 +330,11 @@ export function newGame(player: Player, simChar?: SimChar, contract?: SignedCont
     // 功能注释：开局带入模组底栏顺序 / 显隐 / 格数（玩家仍可在设置里再改）
     ...(worldNav.navTabs?.length ? { navTabs: worldNav.navTabs.map((t) => ({ ...t })) } : {}),
     ...(worldNav.navSize ? { navSize: worldNav.navSize } : {}),
+    // 功能注释：开局写入创作者默认文风预设（最多 3）；玩家可在设置里改
+    ...(() => {
+      const styles = clampWritingStyleIds(worldNav.defaultWritingStyleIds);
+      return styles.length ? { writingStyleIds: styles } : {};
+    })(),
     ...(() => {
       const fe = getWorldFixedEvents();
       const en = getWorldEndings();

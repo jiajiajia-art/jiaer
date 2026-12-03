@@ -6,12 +6,10 @@ import { dayDateLabel, weekdayName, clockLabel } from "../../game/logic";
 import { DEFAULT_WALLPAPER, wallpaperById, resolveEffectiveHomeWallpaper, customWallpaperCss, CUSTOM_WALLPAPER_ID, type Wallpaper, type WallpaperKind } from "./wallpapers";
 import { worldCoverImageUrl } from "../Cover";
 import { worldPhoneHomeWallpaper } from "../../mods/registry";
-import { IconChevron, IconGear, IconSun, IconMusic, IconClock, IconUser } from "./icons";
+import { IconChevron, IconGear, IconClock } from "./icons";
 import { PHONE_FRAMES, frameById, useWide, type FrameId } from "../Phone";
-import { SKINS, normalizeSkin, type SkinId } from "../../lib/skins";
+import { SKINS, SKIN_PREVIEWS, normalizeSkin, type SkinId } from "../../lib/skins";
 import { liveTerm as T } from "../../mods/live";
-import { KkPlayerCenter } from "./studio/KkStudio";
-import { usePlayerKkApps } from "./studio/kkPlayer";
 
 /* 界面主题风格（全站皮肤）：切换 <html> 上的 skin class。 */
 const skinLabel = (id?: SkinId) => SKINS.find((s) => s.id === normalizeSkin(id))?.label ?? "蜜桃金粉";
@@ -21,7 +19,6 @@ type Prefs = {
   customWallpaper?: string;
   wallpaperUserSet?: boolean;
   brightness: number; // 0.55 ~ 1
-  dark: boolean;
   dnd: boolean;
   haptics: boolean;
   frameColor: FrameId;
@@ -263,9 +260,21 @@ function ThemeStylePage({ onBack, current, onPick }: { onBack: () => void; curre
                   className="relative block h-[92px] w-full overflow-hidden rounded-xl ring-1 ring-black/10 shadow-sm"
                   style={{ background: sk.paper }}
                 >
-                  <span className="absolute inset-x-2.5 top-2.5 h-3.5 rounded-md" style={{ background: sk.accent }} />
-                  <span className="absolute left-2.5 top-9 h-1.5 w-12 rounded" style={{ background: sk.ink, opacity: 0.65 }} />
-                  <span className="absolute left-2.5 top-[46px] h-1.5 w-16 rounded" style={{ background: sk.ink, opacity: 0.35 }} />
+                  <img
+                    src={SKIN_PREVIEWS[sk.id]}
+                    alt=""
+                    draggable={false}
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <span
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background: `linear-gradient(180deg, transparent 42%, color-mix(in srgb, ${sk.paper} 88%, transparent) 100%)`,
+                    }}
+                  />
+                  <span className="absolute inset-x-2.5 top-2.5 h-3.5 rounded-md shadow-sm" style={{ background: sk.accent, opacity: 0.92 }} />
+                  <span className="absolute left-2.5 top-9 h-1.5 w-12 rounded" style={{ background: sk.ink, opacity: 0.55 }} />
+                  <span className="absolute left-2.5 top-[46px] h-1.5 w-16 rounded" style={{ background: sk.ink, opacity: 0.28 }} />
                   <span
                     className="absolute bottom-2.5 left-2.5 flex h-6 w-14 items-center justify-center text-[8px] font-bold text-white rounded-md"
                     style={{ background: sk.accent }}
@@ -317,7 +326,7 @@ function GeneralPage({ onBack, week, dateLabel }: { onBack: () => void; week: nu
 export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () => void; prefs: Prefs; onChange: (p: Partial<Prefs>) => void }) {
   const wide = useWide();
   const { game, theme, setTheme } = useGame();
-  const [page, setPage] = useState<"root" | "wallpaper" | "frame" | "general" | "theme" | "kkapps">("root");
+  const [page, setPage] = useState<"root" | "wallpaper" | "frame" | "general" | "theme">("root");
   const cover = worldCoverImageUrl();
   const worldWallpaper = worldPhoneHomeWallpaper();
   const defaultWallpaper = resolveEffectiveHomeWallpaper(worldWallpaper, { wallpaper: DEFAULT_WALLPAPER }, cover);
@@ -325,7 +334,6 @@ export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () =>
   const wp = effectiveWallpaper.id === defaultWallpaper.id ? { ...effectiveWallpaper, label: "默认" } : effectiveWallpaper;
   const week = game!.sim.week ?? 1;
   const dateLabel = gameTimeLabel(game!).split(" ")[0] ?? "";
-  const myKkApps = usePlayerKkApps();
 
   if (page === "wallpaper") {
     return (
@@ -350,20 +358,6 @@ export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () =>
     );
   }
   if (page === "general") return <GeneralPage week={week} dateLabel={dateLabel} onBack={() => setPage("root")}  />;
-  if (page === "kkapps") {
-    return (
-      <div className="flex h-full flex-col bg-[#f2f2f7]">
-        <div className="flex items-center bg-[#f7f7f9] px-3 py-2.5">
-          <button type="button" onClick={() => setPage("root")} className="flex w-16 items-center text-[15px] text-[#0a84ff]"><IconChevron size={16} className="rotate-180" /> 设置</button>
-          <span className="flex-1 text-center text-[16px] font-semibold text-ink">我的 kkapp</span>
-          <span className="w-16" />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <KkPlayerCenter />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex h-full flex-col bg-[#f2f2f7]">
@@ -388,9 +382,8 @@ export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () =>
         </div>
 
 
-        {/* 显示与亮度 + 墙纸 + 声音 */}
+        {/* 墙纸 + 机身 */}
         <div className="mt-4 overflow-hidden rounded-xl border border-black/5 bg-white mx-4">
-          <Row icon={<IconSun size={16} />} tint="#0a84ff" label="深色模式" right={<Toggle on={prefs.dark} onChange={(v) => onChange({ dark: v })} />} />
           <Row icon={<IconGear size={16} />} tint="#5856d6" label="墙纸" right={wp.label} onClick={() => setPage("wallpaper")} last={!wide} />
           {wide ? (
             <>
@@ -417,17 +410,6 @@ export default function SettingsApp({ onBack, prefs, onChange }: { onBack: () =>
         {/* 通用 */}
         <div className="mt-4 overflow-hidden rounded-xl border border-black/5 bg-white mx-4">
           <Row icon={<IconGear size={16} />} tint="#8e8e93" label="通用" onClick={() => setPage("general")} last />
-        </div>
-
-        <div className="mt-4 overflow-hidden rounded-xl border border-black/5 bg-white mx-4">
-          <Row
-            icon={<span className="text-[11px] font-bold">kk</span>}
-            tint="#0a84ff"
-            label="我的 kkapp"
-            right={myKkApps.length ? `${myKkApps.length} 个` : "去做应用"}
-            onClick={() => setPage("kkapps")}
-            last
-          />
         </div>
 
         <p className="px-6 py-4 text-center text-[11.5px] text-ink-soft/70">STARLIGHT OS · 版本 2005.1</p>

@@ -18,6 +18,42 @@ export function syncFactions(g: Pick<GameState, "factions" | "factionMode" | "fa
   live = { list: g?.factions ?? [], lore: false, none: new Set(g?.factionless ?? []) }; // 数值与世界书关键词始终同时生效（旧存档的 lore 设置不再区分）
 }
 export const liveFactions = () => live.list;
+
+/**
+ * 功能注释：作品势力表有、存档没有的条目补进存档。
+ * 旧档 / 作者中途加势力后，剧情志条件与局内判定才能对上名字与成员。
+ */
+export function ensureSaveFactionsFromWorld<T extends Pick<GameState, "factions">>(
+  g: T,
+  world: readonly { id: string; name: string; desc?: string; tags?: string[]; rooms?: string[] }[],
+  memberNpcs?: readonly { id: string; factionId?: string; factionStance?: FactionStance }[],
+): T {
+  const base = Array.isArray(g.factions) ? g.factions : [];
+  const have = new Set(base.map((f) => f.id));
+  const add = world.filter((f) => f.id && String(f.name ?? "").trim() && !have.has(f.id));
+  if (!add.length) return g;
+  return {
+    ...g,
+    factions: [
+      ...base,
+      ...add.map((f) => {
+        const members = (memberNpcs ?? [])
+          .filter((p) => p.factionId === f.id)
+          .map((p) => ({ npc: p.id, stance: (p.factionStance === "core" || p.factionStance === "ally" ? p.factionStance : "member") as FactionStance }));
+        const rooms = Array.isArray(f.rooms) ? f.rooms.filter(Boolean) : [];
+        return {
+          id: f.id,
+          name: String(f.name).trim(),
+          desc: f.desc,
+          tags: Array.isArray(f.tags) ? f.tags : undefined,
+          ...(members.length ? { members } : {}),
+          ...(rooms.length ? { rooms } : {}),
+        };
+      }),
+    ],
+  };
+}
+
 /** 功能注释：当前地点属于哪些势力的势力范围（按地点层级：划了上级地点即包含其下子地点） */
 export function factionsAtRoom(roomId: string | undefined): Faction[] {
   if (!roomId) return [];

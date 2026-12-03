@@ -202,16 +202,16 @@ export function BuiltInOpening({ copy, paragraphs, html, shown, onReveal, onStar
       data-opening-editor-only="1"
       data-opening-layout={preview ? "preview" : "play"}
     >
-      <article className="mx-auto w-full max-w-[600px] shrink-0 rounded-[var(--radius-ui-lg)] border border-line bg-paper-2 px-5 py-7 text-ink shadow-[var(--shadow-ui-lift)] sm:px-9 sm:py-9">
+      <article className="opening-story mx-auto w-full max-w-[600px] shrink-0 px-5 py-7 text-ink sm:px-9 sm:py-9">
         <header className="pb-2 text-center">
 
         {copy.kicker ? (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.4em] text-coral">{copy.kicker}</p>
+          <p className="opening-story-kicker text-[11px] uppercase tracking-[0.4em] text-coral">{copy.kicker}</p>
         ) : null}
         {openingTitle ? (
-          <h1 className="mt-1 text-balance text-[clamp(1.5rem,5vw,2.25rem)] font-semibold leading-tight text-ink [font-family:var(--font-serif)]">{openingTitle}</h1>
+          <h1 className="opening-story-title mt-1 text-balance text-[clamp(1.5rem,5vw,2.25rem)] leading-tight text-ink">{openingTitle}</h1>
         ) : null}
-        {copy.subtitle ? <p className="mt-2 text-sm text-ink-soft">{copy.subtitle}</p> : null}
+        {copy.subtitle ? <p className="opening-story-subtitle mt-2 text-sm text-ink-soft">{copy.subtitle}</p> : null}
         </header>
 
         {cover ? (

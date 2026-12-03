@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { romancePortalRoot } from "../lib/romancePortalRoot";
 import { useGame, useLive } from "../store/gameCtx";
-import { Segments } from "./StoryTab";
+import { ChangeChips, Segments } from "./StoryTab";
 import { splitStateRepair } from "../lib/liveStatus";
 import NewcomerCards from "./NewcomerCards";
 import { newcomerSlots } from "../game/npcIntro";
-import { hopEnergy, tripPoints } from "../game/mud";
+import { tripPoints } from "../game/mud";
 
 /* 支线剧场：点地图事件 / 邂逅 / 支线剧情后进入。入口已扣体力，本支线内的每一步行动都不再扣体力。
  * 可「收起」去看别的页面（右下角留一枚续玩胶囊），也可「结束支线」回到主线，整段落入剧情志。 */
@@ -69,6 +69,7 @@ export default function BranchSheet() {
             ) : (
               <div key={t.id}>
                 <Segments segments={t.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} />
+                <ChangeChips changes={t.changes} />
                 <NewcomerCards ids={introSlots.get(t.id)} />
               </div>
             ),

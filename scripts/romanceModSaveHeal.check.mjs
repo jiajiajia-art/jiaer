@@ -331,6 +331,31 @@ test('prepareModForSave_数组型shop房间_自愈后有desc且为人话可跳�
   });
 });
 
+test('healFactionRefs_应删除引用已删除势力的主线条件', () => {
+  const content = {
+    creation: { startFactions: [{ id: 'fac_ok', name: '青云门' }, { id: 'fac_empty', name: '  ' }] },
+    storylines: [{
+      id: 'sl_main',
+      name: '主线',
+      nodes: [{
+        id: 'qn_1',
+        name: '黎明抉择',
+        conds: [
+          { kind: 'npcFaction', faction: 'fac_2opblc' },
+          { kind: 'npcFaction', faction: 'fac_empty' },
+          { kind: 'npcFaction', faction: 'fac_ok' },
+          { kind: 'time', unit: 'day', op: 'gte', value: 1 },
+        ],
+      }],
+    }],
+  };
+  const notes = heal.healFactionRefs(content);
+  assert.equal(content.storylines[0].nodes[0].conds.length, 2);
+  assert.equal(content.storylines[0].nodes[0].conds[0].faction, 'fac_ok');
+  assert.equal(content.storylines[0].nodes[0].conds[1].kind, 'time');
+  assert.ok(notes.some((n) => /势力/.test(n)));
+});
+
 test('ModEditorPanel_保存前prepareModForSave且错误条可点跳', () => {
   const panel = read('components/ModEditorPanel.tsx');
   assert.match(panel, /prepareModForSave/);

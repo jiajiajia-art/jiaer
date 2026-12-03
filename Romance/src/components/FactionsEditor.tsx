@@ -129,6 +129,11 @@ export default function FactionsEditor({
           {repOn ? "已添加「阵营声望」：主角对每个势力有声望，建角可加入势力。" : "想让主角经营声望、加入势力、按声望调价？在「已添加的玩法」里加「阵营声望」。"}
         </span>
       </div>
+      {value.some((f) => f.id && !String(f.name ?? "").trim()) && (
+        <p className="text-[11px] leading-relaxed text-coral">
+          还有势力没起名：起名后才会出现在人物「所属势力」、主线条件和下拉里；开局也不会装入未命名势力。
+        </p>
+      )}
     </div>
   );
 }

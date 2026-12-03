@@ -17,23 +17,86 @@ export function fmtDur(s: number) {
   return `${m}:${String(ss).padStart(2, "0")}`;
 }
 
-export function TopBar({ title, onBack, dark }: { title: string; onBack: () => void; dark?: boolean }) {
+export function TopBar({ title, onBack, backLabel = "主屏", dark, onRefresh, refreshing }: {
+  title: string;
+  /** 功能注释：不传则左侧留空（自建应用根页靠底部 Home 条回主屏，避免再占「‹ 主屏」） */
+  onBack?: () => void;
+  backLabel?: string;
+  dark?: boolean;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+}) {
   return (
-    <div className={`flex items-center border-b px-3 py-2.5 ${dark ? "border-white/10 bg-white/5 text-white" : "border-black/5 bg-white text-ink"}`}>
-      <button onClick={onBack} className={`text-[14px] ${dark ? "text-white/80" : "text-ink-soft"}`}>‹ 主屏</button>
-      <span className="flex-1 text-center text-[15px] font-semibold">{title}</span>
-      <span className="w-12" />
+    <div className={`flex items-center px-2.5 pb-2 pt-1 ${dark ? "bg-transparent text-white" : "bg-white/90 text-ink backdrop-blur-xl"}`}>
+      {onBack ? (
+        <button
+          type="button"
+          onClick={onBack}
+          className={`flex min-w-[4.5rem] items-center gap-0.5 text-left text-[15px] font-medium ${dark ? "text-white/85" : "text-[#0a84ff]"}`}
+        >
+          <span className="text-[22px] leading-none" aria-hidden>‹</span>
+          <span>{backLabel}</span>
+        </button>
+      ) : (
+        <span className="min-w-[4.5rem]" />
+      )}
+      <span className="min-w-0 flex-1 truncate text-center text-[16px] font-semibold tracking-tight">{title}</span>
+      {onRefresh ? (
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className={`min-w-[4.5rem] text-right text-[14px] font-semibold disabled:opacity-45 ${dark ? "text-white/85" : "text-[#0a84ff]"}`}
+        >
+          {refreshing ? "…" : "刷新"}
+        </button>
+      ) : (
+        <span className="min-w-[4.5rem]" />
+      )}
     </div>
   );
 }
 
-export function BottomTabs<T extends string>({ tabs, active, onPick }: { tabs: { id: T; label: string }[]; active: T; onPick: (id: T) => void }) {
+export function BottomTabs<T extends string>({
+  tabs,
+  active,
+  onPick,
+  accent = "#0a84ff",
+  dark,
+}: {
+  tabs: { id: T; label: string; icon?: ReactNode }[];
+  active: T;
+  onPick: (id: T) => void;
+  accent?: string;
+  dark?: boolean;
+}) {
   return (
-    <div className="flex border-t border-black/5 bg-white">
-      {tabs.map((t) => (
-        <button key={t.id} onClick={() => onPick(t.id)} className={`flex-1 py-2.5 text-[12px] font-medium ${active === t.id ? "text-emerald-600" : "text-ink-soft"}`}>{t.label}</button>
-      ))}
-    </div>
+    <nav
+      className={`flex items-stretch border-t pb-[max(0.15rem,env(safe-area-inset-bottom))] backdrop-blur-xl ${dark ? "border-white/10 bg-black/80" : "border-black/5 bg-white/92"}`}
+      data-kk-bottom-tabs="1"
+      aria-label="底部导航"
+    >
+      {tabs.map((t) => {
+        const on = active === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => onPick(t.id)}
+            aria-current={on ? "page" : undefined}
+            className={`flex flex-1 flex-col items-center gap-0.5 px-1 pb-1 pt-1.5 text-[10px] font-semibold transition ${!on && !dark ? "text-ink-soft" : ""}`}
+            style={on || dark ? { color: on ? accent : "rgba(255,255,255,0.45)" } : undefined}
+          >
+            {t.icon ? (
+              <span className="grid h-6 w-6 place-items-center [&_svg]:block" aria-hidden>
+                {t.icon}
+              </span>
+            ) : null}
+            <span className="max-w-full truncate leading-tight">{t.label}</span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 

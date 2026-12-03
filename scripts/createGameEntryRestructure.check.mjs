@@ -1,5 +1,6 @@
 /**
- * 创作游戏入口重构：二级三项；列表无并列「创作应用」；
+ * 创作游戏入口重构：二级只留游戏世界 / 玩法 Mod；
+ * 手机应用改到局内「今天」kkapp 工坊；列表无并列「创作应用」；
  * SDK 归平台，入口文案禁止「产出/专属 SDK」。
  */
 import assert from 'node:assert/strict';
@@ -11,33 +12,29 @@ import test from 'node:test';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
-test('CreateType_创作游戏开二级_无并列创作应用', () => {
+test('CreateType_创作游戏开二级_无并列创作应用_手机改kkapp工坊', () => {
   const tsx = read('src/page/CreateType.tsx');
   assert.match(tsx, /romanceSubOpen/);
   assert.match(tsx, /游戏世界/);
   assert.match(tsx, /玩法 Mod/);
-  assert.match(tsx, /手机应用/);
+  assert.match(tsx, /kkapp 工坊/);
   assert.match(tsx, /createPlayMod=1/);
-  assert.match(tsx, /\/create\/app/);
   assert.match(tsx, /createWorld=1&draftId=/);
-  // 主列表不得再有单独一行 title="创作应用"
+  // 主列表不得再有单独一行 title="创作应用"；二级也不再挂「手机应用」可点行
   assert.doesNotMatch(tsx, /title=["']创作应用["']/);
-  // 创作应用入口应在二级弹层内（手机应用行）
-  const subIdx = tsx.indexOf('romanceSubOpen');
-  const phoneIdx = tsx.indexOf('title="手机应用"');
-  assert.ok(subIdx >= 0 && phoneIdx > subIdx);
+  assert.doesNotMatch(tsx, /title=["']手机应用["']/);
+  assert.doesNotMatch(tsx, /navigate\('\/create\/app'\)/);
 });
 
-test('CreateType_二级弹窗文案_SDK归平台禁止产出专属', () => {
+test('CreateType_二级弹窗文案_只说明两者用途_禁止产出专属SDK', () => {
   const tsx = read('src/page/CreateType.tsx');
   const desc = tsx.match(/createTypeModalDesc[^>]*>\s*([\s\S]*?)<\/div>/)?.[1] ?? '';
-  // 功能注释：玩法/应用行中间可能插入 badge 属性，hint 不保证紧挨 title
-  const phoneHint = tsx.match(/title="手机应用"[\s\S]*?hint="([^"]+)"/)?.[1] ?? '';
-  assert.match(desc, /都运行在平台 SDK 上/);
-  // 功能注释：玩法 Mod 的 hint 现为表达式（含锁定态文案），直接在源码中断言主文案
+  assert.match(desc, /游戏世界用来做/);
+  assert.match(desc, /玩法 Mod 用来往世界上叠加玩法/);
+  assert.match(desc, /kkapp 工坊/);
   assert.match(tsx, /对话生成玩法叠加包/);
-  assert.match(phoneHint, /供游戏世界里的手机安装。用平台 SDK/);
-  for (const piece of [desc, tsx.match(/title="玩法 Mod"[\s\S]*?hint=\{[\s\S]*?\}/)?.[0] ?? '', phoneHint]) {
+  assert.match(tsx, /填写设定，AI 搭建世界，再进编辑器细调/);
+  for (const piece of [desc, tsx.match(/title="玩法 Mod"[\s\S]*?hint=\{[\s\S]*?\}/)?.[0] ?? '']) {
     assert.doesNotMatch(piece, /并产出专属 SDK|产出 SDK|专属 SDK/);
   }
 });

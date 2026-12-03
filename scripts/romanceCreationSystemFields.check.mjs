@@ -88,7 +88,7 @@ test("玩家建角页_只渲染系统四项和作者字段且必填会阻止继�
   assert.match(runtime, /const systemFieldsComplete =/);
   assert.match(runtime, /const customFieldsComplete = CUSTOM\.every/);
   assert.match(runtime, /disabled=\{step\.k === "who" && !whoComplete\}/);
-  assert.match(runtime, /who: <div className="space-y-1\.5">\{stepWho\}<\/div>/);
+  assert.match(runtime, /who: <div className="space-y-1">\{stepWho\}<\/div>/);
   assert.match(runtime, /\{stepCustom\}/);
   assert.doesNotMatch(runtime, /stepTalent|stepFamily/);
   assert.doesNotMatch(runtime, /shown\(/);

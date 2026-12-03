@@ -53,5 +53,6 @@ export const ICON_SLOTS: { id: string; label: string; group: "main" | "menu" }[]
   { id: "adv.arrow", label: "「日程」按钮", group: "main" },
   { id: "input.pen", label: "输入框 · 灵感笔", group: "main" },
   { id: "input.send", label: "输入框 · 发送", group: "main" },
+  // 功能注释：回看已并入剧情志，仍保留 menu:回看 槽位以兼容旧图标配置
   ...["存档管理", "结束游戏", "我的作品", "CG 图鉴", "剧情志", "回看", "支票与账单", "编辑器", "游戏设置"].map((l) => ({ id: `menu:${l === "支票与账单" ? "玩法 Mod" : l}`, label: l, group: "menu" as const })),
 ];

@@ -114,15 +114,58 @@ export function resolveTalkDisplay(raw: string): { parsed: TalkReply | null; dis
 }
 
 /**
- * 功能注释：把当面回应拆成气泡。按换行分句，单条与总条数有上限，但不再先砍整段到 300 字。
+ * 功能注释：第三人称旁白 / 语气点评——不当面对话，气泡里不出现。
+ * 有「」『』“” 台词、或整句是括号神态的，不算旁白。
+ */
+export function isTalkNarrationAside(text: string): boolean {
+  const t = text.trim();
+  if (!t) return true;
+  if (/[「」『』]/.test(t) || /“[^”]{2,}”/.test(t)) return false;
+  const bare = t.replace(/[（(][^）)]*[）)]/g, "").replace(/\s+/g, "").trim();
+  if (!bare) return false; // 纯括号神态，保留
+  if (/(语气|神色|神情|声音|眼神|脸色).{0,8}(还是|听不出|看不出|似乎|仿佛|平的|淡的|冷的)/.test(bare)) return true;
+  if (/听不出恼|看不出情绪|语气平平|不动声色/.test(bare)) return true;
+  if (/你只听见|你看见|你注意到|盖头下/.test(bare)) return true;
+  // 舞台调度式第三人称动作描写（无引号）；不误伤「她不是故意的」这类口语
+  if (
+    /^(她|他|对方)(?:正|在|把|将|又)?(?:看|听|笑|点|递|站|坐|走|望|抬|低|皱|拢|转|放|退|捏|立|拨|滑|近|伸出|抬起)/.test(bare)
+    && bare.length >= 10
+  ) return true;
+  if (bare.length >= 40 && /(?:她|他).*(?:了|着|过)/.test(bare) && !/[!?？！]/.test(bare) && !/^(我|你)/.test(bare)) return true;
+  return false;
+}
+
+/** 功能注释：同行里旁白夹「台词」时，只留引号台词与括号神态 */
+export function keepTalkFaceText(text: string): string {
+  const t = text.trim();
+  if (!t || isTalkNarrationAside(t)) return "";
+  const quotes = t.match(/「[^」]*」|『[^『』]*』|“[^”]*”/g);
+  if (quotes?.length) {
+    const gestures = t.match(/[（(][^）)]{1,40}[）)]/g) ?? [];
+    const firstQ = t.search(/[「『“]/);
+    const lastQ = Math.max(t.lastIndexOf("」"), t.lastIndexOf("』"), t.lastIndexOf("”"));
+    const before = gestures.filter((g) => t.indexOf(g) < firstQ);
+    const after = gestures.filter((g) => t.indexOf(g) > lastQ);
+    return [...before, ...quotes, ...after].join("").trim();
+  }
+  return t;
+}
+
+/**
+ * 功能注释：把当面回应拆成气泡。按换行分句；滤掉第三人称旁白，只留说出口的话与括号神态。
  */
 export function talkBubbles(display: string): string[] {
   const parts = display
     .trim()
     .split(/\n+/)
-    .map((s) => s.trim())
+    .map((s) => keepTalkFaceText(s))
     .filter(Boolean)
     .slice(0, TALK_BUBBLE_MAX_COUNT)
     .map((s) => (s.length > TALK_BUBBLE_MAX_CHARS ? s.slice(0, TALK_BUBBLE_MAX_CHARS) : s));
   return parts;
+}
+
+/** 功能注释：流式预览也走同一套过滤，避免旁白先闪一下再消失 */
+export function faceTalkLiveText(full: string): string {
+  return talkBubbles(liveTalkText(full)).join("\n");
 }

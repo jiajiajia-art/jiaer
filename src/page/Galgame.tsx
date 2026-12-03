@@ -959,7 +959,7 @@ const Galgame = () => {
         return applyDisplayNameRewrites(String(text), displayNameMap, displayNameCollapseList);
     }, [controller.finalDisplayText, displayNameMap, displayNameCollapseList]);
 
-    // 功能注释：无对白/选项/加载时收起固定高度底栏；生成中禁止收起，否则点选项后长时间空白
+    // 功能注释：无对白/选项时收起底栏；纯等待走场景居中「剧情展开中」，有 live step 时仍展开底栏
     const collapsePlayPanel = useMemo(() => {
         const msg = normalModeMessage;
         return shouldCollapsePlayPanel({
@@ -970,6 +970,8 @@ const Galgame = () => {
             loading: controller.stepHandlers.loading,
             messageType: msg?.type ?? null,
             messageText: msg?.message ?? null,
+            hasLiveStep: Boolean(controller.stepHandlers.currentStep),
+            allowCollapseForSceneLoading: true,
         });
     }, [
         controller.isTextMode,
@@ -977,7 +979,25 @@ const Galgame = () => {
         controller.stepHandlers.isWaitingForData,
         controller.stepHandlers.isCompressingContext,
         controller.stepHandlers.loading,
+        controller.stepHandlers.currentStep,
         normalModeMessage,
+    ]);
+
+    // 功能注释：场景正中「剧情展开中」——圆环在左、文案在右；有正文/选项时不盖
+    const showSceneStoryLoading = useMemo(() => {
+        if (controller.isTextMode || controller.showGalgameHistory) return false;
+        const waiting = controller.stepHandlers.isWaitingForData
+            || controller.stepHandlers.isCompressingContext;
+        if (!waiting) return false;
+        if (controller.stepHandlers.currentStep) return false;
+        return collapsePlayPanel;
+    }, [
+        collapsePlayPanel,
+        controller.isTextMode,
+        controller.showGalgameHistory,
+        controller.stepHandlers.isWaitingForData,
+        controller.stepHandlers.isCompressingContext,
+        controller.stepHandlers.currentStep,
     ]);
 
     // 功能注释：选项步使用更高底栏，避免多行选项被固定矮高度裁切后看起来被「自定义输入」挡住
@@ -2156,6 +2176,28 @@ const Galgame = () => {
                         />
                         );
                     })()}
+                    {showSceneStoryLoading ? (
+                        <div
+                            className={styles.storyLoadingOverlay}
+                            data-testid="story-loading-overlay"
+                            role="status"
+                            aria-live="polite"
+                        >
+                            <div className={styles.storyLoadingInner}>
+                                <div className={styles.storyAiLoader} aria-hidden>
+                                    <div className={styles.storyOrbit}></div>
+                                    <div className={styles.storyOrbitInner}></div>
+                                    <div className={styles.storyCore}></div>
+                                </div>
+                                <div className={styles.storyLoadingText}>
+                                    {controller.stepHandlers.isCompressingContext
+                                        ? t('createGame.organizingMemory')
+                                        : t('createGame.aiThinking')}
+                                    <span className={styles.storyLoadingDots}></span>
+                                </div>
+                            </div>
+                        </div>
+                    ) : null}
                     <div className={`${styles.gameContentWrapper} ${controller.isTextMode ? styles.gameContentWrapperTextMode : ''} ${collapsePlayPanel ? styles.gameContentWrapperCollapsed : ''} ${expandChoicePlayPanel ? styles.gameContentWrapperChoice : ''}`}>
                         {!controller.showGalgameHistory && !controller.isTextMode && (
                             <>

@@ -48,7 +48,12 @@ function diff(a: GameState, b: GameState): TimelineEntry["items"] {
   for (const k of Object.keys(fb)) {
     if (fa[k] === fb[k]) continue;
     if (k.startsWith("quest:")) push("quest", `${questName(k.slice(6))}${fb[k] === 1 ? "达成" : fb[k] === -1 ? "失败" : "重置"}`);
-    else if (k.startsWith("faction:")) { const f = liveFactions().find((x) => x.id === k.slice(8)); push("faction", `${f?.name ?? k.slice(8)}声望 ${sgn((fb[k] ?? 0) - (fa[k] ?? 0))}`); }
+    else if (k.startsWith("faction:")) {
+      const id = k.slice(8);
+      const f = liveFactions().find((x) => x.id === id);
+      // 功能注释：与剧情志一致，缺名时不把 fac_xxx 内部 id 直接写进复盘
+      push("faction", `${f?.name?.trim() || "未知势力"}声望 ${sgn((fb[k] ?? 0) - (fa[k] ?? 0))}`);
+    }
     else if (k.startsWith("chain:")) push("event", `事件链「${k.slice(6)}」${{ 0: "恢复", 2: "暂停", [-1]: "中断", [-2]: "永久失败" }[fb[k]] ?? "变更"}`);
     else if (k.startsWith("mem:") && fb[k] > 0) push("event", `记下「${k.slice(4)}」`);
   }

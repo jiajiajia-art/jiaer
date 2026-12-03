@@ -84,6 +84,7 @@ import {
 } from "../lib/npcTowardPlayer";
 import { DraftRefsContext } from "./draftRefsContext";
 import { buildDraftRefs } from "../lib/draftRefs";
+import { authorFactionsOf } from "../lib/authorFactions";
 import { valueSources } from "../game/valueSources";
 import { workMetricKeys } from "../lib/gameRulePresets";
 import { keywordTexts } from "../lib/worldBookKeywords";
@@ -91,6 +92,7 @@ import {
   humanizeSaveError,
   prepareModForSave,
   healAttrRefs,
+  healFactionRefs,
   resolveSaveErrorJump,
 } from "../lib/modSaveHeal";
 import FixedEventsPanel, { CounterNamesList, collectCounterNames } from "./FixedEventsPanel";
@@ -127,9 +129,13 @@ import { normalizeGenderOptions } from "../game/creationSystemFields";
 import ModThemeEditor from "./ModThemeEditor";
 import AddPlayModModal from "./AddPlayModModal";
 import toast from "react-hot-toast";
-import { improperPersonNameReason, inPhoneContacts, mergeGeneratedNpcRows, phoneContactsPatch, sanitizeNpcFactionId } from "../lib/personName";
+import { improperPersonNameReason, inPhoneContacts, mergeGeneratedNpcRows, phoneContactsPatch, sanitizeNpcFactionId, sanitizeNpcFactionStance } from "../lib/personName";
+import { STANCE_LABEL } from "../game/factions";
+import type { FactionStance } from "../lib/types";
 import { sanitizeModStrings } from "../lib/sanitizeModStrings";
 import { applyScriptTone, consolidateScriptTone, readScriptTone } from "../lib/scriptTone";
+import { clampWritingStyleIds } from "../../../src/lib/galgame/writingStylePresets";
+import WritingStylePresetPicker from "./WritingStylePresetPicker";
 import {
   isModDescOverLimit,
   isScriptToneOverLimit,
@@ -382,10 +388,12 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
     }
     // 功能注释：进编辑器就把旧「详细设定 / 节日」并入世界书，只留一处可编辑
     boot = { ...boot, content: foldLoreFestivalsIntoWorldBook(boot.content) };
-    // 功能注释：打开即清理属性脏数据（引用内置属性 / 不存在属性的条件与效果直接删除）
+    // 功能注释：打开即清理属性 / 势力脏数据（引用内置属性或不存在势力的条件与效果直接删除）
     const raw = JSON.stringify(boot);
     const cleaned = structuredClone(boot);
-    const healNotes = cleaned.content ? healAttrRefs(cleaned.content) : [];
+    const healNotes = cleaned.content
+      ? [...healAttrRefs(cleaned.content), ...healFactionRefs(cleaned.content)]
+      : [];
     if (healNotes.length) {
       bootRawRef.current = raw;
       bootHealNotesRef.current = healNotes;
@@ -616,11 +624,15 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
   // 功能注释：「代表作」等娱乐圈人物栏只在演艺事业相关玩法装上后显示
   const showCareerNpcFields =
     showPlay("gigs") || showPlay("contracts") || showPlay("projects") || showPlay("industry");
-  // 功能注释：势力块已从地点页撤下；人物「所属势力」只绑当前作品仍存在的 startFactions
+  // 功能注释：势力块已从地点页撤下；表单列表可含未命名草稿，引用（人物/条件）只认有名字的
   const startFactions: StartFaction[] = Array.isArray(c.creation?.startFactions) ? c.creation!.startFactions! : [];
+  const namedFactions = useMemo(
+    () => authorFactionsOf({ creation: { startFactions }, factions: c.factions }),
+    [startFactions, c.factions],
+  );
   const startFactionIds = useMemo(
-    () => new Set(startFactions.map((f) => f.id).filter(Boolean)),
-    [startFactions],
+    () => new Set(namedFactions.map((f) => f.id)),
+    [namedFactions],
   );
   // 功能注释：模块 AI 补全 / 提取共用的世界上下文与表单快照（地点名用于势力范围对回）
   const moduleAiCtx: ModuleAiWorldContext = useMemo(() => {
@@ -636,10 +648,10 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
       })),
       rooms: Object.entries(roomMap).map(([id, r]) => ({ id, name: r?.name || id })),
       npcs: (c.npcs ?? []).map((n) => ({ id: n.id, name: n.name || n.id })),
-      factions: startFactions.map((f) => ({ id: f.id, name: f.name || f.id })),
+      factions: namedFactions.map((f) => ({ id: f.id, name: f.name })),
       endings: (c.endings ?? []).map((e) => ({ id: e.id, name: e.title || e.id })),
     };
-  }, [m.name, m.description, c.prompt, c.worldBook, c.rooms, c.npcs, startFactions, c.endings]);
+  }, [m.name, m.description, c.prompt, c.worldBook, c.rooms, c.npcs, namedFactions, c.endings]);
   const moduleAiContent: ModuleAiContentSnapshot = useMemo(
     () => ({
       factions: startFactions,
@@ -668,16 +680,45 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
     roomCount: Object.keys(c.rooms ?? {}).length,
     endingCount: (c.endings ?? []).length,
   });
-  // 功能注释：势力列表变化时丢掉已失效 factionId，避免下拉里出现「已失效」
+  // 功能注释：势力列表变化时丢掉已失效 factionId，并清掉主线/事件里挂着的失效势力条件，避免剧情志露出 fac_xxx
   useEffect(() => {
-    let changed = false;
-    const next = npcs.map((n) => {
+    let npcChanged = false;
+    const nextNpcs = npcs.map((n) => {
       const cleaned = sanitizeNpcFactionId(n.factionId, startFactionIds);
-      if (cleaned === (n.factionId?.trim() || undefined)) return n;
-      changed = true;
-      return { ...n, factionId: cleaned };
+      const stance = cleaned ? sanitizeNpcFactionStance(n.factionStance) : undefined;
+      if (cleaned === (n.factionId?.trim() || undefined) && stance === (n.factionStance || undefined)) return n;
+      npcChanged = true;
+      return { ...n, factionId: cleaned, factionStance: stance };
     });
-    if (changed) setC({ npcs: next });
+    const probe = structuredClone({
+      creation: c.creation,
+      factions: c.factions,
+      storylines: c.storylines,
+      sidelines: c.sidelines,
+      fixedEvents: c.fixedEvents,
+      events: c.events,
+      endings: c.endings,
+      gameRules: c.gameRules,
+      lookRules: c.lookRules,
+      cgs: c.cgs,
+    }) as typeof c;
+    const facNotes = healFactionRefs(probe);
+    if (!npcChanged && !facNotes.length) return;
+    setC({
+      ...(npcChanged ? { npcs: nextNpcs } : {}),
+      ...(facNotes.length
+        ? {
+            storylines: probe.storylines,
+            sidelines: probe.sidelines,
+            fixedEvents: probe.fixedEvents,
+            events: probe.events,
+            endings: probe.endings,
+            gameRules: probe.gameRules,
+            lookRules: probe.lookRules,
+            cgs: probe.cgs,
+          }
+        : {}),
+    });
     // 仅跟势力表走；人物手改不在此重扫
     // eslint-disable-next-line react-hooks/exhaustive-deps -- startFactionIds
   }, [startFactionIds]);
@@ -819,9 +860,9 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
   // 功能注释：属性下拉只列本作品属性 + 作品货币，任何题材都不塞演技、歌艺等内置属性
   const draftSrcs = valueSources({ stats: c.stats, attrs: c.customAttrs, paths: c.creation?.paths, moneyLabel: c.moneyLabel });
   const draftRefs = buildDraftRefs({
-    // 功能注释：事件条件里的势力 = 旧阵营表 + 作品势力表（人物卡所属势力），按 id 去重
+    // 功能注释：条件下拉势力与「① 基础 → 势力」同源；无名称不进选项，避免选中 fac_xxx 后开局装不进存档
     npcs, rooms, items: c.items, attrs: c.customAttrs, factionRep: showPlay("factionRep"),
-    factions: [...(c.factions ?? []), ...startFactions.filter((f) => !(c.factions ?? []).some((x) => x.id === f.id))],
+    factions: authorFactionsOf(c),
     statKeys: draftSrcs.filter((x) => x.kind === "stat").map((x) => x.key), srcs: draftSrcs,
     metricKeys: workMetricKeys({ attrs: c.customAttrs, metaLabels: c.stats?.metaLabels, startMoney: c.startMoney, moneyLabel: c.moneyLabel }),
   });
@@ -1557,6 +1598,18 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                   />
                   <FieldErr>{toneErr}</FieldErr>
                 </label>
+                <div className="min-w-0">
+                  <span className={lbl}>默认文风预设</span>
+                  <Help>新开局自动启用（最多 3 个）；玩家仍可在游戏设置里改。</Help>
+                  <WritingStylePresetPicker
+                    value={c.defaultWritingStyleIds}
+                    hint="为新局预选文风；与上方系统提示词互补，不互相替代。"
+                    onChange={(ids) => {
+                      const next = clampWritingStyleIds(ids);
+                      setC({ defaultWritingStyleIds: next.length ? next : undefined });
+                    }}
+                  />
+                </div>
               </div>
             ) : undefined}
           />
@@ -1616,6 +1669,18 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
               />
               <FieldErr>{toneErr}</FieldErr>
             </label>
+            <div>
+              <span className={lbl}>默认文风预设</span>
+              <Help>新开局自动启用（最多 3 个）；玩家仍可在游戏设置里改。</Help>
+              <WritingStylePresetPicker
+                value={c.defaultWritingStyleIds}
+                hint="为新局预选文风；与上方系统提示词互补，不互相替代。"
+                onChange={(ids) => {
+                  const next = clampWritingStyleIds(ids);
+                  setC({ defaultWritingStyleIds: next.length ? next : undefined });
+                }}
+              />
+            </div>
             <div>
               <span className={lbl}>类型</span>
               <div className="inline-flex max-w-full flex-wrap rounded-lg border border-line bg-paper-2 p-0.5 text-[12px] font-bold">
@@ -1967,13 +2032,46 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
                   className={`${inpNpc} truncate`}
                   value={startFactionIds.has(n.factionId ?? "") ? (n.factionId ?? "") : ""}
                   aria-label="所属势力（可选）"
-                  onChange={(e) => setNpc(i, { factionId: sanitizeNpcFactionId(e.target.value, startFactionIds) })}
+                  onChange={(e) => {
+                    const factionId = sanitizeNpcFactionId(e.target.value, startFactionIds);
+                    setNpc(i, { factionId, factionStance: factionId ? (sanitizeNpcFactionStance(n.factionStance) ?? "member") : undefined });
+                  }}
                 >
                   <option value="">所属势力（可选）</option>
-                  {startFactions.filter((f) => startFactionIds.has(f.id)).map((f) => <option key={f.id} value={f.id}>{f.name || "（未命名势力）"}</option>)}
+                  {namedFactions.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                 </select>
               </label>}
             </div>
+            {/* 功能注释：创作者配置成员立场并可锁死；锁定后局内人脉 / 阵营面板不可改所属与立场 */}
+            {startFactionIds.size > 0 && (
+              <div className="flex min-w-0 flex-wrap items-end gap-2">
+                {startFactionIds.has(n.factionId ?? "") ? (
+                  <label className="min-w-0 flex-1 basis-[8rem]">
+                    <span className={lblNpc}>成员立场</span>
+                    <select
+                      className={`${inpNpc} truncate`}
+                      value={sanitizeNpcFactionStance(n.factionStance) ?? "member"}
+                      aria-label="成员立场"
+                      onChange={(e) => setNpc(i, { factionStance: sanitizeNpcFactionStance(e.target.value) ?? "member" })}
+                    >
+                      {(Object.keys(STANCE_LABEL) as FactionStance[]).map((k) => (
+                        <option key={k} value={k}>{STANCE_LABEL[k]}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+                <label className="flex items-center gap-2 self-end pb-1 text-[12px] text-ink">
+                  <input
+                    type="checkbox"
+                    className="accent-[var(--jade)]"
+                    checked={!!n.factionLocked}
+                    aria-label="锁定所属势力与立场"
+                    onChange={(e) => setNpc(i, { factionLocked: e.target.checked || undefined })}
+                  />
+                  锁定所属（玩家不可改）
+                </label>
+              </div>
+            )}
             <div className="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
               <label className="flex min-w-0 flex-col">
                 <span className={lblNpc}>外观 · 发型／面容／衣着</span>
@@ -2468,7 +2566,7 @@ export default function ModEditorPanel({ onPublish, initial, isNew, onClose, onA
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[11.5px] font-bold text-ink">支线进度</p>
-              <p className="text-[10.5px] leading-snug text-ink-soft">进任务列表、可完成 / 失败；条件与上方桥段同一套。</p>
+              <p className="text-[10.5px] leading-snug text-ink-soft">玩家任务列表里的可追踪支线；先写完成条件，出现时机与奖励按需展开。</p>
             </div>
             <SidelineAddButton value={c.sidelines} onChange={(sidelines) => setC({ sidelines })} />
           </div>

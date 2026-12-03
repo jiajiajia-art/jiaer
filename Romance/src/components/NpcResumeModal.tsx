@@ -47,38 +47,40 @@ export default function NpcResumeModal({ name, pid, onClose }: { name: string; p
 
   return (
     <Modal panelClassName="ui-dialog-game npc-tab" title={`${npc?.name ?? star?.name ?? name} · 履历与互动`} onClose={onClose}>
-      <ProfileGroup title={`生平履历 · ${filtered.length} 条`}>
-        {all.length === 0 ? <ResumeTimeline items={[]} /> : (
-          <>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <select value={year} onChange={(e) => setYear(e.target.value)} className={selCls} aria-label="按年份筛选">
-                <option value="all">全部年份</option>
-                {years.map((y) => <option key={y} value={y}>{y} 年</option>)}
-              </select>
-              <select value={month} onChange={(e) => setMonth(e.target.value)} className={selCls} aria-label="按月份筛选">
-                <option value="all">全部月份</option>
-                {months.map((m) => <option key={m} value={m}>{m} 月</option>)}
-              </select>
-              <select value={type} onChange={(e) => setType(e.target.value)} className={selCls} aria-label="按类型筛选">
-                <option value="all">全部类型</option>
-                {types.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
-            <ResumeTimeline
-              items={filtered.map((e) => ({ year: `${e.year}${e.month ? `.${e.month}` : ""}`, title: `${e.title}${e.type ? ` · ${e.type}` : ""}`, detail: e.detail }))}
-              empty="该筛选下没有记录。"
-            />
-            {hiddenCount > 0 && !filtering && (
-              <p className="border-t border-dashed border-line/60 py-2 text-[11.5px] text-ink-soft/70">尚未得知 · 还有 {hiddenCount} 段往事，等你与 TA 相知更深后揭晓。</p>
-            )}
-          </>
-        )}
-      </ProfileGroup>
+      {/* 功能注释：生平与互动分两块，中间多留空，避免两张卡贴在一起 */}
+      <div className="space-y-10">
+        <ProfileGroup title={`生平履历 · ${filtered.length} 条`}>
+          {all.length === 0 ? <ResumeTimeline items={[]} /> : (
+            <>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <select value={year} onChange={(e) => setYear(e.target.value)} className={selCls} aria-label="按年份筛选">
+                  <option value="all">全部年份</option>
+                  {years.map((y) => <option key={y} value={y}>{y} 年</option>)}
+                </select>
+                <select value={month} onChange={(e) => setMonth(e.target.value)} className={selCls} aria-label="按月份筛选">
+                  <option value="all">全部月份</option>
+                  {months.map((m) => <option key={m} value={m}>{m} 月</option>)}
+                </select>
+                <select value={type} onChange={(e) => setType(e.target.value)} className={selCls} aria-label="按类型筛选">
+                  <option value="all">全部类型</option>
+                  {types.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+              <ResumeTimeline
+                items={filtered.map((e) => ({ year: `${e.year}${e.month ? `.${e.month}` : ""}`, title: `${e.title}${e.type ? ` · ${e.type}` : ""}`, detail: e.detail }))}
+                empty="该筛选下没有记录。"
+              />
+              {hiddenCount > 0 && !filtering && (
+                <p className="border-t border-dashed border-line/60 py-2 text-[11.5px] text-ink-soft/70">尚未得知 · 还有 {hiddenCount} 段往事，等你与 TA 相知更深后揭晓。</p>
+              )}
+            </>
+          )}
+        </ProfileGroup>
 
-      <ProfileGroup title={`互动记录 · ${interactions.length} 条`}>
-        <ResumeTimeline items={[...interactions].reverse().map((it) => ({ year: it.time, title: it.text }))} empty="尚无互动。" />
-      </ProfileGroup>
-
+        <ProfileGroup title={`互动记录 · ${interactions.length} 条`}>
+          <ResumeTimeline items={[...interactions].reverse().map((it) => ({ year: it.time, title: it.text }))} empty="尚无互动。" />
+        </ProfileGroup>
+      </div>
     </Modal>
   );
 }

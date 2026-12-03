@@ -15,6 +15,8 @@ import {
   dossierFactLine,
 } from "../lib/playerDossier";
 import { customAttrValue, wallet } from "../game/wallet";
+import { PLAYER_REF } from "../game/relNet";
+import { ProfileRelations, RelRefChips, relationRefsOf } from "./personFields";
 
 function IconCrown({ className }: { className?: string }) {
   return (
@@ -45,12 +47,12 @@ function IconCar({ size = 20 }: { size?: number }) {
   );
 }
 
-/** 功能注释：分区卡——中文标题 + 右侧 meta，无英文眉题、无序号 */
+/** 功能注释：分区卡——中文标题 + 右侧 meta；主角档案用偏紧留白 */
 function Block({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
   return (
-    <section className="ui-card px-3.5 py-3">
-      <header className="mb-2.5 flex items-baseline gap-2">
-        <h3 className="text-[14px] font-bold tracking-wide text-ink">{title}</h3>
+    <section className="ui-card px-3 py-2.5">
+      <header className="mb-1.5 flex items-baseline gap-2">
+        <h3 className="text-[13px] font-bold tracking-wide text-ink">{title}</h3>
         {meta != null && <span className="ml-auto min-w-0 text-right text-[11px] text-ink-soft">{meta}</span>}
       </header>
       {children}
@@ -59,14 +61,14 @@ function Block({ title, meta, children }: { title: string; meta?: ReactNode; chi
 }
 
 /**
- * 功能注释：属性进度条——约 6px 高、通栏；深色底轨 + 深色已达段（警戒用危险色）。
+ * 功能注释：属性进度条——约 4px 高、通栏；深色底轨 + 深色已达段（警戒用危险色）。
  * 禁止用与粉底同淡的粉色轨，否则 0 值时整行只剩一条看不见的浅线。
  * 比例按内部上限算，页面不展示满值数字。
  */
 function AttrBar({ pct, warn }: { pct: number; warn: boolean }) {
   const w = pct <= 0 ? 0 : Math.max(2, Math.min(100, pct * 100));
   return (
-    <span className="relative mt-1.5 block h-1.5 w-full overflow-hidden rounded-full bg-ink/20" aria-hidden>
+    <span className="relative mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-ink/20" aria-hidden>
       <span
         className={`absolute inset-y-0 left-0 rounded-full ${warn ? "bg-danger" : "bg-ink/70"}`}
         style={{ width: `${w}%` }}
@@ -85,6 +87,10 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
     () => (p ? dossierFactLine(p) : ""),
     [p?.age, p?.gender, JSON.stringify(p?.extra ?? [])],
   );
+  const rels = useMemo(
+    () => relationRefsOf(game, PLAYER_REF),
+    [game?.sim?.dating, game?.sim?.partners, game?.sim?.spouses, game?.sim?.children, game?.sim?.hero, game?.npcs, game?.relNet],
+  );
 
   if (!game || !game.sim || !p) return null;
   const bio = p.description?.trim()
@@ -96,6 +102,11 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
 
   const bagCount = (s.bag ?? []).length + (game.contract ? 1 : 0);
   const bagEmpty = bagCount === 0;
+  const pregHint = s.pregnancy?.known
+    ? `怀胎中 · 另一亲 ${s.pregnancy.fatherName || "未知"}`
+    : (s.npcPregnancies ?? []).some((x) => x.toldPlayer || x.known)
+      ? `伴侣孕期 · ${(s.npcPregnancies ?? []).filter((x) => x.toldPlayer || x.known).map((x) => x.npcName).join("、")}`
+      : "";
 
   const earnedTitles = TITLES.filter((t) => s.titles.includes(t.id));
   const wornTitle = earnedTitles.find((t) => t.id === s.equippedTitle) ?? null;
@@ -111,14 +122,14 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
           <ImageTab />
         </Modal>
       )}
-      <div className={`mx-auto max-w-lg space-y-3 ${embedded ? "pt-0.5" : "px-4 py-4"}`}>
-        {/* ═══ 头卡：左头像 · 右名字 / 年龄·性别·生日·星座 ═══ */}
-        <section className="ui-card px-3.5 py-3.5">
-          <div className="flex items-start gap-3">
-            <Avatar src={p.avatar} name={p.name} appearance={{ gender: p.gender, age: p.age, role: p.identity }} size={64} square excludeAvatars={game?.npcs.map((n) => n.avatar)} onPick={setPlayerAvatar} />
+      <div className={`mx-auto max-w-lg space-y-2 ${embedded ? "pt-0.5" : "px-4 py-3"}`}>
+        {/* ═══ 头卡：身份 + 描述 + 情感关系合在一张，减少嵌套留白 ═══ */}
+        <section className="ui-card px-3 py-2.5">
+          <div className="flex items-start gap-2.5">
+            <Avatar src={p.avatar} name={p.name} appearance={{ gender: p.gender, age: p.age, role: p.identity }} size={56} square excludeAvatars={game?.npcs.map((n) => n.avatar)} onPick={setPlayerAvatar} />
             <div className="min-w-0 flex-1 pt-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="min-w-0 truncate text-[20px] font-black tracking-wide text-ink">{p.name}</h2>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h2 className="min-w-0 truncate text-[18px] font-black tracking-wide text-ink">{p.name}</h2>
                 {(wornTitle || earnedTitles.length > 0) && (
                   <button
                     type="button"
@@ -141,21 +152,34 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
                   </button>
                 )}
               </div>
-              {factLine ? <p className="mt-1 text-[12px] leading-snug text-ink-soft">{factLine}</p> : null}
+              {factLine ? <p className="mt-0.5 text-[11.5px] leading-snug text-ink-soft">{factLine}</p> : null}
             </div>
           </div>
           {/* 功能注释：主角个人描述——与 NPC 小传对等；建角线路 heroDesc / 预设 bio / 玩家自填 */}
-          <div className="mt-3 border-t border-line pt-3">
+          <div className="mt-2 border-t border-line/70 pt-2">
             <h3 className="text-[12px] font-bold text-ink">个人描述</h3>
             {bio ? (
-              <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink-soft">{bio}</p>
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-ink-soft">{bio}</p>
             ) : (
-              <p className="mt-1 text-[12px] leading-relaxed text-ink-soft/70">暂无个人描述。新开局选带描述的人物线路，或在建角「个人描述」里填写。</p>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-ink-soft/70">暂无个人描述。新开局选带描述的人物线路，或在建角「个人描述」里填写。</p>
             )}
+          </div>
+          {/* 功能注释：情感关系并入头卡，避免再套一层 ui-card */}
+          <div className="mt-2 border-t border-line/70 pt-2">
+            <ProfileRelations
+              compact
+              values={{
+                现任: rels.现任.length ? <RelRefChips refs={rels.现任} onNavigate={onItemAction} /> : undefined,
+                父母: rels.父母.length ? <RelRefChips refs={rels.父母} onNavigate={onItemAction} /> : undefined,
+                子女: rels.子女.length ? <RelRefChips refs={rels.子女} onNavigate={onItemAction} /> : undefined,
+              }}
+              noParents={rels.noParents}
+            />
+            {pregHint ? <p className="mt-1 text-center text-[11px] leading-snug text-ink-soft">{pregHint}</p> : null}
           </div>
         </section>
 
-        {/* ═══ 属性：每行「深色名 + 深色当前值 + 下方通栏深色进度条」；不展示满值；行底分隔线加深 ═══ */}
+        {/* ═══ 属性：每行「深色名 + 深色当前值 + 下方通栏深色进度条」；不展示满值 ═══ */}
         {defs.length > 0 && (
           <Block title="属性">
             <ul>
@@ -169,12 +193,12 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
                     key={d.id}
                     className={last ? undefined : "border-b border-ink/25"}
                   >
-                    <div className="min-w-0 px-1.5 py-2.5">
+                    <div className="min-w-0 px-0.5 py-1.5">
                       <div className="flex items-baseline justify-between gap-3">
                         {/* 功能注释：名/值一律深色墨字，禁止浅粉 text-coral（可爱皮肤下与粉底糊在一起） */}
-                        <span className="min-w-0 truncate text-[13.5px] font-semibold text-ink">{d.label}</span>
+                        <span className="min-w-0 truncate text-[13px] font-semibold text-ink">{d.label}</span>
                         <span
-                          className={`shrink-0 text-[13.5px] font-bold tabular-nums ${warn ? "text-danger" : "text-ink"} ${changedLabels.has(d.label) ? "animate-flash" : ""}`}
+                          className={`shrink-0 text-[13px] font-bold tabular-nums ${warn ? "text-danger" : "text-ink"} ${changedLabels.has(d.label) ? "animate-flash" : ""}`}
                         >
                           {v}
                         </span>
@@ -182,7 +206,7 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
                       <AttrBar pct={pct} warn={!!warn} />
                     </div>
                     {warn ? (
-                      <p className="mt-1 px-1.5 pb-1.5 text-[11px] leading-snug text-danger">{warn}</p>
+                      <p className="px-0.5 pb-1 text-[10.5px] leading-snug text-danger">{warn}</p>
                     ) : null}
                   </li>
                 );
@@ -194,15 +218,15 @@ export default function SimTab({ embedded = false, onItemAction }: { embedded?: 
         {/* ═══ 随身 ═══ */}
         <Block title="随身" meta={`${bagCount} 件`}>
           {bagEmpty ? (
-            <div className="rounded-[var(--radius-ui)] border border-dashed border-line/80 px-3 py-3 text-center text-[12px] leading-relaxed text-ink-soft">
+            <div className="rounded-[var(--radius-ui-sm)] border border-dashed border-line/70 px-2.5 py-2 text-center text-[11.5px] leading-snug text-ink-soft">
               行囊空空 · 沿途拾取的物件会收纳在此
             </div>
           ) : (
             <Backpack embedded onAction={onItemAction} />
           )}
           {showCars && (
-            <div className={`${bagEmpty ? "mt-3" : "mt-3 border-t border-dashed border-line/60 pt-3"}`}>
-              <p className="mb-2 text-[12px] font-bold text-ink">私人座驾</p>
+            <div className={`${bagEmpty ? "mt-2" : "mt-2 border-t border-dashed border-line/60 pt-2"}`}>
+              <p className="mb-1.5 text-[12px] font-bold text-ink">私人座驾</p>
               {cars.length ? (
                 <div className="grid grid-cols-2 gap-2">
                   {cars.map((id) => {

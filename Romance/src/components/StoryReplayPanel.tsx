@@ -2,10 +2,10 @@ import { useMemo, useState } from "react";
 import { useGame } from "../store/gameCtx";
 import { dayDateLabel, weekdayName } from "../game/logic";
 import { IconStar } from "../lib/icons";
-import { Segments, TurnActions } from "./StoryTab";
+import { ChangeChips, Segments, TurnActions } from "./StoryTab";
 import type { Turn } from "../lib/types";
 
-/* 菜单「回看」：按有剧情记录的日期选看当日正文；单篇剧情志与导出也迁到这里。 */
+/* 剧情志「回看」页签：按有剧情记录的日期选看当日正文；单篇留存与导出也在这里。 */
 
 const KIND_LABEL: Record<string, string> = { spot: "点位事件", quest: "支线", note: "地点备注" };
 
@@ -116,6 +116,7 @@ export default function StoryReplayPanel({ initialEntryId }: { initialEntryId?: 
                     {activeGroup.turns.map((t) => (
                       <div key={t.id} className="border-t border-line/50 pt-3 first:border-t-0 first:pt-0">
                         <Segments segments={t.segments} npcs={game.npcs} playerAvatar={game.player.avatar} playerName={game.player.name} plain />
+                        <ChangeChips changes={t.changes} />
                         <TurnActions turnId={t.id} latest={t.id === latestAiId} />
                       </div>
                     ))}
@@ -166,6 +167,9 @@ export default function StoryReplayPanel({ initialEntryId }: { initialEntryId?: 
                     <span className="mt-0.5 block truncate text-[11px] text-ink-soft">
                       {KIND_LABEL[e.kind] ?? e.kind}{e.location ? ` · ${e.location}` : ""}{e.when ? ` · ${e.when}` : ""}
                     </span>
+                    {e.summary && (
+                      <span className="mt-1 block line-clamp-2 text-[12px] leading-relaxed text-ink/80">{e.summary}</span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -179,7 +183,13 @@ export default function StoryReplayPanel({ initialEntryId }: { initialEntryId?: 
                 {open && (
                   <div className="border-t border-line/50 px-3.5 py-3">
                     {e.annotation && <p className="mb-2 text-[11.5px] italic text-ink-soft">{e.annotation}</p>}
-                    <p className="story-prose whitespace-pre-wrap text-[13px] leading-relaxed text-ink/90">{e.text || e.seed}</p>
+                    {e.summary && (
+                      <p className="mb-2 rounded-xl border border-coral/20 bg-coral/[0.06] px-2.5 py-2 text-[12.5px] leading-relaxed text-ink">
+                        <span className="mr-1 font-bold text-coral">总结</span>{e.summary}
+                      </p>
+                    )}
+                    <ChangeChips changes={e.changes} />
+                    <p className="story-prose mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-ink/90">{e.text || e.seed}</p>
                   </div>
                 )}
               </div>

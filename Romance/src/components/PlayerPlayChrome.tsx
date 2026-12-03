@@ -1,7 +1,7 @@
 /**
  * 功能注释：正式 play=1 顶栏——视觉跟作者预览 Studio Tally 条一致（深色控制条 + 指示灯），
  * 文案仍是「剧本游玩 / 重新开局 / 返回作品详情」，不挂 Rec / STUDIO PREVIEW / 测试档。
- * 返回详情：三选一（保存并退出 / 不保存退出 / 取消），按当前本地或云存档通道落盘。
+ * 返回详情：保存并退出 / 不保存退出（点 X 取消），按当前本地或云存档通道落盘。
  */
 import type { CSSProperties } from "react";
 import { useGame } from "../store/gameCtx";
@@ -37,7 +37,6 @@ export default function PlayerPlayChrome({ returnHref }: { returnHref: string })
       title: prompt.title,
       save: "保存并退出",
       discard: "不保存退出",
-      cancel: "取消",
     });
     if (choice === "cancel") return;
     if (choice === "save") {

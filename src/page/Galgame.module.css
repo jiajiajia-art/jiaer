@@ -10,10 +10,11 @@
     align-items: center;
     /* 功能注释：局内对话色默认走 on-media（黑色玻璃 HUD）；米色皮肤在下方覆盖 */
     --play-dialogue-fg: var(--color-on-media);
-    --play-dialogue-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    /* 功能注释：无黑栏后靠更深字影压住场景，保证白字可读 */
+    --play-dialogue-shadow: 0 1px 2px rgba(0, 0, 0, 0.72), 0 0 0.55rem rgba(0, 0, 0, 0.45);
     --play-name-fg: var(--color-on-media);
     --play-name-accent: var(--color-primary-light);
-    --play-name-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --play-name-shadow: 0 1px 2px rgba(0, 0, 0, 0.72), 0 0 0.45rem rgba(0, 0, 0, 0.4);
     --play-name-chip-bg: color-mix(in srgb, var(--color-shadow) 55%, transparent);
     --play-side-btn-fg: var(--color-on-media);
 }
@@ -32,8 +33,9 @@
     --color-shadow: #604d38;
     --color-on-media: #fffaf1;
     --play-dialogue-fg: #4e4337;
-    --play-dialogue-shadow: none;
-    /* 功能注释：人名牌加深墨色 + 浅晕，避免叠在半透底缘上看不清 */
+    /* 功能注释：无米色底栏后，墨色正文加浅晕，避免亮场景上发虚 */
+    --play-dialogue-shadow: 0 1px 0 rgba(255, 250, 241, 0.92), 0 0 0.4rem rgba(248, 239, 223, 0.75);
+    /* 功能注释：人名牌加深墨色 + 浅晕，叠在场景上仍可读 */
     --play-name-fg: #2f2316;
     --play-name-accent: #a65f12;
     --play-name-shadow: 0 1px 0 rgba(255, 250, 241, 0.95), 0 0 0.35rem rgba(248, 239, 223, 0.9);
@@ -1237,6 +1239,113 @@
     image-rendering: crisp-edges;
 }
 
+/* 功能注释：纯等待时场景正中「剧情展开中」——白环+文案横排，不对白底栏抢戏 */
+.storyLoadingOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 140;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    padding: 0 1.25rem calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+}
+
+.storyLoadingInner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.15rem;
+}
+
+.storyAiLoader {
+    position: relative;
+    width: 3.35rem;
+    height: 3.35rem;
+    flex-shrink: 0;
+}
+
+.storyCore {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.95);
+    transform: translate(-50%, -50%);
+    box-shadow:
+        0 0 0.85rem rgba(255, 255, 255, 0.75),
+        0 0 0.4rem rgba(255, 255, 255, 0.45);
+    animation: storyLoaderPulse 2s infinite ease-in-out;
+}
+
+.storyOrbit {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 0.18rem solid rgba(255, 255, 255, 0.18);
+    border-top-color: rgba(255, 255, 255, 0.95);
+    box-sizing: border-box;
+    animation: storyLoaderSpin 1.5s infinite linear;
+}
+
+.storyOrbitInner {
+    position: absolute;
+    inset: 0.48rem;
+    border-radius: 50%;
+    border: 0.14rem solid rgba(255, 255, 255, 0.1);
+    border-bottom-color: rgba(255, 255, 255, 0.55);
+    box-sizing: border-box;
+    animation: storyLoaderSpinReverse 3s infinite linear;
+}
+
+.storyLoadingText {
+    font-size: 1.12rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    color: #fff;
+    text-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.55),
+        0 0 0.75rem rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+}
+
+.storyLoadingDots::after {
+    content: '';
+    display: inline-block;
+    width: 1.1rem;
+    text-align: left;
+    animation: storyLoaderEllipsis 1.5s infinite;
+}
+
+@keyframes storyLoaderSpin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes storyLoaderSpinReverse {
+    to { transform: rotate(-360deg); }
+}
+
+@keyframes storyLoaderPulse {
+    0%, 100% {
+        transform: translate(-50%, -50%) scale(0.85);
+        opacity: 0.75;
+    }
+    50% {
+        transform: translate(-50%, -50%) scale(1.08);
+        opacity: 1;
+    }
+}
+
+@keyframes storyLoaderEllipsis {
+    0% { content: ''; }
+    25% { content: '.'; }
+    50% { content: '..'; }
+    75%, 100% { content: '...'; }
+}
+
 .gameContentWrapper {
     /* 功能注释：底栏已收进菜单后，对白仍需明显抬离屏幕底缘 / 手势条，避免贴底裁切 */
     --play-nav-clearance: calc(2.75rem + env(safe-area-inset-bottom, 0px));
@@ -1252,14 +1361,8 @@
     padding-top: 2.75rem;
     padding-bottom: var(--play-nav-clearance);
     box-sizing: border-box;
-    background: linear-gradient(to top,
-            color-mix(in srgb, var(--color-shadow) 88%, transparent) 0%,
-            color-mix(in srgb, var(--color-shadow) 72%, transparent) 18%,
-            color-mix(in srgb, var(--color-shadow) 55%, transparent) 36%,
-            color-mix(in srgb, var(--color-shadow) 32%, transparent) 58%,
-            color-mix(in srgb, var(--color-shadow) 12%, transparent) 78%,
-            color-mix(in srgb, var(--color-shadow) 4%, transparent) 90%,
-            transparent 100%);
+    /* 功能注释：不要半透明黑栏；正文靠文字阴影压在场景上可读 */
+    background: transparent;
     z-index: 150;
     pointer-events: none;
     display: flex;
@@ -1268,7 +1371,7 @@
     overflow: hidden;
 }
 
-/* 功能注释：无对白/选项时收起底栏渐变，避免点下一步出现大块断档空白 */
+/* 功能注释：无对白/选项时收起底栏，避免点下一步出现大块断档空白 */
 .gameContentWrapperCollapsed {
     height: 0;
     min-height: 0;
@@ -1287,16 +1390,7 @@
 }
 
 .pageRoot[data-play-skin='paper'] .gameContentWrapper {
-    background: linear-gradient(
-        to top,
-        rgba(211, 193, 165, 0.97) 0%,
-        rgba(218, 202, 178, 0.92) 16%,
-        rgba(224, 209, 186, 0.78) 34%,
-        rgba(230, 216, 193, 0.5) 54%,
-        rgba(230, 216, 193, 0.22) 74%,
-        rgba(230, 216, 193, 0.08) 88%,
-        rgba(230, 216, 193, 0) 100%
-    );
+    background: transparent;
 }
 
 .gameContentWrapper>* {

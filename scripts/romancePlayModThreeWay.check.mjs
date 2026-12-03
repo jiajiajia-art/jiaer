@@ -20,23 +20,20 @@ const createApp = read('src/page/CreatePlatformApp.tsx');
 /** 功能注释：创作者不得被暗示拥有 / 生成 / 上传自己的 SDK */
 const BAD_SDK_LANG = /产出专属\s*SDK|不产出专属\s*SDK|生成\s*SDK|保存并生成\s*SDK|保存草稿并生成\s*SDK|上传\s*SDK|SDK\s*上传|专属\s*SDK/;
 
-test('C0_创作游戏弹窗文案与需求原文一致', () => {
-  assert.ok(
-    createType.includes('选择要创作的类型。游戏世界走现有逻辑。玩法 Mod 和手机应用用对话生成，都运行在平台 SDK 上。'),
-  );
-  assert.ok(createType.includes('填写设定，AI 搭建世界，再进编辑器细调'));
+test('C0_创作游戏弹窗文案只说明两者用途_手机改kkapp工坊', () => {
+  assert.match(createType, /游戏世界用来做/);
+  assert.match(createType, /玩法 Mod 用来往世界上叠加玩法/);
+  assert.match(createType, /kkapp 工坊/);
   assert.ok(
     createType.includes(
       '对话生成玩法叠加包。可以是新地点、游戏内页面，或填进已有玩法格子的数据。可绑多个游戏世界，也可分多次安装。用平台 SDK。',
     ),
   );
-  assert.ok(
-    createType.includes('对话生成应用草稿，审核通过后上架，供游戏世界里的手机安装。用平台 SDK。'),
-  );
-  // 三条入口各自走各自的创作路径
+  // 本弹层只开世界 / 玩法；手机应用改局内工坊，不再 navigate /create/app
   assert.match(createType, /createRomance\(\)/);
   assert.match(createType, /createPlayMod=1/);
-  assert.match(createType, /navigate\('\/create\/app'\)/);
+  assert.doesNotMatch(createType, /navigate\('\/create\/app'\)/);
+  assert.doesNotMatch(createType, /title=["']手机应用["']/);
 });
 
 test('C0_三处入口文案不得出现生成或拥有专属SDK', () => {

@@ -1,5 +1,5 @@
 /**
- * 功能注释：返回作品详情前的存档退出——按当前通道保存 / 不保存 / 取消。
+ * 功能注释：返回作品详情前的存档退出——按当前通道保存 / 不保存（点 X 取消）。
  */
 import type { GameState } from "./types";
 import {
@@ -56,7 +56,7 @@ export function discardRomanceProgressForExit(): void {
 
 /**
  * 功能注释：退出前提示文案。
- * dirty → 问是否保存；clean → 说明没有新进度（仍可保存/退出/取消）。
+ * dirty → 问是否保存；clean → 说明没有新进度（仍可保存或直接离开）。
  */
 export function romanceExitPromptCopy(game: GameState | null | undefined): {
   dirty: boolean;

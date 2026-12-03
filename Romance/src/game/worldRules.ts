@@ -14,10 +14,10 @@ export const npcGenderOf = (id: string): string | undefined => active.npcGender[
 
 export const activeGender = (): "男" | "女" => (active.female ? "女" : "男");
 
-export type RuleDim = "love" | "marriage" | "surname" | "order" | "birth" | "samesex" | "divorce" | "inherit";
+export type RuleDim = "love" | "marriage" | "surname" | "order" | "birth" | "samesex" | "divorce";
 /** 功能注释：一律读 choices；enabled 只表示「玩家改过默认」，不再当开关——否则勾了海王/禁止同性却因 enabled 算错而不生效。 */
 export function ruleOf(dim: RuleDim): string {
-  const def = { love: "loyal", marriage: "mono", surname: "father", order: "standard", birth: "female", samesex: "allow", divorce: "mutual", inherit: "equal" }[dim];
+  const def = { love: "loyal", marriage: "mono", surname: "father", order: "standard", birth: "female", samesex: "allow", divorce: "mutual" }[dim];
   const r = active.rules;
   const v = r?.choices?.[dim];
   return typeof v === "string" && v.trim() ? v : def;
@@ -87,22 +87,6 @@ export function sameSexExposureHit<S extends {
 export const divorceMode = (): "mutual" | "unilateral" | "forbid" => ruleOf("divorce") as "mutual" | "unilateral" | "forbid";
 export const DIVORCE_AGREE_MAX = 40; // 双方同意：配偶好感 ≤ 此值才愿意分开
 
-/* 子嗣继承权：按规则给出每个子女的继承份额（0~1），无继承权为 0 */
-export function inheritShares<C extends { id: string; birthDay: number; gender: string; legit?: boolean }>(kids: C[], mode = ruleOf("inherit")): Record<string, number> {
-  const out: Record<string, number> = Object.fromEntries(kids.map((k) => [k.id, 0]));
-  const legit = kids.filter((k) => k.legit);
-  if (mode === "eldest") {
-    const pool = [...legit].sort((a, b) => a.birthDay - b.birthDay);
-    const heir = pool.find((k) => /男/.test(k.gender)) ?? pool[0];
-    if (heir) out[heir.id] = 1;
-    return out;
-  }
-  const w = (k: C) => (mode === "legit" ? (k.legit ? 1 : 0) : mode === "any" ? 1 : k.legit ? 1 : 0.5);
-  const total = kids.reduce((a, k) => a + w(k), 0);
-  if (total > 0) for (const k of kids) out[k.id] = w(k) / total;
-  return out;
-}
-
 /* 社会秩序：主角所处性别的地位修正 */
 export function orderMods(): { rate: number; pay: number; scandal: number } {
   const o = ruleOf("order");
@@ -150,11 +134,6 @@ export function ruleEffects(dim: string, opt: string, female = true, hasGigs = f
       if (opt === "forbid") return ["婚姻不可解除，没有离婚入口"];
       if (opt === "unilateral") return ["你可随时提出离婚", "离婚后对方好感 -30，压力 +10"];
       return [`配偶好感 ≤ ${DIVORCE_AGREE_MAX} 时才会同意离婚`, "离婚后对方好感 -15，压力 +6"];
-    case "inherit":
-      if (opt === "eldest") return ["最年长的婚生儿子继承全部，无子则长女", "非婚生子女无继承权"];
-      if (opt === "legit") return ["只有婚内所生子女有继承权，婚生子女均分"];
-      if (opt === "any") return ["所有子女不论婚生与否均分"];
-      return ["婚生子女各得一份，非婚生子女得半份"];
     case "birth":
       if (opt === "male") return female ? ["你（女性）不会因亲密而怀孕", "男性伴侣可能怀胎生子；好感≥90 时有概率当面告知"] : ["亲密后你有概率受孕", "怀胎十月，第十月必定出生；孩子加入人脉与通讯录"];
       if (opt === "both") return ["无论男女，亲密后都有概率受孕", "怀胎十月，第十月必定出生；孩子加入人脉与通讯录；伴侣好感≥90 时有概率当面告知"];

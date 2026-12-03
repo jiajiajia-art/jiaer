@@ -36,7 +36,7 @@ export type PopupRetry = { input: string; hideInput?: boolean; journalMeta?: Omi
 export type BagAction = "use" | "gift" | "discard";
 /* 周结算报告：结构化呈现（不再拼成一大段系统文字） */
 export type WeekReport = { week: number; weekTo?: number; span?: string; grade?: string; act: string; gains: string[]; events: { tag: string; text: string }[]; settle: string[]; warnings: string[] };
-/* 推进手记：时间解析 + 日程 + 属性变化解析 */
+/* 推进手记：日记正文 + 属性解析（精简状态日记，不含时间汇总） */
 export type Diary = {
   date: string; week: number; season: string; span: string; toSettle: number; left?: number; location?: string;
   days: string[]; sources: string[];
@@ -50,6 +50,7 @@ export type Popup = {
   retry?: PopupRetry;
   report?: WeekReport;
   diary?: Diary;
+  newborns?: import("../game/pregnancy").Child[];
   newcomers?: string[];
   streaming?: boolean;
   /** 功能注释：表白/亲密等人脉关系事件结束后，「继续」应关档案并回主剧情 */
@@ -128,6 +129,8 @@ export type Ctx = {
   runWeekNow: () => void;
   endDayNow: () => void;
   advanceNow: () => void; // 按创作者配置的推进单位（日/周/月/年）推进
+  /** 周结算点「开启新一周」：关闭报告后生成衔接日记与前情的剧情 */
+  openNewWeek: () => void;
   equipTitle: (id: string | null) => void; // 佩戴/更换/摘下头衔（纯确定性）
   simVisit: (locId: string) => string;
   simEvent: (encounterId: string) => void; // 触发条件邂逅：结算数值并交 AI 演绎

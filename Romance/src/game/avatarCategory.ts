@@ -13,13 +13,14 @@ export type AvatarDims = { gender: "female" | "male"; ageGroup: "child" | "adult
 /** 功能注释：按人物资料猜性别和年龄段。年龄段 id 与头像库 age_group 一致（child / adult / elder） */
 export function guessAvatarDims(p: { name?: string; age?: string | number; identity?: string; bio?: string; gender?: string }): AvatarDims {
   const text = `${p.gender ?? ""} ${p.identity ?? ""} ${p.bio ?? ""} ${p.name ?? ""}`;
-  const female = /女|她|姐|妹|姑娘|小姐|夫人|娘|妈|母|婆|嫂|姨|妃|公主|闺|媳/.test(text);
+  // 功能注释：嬷嬷 / 奶娘等称谓须判女；「嬷」≠「娘」，旧正则漏掉会落到男青年池或配不出图
+  const female = /女|她|姐|妹|姑娘|小姐|夫人|娘|嬷|妈|母|婆|嫂|姨|妃|公主|闺|媳|奶娘|乳母/.test(text);
   const male = /男|他|哥|弟|先生|少爷|公子|爷|父|爸|叔|伯|王爷|皇帝|郎|汉/.test(text);
-  const isFemale = p.gender === "女" || p.gender === "female" || (female && !(male && /男|他/.test(text) && !/女|她/.test(text)));
+  const isFemale = p.gender === "女" || p.gender === "female" || (female && !(male && /男|他/.test(text) && !/女|她|嬷/.test(text)));
   const n = Number(String(p.age ?? "").match(/\d+/)?.[0]);
   let ageGroup: AvatarDims["ageGroup"] = "adult";
   if (Number.isFinite(n)) ageGroup = n < 14 ? "child" : n >= 50 ? "elder" : "adult";
-  else if (/老|奶奶|爷爷|婆婆|老爷|长者|大娘|大爷/.test(text)) ageGroup = "elder";
+  else if (/老|奶奶|爷爷|婆婆|嬷嬷|老爷|长者|大娘|大爷|奶娘/.test(text)) ageGroup = "elder";
   else if (/孩子|小孩|童|幼|娃/.test(text)) ageGroup = "child";
   return { gender: isFemale ? "female" : "male", ageGroup };
 }

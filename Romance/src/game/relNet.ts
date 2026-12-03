@@ -137,10 +137,78 @@ function spouseNamedInIdentity(g: G, pid: string): RelRef | undefined {
   return undefined;
 }
 
-/* 某人的全部关系（人脉详情 / 场景人物资料 / 艺人资料共用）：系统锁定关系在前，同一人只出现一次 */
-export function relationsOf(g: G | null | undefined, pid: string): RelSummary {
+/* 主角自己的情感关系：恋人 / 配偶 / 双亲 / 子女由恋爱与家庭系统维护，不进 relNet。
+ * 人脉档案里「与你」的反向关系、生育名单、系统双亲一并汇总，供主角人物档案展示。 */
+const PARENT_REL_RE = /父亲|母亲|养父|养母|继父|继母|^父母$|^爸|^妈/;
+const CHILD_REL_RE = /子女|儿子|女儿|养子|养女|^孩子$/;
+const EX_REL_RE = /前配偶|前任|前夫|前妻|前男友|前女友/;
+
+export function playerRelationsOf(g: G | null | undefined): RelSummary {
   const out: RelSummary = { 现任: [], 前任: [], 父母: [], 子女: [], 其他: [], noParents: false };
-  if (!g || !pid || pid === PLAYER_REF) return out;
+  if (!g?.sim) return out;
+  const s = g.sim;
+  const seen = new Set<string>();
+  const add = (f: RelField, r: RelRef) => {
+    if (!r.id || !r.name?.trim() || seen.has(r.id)) return;
+    seen.add(r.id);
+    out[f].push(r);
+  };
+
+  // 现任：配偶优先，再恋人 / 多伴侣
+  for (const id of s.spouses ?? []) {
+    const name = personName(g, id);
+    if (name) add("现任", { id, name, note: "配偶", locked: true });
+  }
+  for (const id of [...new Set([s.dating, ...(s.partners ?? [])].filter((x): x is string => !!x))]) {
+    if (s.spouses?.includes(id)) continue;
+    const name = personName(g, id);
+    if (name) add("现任", { id, name, note: "恋人", locked: true });
+  }
+
+  // 父母：系统双亲 + 人脉里明确标为父母的人
+  for (const id of FAMILY_NPC_IDS) {
+    if (!inRoster(g, id)) continue;
+    const n = g.npcs.find((x) => x.id === id);
+    if (!n?.name) continue;
+    const note = n.relation === "父亲" || n.relation === "母亲" ? n.relation : kinOfParent(personGender(g, id)) || undefined;
+    add("父母", { id, name: n.name, note, locked: true });
+  }
+  for (const n of g.npcs) {
+    const rel = (n.relation ?? "").trim();
+    if (!PARENT_REL_RE.test(rel)) continue;
+    add("父母", { id: n.id, name: n.name, note: rel });
+  }
+
+  // 子女：生育名单 + 人脉里明确标为子女的人
+  for (const c of s.children ?? []) {
+    if (!c.id) continue;
+    const name = personName(g, c.id) ?? c.name;
+    if (name) add("子女", { id: c.id, name, note: kinOfChild(c.gender) || undefined, locked: true });
+  }
+  for (const n of g.npcs) {
+    const rel = (n.relation ?? "").trim();
+    if (!CHILD_REL_RE.test(rel)) continue;
+    add("子女", { id: n.id, name: n.name, note: rel });
+  }
+
+  // 前任：离婚 / 分手后仍留在人脉关系字段里的人
+  for (const n of g.npcs) {
+    const rel = (n.relation ?? "").trim();
+    if (!EX_REL_RE.test(rel)) continue;
+    add("前任", { id: n.id, name: n.name, note: rel });
+  }
+
+  // 预设主角曾标「没有父母」时，主角档案同步显示
+  const hero = s.hero;
+  out.noParents = !out.父母.length && !!hero && !!g.relNet?.noParents?.includes(hero);
+  return out;
+}
+
+/* 某人的全部关系（人脉详情 / 场景人物资料 / 艺人资料 / 主角档案共用）：系统锁定关系在前，同一人只出现一次 */
+export function relationsOf(g: G | null | undefined, pid: string): RelSummary {
+  if (pid === PLAYER_REF) return playerRelationsOf(g);
+  const out: RelSummary = { 现任: [], 前任: [], 父母: [], 子女: [], 其他: [], noParents: false };
+  if (!g || !pid) return out;
   const seen = new Set<string>();
   const add = (f: RelField, r: RelRef) => {
     if (!r.id || !r.name?.trim() || r.id === pid || seen.has(r.id)) return;
